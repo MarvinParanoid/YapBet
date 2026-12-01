@@ -521,6 +521,32 @@ def e18_partial_payouts(q, raw):
     return res
 
 
+def e18b_payout_sensitivity(q, raw):
+    """Sensitivity of E18 to its synthetic assumptions: signature validity window (10 vs 60 min, the protocol
+    maximum) and the fault model (independent per-attempt faults vs correlated 30-minute outages)."""
+    res = {}
+    seeds = 100 if not q else 3
+    faults = {
+        "hostile_independent": dict(drop_prob=0.4, max_delay_ms=1_800_000, restart_prob=0.2),
+        "moderate_independent": dict(drop_prob=0.2, max_delay_ms=300_000, restart_prob=0.05),
+        "outages_30min_every_~6h": dict(drop_prob=0.0, max_delay_ms=60_000, restart_prob=0.0,
+                                        outage_prob=1 / 360, outage_ticks=30),
+    }
+    for per in (False, True):
+        for fname, fk in faults.items():
+            for ttl_min in (10, 60):
+                rows = [run_queue_scenario(sd, 20, per, ttl_ms=ttl_min * 60_000, **fk) for sd in range(seeds)]
+                res[f"{'per_market_escrow' if per else 'shared_escrow'}/{fname}/ttl={ttl_min}min"] = {
+                    "runs": seeds,
+                    "latency_mean_min": r(mean(x["latency_mean_min"] for x in rows), 1),
+                    "latency_p95_min": r(mean(x["latency_p95_min"] for x in rows), 1),
+                    "partially_paid_p95_min": r(mean(x["partial_p95_min"] for x in rows), 1),
+                    "runs_with_double_payment": sum(x["paid_twice"] > 0 for x in rows),
+                    "unfinished_markets": sum(x["unfinished_markets"] for x in rows),
+                }
+    return res
+
+
 EXPERIMENTS = {
     "E1": ("Group size sweep, all mechanisms", e1_group_size),
     "E1b": ("Equal-opportunity control for E1", e1b_equal_opportunity),
@@ -541,6 +567,7 @@ EXPERIMENTS = {
     "E16": ("Thin-market capital: user- vs operator-funded liquidity", e16_thin_capital),
     "E17": ("Fee overhead by integration option (none selected)", e17_architecture_fees),
     "E18": ("Partial payout failures: shared vs per-market escrow", e18_partial_payouts),
+    "E18b": ("Sensitivity of E18 to validity window and fault model", e18b_payout_sensitivity),
 }
 
 

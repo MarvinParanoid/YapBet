@@ -59,3 +59,64 @@ def onboarding_cost(arch: str, p: ChainParams = TESTNET2) -> dict:
                                  "to a new address"},
         "I4_shared": {"yip": f + c, "note": "mandatory: the app funds every new wallet (no fee sponsorship)"},
     }[arch]
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Fee accounting for on-chain settlement (I1, I4) and withdrawals (I2). No fee sponsorship exists (C14): the
+# sender of every transfer pays its fee, so escrow/reserve payouts are paid by the escrow/reserve address.
+#
+# Escrow balance identity (per escrow address):
+#     onchain_balance = sum(open stakes) + sum(owed, not yet sent) + fee_float
+# Collateral (stakes and owed payouts) is never used for fees; fees come only from `fee_float` (policy
+# "operator_pays") or are deducted from the recipient's own payout ("recipient_pays").
+# ---------------------------------------------------------------------------------------------------------
+
+
+def plan_onchain_payouts(owed: dict[str, int], carried: dict[str, int], exists: set[str], fee_float: int,
+                         min_onchain_payout: int, policy: str = "operator_pays",
+                         p: ChainParams = TESTNET2) -> dict:
+    """Plan payout/refund transfers from an escrow.
+
+    owed:     newly settled amounts per recipient (gross, exact pool math)
+    carried:  amounts owed from earlier settlements that were too small to send (dust)
+    Returns transfers [(recipient, amount_sent, fee)], new carried, fee_float after, and stalled recipients.
+    A recipient's total (carried + owed) is sent only if, after fees under the policy, at least
+    `min_onchain_payout` arrives; otherwise it stays owed (a ledger liability backed by the escrow)."""
+    if policy not in ("operator_pays", "recipient_pays"):
+        raise ValueError(policy)
+    before = sum(owed.values()) + sum(carried.values()) + fee_float
+    new_carried = dict(carried)
+    for r, v in owed.items():
+        new_carried[r] = new_carried.get(r, 0) + v
+    transfers, stalled = [], []
+    for r in sorted(new_carried):
+        total = new_carried[r]
+        fee = p.min_fee + (0 if r in exists else p.account_creation_fee)
+        send = total if policy == "operator_pays" else total - fee
+        if send < max(1, min_onchain_payout):
+            continue                                       # stays owed (dust); never sent at a loss
+        if policy == "operator_pays":
+            if fee_float < fee:
+                stalled.append(r)                          # escrow cannot pay the fee: stop, do not dip
+                continue                                   # into collateral
+            fee_float -= fee
+        transfers.append((r, send, fee))
+        del new_carried[r]
+    after = sum(a + f for _, a, f in transfers) + sum(new_carried.values()) + fee_float
+    assert before == after, (before, after)
+    return {"transfers": transfers, "carried": new_carried, "fee_float": fee_float, "stalled": stalled}
+
+
+def plan_withdrawal(amount: int, recipient_exists: bool, policy: str = "recipient_pays",
+                    p: ChainParams = TESTNET2) -> dict:
+    """I2 withdrawal of `amount` from a member's ledger balance. Under "recipient_pays" the transfer fee (and
+    the creation surcharge for a never-funded address) is deducted; the member's balance falls by `amount`
+    and the reserve's on-chain balance falls by `amount` exactly."""
+    fee = p.min_fee + (0 if recipient_exists else p.account_creation_fee)
+    if policy == "recipient_pays":
+        net = amount - fee
+        if net < 1:
+            return {"ok": False, "reason": "AMOUNT_BELOW_FEE", "minimum": fee + 1}
+        return {"ok": True, "sent": net, "fee": fee, "ledger_debit": amount, "reserve_debit": amount}
+    return {"ok": True, "sent": amount, "fee": fee, "ledger_debit": amount, "operator_float_debit": fee,
+            "reserve_debit": amount + fee}

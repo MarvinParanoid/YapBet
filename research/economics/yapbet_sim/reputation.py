@@ -16,6 +16,8 @@ Ranking methods (higher rank = better):
   peer          - mean over answered questions of (own log score - mean log score of the other answerers),
                   the Metaculus-style peer score; zero-sum per question
   skill_vs_prior- mean (Brier(prior) - Brier(report)): improvement over the public prior
+  bss_uniform   - Brier skill score vs a uniform 50 % forecast: 1 - mean Brier / 0.25 (same order as brier)
+  peer_brier    - mean over answered questions of (mean Brier of the others - own Brier)
 """
 
 from __future__ import annotations
@@ -72,6 +74,7 @@ def run_season(seed: int, season: int, n: int = 30, m: int = 40, n_farmers: int 
             fs.append(Forecaster(f"f{i}", "skilled", rng.uniform(0.0, 0.6), rng.uniform(0.2, 1.0)))
     answers: dict[str, list[tuple[float, float, float]]] = {f.fid: [] for f in fs}   # (brier, log, brier_prior)
     peer: dict[str, list[float]] = {f.fid: [] for f in fs}
+    peer_brier: dict[str, list[float]] = {f.fid: [] for f in fs}
     profit = {f.fid: 0 for f in fs}
     for q in range(m):
         ev = make_event(rng, 2, n_signals=8, accuracy=0.65, dirichlet_alpha=0.6)
@@ -110,6 +113,10 @@ def run_season(seed: int, season: int, n: int = 30, m: int = 40, n_farmers: int 
             tot = sum(logs.values())
             for fid, lg in logs.items():
                 peer[fid].append(lg - (tot - lg) / (len(logs) - 1))
+            briers = {fid: answers[fid][-1][0] for fid in logs}
+            btot = sum(briers.values())
+            for fid, b in briers.items():
+                peer_brier[fid].append((btot - b) / (len(briers) - 1) - b)   # others' mean Brier - own
 
     def mean(v):
         return sum(v) / len(v) if v else None
@@ -124,11 +131,16 @@ def run_season(seed: int, season: int, n: int = 30, m: int = 40, n_farmers: int 
             "log": None if not a else mean([x[1] for x in a]),
             "peer": mean(peer[f.fid]),
             "skill_vs_prior": None if not a else mean([x[2] - x[0] for x in a]),
+            # Brier skill score against a uniform 50 % baseline (Brier 0.25): 1 - mean Brier / 0.25
+            "bss_uniform": None if not a else 1 - mean([x[0] for x in a]) / 0.25,
+            "bss_uniform_min10": None if len(a) < min_answers else 1 - mean([x[0] for x in a]) / 0.25,
+            "peer_brier": mean(peer_brier[f.fid]),
             "answered": len(a),
         }
     out = {}
     skilled = [f for f in fs if f.kind == "skilled"]
-    for method in ("profit", "brier", "brier_min10", "log", "peer", "skill_vs_prior"):
+    for method in ("profit", "brier", "brier_min10", "log", "peer", "skill_vs_prior", "bss_uniform",
+                   "bss_uniform_min10", "peer_brier"):
         ranked = [f for f in fs if scores[f.fid][method] is not None]
         sk = [f for f in skilled if scores[f.fid][method] is not None]
         rho = _spearman([f.vis for f in sk], [scores[f.fid][method] for f in sk]) if len(sk) > 2 else 0.0

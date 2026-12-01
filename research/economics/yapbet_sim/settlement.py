@@ -259,7 +259,8 @@ def run_payout_scenario(seed: int, n_payouts: int, drop_prob: float, max_delay_m
 
 def run_queue_scenario(seed: int, n_markets: int, per_market_escrow: bool, drop_prob: float,
                        max_delay_ms: int, restart_prob: float, max_winners: int = 10,
-                       interval_ms: int = 1_800_000, tick_ms: int = 60_000, ticks: int = 6000) -> dict:
+                       interval_ms: int = 1_800_000, tick_ms: int = 60_000, ticks: int = 6000,
+                       ttl_ms: int = 600_000, outage_prob: float = 0.0, outage_ticks: int = 0) -> dict:
     """Settle `n_markets` markets (1..max_winners on-chain payouts each, one every `interval_ms`) either from
     one shared escrow address (one nonce queue) or from one escrow address per market (independent queues).
     Returns per-market latency from settlement to the last final payout and the time markets stay
@@ -278,11 +279,18 @@ def run_queue_scenario(seed: int, n_markets: int, per_market_escrow: bool, drop_
         need = sum(a for _, a in pays) + 1_000 * len(pays)
         chain.credit_genesis(senders[m] if per_market_escrow else "escrow", need)
     net = Network(chain, random.Random(seed + 7), drop_prob, max_delay_ms)
-    boxes = {s_: Outbox(chain, s_) for s_ in senders}
+    boxes = {s_: Outbox(chain, s_, ttl_ms=ttl_ms) for s_ in senders}
     planned_at = {}
     now = 0
+    outage_left = 0
     for _ in range(ticks):
         now += tick_ms
+        if outage_left == 0 and outage_prob and rng.random() < outage_prob:
+            outage_left = outage_ticks            # correlated outage: no blocks, no mempool, no submissions
+        if outage_left:
+            outage_left -= 1
+            net.restart()
+            continue                              # settlement planning and signing wait for the outage
         for m, pays in enumerate(markets):
             if m not in planned_at and now >= m * interval_ms:
                 ob = boxes[senders[m] if per_market_escrow else "escrow"]

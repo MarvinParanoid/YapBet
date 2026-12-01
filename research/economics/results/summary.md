@@ -478,8 +478,11 @@ Profit per agent by behaviour (YAP/market):
 |---|---|---|---|---|---|
 | brier | 0.1835 | 0.9414 | 0.03969 | 0.6767 | 30 |
 | brier_min10 | 0.1933 | 0.9478 | 0.03973 | 0.7 | 28.23 |
+| bss_uniform | 0.1835 | 0.9414 | 0.03969 | 0.6767 | 30 |
+| bss_uniform_min10 | 0.1933 | 0.9478 | 0.03973 | 0.7 | 28.23 |
 | log | 0.1923 | 0.9226 | 0.03985 | 0.67 | 30 |
 | peer | 0.3215 | 0.6445 | 0.0382 | 0.01667 | 30 |
+| peer_brier | 0.2994 | 0.6775 | 0.03774 | 0.01 | 30 |
 | profit | 0.2894 | 0.636 | 0.506 | 0 | 30 |
 | skill_vs_prior | 0.3084 | 0.3593 | 0.03877 | 0 | 30 |
 
@@ -857,5 +860,22 @@ One-off chain cost per new member:
 | shared_escrow/clean | 0.05 | 1 | 1 | 20 | 0 | 0 | 100 | 0 | 0 |
 | shared_escrow/hostile | 0.05 | 940.8 | 1771 | 20 | 90.4 | 290.2 | 100 | 0 | 0 |
 | shared_escrow/moderate | 0.05 | 6.3 | 15.9 | 20 | 2 | 9.9 | 100 | 0 | 0 |
+
+## E18b — Sensitivity of E18 to validity window and fault model
+
+| cell | latency_mean_min | latency_p95_min | partially_paid_p95_min | runs | runs_with_double_payment | unfinished_markets |
+|---|---|---|---|---|---|---|
+| per_market_escrow/hostile_independent/ttl=10min | 123.7 | 332.6 | 291.8 | 100 | 0 | 0 |
+| per_market_escrow/hostile_independent/ttl=60min | 66.6 | 185.9 | 159 | 100 | 0 | 0 |
+| per_market_escrow/moderate_independent/ttl=10min | 6.3 | 15.9 | 9.9 | 100 | 0 | 0 |
+| per_market_escrow/moderate_independent/ttl=60min | 6.2 | 13.2 | 8.2 | 100 | 0 | 0 |
+| per_market_escrow/outages_30min_every_~6h/ttl=10min | 2.2 | 6.3 | 0 | 100 | 0 | 0 |
+| per_market_escrow/outages_30min_every_~6h/ttl=60min | 2.2 | 6.3 | 0 | 100 | 0 | 0 |
+| shared_escrow/hostile_independent/ttl=10min | 940.8 | 1771 | 290.2 | 100 | 0 | 0 |
+| shared_escrow/hostile_independent/ttl=60min | 155.2 | 310.5 | 142.2 | 100 | 0 | 0 |
+| shared_escrow/moderate_independent/ttl=10min | 6.3 | 15.9 | 9.9 | 100 | 0 | 0 |
+| shared_escrow/moderate_independent/ttl=60min | 6.2 | 13.2 | 8.2 | 100 | 0 | 0 |
+| shared_escrow/outages_30min_every_~6h/ttl=10min | 2.2 | 6.3 | 0 | 100 | 0 | 0 |
+| shared_escrow/outages_30min_every_~6h/ttl=60min | 2.2 | 6.3 | 0 | 100 | 0 | 0 |
 
 Root seed `20261201`, Python 3.14.10, chain params {"account_creation_fee": 1000000, "fee_burn_bps": 5000, "max_memo_bytes": 128, "max_tx_ttl_ms": 3600000, "min_fee": 1000}.

@@ -37,6 +37,20 @@
     "spearman_skill": 0.1932562347824025,
     "top_is_farmer": 0.7
    },
+   "bss_uniform": {
+    "farmer_percentile": 0.9413793103448277,
+    "random_percentile": 0.0396934865900383,
+    "ranked": 30.0,
+    "spearman_skill": 0.1835128205128205,
+    "top_is_farmer": 0.6766666666666666
+   },
+   "bss_uniform_min10": {
+    "farmer_percentile": 0.9477777871584744,
+    "random_percentile": 0.03972701359942739,
+    "ranked": 28.233333333333334,
+    "spearman_skill": 0.1932562347824025,
+    "top_is_farmer": 0.7
+   },
    "log": {
     "farmer_percentile": 0.9226436781609195,
     "random_percentile": 0.03984674329501915,
@@ -50,6 +64,13 @@
     "ranked": 30.0,
     "spearman_skill": 0.321474358974359,
     "top_is_farmer": 0.016666666666666666
+   },
+   "peer_brier": {
+    "farmer_percentile": 0.6774712643678161,
+    "random_percentile": 0.03773946360153256,
+    "ranked": 30.0,
+    "spearman_skill": 0.29944615384615386,
+    "top_is_farmer": 0.01
    },
    "profit": {
     "farmer_percentile": 0.6359770114942529,

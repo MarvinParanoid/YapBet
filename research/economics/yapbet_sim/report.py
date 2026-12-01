@@ -100,7 +100,7 @@ def render() -> str:
                     for k, v in res.items()]
             parts.append(table(rows, ["brier", "brier_prior", "void_rate", "settlement_reasons",
                                       "operator_pnl_yap_min", "operator_collateral_yap_max"]))
-        elif eid in ("E8", "E1b", "E15", "E16", "E18"):
+        elif eid in ("E8", "E1b", "E15", "E16", "E18", "E18b"):
             rows = [{"cell": k, **v} for k, v in res.items()]
             cols = sorted({c for v in res.values() for c in v})
             parts.append(table(rows, cols))

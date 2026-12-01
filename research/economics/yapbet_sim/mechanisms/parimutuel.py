@@ -46,6 +46,12 @@ class Settlement:
     rake: int
     residual_to_operator: int
     total: int
+    outcome_valid: bool = True      # False only for CANCELLED / INVALID (event void): forecasts not scored
+
+    @property
+    def economic_void(self) -> bool:
+        """Valid outcome, but stakes returned because nobody was on one side. Forecasts are still scored."""
+        return self.status == "VOID" and self.outcome_valid
 
     def conserved(self) -> bool:
         return sum(self.payouts.values()) + self.rake + self.residual_to_operator == self.total
@@ -114,16 +120,16 @@ class ParimutuelMarket:
         return (t - rake) / w
 
     # --- settlement ----------------------------------------------------------------------------------
-    def _refund_all(self, reason: str) -> Settlement:
+    def _refund_all(self, reason: str, outcome_valid: bool = True) -> Settlement:
         pay: dict[str, int] = {}
         for s in self.stakes:
             pay[s.participant] = pay.get(s.participant, 0) + s.amount
-        return Settlement("VOID", reason, pay, 0, 0, self.total)
+        return Settlement("VOID", reason, pay, 0, 0, self.total, outcome_valid)
 
     def settle(self, resolution: int | str) -> Settlement:
         total = self.total
         if resolution in (CANCELLED, INVALID):
-            return self._refund_all(str(resolution))
+            return self._refund_all(str(resolution), outcome_valid=False)
         w = int(resolution)
         if not 0 <= w < self.n_outcomes:
             raise ValueError("bad resolution")
