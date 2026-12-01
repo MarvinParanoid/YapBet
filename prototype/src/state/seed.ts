@@ -204,7 +204,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
           source: '', ambiguity: 'invalid', reviewerId: null, subjectId: null, resolveBy: d.closeAt + 2 * DAY, visibility: 'open', ...d,
         },
       });
-      const id = `m${s.seq}`;
+      const id = d.id ?? `m${s.seq}`;
       ids[key] = id;
       const m = s.markets[id];
       if (m) s = { ...s, markets: { ...s.markets, [id]: { ...m, question: q, criteria: crit, source: src } } };
@@ -220,7 +220,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   const resolverMe = meJoined ? ME : 'u-mira';
 
   const tRelease = DEMO_START - 9 * DAY;
-  const release = mk('u-dmitri', tRelease, { communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-dmitri', closeAt: DEMO_START - 3 * DAY - 10 * HOUR },
+  const release = mk('u-dmitri', tRelease, { id: 'release', communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-dmitri', closeAt: DEMO_START - 3 * DAY - 10 * HOUR, resolveBy: DEMO_START + DAY },
     L('Will release 4.2 reach all customers by Friday 4 December?', 'Релиз 4.2 дойдёт до всех клиентов к пятнице, 4 декабря?'),
     L('YES if the rollout dashboard shows 100 % of customers on 4.2 at any time before 23:59 on 4 December. Partial rollouts count as NO.', 'ДА, если дашборд раскатки показывает 100 % клиентов на 4.2 в любой момент до 23:59 4 декабря. Частичная раскатка — НЕТ.'),
     L('Rollout dashboard', 'Дашборд раскатки'));
@@ -230,7 +230,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   place('u-priya', tRelease + 2 * DAY, release, 'no', 40, 40);
 
   const tCi = DEMO_START - 8 * DAY;
-  const ci = mk('u-olya', tCi, { communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: resolverMe, closeAt: DEMO_START - 10 * HOUR },
+  const ci = mk('u-olya', tCi, { id: 'ci', communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: resolverMe, closeAt: DEMO_START - 10 * HOUR },
     L('Will the main CI pipeline stay under 10 minutes every day last week?', 'Основной CI-пайплайн каждый день прошлой недели укладывался в 10 минут?'),
     L('YES if the daily median duration of the main pipeline is below 10:00 on each day from Monday 30 Nov to Sunday 6 Dec.', 'ДА, если дневная медиана основного пайплайна ниже 10:00 в каждый день с понедельника 30 ноября по воскресенье 6 декабря.'),
     L('CI analytics page', 'Страница аналитики CI'));
@@ -240,7 +240,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   place('u-sam', tCi + 2 * DAY, ci, 'no', 25, 45);
 
   const tPlant = DEMO_START - 12 * DAY;
-  const plant = mk('u-sam', tPlant, { communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: resolverMe, closeAt: DEMO_START - 1 * DAY },
+  const plant = mk('u-sam', tPlant, { id: 'plant', communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: resolverMe, closeAt: DEMO_START - 1 * DAY },
     L('Will the office ficus survive until the December retro?', 'Офисный фикус доживёт до декабрьского ретро?'),
     L('YES if the ficus still has green leaves on the day of the retro (Sunday 6 December). Judged by the resolver in person.', 'ДА, если в день ретро (воскресенье, 6 декабря) у фикуса ещё есть зелёные листья. Оценивает решающий лично.'),
     L('A look at the windowsill', 'Взгляд на подоконник'));
@@ -249,7 +249,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   place('u-ilya', tPlant + 2 * DAY, plant, 'yes', 15, 90);
 
   const tMeetup = DEMO_START - 6 * DAY;
-  const meetup = mk('u-priya', tMeetup, { communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-priya', closeAt: DEMO_START + 10 * DAY },
+  const meetup = mk('u-priya', tMeetup, { id: 'meetup', communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-priya', closeAt: DEMO_START + 10 * DAY },
     L('Will Priya’s talk be accepted for the Riga frontend meetup in January?', 'Доклад Прии примут на фронтенд-митап в Риге в январе?'),
     L('YES if the organisers confirm the talk in writing before 31 December. NO if they reject it or do not reply.', 'ДА, если организаторы письменно подтвердят доклад до 31 декабря. НЕТ, если откажут или не ответят.'),
     L('Organisers’ email', 'Письмо организаторов'));
@@ -257,7 +257,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   place('u-dmitri', tMeetup + 2 * HOUR, meetup, 'no', 30, 45);
 
   const tMig = DEMO_START - 3 * DAY;
-  const migration = mk('u-mira', tMig, { communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-mira', closeAt: new Date(2026, 11, 11, 18, 0).getTime(), reviewerId: 'u-ilya' },
+  const migration = mk('u-mira', tMig, { id: 'migration', communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-mira', closeAt: new Date(2026, 11, 11, 18, 0).getTime(), reviewerId: 'u-ilya' },
     L('Will the billing migration be fully switched over before 15 December?', 'Биллинг полностью переключат на новую систему до 15 декабря?'),
     L('YES if the old billing service receives no production traffic for 24 hours, ending before 00:00 on 15 December. Feature flags at 100 % count; a rollback within that window means NO.', 'ДА, если старый биллинг не получает продового трафика 24 часа подряд, и эти сутки заканчиваются до 00:00 15 декабря. Фичефлаги на 100 % считаются; откат в эти сутки — НЕТ.'),
     L('Traffic dashboard for billing-v1', 'Дашборд трафика billing-v1'));
@@ -267,7 +267,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   place('u-priya', tMig + 2 * DAY, migration, 'no', 80, 30);
 
   const tDemo = DEMO_START - 2 * DAY;
-  const demo = mk('u-olya', tDemo, { communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-ilya', closeAt: new Date(2026, 11, 11, 15, 0).getTime(), visibility: 'hidden' },
+  const demo = mk('u-olya', tDemo, { id: 'demo', communityId: 'c-lighthouse', question: 'x', criteria: 'x', resolverId: 'u-ilya', closeAt: new Date(2026, 11, 11, 15, 0).getTime(), visibility: 'hidden' },
     L('Will Friday’s demo run without anyone asking “can you see my screen?”', 'Пятничное демо пройдёт без единого «вы видите мой экран?»'),
     L('YES if the phrase (or an obvious variant) is not said by any presenter during the demo call. The resolver listens to the recording.', 'ДА, если ни один докладчик не произнесёт эту фразу (или очевидный вариант) во время демо. Решающий слушает запись.'),
     L('Demo recording', 'Запись демо'));
@@ -285,7 +285,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
 
   // book club: Hidden Identity with too few predictors to show aggregates
   const tBook = DEMO_START - 4 * DAY;
-  const book = mk('u-lena', tBook, { communityId: 'c-owls', question: 'x', criteria: 'x', resolverId: 'u-lena', closeAt: new Date(2027, 0, 11, 20, 0).getTime(), visibility: 'hidden' },
+  const book = mk('u-lena', tBook, { id: 'master', communityId: 'c-owls', question: 'x', criteria: 'x', resolverId: 'u-lena', closeAt: new Date(2027, 0, 11, 20, 0).getTime(), visibility: 'hidden' },
     L('Will at least four of us finish “The Master and Margarita” before the 12 January meeting?', 'Хотя бы четверо из нас дочитают «Мастера и Маргариту» до встречи 12 января?'),
     L('Each member confirms “finished” in the club chat before the meeting starts. Audiobooks count.', 'Каждый подтверждает «дочитал(а)» в чате клуба до начала встречи. Аудиокниги считаются.'),
     L('Club chat', 'Чат клуба'));
@@ -296,10 +296,10 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   let pastCh = '';
   me(() => sched(DEMO_START - 20 * DAY, () => {
     run('u-kenji', { type: 'CREATE_CHALLENGE', draft: {
-      communityId: 'c-padel', opponentId: ME, claim: 'Kenji wins the November mini-tournament', criteria: 'Final standings posted by the club.',
+      id: 'tournament', communityId: 'c-padel', opponentId: ME, claim: 'Kenji wins the November mini-tournament', criteria: 'Final standings posted by the club.',
       side: 'yes', a: 100, c: 100, acceptDeadline: DEMO_START - 18 * DAY, closeAt: DEMO_START - 12 * DAY, arbiterId: 'u-zoe', probability: 55,
     } });
-    pastCh = `ch${s.seq}`;
+    pastCh = 'tournament';
   }));
   me(() => sched(DEMO_START - 19 * DAY, () => run(ME, { type: 'ACCEPT_CHALLENGE', challengeId: pastCh, amount: 100, probability: 40 })));
   me(() => sched(DEMO_START - 11 * DAY, () => {
@@ -308,14 +308,14 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
     const s2 = s.challenges[pastCh];
     if (s2) s = { ...s, challenges: { ...s.challenges, [pastCh]: { ...s2, claim: L('Kenji wins the November mini-tournament', 'Кэндзи выиграет ноябрьский мини-турнир'), criteria: L('Final standings posted by the club.', 'Итоговая таблица клуба.') } } };
   }));
-  const padel = mk('u-zoe', DEMO_START - 2 * DAY, { communityId: 'c-padel', question: 'x', criteria: 'x', resolverId: 'u-zoe', closeAt: new Date(2026, 11, 10, 12, 0).getTime() },
+  const padel = mk('u-zoe', DEMO_START - 2 * DAY, { id: 'court', communityId: 'c-padel', question: 'x', criteria: 'x', resolverId: 'u-zoe', closeAt: new Date(2026, 11, 10, 12, 0).getTime() },
     L('Will we get the 20:00 court slot from January?', 'Получим ли мы корт на 20:00 с января?'),
     L('YES if the club confirms a recurring 20:00 Thursday booking for January.', 'ДА, если клуб подтвердит постоянную бронь на четверг 20:00 на январь.'),
     L('Club booking email', 'Письмо клуба о брони'));
   place('u-kenji', DEMO_START - 1 * DAY, padel, 'yes', 50, 65);
 
   // allotment (invitation preview)
-  const tomato = mk('u-rafe', DEMO_START - 5 * DAY, { communityId: 'c-allot', question: 'x', criteria: 'x', resolverId: 'u-rafe', closeAt: new Date(2027, 4, 1, 12, 0).getTime() },
+  const tomato = mk('u-rafe', DEMO_START - 5 * DAY, { id: 'tomato', communityId: 'c-allot', question: 'x', criteria: 'x', resolverId: 'u-rafe', closeAt: new Date(2027, 4, 1, 12, 0).getTime() },
     L('Will the first tomato on plot 9 ripen before 1 July?', 'Первый помидор на участке 9 созреет до 1 июля?'),
     L('YES if a fully red tomato is photographed on plot 9 before 1 July.', 'ДА, если до 1 июля на участке 9 сфотографируют полностью красный помидор.'),
     L('Photo in the allotment chat', 'Фото в чате огорода'));
@@ -326,11 +326,11 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   // open challenge from Sam awaiting the user's acceptance (flow C, partial matching)
   me(() => sched(DEMO_START - 1 * HOUR, () => {
     run('u-sam', { type: 'CREATE_CHALLENGE', draft: {
-      communityId: 'c-lighthouse', opponentId: ME, claim: 'The new coffee machine will be installed before Christmas',
+      id: 'coffee', communityId: 'c-lighthouse', opponentId: ME, claim: 'The new coffee machine will be installed before Christmas',
       criteria: 'Installed and making coffee in the kitchen before 24 December.', side: 'yes', a: 150, c: 60,
       acceptDeadline: new Date(2026, 11, 9, 18, 0).getTime(), closeAt: new Date(2026, 11, 24, 0, 0).getTime(), arbiterId: 'u-ilya', probability: 70,
     } });
-    const id = `ch${s.seq}`;
+    const id = 'coffee';
     const ch = s.challenges[id];
     if (ch) s = { ...s, challenges: { ...s.challenges, [id]: { ...ch,
       claim: L('The new coffee machine will be installed before Christmas', 'Новую кофемашину установят до Рождества'),

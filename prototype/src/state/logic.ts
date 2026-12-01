@@ -20,6 +20,8 @@ export const HIDDEN_BATCH = 30 * 60_000;
 // ----------------------------------------------------------------------------------------------- actions
 
 export interface MarketDraft {
+  /** Seed data only: a readable id. The UI never sets it. */
+  id?: string;
   communityId: string;
   question: string;
   criteria: string;
@@ -34,6 +36,8 @@ export interface MarketDraft {
 }
 
 export interface ChallengeDraft {
+  /** Seed data only: a readable id. */
+  id?: string;
   communityId: string;
   opponentId: MemberId;
   claim: string;
@@ -279,6 +283,7 @@ export function validate(s: AppState, a: Action): ErrorCode | null {
       const c = s.communities[d.communityId];
       if (!c || !c.members.includes(actor)) return 'NOT_MEMBER';
       if (!d.question.trim() || !d.criteria.trim()) return 'MISSING_FIELDS';
+      if (d.id && s.markets[d.id]) return 'MISSING_FIELDS';
       if (!c.members.includes(d.resolverId)) return 'MISSING_FIELDS';
       if (d.closeAt <= s.now || d.resolveBy < d.closeAt) return 'BAD_DATES';
       if (d.visibility === 'hidden' && c.members.length < HIDDEN_MIN_MEMBERS) return 'HIDDEN_NEEDS_4';
@@ -491,7 +496,7 @@ export function reduce(s0: AppState, a: Action): AppState {
     }
     case 'CREATE_MARKET': {
       const d = a.draft;
-      const id = `m${s.seq}`;
+      const id = d.id ?? `m${s.seq}`;
       const m: Market = {
         id, communityId: d.communityId, question: d.question.trim(), criteria: d.criteria.trim(), source: d.source.trim(),
         ambiguity: d.ambiguity, creatorId: actor, resolverId: d.resolverId, reviewerId: d.reviewerId, subjectId: d.subjectId,
@@ -567,7 +572,7 @@ export function reduce(s0: AppState, a: Action): AppState {
     }
     case 'CREATE_CHALLENGE': {
       const d = a.draft;
-      const id = `ch${s.seq}`;
+      const id = d.id ?? `ch${s.seq}`;
       const ch: Challenge = {
         id, communityId: d.communityId, claim: d.claim.trim(), criteria: d.criteria.trim(),
         terms: { proposer: actor, opponent: d.opponentId, side: d.side, a: d.a, c: d.c },

@@ -1,0 +1,390 @@
+import { useState } from 'react';
+import { balance, challengeStatus, marketStatus } from '../state/logic';
+import { economicBoard, forecastBoard, tasksFor } from '../state/selectors';
+import { useApp } from '../state/store';
+import type { Challenge, Community, Visibility } from '../state/types';
+import { DAY } from '../state/util';
+import { Avatar, Empty, Pts, Seg, sideLabel, useName } from '../ui/components';
+import { fmtDate, fmtDec, fmtRel, fmtSigned } from '../ui/format';
+import { Link } from '../ui/router';
+import { TaskList } from './Home';
+import { Balance, MarketRow } from './parts';
+
+type Tab = 'markets' | 'challenges' | 'boards' | 'members' | 'points' | 'settings';
+type Filter = 'open' | 'closing' | 'resolving' | 'resolved' | 'mine';
+
+export function CommunityScreen({ cid, tab }: { cid: string; tab: Tab }) {
+  const { s, t, tr } = useApp();
+  const c = s.communities[cid];
+  if (!c) {
+    return (
+      <div className="content single">
+        <main id="main" tabIndex={-1}>
+          <Empty action={<Link className="btn" to="/">{t.common.goHome}</Link>}>{t.common.notFound}</Empty>
+        </main>
+      </div>
+    );
+  }
+  const member = c.members.includes(s.actingAs);
+  const tabs: Tab[] = ['markets', 'challenges', 'boards', 'members', 'points', 'settings'];
+
+  return (
+    <div className="content">
+      <main id="main" tabIndex={-1} className="stack">
+        <header className="stack-sm">
+          <div className="row between" style={{ alignItems: 'flex-start' }}>
+            <div className="stack-sm" style={{ gap: 2 }}>
+              <h1>{tr(c.name)}</h1>
+              <span className="muted">{tr(c.tagline)} · {t.common.members(c.members.length)}</span>
+            </div>
+            {member && (
+              <div style={{ textAlign: 'right' }}>
+                <span className="kicker">{t.community.balance}</span>
+                <div className="big-figure"><Balance cid={cid} /></div>
+              </div>
+            )}
+          </div>
+          {member && (
+            <div className="row">
+              <Link className="btn" to={`/c/${cid}/new-market`}>+ {t.community.newMarket}</Link>
+              {c.settings.allowChallenges && <Link className="btn ghost" to={`/c/${cid}/new-challenge`}>⚔ {t.community.newChallenge}</Link>}
+            </div>
+          )}
+          {!member && (
+            <p className="note warn">
+              {t.predict.notMember} <Link to={`/join/${c.inviteCode}`}>{t.home.openInvite}</Link>
+            </p>
+          )}
+        </header>
+        <nav className="tabs" aria-label={tr(c.name)}>
+          {tabs.map((x) => (
+            <Link key={x} to={`/c/${cid}/${x}`} aria-current={tab === x ? 'page' : undefined}>
+              {t.community.tabs[x]}
+            </Link>
+          ))}
+        </nav>
+        {tab === 'markets' && <Feed c={c} />}
+        {tab === 'challenges' && <ChallengeList c={c} />}
+        {tab === 'boards' && <Boards c={c} />}
+        {tab === 'members' && <Members c={c} />}
+        {tab === 'points' && <PointsHistory c={c} />}
+        {tab === 'settings' && <Settings c={c} />}
+      </main>
+      <aside className="rail" aria-label={t.community.thisWeek}>
+        <section className="card">
+          <h2 className="section-title">{t.home.waiting}</h2>
+          <TaskList tasks={tasksFor(s, s.actingAs, cid)} />
+        </section>
+        <section className="card stack-sm">
+          <h2>{t.community.houseRules}</h2>
+          <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+            {c.houseRules.map((r, i) => <li key={i}>{tr(r)}</li>)}
+          </ul>
+          {c.members.length < 4 && <p className="note small">{t.community.smallCommunity}</p>}
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+function Feed({ c }: { c: Community }) {
+  const { s, t } = useApp();
+  const [filter, setFilter] = useState<Filter>('open');
+  const all = Object.values(s.markets).filter((m) => m.communityId === c.id && !m.archived);
+  const pick = (f: Filter) =>
+    all.filter((m) => {
+      const st = marketStatus(s, m);
+      if (f === 'open') return st === 'open';
+      if (f === 'closing') return st === 'open' && m.closeAt - s.now < 3 * DAY;
+      if (f === 'resolving') return st === 'closed' || st === 'proposed' || st === 'disputed';
+      if (f === 'resolved') return st === 'settled' || st === 'cancelled';
+      return m.predictions.some((p) => p.memberId === s.actingAs) || m.creatorId === s.actingAs || m.resolverId === s.actingAs;
+    });
+  const list = pick(filter).sort((a, b) => (filter === 'resolved' ? b.createdAt - a.createdAt : a.closeAt - b.closeAt));
+  const archived = Object.values(s.markets).filter((m) => m.communityId === c.id && m.archived).length;
+  const filters: Filter[] = ['open', 'closing', 'resolving', 'resolved', 'mine'];
+  return (
+    <section className="stack-sm">
+      <div className="seg" role="group" aria-label={t.feed.filterLabel}>
+        {filters.map((f) => (
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+            {t.feed.filters[f]} <span className="num muted">{pick(f).length}</span>
+          </button>
+        ))}
+      </div>
+      {list.length === 0 ? (
+        <Empty action={filter === 'open' && c.members.includes(s.actingAs) ? <Link className="btn" to={`/c/${c.id}/new-market`}>{t.feed.startOne}</Link> : undefined}>
+          {t.feed.empty[filter]}
+        </Empty>
+      ) : (
+        <ul className="mlist">
+          {list.map((m) => <MarketRow key={m.id} m={m} />)}
+        </ul>
+      )}
+      {filter === 'resolved' && archived > 0 && <p className="small muted">{t.feed.history(archived)}</p>}
+    </section>
+  );
+}
+
+export function ChallengeCard({ ch }: { ch: Challenge }) {
+  const { s, t, tr, lang } = useApp();
+  const name = useName();
+  const st = challengeStatus(s, ch);
+  const settled = st === 'settled' || st === 'void' || st === 'cancelled' || st === 'declined' || st === 'withdrawn' || st === 'expired';
+  return (
+    <li className="mrow">
+      <div>
+        <Link className="question" to={`/c/${ch.communityId}/ch/${ch.id}`}>{tr(ch.claim)}</Link>
+        <div className="meta">
+          <span className={`pill ${settled ? 'void' : st === 'open' || st === 'awaiting_response' || st === 'disagreed' ? 'warn' : ''}`}>{t.challenge.states[st]}</span>
+          <span className="who"><Avatar id={ch.terms.proposer} /> {name(ch.terms.proposer)}</span>
+          <span>{t.challenge.vs}</span>
+          <span className="who"><Avatar id={ch.terms.opponent} /> {name(ch.terms.opponent)}</span>
+          {st === 'open' && <span>{t.time.acceptBy} {fmtRel(ch.acceptDeadline, s.now, lang)}</span>}
+        </div>
+      </div>
+      <div className="figure small">
+        <span>{t.challenge.theyBack(name(ch.terms.proposer), sideLabel(t, ch.terms.side))}</span>
+        <span className="num">
+          {ch.book.filled ? t.challenge.matched(t.points(ch.book.atRisk), t.points(ch.book.filled)) : t.challenge.stakeLine(t.points(ch.terms.a), t.points(ch.terms.c))}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function ChallengeList({ c }: { c: Community }) {
+  const { s, t } = useApp();
+  const list = Object.values(s.challenges).filter((x) => x.communityId === c.id).sort((a, b) => b.createdAt - a.createdAt);
+  if (!list.length) {
+    return (
+      <Empty action={<Link className="btn" to={`/c/${c.id}/new-challenge`}>{t.community.newChallenge}</Link>}>
+        {t.challenge.empty} {t.challenge.emptyHint}
+      </Empty>
+    );
+  }
+  return <ul className="mlist">{list.map((ch) => <ChallengeCard key={ch.id} ch={ch} />)}</ul>;
+}
+
+export function Boards({ c }: { c: Community }) {
+  const { s, t, lang } = useApp();
+  const name = useName();
+  const [kind, setKind] = useState<'economic' | 'forecasting'>('economic');
+  const econ = economicBoard(s, c.id);
+  const fc = forecastBoard(s, c.id);
+  return (
+    <section className="stack-sm" aria-labelledby="boards-h">
+      <div className="row between">
+        <h2 id="boards-h">{t.boards.title}</h2>
+        <span className="small muted">{t.boards.season}</span>
+      </div>
+      <Seg<'economic' | 'forecasting'> label={t.boards.switchLabel} value={kind} onChange={setKind}
+        options={[{ value: 'economic', label: t.boards.economic }, { value: 'forecasting', label: t.boards.forecasting }]} />
+      {kind === 'economic' ? (
+        <>
+          <p className="small muted">{t.boards.economicHint}</p>
+          {econ.every((r) => r.settledCount === 0) ? (
+            <Empty>{t.boards.emptyEconomic}</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="board">
+                <caption className="sr-only">{t.boards.economic}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.boards.rank}</th>
+                    <th scope="col">{t.boards.member}</th>
+                    <th scope="col" className="r">{t.boards.net}</th>
+                    <th scope="col" className="r">{t.boards.markets}</th>
+                    <th scope="col" className="r">{t.boards.staked}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {econ.map((r, i) => (
+                    <tr key={r.memberId} className={r.memberId === s.actingAs ? 'me' : ''}>
+                      <td className="num">{i + 1}</td>
+                      <td><Link to={`/u/${r.memberId}`} className="who"><Avatar id={r.memberId} />{name(r.memberId)}</Link></td>
+                      <td className="r num" style={{ color: r.net > 0 ? 'var(--yes)' : r.net < 0 ? 'var(--no)' : undefined }}>{fmtSigned(r.net, lang)}</td>
+                      <td className="r num">{r.settledCount}</td>
+                      <td className="r num">{r.staked}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="small muted">{t.boards.forecastingHint}</p>
+          <div className="table-wrap">
+            <table className="board">
+              <caption className="sr-only">{t.boards.forecasting}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t.boards.rank}</th>
+                  <th scope="col">{t.boards.member}</th>
+                  <th scope="col" className="r">{t.boards.brier}</th>
+                  <th scope="col" className="r">{t.boards.n}</th>
+                  <th scope="col">{t.boards.tier}</th>
+                  <th scope="col" className="r"><abbr title={t.boards.vsGroupHint}>{t.boards.vsGroup}</abbr></th>
+                </tr>
+              </thead>
+              <tbody>
+                {fc.map((r, i) => (
+                  <tr key={r.memberId} className={r.memberId === s.actingAs ? 'me' : ''}>
+                    <td className="num">{r.status === 'unranked' ? '—' : i + 1}</td>
+                    <td><Link to={`/u/${r.memberId}`} className="who"><Avatar id={r.memberId} />{name(r.memberId)}</Link></td>
+                    <td className="r num">{r.status === 'unranked' || r.meanBrier === null ? '—' : fmtDec(r.meanBrier, 3, lang)}</td>
+                    <td className="r num">{r.n}</td>
+                    <td>
+                      {r.status === 'unranked' ? (
+                        <span className="small muted">{t.boards.unranked(r.n)}</span>
+                      ) : (
+                        <span className="row" style={{ gap: 4 }}>
+                          {r.tier && t.boards.tiers[r.tier]}
+                          {r.status === 'provisional' && <span className="pill">{t.boards.provisional}</span>}
+                        </span>
+                      )}
+                    </td>
+                    <td className="r num">{r.vsGroup === null || r.status === 'unranked' ? '—' : fmtSigned(Math.round(r.vsGroup * 1000), lang)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="small muted">{t.boards.twoPersonNote}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Members({ c }: { c: Community }) {
+  const { s, t } = useApp();
+  const name = useName();
+  return (
+    <section className="stack-sm">
+      <ul className="mlist">
+        {c.members.map((id) => (
+          <li key={id} className="mrow" style={{ gridTemplateColumns: '1fr auto' }}>
+            <Link to={`/u/${id}`} className="who"><Avatar id={id} />{name(id)} {c.admins.includes(id) && <span className="pill">{t.common.admin}</span>}</Link>
+            {id !== s.actingAs && c.members.includes(s.actingAs) && c.settings.allowChallenges && (
+              <Link className="btn ghost small" to={`/c/${c.id}/new-challenge?opponent=${id}`}>⚔ {t.community.newChallenge}</Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PointsHistory({ c }: { c: Community }) {
+  const { s, t, tr, lang } = useApp();
+  const rows = s.ledger.filter((e) => e.communityId === c.id && e.memberId === s.actingAs).sort((a, b) => b.at - a.at || Number(b.id.slice(1)) - Number(a.id.slice(1)));
+  return (
+    <section className="stack-sm" aria-labelledby="ph">
+      <div className="row between">
+        <h2 id="ph">{t.pointsPage.title}</h2>
+        <span>{t.pointsPage.balance}: <b><Pts n={balance(s, c.id, s.actingAs)} /></b></span>
+      </div>
+      <p className="small muted">{t.pointsPage.hint}</p>
+      {rows.length === 0 ? (
+        <Empty>{t.pointsPage.empty}</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="board">
+            <thead>
+              <tr>
+                <th scope="col">{t.pointsPage.when}</th>
+                <th scope="col">{t.pointsPage.what}</th>
+                <th scope="col" className="r">{t.pointsPage.amount}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((e) => {
+                const ref = e.ref.type === 'market' ? s.markets[e.ref.id] : e.ref.type === 'challenge' ? s.challenges[e.ref.id] : null;
+                const title = ref ? ('question' in ref ? ref.question : ref.claim) : null;
+                const href = e.ref.type === 'market' ? `/c/${c.id}/m/${e.ref.id}` : e.ref.type === 'challenge' ? `/c/${c.id}/ch/${e.ref.id}` : null;
+                return (
+                  <tr key={e.id}>
+                    <td className="num small">{fmtDate(e.at, lang)}</td>
+                    <td>
+                      <div>{t.pointsPage.kind[e.kind]}</div>
+                      {title && href && <Link to={href} className="small">{tr(title)}</Link>}
+                    </td>
+                    <td className="r num" style={{ color: e.delta > 0 ? 'var(--yes)' : 'var(--no)' }}>{fmtSigned(e.delta, lang)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Settings({ c }: { c: Community }) {
+  const { s, t, run, toast, pending } = useApp();
+  const admin = c.admins.includes(s.actingAs);
+  const [cap, setCap] = useState(String(c.settings.stakeCap));
+  const [win, setWin] = useState(String(c.settings.disputeWindowHours));
+  const [rp, setRp] = useState(c.settings.allowResolverPositions);
+  const [vis, setVis] = useState<Visibility>(c.settings.defaultVisibility);
+  const [ch, setCh] = useState(c.settings.allowChallenges);
+  return (
+    <section className="stack" aria-labelledby="st">
+      <h2 id="st">{t.settings.title}</h2>
+      {!admin && <p className="note">{t.settings.adminOnly}</p>}
+      <form
+        className="card stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run({ type: 'UPDATE_SETTINGS', communityId: c.id, patch: { stakeCap: Number(cap), disputeWindowHours: Number(win), allowResolverPositions: rp, defaultVisibility: vis, allowChallenges: ch } }, t.settings.saved);
+        }}
+      >
+        <fieldset disabled={!admin} className="stack">
+          <div className="field">
+            <label htmlFor="cap">{t.settings.cap}</label>
+            <input id="cap" type="number" inputMode="numeric" min={1} value={cap} onChange={(e) => setCap(e.target.value)} aria-describedby="cap-h" />
+            <span id="cap-h" className="hint">{t.settings.capHint}</span>
+          </div>
+          <div className="field">
+            <label htmlFor="win">{t.settings.window}</label>
+            <input id="win" type="number" inputMode="numeric" min={24} max={72} value={win} onChange={(e) => setWin(e.target.value)} aria-describedby="win-h" />
+            <span id="win-h" className="hint">{t.settings.windowHint}</span>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={rp} onChange={(e) => setRp(e.target.checked)} />
+            <span>{t.settings.resolverPositions}</span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={ch} onChange={(e) => setCh(e.target.checked)} />
+            <span>{t.settings.challenges}</span>
+          </label>
+          <div className="field">
+            <span className="label" id="dv">{t.settings.defaultVisibility}</span>
+            <Seg<Visibility> label={t.settings.defaultVisibility} value={vis} onChange={setVis}
+              options={[{ value: 'open', label: t.visibility.open }, { value: 'hidden', label: t.visibility.hidden[s.proto.hiddenTerm] }]} />
+          </div>
+          {admin && <button type="submit" className="btn" disabled={pending}>{pending ? t.common.saving : t.common.save}</button>}
+        </fieldset>
+      </form>
+      <div className="card stack-sm">
+        <h3>{t.settings.invite}</h3>
+        <div className="row">
+          <code className="mono">https://yapbet.example/#/join/{c.inviteCode}</code>
+          <button type="button" className="btn ghost small" onClick={() => toast('info', t.community.copied)}>{t.community.copy}</button>
+        </div>
+      </div>
+      <div className="card stack-sm">
+        <h3>{t.settings.dataTitle}</h3>
+        <p className="small muted">{t.settings.exportHint}</p>
+        <div className="row">
+          <button type="button" className="btn ghost small" onClick={() => toast('info', t.settings.export)}>{t.settings.export}</button>
+          <button type="button" className="btn danger small" onClick={() => toast('info', t.settings.leaveMock)}>{t.settings.leave}</button>
+        </div>
+      </div>
+    </section>
+  );
+}
