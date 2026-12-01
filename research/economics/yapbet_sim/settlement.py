@@ -64,6 +64,7 @@ class Intent:
     tx: Transfer | None = None
     state: str = "PLANNED"        # PLANNED -> SIGNED -> FINAL   (or REJECTED at planning)
     attempts: int = 0
+    final_at: int | None = None
 
 
 @dataclass
@@ -150,6 +151,7 @@ class Outbox:
                 if ex != it.tx.tx_id and not ex.startswith(f"{it.key}#"):
                     raise LedgerError("nonce consumed by a foreign tx: reserve key compromised?")
                 it.state = "FINAL"
+                it.final_at = now
             elif self.chain.time_ms > it.tx.expires_at_ms:
                 self._sign(it, now)                     # same intent, same nonce, fresh window
         # 2. bind planned intents to nonces (persist first), then sign
@@ -253,3 +255,64 @@ def run_payout_scenario(seed: int, n_payouts: int, drop_prob: float, max_delay_m
         "nonce_final": chain.nonces.get("reserve", 0),
         "minutes": now // 60_000,
     }
+
+
+def run_queue_scenario(seed: int, n_markets: int, per_market_escrow: bool, drop_prob: float,
+                       max_delay_ms: int, restart_prob: float, max_winners: int = 10,
+                       interval_ms: int = 1_800_000, tick_ms: int = 60_000, ticks: int = 6000) -> dict:
+    """Settle `n_markets` markets (1..max_winners on-chain payouts each, one every `interval_ms`) either from
+    one shared escrow address (one nonce queue) or from one escrow address per market (independent queues).
+    Returns per-market latency from settlement to the last final payout and the time markets stay
+    partially paid (some winners final, others pending)."""
+    rng = random.Random(seed)
+    chain = Chain()
+    markets = []
+    for m in range(n_markets):
+        w = rng.randint(1, max_winners)
+        pays = [(f"u{m}_{i}", rng.randint(1, 30) * 1_000_000) for i in range(w)]
+        for addr, _ in pays:
+            chain.credit_genesis(addr, 1)
+        markets.append(pays)
+    senders = [f"escrow{m}" for m in range(n_markets)] if per_market_escrow else ["escrow"]
+    for m, pays in enumerate(markets):
+        need = sum(a for _, a in pays) + 1_000 * len(pays)
+        chain.credit_genesis(senders[m] if per_market_escrow else "escrow", need)
+    net = Network(chain, random.Random(seed + 7), drop_prob, max_delay_ms)
+    boxes = {s_: Outbox(chain, s_) for s_ in senders}
+    planned_at = {}
+    now = 0
+    for _ in range(ticks):
+        now += tick_ms
+        for m, pays in enumerate(markets):
+            if m not in planned_at and now >= m * interval_ms:
+                ob = boxes[senders[m] if per_market_escrow else "escrow"]
+                for addr, amt in pays:
+                    ob.plan((m, addr), addr, amt)
+                planned_at[m] = now
+        for ob in boxes.values():
+            ob.step(net, now)
+        if rng.random() < restart_prob:
+            net.restart()
+        net.produce_block(now)
+        if len(planned_at) == n_markets and not any(ob.unfinished() for ob in boxes.values()) \
+                and not net.pending:
+            break
+    lat, partial = [], []
+    unfinished = 0
+    for m, pays in enumerate(markets):
+        ob = boxes[senders[m] if per_market_escrow else "escrow"]
+        fins = [ob.intents[(m, a)].final_at for a, _ in pays]
+        if any(f is None for f in fins):
+            unfinished += 1
+            continue
+        lat.append((max(fins) - planned_at[m]) / 60_000)
+        partial.append((max(fins) - min(fins)) / 60_000)
+    lat.sort()
+    partial.sort()
+    p95 = lambda v: v[min(len(v) - 1, int(0.95 * len(v)))] if v else None
+    paid_twice = sum(1 for k in (k for ob in boxes.values() for k in ob.intents)
+                     if paid_count(chain, senders[k[0]] if per_market_escrow else "escrow", k) > 1)
+    return {"latency_mean_min": sum(lat) / len(lat) if lat else None, "latency_p95_min": p95(lat),
+            "partial_mean_min": sum(partial) / len(partial) if partial else None,
+            "partial_p95_min": p95(partial), "unfinished_markets": unfinished, "paid_twice": paid_twice,
+            "escrow_addresses": len(senders)}

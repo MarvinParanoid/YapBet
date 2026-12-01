@@ -12,6 +12,7 @@ import random
 from dataclasses import dataclass, field
 
 from .chain import TESTNET2
+from .mechanisms.challenge import ChallengeMarket
 from .mechanisms.clob import SHARE_YIP, CLOBMarket
 from .mechanisms.cpmm import CPMMMarket
 from .mechanisms.fixed_odds import FixedOddsMarket
@@ -21,7 +22,8 @@ from .mechanisms.wagering import brier, log_score, to_bps, wswm_payouts
 from .model import YAP, Agent, Event, PopulationConfig, full_posterior, make_event, make_population
 from .rng import rng_for
 
-MECHANISMS = ("parimutuel", "parimutuel_sealed", "lmsr", "cpmm", "clob", "fixed_odds", "wswm", "scoring")
+MECHANISMS = ("parimutuel", "parimutuel_sealed", "lmsr", "cpmm", "clob", "fixed_odds", "wswm", "scoring",
+              "challenge", "parimutuel_seeded")
 
 
 @dataclass
@@ -34,6 +36,8 @@ class MechParams:
     odds_overround_bps: int = 500
     odds_liability_cap_yap: int | None = None
     trade_threshold: float = 0.02
+    seed_yap_per_outcome: float = 1.0       # operator-seeded pool
+    challenge_margin: float = 0.05          # proposer shades its probability toward the taker
 
 
 class Adapter:
@@ -353,6 +357,86 @@ class Wagering(Adapter):
         return 0, 0
 
 
+class SeededParimutuel(Parimutuel):
+    """Operator-funded liquidity in pool form: the operator stakes `seed` on every outcome at open.
+    No-winner and no-losing-stake voids disappear; the operator's loss is bounded by (K-1)*seed."""
+
+    def __init__(self, ev, mp):
+        super().__init__(ev, mp)
+        self.seed = int(mp.seed_yap_per_outcome * YAP)
+        for k in range(ev.k):
+            self.m.place("__operator__", k, self.seed, 0.0)
+
+    def settle(self):
+        st = self.m.settle(self.ev.outcome)
+        op_back = st.payouts.get("__operator__", 0)
+        for aid, v in sorted(st.payouts.items()):
+            if aid != "__operator__":
+                self._pay_out(aid, v)
+        self.extra["void"] = st.status == "VOID"
+        self.extra["reason"] = st.reason
+        return st.rake + st.residual_to_operator + op_back - self.seed * self.ev.k, self.seed * self.ev.k
+
+
+class Challenge(Adapter):
+    """First actor proposes a challenge on its most-likely outcome; later actors may accept."""
+
+    def __init__(self, ev, mp):
+        super().__init__(ev, mp)
+        self.m = ChallengeMarket()
+
+    def forecast(self):
+        q = self.m.implied_q
+        if q is None:
+            return None
+        k, rest = self.m.outcome, [p for j, p in enumerate(self.ev.prior) if j != self.m.outcome]
+        s = sum(rest) or 1.0
+        return [q if j == k else (1 - q) * self.ev.prior[j] / s for j in range(self.ev.k)]
+
+    def act(self, a, belief, t, rng):
+        kk = self.ev.k
+        if self.m.proposer is None:
+            k = _choose(a, belief, list(self.ev.prior), rng, kk)
+            if k is None:
+                k = max(range(kk), key=lambda j: (belief[j], -j))
+            q = belief[k] if a.kind != "random" else rng.uniform(0.3, 0.9)
+            q = min(max(q - self.mp.challenge_margin, 0.05), 0.95)
+            stake = self.budget(a)
+            if stake < 1:
+                return
+            c = max(1, int(stake * (1 - q) / q))
+            if self.m.propose(a.aid, k, stake, c, t) == "OK":
+                self._pay_in(a.aid, stake)
+                self.actions += 1
+            return
+        if a.aid == self.m.proposer or self.m.filled >= self.m.c:
+            return
+        k, q = self.m.outcome, self.m.implied_q
+        if a.kind == "random":
+            take = rng.random() < 0.5
+        elif a.kind == "coordinated":
+            take = a.target != k
+        elif a.kind == "crowd":
+            take = False                       # nobody to follow but the proposer
+        elif a.kind == "contrarian":
+            take = True
+        else:
+            take = belief[k] < q
+        if take:
+            x = self.m.accept(a.aid, self.budget(a), t)
+            self._pay_in(a.aid, x)
+            self.actions += x > 0
+
+    def settle(self):
+        status, pay = self.m.settle(self.ev.outcome)
+        for aid, v in sorted(pay.items()):
+            self._pay_out(aid, v)
+        self.extra["void"] = status != "SETTLED"
+        self.extra["reason"] = status
+        self.extra["takers"] = len(self.m.fills)
+        return 0, 0
+
+
 def make_adapter(name: str, ev: Event, mp: MechParams) -> Adapter:
     return {
         "parimutuel": lambda: Parimutuel(ev, mp),
@@ -363,6 +447,8 @@ def make_adapter(name: str, ev: Event, mp: MechParams) -> Adapter:
         "fixed_odds": lambda: FixedOdds(ev, mp),
         "wswm": lambda: Wagering(ev, mp, staked=True),
         "scoring": lambda: Wagering(ev, mp, staked=False),
+        "challenge": lambda: Challenge(ev, mp),
+        "parimutuel_seeded": lambda: SeededParimutuel(ev, mp),
     }[name]()
 
 
@@ -438,6 +524,10 @@ def run_market(cfg: MarketConfig, seed: int, market_index: int) -> dict:
         "bankroll_by_kind": {k: sum(by_id[a].bankroll for a in by_id if by_id[a].kind == k)
                              for k in sorted(by_kind)},
         "tx_I1": ad.tx_in + ad.tx_out,
+        "tx_in": ad.tx_in, "tx_out": ad.tx_out,
+        "stakers": sum(1 for v in ad.spent.values() if v > 0),
+        "n_nonzero_profit": sum(1 for v in profits.values() if v != 0),
+        "any_report": bool(getattr(ad, "reports", None)) or ad.actions > 0,
         "fees_I1": (ad.tx_in + ad.tx_out) * fee,
         "fees_I2": 2 * (fee + 1),          # two anchoring Burn{1 yip} txs per market (open, settle)
         "extra": {k: v for k, v in ad.extra.items() if k != "scores"},
