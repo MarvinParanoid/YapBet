@@ -71,13 +71,13 @@ Recorded for subsequent milestones; they do not start any work.
 | ID | Decision | Status | Needed by |
 |---|---|---|---|
 | D1 | Product direction | **APPROVED** 2026-12-01 | — |
-| D2 | Wallet requirement for core use | OPEN (follows D3) | M0.3 |
-| D3 | Chain integration model | **DEFERRED** to M0.3 (I0 approved for validation; I3 rejected) | M0.3 |
+| D2 | Wallet requirement for core use | **PROPOSED (M0.3)**: no wallet for play; external wallet only for the S3 exit | M0.4 |
+| D3 | Chain integration model | **PROPOSED (M0.3)**: H1 — reserve-backed play ledger + self-custody exit, staged S0–S4 (I3 excluded) | M0.4 |
 | D4 | Prototype and alpha before the YapChain SDK | **APPROVED** 2026-12-01 | — |
-| D5 | Login methods | OPEN | M0.4 |
+| D5 | Login methods | **PROPOSED (M0.3)**: email magic link + optional passkey login; Telegram later | M0.4 |
 | D6 | Markets about community members | **APPROVED** 2026-12-01 (category list: OPEN detail) | — |
-| D7 | Default resolution and dispute process | OPEN | M1.0 |
-| D8 | Market visibility modes | **DEFERRED** to M0.3/M0.4 (Open, Anonymous, Blind to be explored) | M0.4 |
+| D7 | Default resolution and dispute process | **PROPOSED (M0.3)**: see resolution-and-disputes §7 | M1.0 |
+| D8 | Market visibility modes | **PROPOSED (M0.3)**: Open + interface-level Anonymous in MVP; Blind later | M0.4 |
 | D9 | Data retention and deletion | OPEN | M0.4 |
 | D10 | Languages | **CLARIFIED**: RU and EN are the initial candidates | M1.0 |
 | D11 | First chat platform | **CLARIFIED**: Telegram is the first candidate, not an alpha dependency | M2.1 |
@@ -85,6 +85,18 @@ Recorded for subsequent milestones; they do not start any work.
 | D13 | Yapped integration scope | **DEFERRED** (owner, 2026-12-01) | later |
 | D14 | Minimum age and eligibility | **APPROVED** 2026-12-01: adult-only (exact age threshold subject to legal review) | — |
 | D15 | Market mechanism, starting balances, seasons vs balances | **APPROVED** (mechanism and 1 000-point prototype allowance per baseline; seasons vs balances open) | — |
+| D16 | Architecture style | **PROPOSED (M0.3)**: modular monolith + one chain-gateway process | M0.4 |
+| D17 | Technology stack | **PROPOSED (M0.3)**: PostgreSQL, Python/FastAPI, React/TS PWA; alternative TS full stack | M0.4 |
+| D18 | Reserve key and withdrawal-limit policy | **PROPOSED (M0.3)** | S2 |
+| D19 | Wallet approach and YapWallet relationship | **PROPOSED (M0.3)**: YapWallet independent; YapBet integrates by address | S3 |
+| D20 | Source of YAP for allowances and the operator fee float | OPEN (owner/economics) | S1/S2 |
+| D21 | Request an incoming-transfer history interface from YapChain | OPEN (owner; no roadmap change made) | S3 |
+| D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.3)** | M1.0 |
+| D23 | Minimum verification mechanism and anchoring | **PROPOSED (M0.3)** | M1.0 / S1 |
+| D24 | Balance scope | **PROPOSED (M0.3)**: points per community, YAP per user | M1.0 |
+| D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S3 |
+| D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
+| D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
 
 ## Details
 
@@ -99,7 +111,12 @@ Recorded for subsequent milestones; they do not start any work.
   retention is a hypothesis to validate (A3, A6). C's verifiability depends on D3.
 - Dependencies: none. Unblocks M0.2.
 
-### D2 — Wallet requirement for core use — OPEN
+### D2 — Wallet requirement for core use — PROPOSED (M0.3)
+
+- M0.3 proposal: no wallet in S0–S2 (play needs none); passkeys only for login; S3 supports external
+  user-controlled wallets for deposits and withdrawals ([wallet design §6](../architecture/wallet-design.md#6-recommended-wallet-approach)).
+
+M0.1 text:
 
 - Options: (a) external wallet required for every prediction (I1) · (b) embedded wallet created automatically
   with user-controlled keys (I4) · (c) no wallet; in-app balance only (I0/I2) · (d) no wallet to start, optional
@@ -109,7 +126,15 @@ Recorded for subsequent milestones; they do not start any work.
   to join and make a first prediction.
 - Dependencies: D3, A2, client-side SDK availability (for b).
 
-### D3 — Chain integration model — DEFERRED to M0.3
+### D3 — Chain integration model — PROPOSED (M0.3)
+
+- M0.3 recommendation: **H1** — reserve-backed internal ledger for play, self-custody exit, public reserve,
+  daily anchoring; stages S0 points → S1 anchoring → S2 YAP communities → S3 exit → S4 optional research;
+  points never migrated ([chain integration §5](../architecture/chain-integration.md#5-recommendation-and-staged-path),
+  ADR-0004). Rejected as production direction: I1 (onboarding), I4 (privacy, per-member surcharge, key
+  custody in a web page), I2 alone (no exit), H2. I3 excluded by the owner.
+
+M0.1 text:
 
 - Options: **I0** off-chain points · **I1** external wallet per prediction · **I2** backed custodial ledger ·
   **I3** operator-held user keys · **I4** wallet-native with embedded client-side wallet · hybrids
@@ -128,7 +153,12 @@ Recorded for subsequent milestones; they do not start any work.
   monetary value** of points.
 - Dependencies: none. Consequence: alpha copy says "points"; no "migrates to YAP later" statements.
 
-### D5 — Login methods — OPEN
+### D5 — Login methods — PROPOSED (M0.3)
+
+- M0.3 proposal: email magic link + optional passkeys (WebAuthn) as **login only**; Telegram Login later; step-up
+  re-authentication for withdrawals ([system design §5](../architecture/system-design.md#5-authentication-and-authorization)).
+
+M0.1 text:
 
 - Options: email magic link · Telegram Login · Discord OAuth · Google / Microsoft OAuth · passkeys.
 - Recommendation: email magic link + Telegram Login for the alpha; evaluate passkeys together with I4 (D3).
@@ -143,7 +173,13 @@ Recorded for subsequent milestones; they do not start any work.
   [product risks §8](product-risks.md#8-harassment-and-sensitive-personal-markets) for owner confirmation.
 - Dependencies: none; legal review item 10 (operator liability).
 
-### D7 — Default resolution and dispute process — OPEN
+### D7 — Default resolution and dispute process — PROPOSED (M0.3)
+
+- M0.3 proposal: [resolution and disputes §7](../architecture/resolution-and-disputes.md#7-defaults-proposed-for-the-mvp-d7):
+  position-based reviewer eligibility; named reviewer → eligible admin → eligible-member vote → event void;
+  48 h window; no appeals; operator correction only for bugs or proven fraud.
+
+M0.1 text:
 
 - Options: resolver = creator / designated member / admin / community vote; dispute window 24 h / 48 h / 72 h /
   community-configurable; dispute decided by admins other than the resolver / vote of non-participants /
@@ -153,7 +189,14 @@ Recorded for subsequent milestones; they do not start any work.
   cancel-and-refund as a first-class outcome.
 - Dependencies: D15 (refund and cancellation semantics depend on the mechanism).
 
-### D8 — Market visibility modes — DEFERRED to M0.3/M0.4
+### D8 — Market visibility modes — PROPOSED (M0.3)
+
+- M0.3 proposal: Open (default) and interface-level Anonymous (communities ≥ 4 members, aggregates after ≥ 3
+  predictors, coarsened, batched) in the MVP; Blind and cryptographic techniques later
+  ([privacy model](../architecture/privacy-model.md), ADR-0009). Two-person challenges are always named between
+  the parties.
+
+Earlier text:
 
 - Modes to explore (owner, 2026-12-01): **Open** (identities and predictions visible within the community) ·
   **Anonymous** (aggregate information visible, participant identities hidden in the interface) · **Blind**
@@ -216,3 +259,62 @@ M0.1 text, kept for history:
   probability-only forecasts scored with a proper scoring rule.
 - Status: **undecided; M0.1 makes no recommendation.**
 - Dependencies: D1; inputs in [research/economics](../../research/economics/README.md).
+
+## M0.3 architecture decisions (proposed 2026-12-01)
+
+Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
+
+### D16 — Architecture style — PROPOSED
+- Options: modular monolith · small service-oriented architecture.
+- Recommendation: modular monolith with one chain-gateway process (ADR-0002). Depends on: —.
+
+### D17 — Technology stack — PROPOSED (owner choice)
+- Options: Python/FastAPI · Python/Django · TypeScript full stack (Next.js + Prisma) · Go; PostgreSQL in all.
+- Recommendation: PostgreSQL + Python/FastAPI/SQLAlchemy/Alembic + React/TypeScript/Vite PWA + Caddy (ADR-0003);
+  main alternative TypeScript full stack. Depends on: D16.
+
+### D18 — Reserve key and withdrawal-limit policy — PROPOSED
+- Proposal: hot/cold/anchor addresses; hot balance cap (≤ 5 % of liabilities or fixed); per-user and daily
+  withdrawal limits enforced by the gateway; cooling-off for new withdrawal addresses; gateway key unlock method
+  (unattended vs manual) is an owner trade-off. Depends on: D3.
+
+### D19 — Wallet approach and YapWallet relationship — PROPOSED
+- Options: YapWallet independent first · YapBet as first embedded consumer.
+- Recommendation: YapWallet independent; YapBet integrates by address and memo deposit codes; embedded wallet only
+  as S4 research, preferably owned by YapWallet; no roadmap change (ADR-0005). Depends on: D3.
+
+### D20 — Source of YAP for allowances and fee float — OPEN
+- Options: faucet allocation · treasury grant (YapChain governance) · owner's YAP · no allowances (deposits only).
+- No recommendation from M0.3 (economic/ecosystem decision). Needed by S1 (anchor fees, small) and S2.
+
+### D21 — YapChain interface request — OPEN
+- Need: per-address incoming-transfer history with memo (deposit attribution, S3). Today only block scanning via
+  CometBFT RPC. Options: request it for the M2.8.5/M2.9 interface · rely on block scanning · use YapScan.
+- Recommendation: raise it with the YapChain owner; no YapChain roadmap change made here.
+
+### D22 — Two-person challenge disagreement — PROPOSED
+- Proposal: mutual confirmation; optional arbiter agreed at acceptance; otherwise a jointly accepted eligible
+  member; otherwise event void (ADR-0010).
+
+### D23 — Minimum verification mechanism — PROPOSED
+- Proposal: MVP signed receipts + per-community hash-chained log with signed heads + commitments C1–C5 + export +
+  open verification tool; S1 daily anchor (`Burn{1 yip}` with memo) (ADR-0008).
+
+### D24 — Balance scope — PROPOSED
+- Options: per community · per user global · both.
+- Proposal: points per user per community; YAP per user globally (ADR-0006).
+
+### D25 — Account-creation surcharge payer (from D-M7) — PROPOSED
+- Under H1 the surcharge never arises in play; on a withdrawal to a never-funded address it is deducted from the
+  withdrawal and shown before confirmation. (Under I4 it would be unavoidable per member.)
+
+### D26 — Residual obligations and shutdown — PROPOSED, owner choices open
+- Proposal: balances ≥ fee + 1 yip always withdrawable; at shutdown ≥ 90 days' notice and the operator pays the
+  network fee of each member's final withdrawal. Open: treatment of unclaimed balances after the window (keep
+  claimable / return to last deposit sender / burn) and of insolvency (top-up vs pro rata).
+
+### D27 — YAP communities vs points communities — OPEN
+- Options: new YAP communities · new YAP seasons inside existing communities (asset fixed per season).
+- Constraint: no balance migration either way (D4).
+- If seasons are chosen, ADR-0006's "asset fixed per community" becomes "asset fixed per season".
+
