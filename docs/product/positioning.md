@@ -12,8 +12,9 @@ Evidence references point to [competitive landscape](../research/competitive-lan
 
 - **Audience:** existing small groups — teams, friends, hobby and gaming communities — that already argue in a chat.
 - **Core loop:** disagreement in chat → market in a minute → friends predict → resolver settles → digest and bragging rights.
-- **Differentiation:** private-first (Polymarket and Kalshi have no private groups; Manifold's private
-  groups saw low usage and were deprioritised — CL §4); user-created local questions that no public venue
+- **Differentiation:** private-first (Polymarket and Kalshi have no private groups; Manifold deprecated
+  private groups in 2023 after a bug exposed private-market data, and Metaculus deprecated private
+  questions — CL §3–4); user-created local questions that no public venue
   would list; resolution by people the group trusts, with procedure (dispute window, evidence) borrowed
   from public markets.
 - **Closest analogues:** Twitch Channel Points predictions (host-resolved play money in a trusted
@@ -84,7 +85,7 @@ effects dependence", "privacy requirements" and "operational burden", ●●● 
 ## 3. Observations
 
 - A is the only alternative where the **gap is visible in the evidence**: the big venues are public and
-  operator-listed; play-money communities exist but private groups were deprioritised; the social bots
+  operator-listed; the play-money and forecasting platforms withdrew private groups and questions; the social bots
   that exist are hobby-grade.
 - B's strongest element — calibration as a long-term reason to stay — is cheap to add to A and is what
   most clearly distinguishes YapBet from gambling-style "bet with friends" apps.
