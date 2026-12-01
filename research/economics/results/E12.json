@@ -1,0 +1,71 @@
+{
+ "id": "E12",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "p_better_brier_vis0.5_vs_vis0.1_by_questions": {
+   "5": 0.675,
+   "10": 0.65,
+   "20": 0.7533333333333333,
+   "40": 0.7916666666666666,
+   "80": 0.895,
+   "160": 0.9733333333333334
+  },
+  "seasons_n30_m40": {
+   "brier": {
+    "farmer_percentile": 0.9413793103448277,
+    "random_percentile": 0.0396934865900383,
+    "ranked": 30.0,
+    "spearman_skill": 0.1835128205128205,
+    "top_is_farmer": 0.6766666666666666
+   },
+   "brier_min10": {
+    "farmer_percentile": 0.9477777871584744,
+    "random_percentile": 0.03972701359942739,
+    "ranked": 28.233333333333334,
+    "spearman_skill": 0.1932562347824025,
+    "top_is_farmer": 0.7
+   },
+   "log": {
+    "farmer_percentile": 0.9226436781609195,
+    "random_percentile": 0.03984674329501915,
+    "ranked": 30.0,
+    "spearman_skill": 0.1923128205128205,
+    "top_is_farmer": 0.67
+   },
+   "peer": {
+    "farmer_percentile": 0.6444827586206896,
+    "random_percentile": 0.038199233716475094,
+    "ranked": 30.0,
+    "spearman_skill": 0.321474358974359,
+    "top_is_farmer": 0.016666666666666666
+   },
+   "profit": {
+    "farmer_percentile": 0.6359770114942529,
+    "random_percentile": 0.5060153256704981,
+    "ranked": 30.0,
+    "spearman_skill": 0.289418178567291,
+    "top_is_farmer": 0.0
+   },
+   "skill_vs_prior": {
+    "farmer_percentile": 0.35931034482758617,
+    "random_percentile": 0.038773946360153244,
+    "ranked": 30.0,
+    "spearman_skill": 0.3084282051282051,
+    "top_is_farmer": 0.0
+   }
+  }
+ },
+ "title": "Reputation leaderboards"
+}

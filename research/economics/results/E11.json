@@ -1,0 +1,43 @@
+{
+ "id": "E11",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "lmsr/ceil_rounding_gain_to_maker": {
+   "markets": 1000,
+   "max_yip": 5.288,
+   "mean_yip": 3.019
+  },
+  "parimutuel/realistic_0.1-50YAP": {
+   "max_residual_yip": 12,
+   "mean_residual_yip": 2.706,
+   "mean_winners": 5.51,
+   "settlements": 18614,
+   "share_with_residual": 0.8869
+  },
+  "parimutuel/tiny_stakes_1-100yip": {
+   "max_residual_yip": 15,
+   "mean_residual_yip": 2.663,
+   "mean_winners": 5.49,
+   "settlements": 18615,
+   "share_with_residual": 0.8755
+  },
+  "wswm/realistic": {
+   "max_residual_yip": 19,
+   "mean_residual_before_distribution_yip": 8.034,
+   "settlements": 5000
+  }
+ },
+ "title": "Rounding residuals"
+}

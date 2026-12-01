@@ -1,0 +1,157 @@
+{
+ "id": "E10",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "naive/clean": {
+   "conserved_all": true,
+   "horizon_hours": 10,
+   "mean_minutes_to_finish": 2.0,
+   "mean_signatures_per_payout": 1.0,
+   "overpaid_yap_total": 0.0,
+   "runs": 50,
+   "runs_all_exactly_once": 50,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  },
+  "naive/crashes+restarts": {
+   "conserved_all": true,
+   "horizon_hours": 10,
+   "mean_minutes_to_finish": 600.0,
+   "mean_signatures_per_payout": 178.468,
+   "overpaid_yap_total": 0.0,
+   "runs": 50,
+   "runs_all_exactly_once": 0,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 50
+  },
+  "naive/delays<=15min": {
+   "conserved_all": true,
+   "horizon_hours": 10,
+   "mean_minutes_to_finish": 600.0,
+   "mean_signatures_per_payout": 190.283,
+   "overpaid_yap_total": 0.0,
+   "runs": 50,
+   "runs_all_exactly_once": 0,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 50
+  },
+  "naive/drops": {
+   "conserved_all": true,
+   "horizon_hours": 10,
+   "mean_minutes_to_finish": 600.0,
+   "mean_signatures_per_payout": 176.12,
+   "overpaid_yap_total": 0.0,
+   "runs": 50,
+   "runs_all_exactly_once": 0,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 50
+  },
+  "naive/hostile": {
+   "conserved_all": true,
+   "horizon_hours": 10,
+   "mean_minutes_to_finish": 600.0,
+   "mean_signatures_per_payout": 199.47,
+   "overpaid_yap_total": 0.0,
+   "runs": 50,
+   "runs_all_exactly_once": 0,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 50
+  },
+  "naive/short_delays<=5min": {
+   "conserved_all": true,
+   "horizon_hours": 10,
+   "mean_minutes_to_finish": 9.0,
+   "mean_signatures_per_payout": 1.976,
+   "overpaid_yap_total": 36073.0,
+   "runs": 50,
+   "runs_all_exactly_once": 0,
+   "runs_with_double_payment": 50,
+   "runs_with_unpaid": 0
+  },
+  "nonce_bound/clean": {
+   "conserved_all": true,
+   "horizon_hours": 50,
+   "mean_minutes_to_finish": 2.0,
+   "mean_signatures_per_payout": 1.0,
+   "overpaid_yap_total": 0.0,
+   "runs": 200,
+   "runs_all_exactly_once": 200,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  },
+  "nonce_bound/crashes+restarts": {
+   "conserved_all": true,
+   "horizon_hours": 50,
+   "mean_minutes_to_finish": 16.0,
+   "mean_signatures_per_payout": 1.293,
+   "overpaid_yap_total": 0.0,
+   "runs": 200,
+   "runs_all_exactly_once": 200,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  },
+  "nonce_bound/delays<=15min": {
+   "conserved_all": true,
+   "horizon_hours": 50,
+   "mean_minutes_to_finish": 26.4,
+   "mean_signatures_per_payout": 1.095,
+   "overpaid_yap_total": 0.0,
+   "runs": 200,
+   "runs_all_exactly_once": 200,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  },
+  "nonce_bound/drops": {
+   "conserved_all": true,
+   "horizon_hours": 50,
+   "mean_minutes_to_finish": 4.1,
+   "mean_signatures_per_payout": 1.0,
+   "overpaid_yap_total": 0.0,
+   "runs": 200,
+   "runs_all_exactly_once": 200,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  },
+  "nonce_bound/hostile": {
+   "conserved_all": true,
+   "horizon_hours": 50,
+   "mean_minutes_to_finish": 973.2,
+   "mean_signatures_per_payout": 42.816,
+   "overpaid_yap_total": 0.0,
+   "runs": 200,
+   "runs_all_exactly_once": 200,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  },
+  "nonce_bound/insolvent_reserve": {
+   "mean_unpaid": 22.46,
+   "note": "queue stalls at the first unaffordable payout (nonces are sequential); no overpayment",
+   "runs": 200,
+   "runs_with_double_payment": 0
+  },
+  "nonce_bound/short_delays<=5min": {
+   "conserved_all": true,
+   "horizon_hours": 50,
+   "mean_minutes_to_finish": 10.6,
+   "mean_signatures_per_payout": 1.0,
+   "overpaid_yap_total": 0.0,
+   "runs": 200,
+   "runs_all_exactly_once": 200,
+   "runs_with_double_payment": 0,
+   "runs_with_unpaid": 0
+  }
+ },
+ "title": "Payout exactly-once under faults"
+}

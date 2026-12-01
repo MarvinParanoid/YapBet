@@ -1,0 +1,271 @@
+{
+ "id": "E1b",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "clob/n=10/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1943,
+   "brier_ci95": 0.0153,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=10/actions=3": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1628,
+   "brier_ci95": 0.0164,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=30/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1599,
+   "brier_ci95": 0.0155,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=30/actions=3": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1489,
+   "brier_ci95": 0.0167,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "cpmm/n=10/actions=1": {
+   "actions_per_participant": 0.865,
+   "brier": 0.1661,
+   "brier_ci95": 0.0159,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -9.476,
+   "void_rate": 0.0
+  },
+  "cpmm/n=10/actions=3": {
+   "actions_per_participant": 2.5273,
+   "brier": 0.148,
+   "brier_ci95": 0.0177,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -12.61,
+   "void_rate": 0.0
+  },
+  "cpmm/n=30/actions=1": {
+   "actions_per_participant": 0.8436,
+   "brier": 0.1457,
+   "brier_ci95": 0.0165,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -12.402,
+   "void_rate": 0.0
+  },
+  "cpmm/n=30/actions=3": {
+   "actions_per_participant": 2.4807,
+   "brier": 0.1391,
+   "brier_ci95": 0.0177,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -13.738,
+   "void_rate": 0.0
+  },
+  "lmsr/n=10/actions=1": {
+   "actions_per_participant": 0.8687,
+   "brier": 0.1631,
+   "brier_ci95": 0.016,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -9.488,
+   "void_rate": 0.0
+  },
+  "lmsr/n=10/actions=3": {
+   "actions_per_participant": 2.5033,
+   "brier": 0.1478,
+   "brier_ci95": 0.0183,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -11.696,
+   "void_rate": 0.0
+  },
+  "lmsr/n=30/actions=1": {
+   "actions_per_participant": 0.8388,
+   "brier": 0.1436,
+   "brier_ci95": 0.0167,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -11.964,
+   "void_rate": 0.0
+  },
+  "lmsr/n=30/actions=3": {
+   "actions_per_participant": 2.4671,
+   "brier": 0.1414,
+   "brier_ci95": 0.0179,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": -12.396,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=10/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.166,
+   "brier_ci95": 0.0166,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=10/actions=3": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1716,
+   "brier_ci95": 0.0163,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=30/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1552,
+   "brier_ci95": 0.014,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=30/actions=3": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1641,
+   "brier_ci95": 0.015,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel_sealed/n=10/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1701,
+   "brier_ci95": 0.0246,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.01
+  },
+  "parimutuel_sealed/n=10/actions=3": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1756,
+   "brier_ci95": 0.0262,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0167
+  },
+  "parimutuel_sealed/n=30/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.153,
+   "brier_ci95": 0.0222,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel_sealed/n=30/actions=3": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1694,
+   "brier_ci95": 0.026,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "scoring/n=10/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1633,
+   "brier_ci95": 0.0159,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "scoring/n=10/actions=3": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1526,
+   "brier_ci95": 0.0152,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "scoring/n=30/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1601,
+   "brier_ci95": 0.0147,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "scoring/n=30/actions=3": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1506,
+   "brier_ci95": 0.0146,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=10/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1618,
+   "brier_ci95": 0.016,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=10/actions=3": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1539,
+   "brier_ci95": 0.0153,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=30/actions=1": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1592,
+   "brier_ci95": 0.0147,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=30/actions=3": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1516,
+   "brier_ci95": 0.0146,
+   "brier_full_info": 0.1123,
+   "brier_prior": 0.1871,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  }
+ },
+ "title": "Equal-opportunity control for E1"
+}

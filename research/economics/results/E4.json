@@ -1,0 +1,154 @@
+{
+ "id": "E4",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "cpmm/late_window=0.02": {
+   "brier": 0.157,
+   "profit_per_agent_yap": {
+    "crowd": -0.948,
+    "informed": 4.538,
+    "late": 1.155,
+    "random": -3.451
+   }
+  },
+  "cpmm/late_window=0.1": {
+   "brier": 0.1562,
+   "profit_per_agent_yap": {
+    "crowd": -0.797,
+    "informed": 4.417,
+    "late": 1.304,
+    "random": -3.5
+   }
+  },
+  "cpmm/late_window=0.3": {
+   "brier": 0.1584,
+   "profit_per_agent_yap": {
+    "crowd": -0.793,
+    "informed": 4.162,
+    "late": 1.728,
+    "random": -3.656
+   }
+  },
+  "lmsr/late_window=0.02": {
+   "brier": 0.1565,
+   "profit_per_agent_yap": {
+    "crowd": -1.155,
+    "informed": 4.765,
+    "late": 0.842,
+    "random": -3.847
+   }
+  },
+  "lmsr/late_window=0.1": {
+   "brier": 0.1562,
+   "profit_per_agent_yap": {
+    "crowd": -1.021,
+    "informed": 4.577,
+    "late": 1.171,
+    "random": -3.928
+   }
+  },
+  "lmsr/late_window=0.3": {
+   "brier": 0.1578,
+   "profit_per_agent_yap": {
+    "crowd": -0.873,
+    "informed": 4.204,
+    "late": 1.712,
+    "random": -3.997
+   }
+  },
+  "parimutuel/late_window=0.02": {
+   "brier": 0.1638,
+   "profit_per_agent_yap": {
+    "crowd": -0.633,
+    "informed": 0.485,
+    "late": 1.024,
+    "random": -1.361
+   }
+  },
+  "parimutuel/late_window=0.1": {
+   "brier": 0.1652,
+   "profit_per_agent_yap": {
+    "crowd": -0.598,
+    "informed": 0.508,
+    "late": 0.909,
+    "random": -1.326
+   }
+  },
+  "parimutuel/late_window=0.3": {
+   "brier": 0.1663,
+   "profit_per_agent_yap": {
+    "crowd": -0.562,
+    "informed": 0.551,
+    "late": 0.76,
+    "random": -1.301
+   }
+  },
+  "parimutuel_sealed/late_window=0.02": {
+   "brier": 0.1812,
+   "profit_per_agent_yap": {
+    "crowd": -1.116,
+    "informed": 0.037,
+    "late": 1.158,
+    "random": -0.117
+   }
+  },
+  "parimutuel_sealed/late_window=0.1": {
+   "brier": 0.1819,
+   "profit_per_agent_yap": {
+    "crowd": -1.092,
+    "informed": 0.06,
+    "late": 1.058,
+    "random": -0.088
+   }
+  },
+  "parimutuel_sealed/late_window=0.3": {
+   "brier": 0.1837,
+   "profit_per_agent_yap": {
+    "crowd": -1.072,
+    "informed": 0.099,
+    "late": 0.917,
+    "random": -0.043
+   }
+  },
+  "wswm/late_window=0.02": {
+   "brier": 0.172,
+   "profit_per_agent_yap": {
+    "crowd": 0.073,
+    "informed": 0.249,
+    "late": 0.454,
+    "random": -1.024
+   }
+  },
+  "wswm/late_window=0.1": {
+   "brier": 0.1728,
+   "profit_per_agent_yap": {
+    "crowd": 0.077,
+    "informed": 0.253,
+    "late": 0.436,
+    "random": -1.019
+   }
+  },
+  "wswm/late_window=0.3": {
+   "brier": 0.1744,
+   "profit_per_agent_yap": {
+    "crowd": 0.087,
+    "informed": 0.263,
+    "late": 0.397,
+    "random": -1.01
+   }
+  }
+ },
+ "title": "Late entrants"
+}

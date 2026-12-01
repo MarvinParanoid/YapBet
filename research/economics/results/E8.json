@@ -1,0 +1,379 @@
+{
+ "id": "E8",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "clob/n=10/participation=0.2": {
+   "actions_per_participant": 0.544,
+   "brier": 0.2088,
+   "clob_fill_rate": 0.1662,
+   "defined_rate": 0.4383,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=10/participation=0.5": {
+   "actions_per_participant": 1.3045,
+   "brier": 0.204,
+   "clob_fill_rate": 0.2641,
+   "defined_rate": 0.8483,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=10/participation=1.0": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1638,
+   "clob_fill_rate": 0.3297,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=30/participation=0.2": {
+   "actions_per_participant": 0.5395,
+   "brier": 0.1913,
+   "clob_fill_rate": 0.2619,
+   "defined_rate": 0.8867,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=30/participation=0.5": {
+   "actions_per_participant": 1.3478,
+   "brier": 0.1711,
+   "clob_fill_rate": 0.3339,
+   "defined_rate": 0.9983,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=30/participation=1.0": {
+   "actions_per_participant": 2.7,
+   "brier": 0.1529,
+   "clob_fill_rate": 0.3707,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=5/participation=0.2": {
+   "actions_per_participant": 0.477,
+   "brier": 0.2086,
+   "clob_fill_rate": 0.066,
+   "defined_rate": 0.2467,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=5/participation=0.5": {
+   "actions_per_participant": 1.216,
+   "brier": 0.2224,
+   "clob_fill_rate": 0.1659,
+   "defined_rate": 0.6333,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "clob/n=5/participation=1.0": {
+   "actions_per_participant": 2.4,
+   "brier": 0.2056,
+   "clob_fill_rate": 0.2341,
+   "defined_rate": 0.97,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "cpmm/n=10/participation=0.2": {
+   "actions_per_participant": 0.5085,
+   "brier": 0.2025,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -5.474,
+   "void_rate": 0.0
+  },
+  "cpmm/n=10/participation=0.5": {
+   "actions_per_participant": 1.2172,
+   "brier": 0.1797,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -8.341,
+   "void_rate": 0.0
+  },
+  "cpmm/n=10/participation=1.0": {
+   "actions_per_participant": 2.5225,
+   "brier": 0.1499,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -12.17,
+   "void_rate": 0.0
+  },
+  "cpmm/n=30/participation=0.2": {
+   "actions_per_participant": 0.4997,
+   "brier": 0.1597,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -10.816,
+   "void_rate": 0.0
+  },
+  "cpmm/n=30/participation=0.5": {
+   "actions_per_participant": 1.2456,
+   "brier": 0.1465,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -12.805,
+   "void_rate": 0.0
+  },
+  "cpmm/n=30/participation=1.0": {
+   "actions_per_participant": 2.4849,
+   "brier": 0.1422,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -13.206,
+   "void_rate": 0.0
+  },
+  "cpmm/n=5/participation=0.2": {
+   "actions_per_participant": 0.452,
+   "brier": 0.2303,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -2.096,
+   "void_rate": 0.0
+  },
+  "cpmm/n=5/participation=0.5": {
+   "actions_per_participant": 1.1513,
+   "brier": 0.2039,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -5.16,
+   "void_rate": 0.0
+  },
+  "cpmm/n=5/participation=1.0": {
+   "actions_per_participant": 2.2813,
+   "brier": 0.1741,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -8.893,
+   "void_rate": 0.0
+  },
+  "lmsr/n=10/participation=0.2": {
+   "actions_per_participant": 0.5065,
+   "brier": 0.2013,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -5.362,
+   "void_rate": 0.0
+  },
+  "lmsr/n=10/participation=0.5": {
+   "actions_per_participant": 1.2118,
+   "brier": 0.1751,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -8.391,
+   "void_rate": 0.0
+  },
+  "lmsr/n=10/participation=1.0": {
+   "actions_per_participant": 2.5012,
+   "brier": 0.1497,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -11.441,
+   "void_rate": 0.0
+  },
+  "lmsr/n=30/participation=0.2": {
+   "actions_per_participant": 0.4939,
+   "brier": 0.1634,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -9.696,
+   "void_rate": 0.0
+  },
+  "lmsr/n=30/participation=0.5": {
+   "actions_per_participant": 1.2306,
+   "brier": 0.1487,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -11.549,
+   "void_rate": 0.0
+  },
+  "lmsr/n=30/participation=1.0": {
+   "actions_per_participant": 2.4649,
+   "brier": 0.1439,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -12.033,
+   "void_rate": 0.0
+  },
+  "lmsr/n=5/participation=0.2": {
+   "actions_per_participant": 0.4497,
+   "brier": 0.2329,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -1.774,
+   "void_rate": 0.0
+  },
+  "lmsr/n=5/participation=0.5": {
+   "actions_per_participant": 1.1457,
+   "brier": 0.2077,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -4.558,
+   "void_rate": 0.0
+  },
+  "lmsr/n=5/participation=1.0": {
+   "actions_per_participant": 2.2837,
+   "brier": 0.173,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": -8.494,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=10/participation=0.2": {
+   "actions_per_participant": 0.1772,
+   "brier": 0.2669,
+   "clob_fill_rate": null,
+   "defined_rate": 0.8817,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.6767
+  },
+  "parimutuel/n=10/participation=0.5": {
+   "actions_per_participant": 0.4432,
+   "brier": 0.1768,
+   "clob_fill_rate": null,
+   "defined_rate": 0.9983,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.2083
+  },
+  "parimutuel/n=10/participation=1.0": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1634,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=30/participation=0.2": {
+   "actions_per_participant": 0.1798,
+   "brier": 0.1784,
+   "clob_fill_rate": null,
+   "defined_rate": 0.9983,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.1617
+  },
+  "parimutuel/n=30/participation=0.5": {
+   "actions_per_participant": 0.4484,
+   "brier": 0.1578,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0067
+  },
+  "parimutuel/n=30/participation=1.0": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1525,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "parimutuel/n=5/participation=0.2": {
+   "actions_per_participant": 0.161,
+   "brier": 0.2573,
+   "clob_fill_rate": null,
+   "defined_rate": 0.5767,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.9167
+  },
+  "parimutuel/n=5/participation=0.5": {
+   "actions_per_participant": 0.396,
+   "brier": 0.2512,
+   "clob_fill_rate": null,
+   "defined_rate": 0.9167,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.6917
+  },
+  "parimutuel/n=5/participation=1.0": {
+   "actions_per_participant": 0.8,
+   "brier": 0.1994,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.25
+  },
+  "wswm/n=10/participation=0.2": {
+   "actions_per_participant": 0.1772,
+   "brier": 0.1881,
+   "clob_fill_rate": null,
+   "defined_rate": 0.8817,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=10/participation=0.5": {
+   "actions_per_participant": 0.4432,
+   "brier": 0.1645,
+   "clob_fill_rate": null,
+   "defined_rate": 0.9983,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=10/participation=1.0": {
+   "actions_per_participant": 0.9,
+   "brier": 0.1645,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=30/participation=0.2": {
+   "actions_per_participant": 0.1798,
+   "brier": 0.1666,
+   "clob_fill_rate": null,
+   "defined_rate": 0.9983,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=30/participation=0.5": {
+   "actions_per_participant": 0.4484,
+   "brier": 0.1636,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=30/participation=1.0": {
+   "actions_per_participant": 0.9,
+   "brier": 0.162,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=5/participation=0.2": {
+   "actions_per_participant": 0.161,
+   "brier": 0.2092,
+   "clob_fill_rate": null,
+   "defined_rate": 0.5767,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=5/participation=0.5": {
+   "actions_per_participant": 0.396,
+   "brier": 0.2006,
+   "clob_fill_rate": null,
+   "defined_rate": 0.9167,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  },
+  "wswm/n=5/participation=1.0": {
+   "actions_per_participant": 0.8,
+   "brier": 0.1801,
+   "clob_fill_rate": null,
+   "defined_rate": 1.0,
+   "operator_pnl_yap_mean": 0.0,
+   "void_rate": 0.0
+  }
+ },
+ "title": "Participation / thin markets"
+}

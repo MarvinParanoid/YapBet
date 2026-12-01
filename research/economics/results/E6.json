@@ -1,0 +1,367 @@
+{
+ "id": "E6",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "cpmm/n=10/ring=0": {
+   "brier": 0.1703,
+   "brier_ci95": 0.0157,
+   "profit_per_agent_yap": {
+    "crowd": -1.744,
+    "informed": 5.867,
+    "random": -2.939
+   }
+  },
+  "cpmm/n=10/ring=2": {
+   "brier": 0.187,
+   "brier_ci95": 0.0165,
+   "profit_per_agent_yap": {
+    "coordinated": -62.973,
+    "crowd": -8.899,
+    "informed": 45.003,
+    "random": 12.484
+   }
+  },
+  "cpmm/n=10/ring=4": {
+   "brier": 0.2132,
+   "brier_ci95": 0.0153,
+   "profit_per_agent_yap": {
+    "coordinated": -66.101,
+    "crowd": -10.973,
+    "informed": 102.89,
+    "random": 41.852
+   }
+  },
+  "cpmm/n=30/ring=0": {
+   "brier": 0.1691,
+   "brier_ci95": 0.0159,
+   "profit_per_agent_yap": {
+    "crowd": -1.211,
+    "informed": 4.361,
+    "random": -3.522
+   }
+  },
+  "cpmm/n=30/ring=2": {
+   "brier": 0.162,
+   "brier_ci95": 0.0163,
+   "profit_per_agent_yap": {
+    "coordinated": -61.831,
+    "crowd": -3.171,
+    "informed": 14.519,
+    "random": 0.403
+   }
+  },
+  "cpmm/n=30/ring=4": {
+   "brier": 0.1679,
+   "brier_ci95": 0.0166,
+   "profit_per_agent_yap": {
+    "coordinated": -65.484,
+    "crowd": -3.401,
+    "informed": 25.431,
+    "random": 5.519
+   }
+  },
+  "lmsr/n=10/ring=0": {
+   "brier": 0.1627,
+   "brier_ci95": 0.0152,
+   "profit_per_agent_yap": {
+    "crowd": -1.849,
+    "informed": 6.332,
+    "random": -3.363
+   }
+  },
+  "lmsr/n=10/ring=2": {
+   "brier": 0.1752,
+   "brier_ci95": 0.0158,
+   "profit_per_agent_yap": {
+    "coordinated": -63.93,
+    "crowd": -7.621,
+    "informed": 45.199,
+    "random": 11.715
+   }
+  },
+  "lmsr/n=10/ring=4": {
+   "brier": 0.2054,
+   "brier_ci95": 0.0149,
+   "profit_per_agent_yap": {
+    "coordinated": -66.866,
+    "crowd": -9.575,
+    "informed": 99.718,
+    "random": 45.971
+   }
+  },
+  "lmsr/n=30/ring=0": {
+   "brier": 0.1639,
+   "brier_ci95": 0.0149,
+   "profit_per_agent_yap": {
+    "crowd": -0.558,
+    "informed": 3.926,
+    "random": -3.586
+   }
+  },
+  "lmsr/n=30/ring=2": {
+   "brier": 0.1615,
+   "brier_ci95": 0.0154,
+   "profit_per_agent_yap": {
+    "coordinated": -62.584,
+    "crowd": -2.765,
+    "informed": 14.446,
+    "random": 0.139
+   }
+  },
+  "lmsr/n=30/ring=4": {
+   "brier": 0.1682,
+   "brier_ci95": 0.0156,
+   "profit_per_agent_yap": {
+    "coordinated": -66.143,
+    "crowd": -2.3,
+    "informed": 23.611,
+    "random": 7.007
+   }
+  },
+  "parimutuel/n=10/ring=0": {
+   "brier": 0.1818,
+   "brier_ci95": 0.014,
+   "profit_per_agent_yap": {
+    "crowd": -0.513,
+    "informed": 1.301,
+    "random": -1.222
+   }
+  },
+  "parimutuel/n=10/ring=2": {
+   "brier": 0.4277,
+   "brier_ci95": 0.0204,
+   "profit_per_agent_yap": {
+    "coordinated": -30.423,
+    "crowd": -5.096,
+    "informed": 21.23,
+    "random": 6.222
+   }
+  },
+  "parimutuel/n=10/ring=4": {
+   "brier": 0.5434,
+   "brier_ci95": 0.0281,
+   "profit_per_agent_yap": {
+    "coordinated": -32.762,
+    "crowd": -4.594,
+    "informed": 51.555,
+    "random": 18.563
+   }
+  },
+  "parimutuel/n=30/ring=0": {
+   "brier": 0.1718,
+   "brier_ci95": 0.0123,
+   "profit_per_agent_yap": {
+    "crowd": -0.198,
+    "informed": 1.141,
+    "random": -1.323
+   }
+  },
+  "parimutuel/n=30/ring=2": {
+   "brier": 0.2944,
+   "brier_ci95": 0.0097,
+   "profit_per_agent_yap": {
+    "coordinated": -26.097,
+    "crowd": -4.626,
+    "informed": 7.901,
+    "random": 0.864
+   }
+  },
+  "parimutuel/n=30/ring=4": {
+   "brier": 0.3606,
+   "brier_ci95": 0.0149,
+   "profit_per_agent_yap": {
+    "coordinated": -28.606,
+    "crowd": -4.952,
+    "informed": 12.931,
+    "random": 3.091
+   }
+  },
+  "parimutuel_sealed/n=10/ring=0": {
+   "brier": 0.1867,
+   "brier_ci95": 0.0196,
+   "profit_per_agent_yap": {
+    "crowd": -0.559,
+    "informed": 0.844,
+    "random": -0.566
+   }
+  },
+  "parimutuel_sealed/n=10/ring=2": {
+   "brier": 0.313,
+   "brier_ci95": 0.0124,
+   "profit_per_agent_yap": {
+    "coordinated": -27.595,
+    "crowd": 8.904,
+    "informed": 8.908,
+    "random": 0.877
+   }
+  },
+  "parimutuel_sealed/n=10/ring=4": {
+   "brier": 0.4766,
+   "brier_ci95": 0.0241,
+   "profit_per_agent_yap": {
+    "coordinated": -31.984,
+    "crowd": 27.872,
+    "informed": 26.732,
+    "random": 9.365
+   }
+  },
+  "parimutuel_sealed/n=30/ring=0": {
+   "brier": 0.1814,
+   "brier_ci95": 0.0187,
+   "profit_per_agent_yap": {
+    "crowd": -0.81,
+    "informed": 0.614,
+    "random": -0.009
+   }
+  },
+  "parimutuel_sealed/n=30/ring=2": {
+   "brier": 0.1977,
+   "brier_ci95": 0.0074,
+   "profit_per_agent_yap": {
+    "coordinated": -17.921,
+    "crowd": 1.916,
+    "informed": 2.466,
+    "random": -1.067
+   }
+  },
+  "parimutuel_sealed/n=30/ring=4": {
+   "brier": 0.257,
+   "brier_ci95": 0.0075,
+   "profit_per_agent_yap": {
+    "coordinated": -25.017,
+    "crowd": 5.421,
+    "informed": 5.595,
+    "random": 0.094
+   }
+  },
+  "scoring/n=10/ring=0": {
+   "brier": 0.1873,
+   "brier_ci95": 0.0101,
+   "profit_per_agent_yap": {
+    "crowd": 0.0,
+    "informed": 0.0,
+    "random": 0.0
+   }
+  },
+  "scoring/n=10/ring=2": {
+   "brier": 0.2185,
+   "brier_ci95": 0.0064,
+   "profit_per_agent_yap": {
+    "coordinated": 0.0,
+    "crowd": 0.0,
+    "informed": 0.0,
+    "random": 0.0
+   }
+  },
+  "scoring/n=10/ring=4": {
+   "brier": 0.2919,
+   "brier_ci95": 0.0105,
+   "profit_per_agent_yap": {
+    "coordinated": 0.0,
+    "crowd": 0.0,
+    "informed": 0.0,
+    "random": 0.0
+   }
+  },
+  "scoring/n=30/ring=0": {
+   "brier": 0.1843,
+   "brier_ci95": 0.0097,
+   "profit_per_agent_yap": {
+    "crowd": 0.0,
+    "informed": 0.0,
+    "random": 0.0
+   }
+  },
+  "scoring/n=30/ring=2": {
+   "brier": 0.1928,
+   "brier_ci95": 0.0079,
+   "profit_per_agent_yap": {
+    "coordinated": 0.0,
+    "crowd": 0.0,
+    "informed": 0.0,
+    "random": 0.0
+   }
+  },
+  "scoring/n=30/ring=4": {
+   "brier": 0.2061,
+   "brier_ci95": 0.0062,
+   "profit_per_agent_yap": {
+    "coordinated": 0.0,
+    "crowd": 0.0,
+    "informed": 0.0,
+    "random": 0.0
+   }
+  },
+  "wswm/n=10/ring=0": {
+   "brier": 0.1866,
+   "brier_ci95": 0.0102,
+   "profit_per_agent_yap": {
+    "crowd": 0.282,
+    "informed": 0.462,
+    "random": -0.899
+   }
+  },
+  "wswm/n=10/ring=2": {
+   "brier": 0.3561,
+   "brier_ci95": 0.0156,
+   "profit_per_agent_yap": {
+    "coordinated": -10.024,
+    "crowd": 2.717,
+    "informed": 2.96,
+    "random": 1.508
+   }
+  },
+  "wswm/n=10/ring=4": {
+   "brier": 0.492,
+   "brier_ci95": 0.025,
+   "profit_per_agent_yap": {
+    "coordinated": -5.088,
+    "crowd": 3.712,
+    "informed": 3.969,
+    "random": 2.495
+   }
+  },
+  "wswm/n=30/ring=0": {
+   "brier": 0.1843,
+   "brier_ci95": 0.0097,
+   "profit_per_agent_yap": {
+    "crowd": 0.253,
+    "informed": 0.476,
+    "random": -0.887
+   }
+  },
+  "wswm/n=30/ring=2": {
+   "brier": 0.2368,
+   "brier_ci95": 0.0061,
+   "profit_per_agent_yap": {
+    "coordinated": -16.525,
+    "crowd": 1.41,
+    "informed": 1.645,
+    "random": 0.283
+   }
+  },
+  "wswm/n=30/ring=4": {
+   "brier": 0.3019,
+   "brier_ci95": 0.0111,
+   "profit_per_agent_yap": {
+    "coordinated": -12.607,
+    "crowd": 2.214,
+    "informed": 2.418,
+    "random": 1.066
+   }
+  }
+ },
+ "title": "Coordinated manipulation"
+}

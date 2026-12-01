@@ -1,0 +1,59 @@
+{
+ "id": "E9",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "I1/stake=0.01YAP": {
+   "fee_bps_of_stake": 1000.0,
+   "first_payout_to_new_address_yip": 1001000,
+   "operator_fee_per_payout_yip": 1000,
+   "user_fee_per_prediction_yip": 1000
+  },
+  "I1/stake=0.1YAP": {
+   "fee_bps_of_stake": 100.0,
+   "first_payout_to_new_address_yip": 1001000,
+   "operator_fee_per_payout_yip": 1000,
+   "user_fee_per_prediction_yip": 1000
+  },
+  "I1/stake=100YAP": {
+   "fee_bps_of_stake": 0.1,
+   "first_payout_to_new_address_yip": 1001000,
+   "operator_fee_per_payout_yip": 1000,
+   "user_fee_per_prediction_yip": 1000
+  },
+  "I1/stake=10YAP": {
+   "fee_bps_of_stake": 1.0,
+   "first_payout_to_new_address_yip": 1001000,
+   "operator_fee_per_payout_yip": 1000,
+   "user_fee_per_prediction_yip": 1000
+  },
+  "I1/stake=1YAP": {
+   "fee_bps_of_stake": 10.0,
+   "first_payout_to_new_address_yip": 1001000,
+   "operator_fee_per_payout_yip": 1000,
+   "user_fee_per_prediction_yip": 1000
+  },
+  "I2/per_market": {
+   "anchoring_txs": 2,
+   "note": "Burn{amount=1} carries a memo commitment; self-transfer is invalid (S8)",
+   "yip": 2002
+  },
+  "I2/per_user_lifetime": {
+   "deposit_tx_user_pays_yip": 1000,
+   "withdrawal_to_new_address_yip": 1001000,
+   "withdrawal_tx_operator_pays_yip": 1000
+  }
+ },
+ "title": "Blockchain fee overhead (analytic)"
+}
