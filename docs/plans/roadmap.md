@@ -1,17 +1,25 @@
 # YapBet Roadmap (proposal)
 
-Status: **PROPOSED (M0.1, revised after review)**. Each milestone starts only after explicit owner approval of
-the previous one. Approved decisions: D1, D4, D6 ([decision register](../product/decision-register.md)).
+Status: **PROPOSED (updated at M0.3 start)**. Each milestone starts only after explicit owner approval of the
+previous one. Decisions: [decision register](../product/decision-register.md).
 Dates are not given: YapBet depends on YapChain milestones (M2.8.5 SDK, M2.9 YapScan, M2.10 YapWallet) whose
 timing is set in the YapChain roadmap.
+
+## 0. Acceptance record
+
+| Milestone | Accepted at | Date | Notes |
+|---|---|---|---|
+| M0.1 Product research & vision | `2d74c4299fec48c496c532beb17a1b68feab47b4` | 2026-12-01 | Owner clarifications recorded afterwards in `4334eb2`, `32cd932` (equivocation wording, D10–D14, visibility modes) |
+| M0.2 Market economics & simulation | `609031fe0f234f5abc044a39e51f4321f1492955` | 2026-12-01 | Integrated into main by merge `7040ad6` (history preserved); stale anchor fixed in `8fca96f`; 55/55 tests pass after integration |
+| M0.3 Architecture, Web3 & privacy | — | — | Authorized 2026-12-01; in progress |
 
 ## 1. Milestones
 
 | Milestone | Content | Output | Depends on |
 |---|---|---|---|
-| **M0.1** Product research & vision | Competitive research, positioning, journeys, features, risks, UX concepts | This document set | — |
-| **M0.2** Economic mechanism research | Compare mechanisms for 2–20 participant markets; starting balances; seasons vs balances; fees; escrow/reserve implications per integration model; anti-farming | `research/economics/`, mechanism recommendation | D1 (approved) |
-| **M0.3** Integration decision and concierge validation | (a) Decide D3 among I1, I2, I4 or a hybrid, with a recovery concept for I4 and the M0.2 mechanism in hand; (b) run markets for one community manually (chat + shared sheet, points — not YAP) for 3–4 weeks | D3 decision record; evidence on demand, rule ambiguity, resolver behaviour, motivations | M0.2 for (a); D1, D4 for (b) |
+| **M0.1** Product research & vision — **accepted** | Competitive research, positioning, journeys, features, risks, UX concepts | `docs/product/`, `docs/research/` | — |
+| **M0.2** Economic mechanism research — **accepted** | Mechanisms for 2–10 participants; fees; escrow/reserve implications; settlement invariants; reputation | `research/economics/`, `docs/research/m0.2-*` | D1 |
+| **M0.3** Architecture, Web3 & privacy — **in progress** | Integration of M0.2; architecture, domain model, chain integration recommendation (D3), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADRs, M0.3 report | M0.1, M0.2 |
 | **M0.4** Architecture & stack selection | Service architecture, data model, auth, hosting on ≤ €10/month VPS, signed receipts and event log, path from I0 to the D3 model, privacy design, threat model | `docs/architecture/`, ADRs | M0.2, M0.3 |
 | **M1.0** Closed alpha build | MVP feature set ([feature inventory §3](../product/feature-inventory.md#3-proposed-mvp-feature-set-summary)) on I0 points (D4, approved) | Running alpha for 1–2 communities | M0.4 |
 | **M1.1** Closed alpha run | 6–8 weeks, see §3 | Alpha report, go/no-go | M1.0 |

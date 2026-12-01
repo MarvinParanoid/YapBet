@@ -1,9 +1,51 @@
 # Product Decision Register
 
-Canonical list of M0.1 product decisions. Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
+Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decisions D-M1…D-M10 and proposals
+P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-01 (M0.1 accepted and closed at `2d74c42`; owner clarifications recorded below).
+Last updated: 2026-12-01 (M0.3 start: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`; approved
+product baseline and M0.2 dispositions recorded below).
+
+## Approved product baseline (owner, at M0.3 authorization, 2026-12-01)
+
+- Private social prediction markets for existing communities; adult-only play money; no real-money trading,
+  cash redemption or material prizes.
+- Binary markets; **user-funded pari-mutuel pools** and **two-person challenges**; **zero YapBet rake**; **no
+  operator-funded liquidity**. No AMM, LMSR, order book, position trading or fixed-odds house in the MVP.
+  Confidence pools remain a future research candidate.
+- **Separate** economic-performance and forecasting-skill leaderboards; **Brier score** as the initial skill
+  metric. Relative Brier is **not assumed reliable in two-person markets**. Time-weighted scores: later research,
+  not MVP.
+- Valid one-sided markets refund stakes but **keep** forecasting scores; cancelled events refund stakes and
+  produce **no** forecasting scores.
+- Configurable community-level stake caps; minimum community size **two**.
+- RU and EN initial language candidates; Telegram first chat candidate, not an alpha dependency; Yapped deferred.
+- Points-based prototype permitted before the YapChain SDK; initial allowance **1 000 non-convertible points**;
+  no conversion promise from points to YAP.
+
+## M0.2 decisions and proposal dispositions
+
+Source: [M0.2 recommendation §14](../research/m0.2-recommendation.md#14-decision-register). The M0.2 text
+mentions a "concierge alpha (M0.3)"; that plan predates the M0.3 assignment and is superseded by the roadmap.
+
+| ID | Item | Status |
+|---|---|---|
+| D-M1 | Pari-mutuel markets + two-person challenges | **APPROVED** (baseline) |
+| D-M2 | Visible aggregate pool totals by default | **APPROVED** for Open markets; interaction with Anonymous/Blind modes: see D8 |
+| D-M3 | Community-configurable stake caps | **APPROVED** (defaults open) |
+| D-M4 | 1 000 non-convertible points for the prototype | **APPROVED** |
+| D-M5 | Binary markets in the initial UI | **APPROVED** |
+| D-M6 | Separate leaderboards; Brier initial skill metric | **APPROVED** |
+| D-M7 | Account-creation surcharge payer | **DEFERRED** to M0.3 → see D25 |
+| D-M8 | Minimum community size two | **APPROVED** |
+| D-M9 | Integration architecture decided in M0.3 | → D3 |
+| D-M10 | No operator-funded liquidity | **APPROVED** |
+| P-1 | `operator_pays` payout-fee float with minimum on-chain payout | **PROVISIONAL candidate**; final fee policy depends on architecture (D3); also investigate eventual withdrawal of accumulated small obligations |
+| P-2 | Challenge lifecycle incl. partial matching and mutual cancellation | **APPROVED** |
+| P-3 | One shared escrow/reserve address | **CANDIDATE**, not an approved architecture |
+| P-4 | Skill board thresholds (≥ 10, provisional < 20, tiers, n shown) | **APPROVED provisionally** for product validation |
+| P-5 | Score the last valid forecast before close; keep revision history | **APPROVED** |
 
 ## M0.1 acceptance clarifications (owner, 2026-12-01)
 
@@ -42,7 +84,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D12 | Product name "YapBet" | **APPROVED** 2026-12-01: keep YapBet | — |
 | D13 | Yapped integration scope | **DEFERRED** (owner, 2026-12-01) | later |
 | D14 | Minimum age and eligibility | **APPROVED** 2026-12-01: adult-only (exact age threshold subject to legal review) | — |
-| D15 | Market mechanism, starting balances, seasons vs balances | **DEFERRED** to M0.2 | M1.0 |
+| D15 | Market mechanism, starting balances, seasons vs balances | **APPROVED** (mechanism and 1 000-point prototype allowance per baseline; seasons vs balances open) | — |
 
 ## Details
 
@@ -162,7 +204,13 @@ Recorded for subsequent milestones; they do not start any work.
   jurisdiction is subject to legal review.
 - Dependencies: legal review (risks §13 item 7), app-store policies.
 
-### D15 — Market mechanism, starting balances, seasons vs balances — DEFERRED to M0.2
+### D15 — Market mechanism, starting balances, seasons vs balances — APPROVED (mechanism), partly open
+
+- **Decision (owner, 2026-12-01):** user-funded pari-mutuel pools and two-person challenges, zero rake, no
+  operator liquidity; 1 000 non-convertible points for the prototype. Open: how seasons interact with balances;
+  source of real YAP for allowances (if YAP replaces points).
+
+M0.1 text, kept for history:
 
 - Candidate mechanisms (non-exhaustive): parimutuel pools · peer-to-peer fixed odds · CPMM · LMSR ·
   probability-only forecasts scored with a proper scoring rule.
