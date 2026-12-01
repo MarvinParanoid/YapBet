@@ -12,14 +12,16 @@ append-only record. Over time the group sees both who ends up ahead and who fore
 install a wallet or learn crypto vocabulary to play.
 
 **Not** gambling: play money has no cash value, cannot be bought or redeemed, and there are no prizes. The
-prototype and closed alpha use **points**, which are not YAP and will not be converted into anything. How
-and when YAP and YapChain come in is undecided (D3, M0.3).
+prototype and closed alpha use **points**, which are not YAP and will not be converted into anything. YAP
+and YapChain come in later, in stages, and YAP balances only ever appear together with a way to withdraw
+them to your own wallet (D3).
 
 ## Status
 
 - **M0.1** product research — accepted (`2d74c42`).
 - **M0.2** market economics and simulation — accepted (`609031f`), integrated into main.
-- **M0.3** architecture, Web3 and privacy — complete, awaiting owner acceptance.
+- **M0.3** architecture, Web3 and privacy — accepted (`a903e49`, with clarifications in `7eb28c5`).
+- **M0.4** interactive UX prototype — in progress.
 
 Approved baseline: private communities, adult-only play money, binary pari-mutuel pools and two-person
 challenges, zero rake, no operator liquidity, separate results and skill (Brier) leaderboards, 1 000
@@ -31,8 +33,8 @@ prototype depends on the YapChain SDK (YapChain M2.8.5), which does not exist ye
 | | |
 |---|---|
 | [Decision register](docs/product/decision-register.md) | All decisions with options, dependencies and status |
-| [Roadmap](docs/plans/roadmap.md) | Acceptance record, milestones, proposed M0.4, alpha plan, SDK dependencies |
-| [M0.3 architecture report](docs/research/m0.3-architecture-report.md) | Recommended architecture, trade-offs, open decisions |
+| [Roadmap](docs/plans/roadmap.md) | Acceptance record, milestones, M0.4 scope, proposed M0.5, alpha plan, SDK dependencies |
+| [M0.3 architecture report](docs/research/m0.3-architecture-report.md) | Accepted architecture, trade-offs, open decisions, acceptance clarifications (§12) |
 | [Architecture](docs/architecture/) | System design, domain model, chain integration, wallet, accounting, privacy, verification, resolution, threat model, deployment, [ADRs](docs/architecture/adr/README.md) |
 | [M0.2 recommendation](docs/research/m0.2-recommendation.md) | Market mechanism, fees, reputation; simulator in [research/economics](research/economics/README.md) |
 | [M0.1 report](docs/research/m0.1-product-research-report.md) | Product findings, MVP scope, non-goals, assumptions |
