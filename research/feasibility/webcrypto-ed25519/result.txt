@@ -1,0 +1,5 @@
+transfer: signature=true account_id=true tx_id=true sig_is_tx_tail=true nonextractable_same_sig=true
+transfer_max_values: signature=true account_id=true tx_id=true sig_is_tx_tail=true nonextractable_same_sig=true
+burn_with_memo: signature=true account_id=true tx_id=true sig_is_tx_tail=true nonextractable_same_sig=true
+claim: signature=true account_id=true tx_id=true sig_is_tx_tail=true nonextractable_same_sig=true
+4/4 vectors reproduced with Web Crypto Ed25519 (node v26.13.1)
