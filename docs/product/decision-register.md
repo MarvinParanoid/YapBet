@@ -56,7 +56,7 @@ Last updated: 2026-12-01 (M0.1 review at `aa950a7`).
 - Status: **I0 acceptable for product validation; I3 rejected for the initial product; I2 not approved as final;
   final choice among I1, I2, I4 or a hybrid deferred to M0.3.**
 - Recommendation: none final. M0.3 should compare I2, I4 and an I2/I4 hybrid using the M0.2 mechanism, alpha
-  evidence (A7, A9) and the availability of a client-side SDK and a reviewed recovery design.
+  evidence (A3, A7), the availability of a client-side SDK (A10) and a reviewed recovery design.
 - Dependencies: M0.2, YapChain M2.8.5 SDK (and a client-side variant for I4), M2.10 YapWallet (I1).
 
 ### D4 — Prototype and closed alpha before the SDK — APPROVED (2026-12-01)

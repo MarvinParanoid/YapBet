@@ -139,6 +139,8 @@ operator to promise payouts the escrow cannot cover.
   inside the group, even if outsiders cannot name the person.
 - Therefore no model provides anonymity; I1/I4 expose more than I2.
 
+<a id="4-questions-handed-to-m02-economics-and-later-milestones"></a>
+
 ## 5. Questions handed to M0.2 (economics) and M0.3 (integration decision)
 
 M0.2: market mechanism (not selected in M0.1); starting balances/points and their source; whether payouts

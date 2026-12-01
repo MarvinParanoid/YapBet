@@ -1,6 +1,7 @@
 # YapBet Roadmap (proposal)
 
-Status: **PROPOSED (M0.1)**. Each milestone starts only after explicit owner approval of the previous one.
+Status: **PROPOSED (M0.1, revised after review)**. Each milestone starts only after explicit owner approval of
+the previous one. Approved decisions: D1, D4, D6 ([decision register](../product/decision-register.md)).
 Dates are not given: YapBet depends on YapChain milestones (M2.8.5 SDK, M2.9 YapScan, M2.10 YapWallet) whose
 timing is set in the YapChain roadmap.
 
@@ -9,20 +10,19 @@ timing is set in the YapChain roadmap.
 | Milestone | Content | Output | Depends on |
 |---|---|---|---|
 | **M0.1** Product research & vision | Competitive research, positioning, journeys, features, risks, UX concepts | This document set | — |
-| **M0.2** Economic mechanism research | Compare mechanisms for 2–20 participant markets; starting balances; seasons vs balances; fees; reserve model; anti-farming | `research/economics/`, mechanism recommendation | D1 approved |
-| **M0.3** Concierge alpha (no code) | Run markets for one community manually (chat + shared sheet, "points", not YAP) for 3–4 weeks | Evidence on demand, rule ambiguity, resolver behaviour | D1; can run in parallel with M0.2 |
-| **M0.4** Architecture & stack selection | Service architecture, data model, auth, hosting on ≤ €10/month VPS, chain integration design (I0 → I2 path), privacy design, threat model | `docs/architecture/`, ADRs | M0.2, M0.3 findings |
-| **M1.0** Closed alpha build | MVP feature set ([feature inventory §3](../product/feature-inventory.md#3-proposed-mvp-feature-set-summary)); I0 ledger if the SDK is not ready (D4) | Running alpha for 1–2 communities | M0.4 |
+| **M0.2** Economic mechanism research | Compare mechanisms for 2–20 participant markets; starting balances; seasons vs balances; fees; escrow/reserve implications per integration model; anti-farming | `research/economics/`, mechanism recommendation | D1 (approved) |
+| **M0.3** Integration decision and concierge validation | (a) Decide D3 among I1, I2, I4 or a hybrid, with a recovery concept for I4 and the M0.2 mechanism in hand; (b) run markets for one community manually (chat + shared sheet, points — not YAP) for 3–4 weeks | D3 decision record; evidence on demand, rule ambiguity, resolver behaviour, motivations | M0.2 for (a); D1, D4 for (b) |
+| **M0.4** Architecture & stack selection | Service architecture, data model, auth, hosting on ≤ €10/month VPS, signed receipts and event log, path from I0 to the D3 model, privacy design, threat model | `docs/architecture/`, ADRs | M0.2, M0.3 |
+| **M1.0** Closed alpha build | MVP feature set ([feature inventory §3](../product/feature-inventory.md#3-proposed-mvp-feature-set-summary)) on I0 points (D4, approved) | Running alpha for 1–2 communities | M0.4 |
 | **M1.1** Closed alpha run | 6–8 weeks, see §3 | Alpha report, go/no-go | M1.0 |
-| **M2.0** Chain integration | Reserve, anchoring of rules/resolutions/ledger roots, verify view; balances become backed YAP | Verifiable receipts | YapChain M2.8.5 SDK, M2.9 YapScan; D3 |
+| **M2.0** Chain integration | Implement the D3 model (e.g. I2 reserve, I4 embedded wallet, or hybrid); optional anchoring of log heads; YAP replaces points only for new play — points are never converted | YAP-based play | D3, YapChain M2.8.5 SDK, M2.9 YapScan; client-side SDK for I4 |
 | **M2.1** Beta | Telegram bot, multiple-outcome markets, calibration and seasons, second/third community | Beta report | M1.1 go |
 | **M3+** Later | Wallet withdrawal (YapWallet), oracles, Discord, AI forecaster, Yapped deep link | — | M2.10 YapWallet, D13 |
 
 ## 2. Open product decisions
 
-The canonical list with recommendations is in the
-[M0.1 report §5](../research/m0.1-product-research-report.md#5-open-product-decisions). Decisions D1, D4 and
-D6 block M0.2/M0.4; the rest can be decided during M0.4–M1.0.
+The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Approved: D1,
+D4, D6. Deferred: D3 to M0.3, D15 to M0.2. The remaining decisions are open and needed between M0.3 and M2.1.
 
 ## 3. Lightweight closed-alpha validation plan
 
@@ -43,22 +43,25 @@ of month-long markets).
 | H3 | Written criteria + dispute window keep resolution fair | ≥ 90 % undisputed; disputes closed in window; no one leaves over a resolution | Repeated disputes about the same kind of ambiguity |
 | H4 | The game stays friendly | Zero harmful markets reach other members; reports handled < 24 h | Any market that hurts a member, or HR complaint |
 | H5 | People come back without compulsive mechanics | ≥ 30 % weekly active in week 4; digest open rate ≥ 40 % | Activity only right after the organiser nags |
-| H6 | Stakes matter (vs probability-only) | Members choose stakes over "probability only" when both are offered; interviews | Members ignore YAP, care about calibration → consider D |
-| H7 | Verifiability is valued (M2.0 only) | Members open the verify view or mention trust in interviews | Nobody notices → keep anchoring but stop investing in it |
+| H6 | Stakes matter (vs probability-only) | Members choose stakes over "probability only" when both are offered; interviews | Members ignore points, care only about probabilities → consider D |
+| H7 | Verifiability and self-custody are valued | Members open the verify view for signed receipts; in interviews or a clickable mock, members are willing to set up key recovery | Nobody notices, or nobody would set up recovery → favour lighter models in D3 |
 | H8 | The name/brand is acceptable | No organiser reports the name as a barrier | Organisers hide or rename it for their group (D12) |
+| H9 | Which motivation brings people back: economic performance, forecasting skill, both or neither | Relative use of results vs calibration views; who returns after a losing week vs a poorly calibrated month; interviews | Neither view is used and activity tracks only the organiser's nudges → revisit the core loop |
 
 **Methods.** Product analytics limited to counts and timings (no message content); interviews with the
 organiser in weeks 1, 4 and 8 and with two members per cohort (one active, one lapsed); an anonymous form
 at the end; a log of every dispute and every report.
 
 **Ethics and privacy.** Participants are told what is measured; data is deleted or anonymised after the
-alpha report; no markets about non-consenting members; the alpha uses play money only.
+alpha report; D6 applies (consent for member markets, prohibited personal topics); the alpha uses points
+only, with no promise of conversion or value.
 
 **Output.** An alpha report with the hypothesis table filled in and a recommendation: proceed to beta,
 pivot (B/D), or stop.
 
 ## 4. Dependencies on the future YapChain SDK
 
+The prototype and alpha need nothing from YapChain (D4). Which of the following are needed depends on D3.
 YapBet must not re-implement YapChain transaction encoding or signing on its own. It needs from the
 YapChain SDK and network interface (M2.8.5 and M2.9):
 
@@ -74,7 +77,9 @@ YapChain SDK and network interface (M2.8.5 and M2.9):
 | Chain identity (`chain_id`, genesis hash, protocol version) | Refuse to operate against the wrong network; handle testnet resets | Network interface (M2.8.5/M2.9) |
 | Server-side keystore for the operator key | Reserve and anchoring account; key rotation | SDK keystore |
 | Language binding or a documented process boundary (CLI/daemon/RPC) | SDK is C++23; YapBet's backend language is not selected (M0.4) | Integration contract (M2.8.5) |
-| Optional: issuer registration and attestation signing for `ClaimAchievement` | Non-betting achievements funded by the Rewards Pool | YapChain governance (registry), attestations spec |
+| Optional: issuer registration and attestation signing for `ClaimAchievement` | Non-betting achievements funded by the Rewards Pool | **Not available:** specified, but the current node rejects it (`ERR_UNSUPPORTED`) until a later YapChain milestone; also needs the governance registry |
+| I4 only: client-side key generation, storage and `Transfer` signing in browser and mobile | Embedded wallet with user-held keys | Not planned in YapChain (the M2.8.5 SDK is C++23 for wallet consumers); would need a supported client library or port with shared test vectors |
+| I4 only: keystore/backup format usable for encrypted recovery backups | Recovery options R2–R4 | YapChain keystore (Argon2id + XChaCha20-Poly1305) exists internally; a public, versioned format would be needed |
 | Optional: wallet deep link / payment request format | "Deposit from YapWallet" flow | YapWallet (M2.10) |
 
 Additional facts to track: YapChain testnet balances are not planned to carry over to a mainnet (YapChain

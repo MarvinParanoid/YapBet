@@ -24,7 +24,7 @@ Rating: **L**ikelihood and **I**mpact as H/M/L for the closed alpha (5–50 peop
 | 8 | Harassment and sensitive personal markets | M | H | Consent for markets about members; banned categories; reporting |
 | 9 | Privacy leakage | M | H | Nothing readable on chain; redacted receipts; no anonymity claims; I1/I4 expose every stake |
 | 10 | Manipulation | M | M | Stake caps, multi-account checks, calibration-based rankings |
-| 11 | Wallet onboarding friction | H (if required) | H | No wallet for core use; wallet only for optional withdrawal |
+| 11 | Wallet onboarding and key-recovery friction | H (if required) | H | No wallet in the alpha; no wallet installation or crypto vocabulary for a first prediction; recovery design if I4 (D3) |
 | 12 | Dependence on a single community | H | M | Second, unrelated community before beta; avoid colleague-only features |
 | 13 | Legal and regulatory | L–M (baseline) | H | Keep the baseline; qualified review before any change |
 | 14 | Maintenance burden | H | M | Small surface, no order book, no real money, few integrations |
