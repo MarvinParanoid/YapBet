@@ -55,13 +55,13 @@ identical events and identical agents.
 | `yapbet_sim/mechanisms/clob.py` | Binary order book with complete-set matching |
 | `yapbet_sim/mechanisms/fixed_odds.py` | Bookmaker model with optional liability cap |
 | `yapbet_sim/mechanisms/wagering.py` | Proper scores; weighted-score wagering mechanism (exact rationals) |
-| `yapbet_sim/mechanisms/challenge.py` | Two-person / peer-to-peer challenge with exact partial fills |
-| `yapbet_sim/integration.py` | Per-market chain cost for I0, I1 (shared / per-market escrow), I2, I4 — none selected |
+| `yapbet_sim/mechanisms/challenge.py` | Multi-taker challenge (simulation) and `TwoPersonChallenge` lifecycle state machine (MVP specification model) |
+| `yapbet_sim/integration.py` | Per-market chain cost for I0, I1 (shared / per-market escrow), I2, I4 — none selected; fee planner for on-chain payouts and I2 withdrawals |
 | `yapbet_sim/model.py` | Event/signal model and the ten participant behaviours |
 | `yapbet_sim/runner.py` | One market under one mechanism → metrics; asserts trader net + operator net = 0 |
 | `yapbet_sim/settlement.py` | Double-entry ledger; nonce-bound payout outbox; naive outbox; fault-injecting network; shared vs per-market escrow queues |
 | `yapbet_sim/reputation.py` | Season leaderboards (profit, Brier, log, peer, skill-vs-prior), farming, sample size |
-| `yapbet_sim/experiments.py` | Experiments E1–E18 (definitions and parameters); E14–E18 focus on 2–10 participants |
+| `yapbet_sim/experiments.py` | Experiments E1–E18b (definitions and parameters); E14–E18b focus on 2–10 participants and on-chain settlement |
 | `yapbet_sim/report.py` | Renders `results/summary.md` |
 | `tests/` | Unit and property tests |
 | `results/` | **Tracked** compact aggregates (`E*.json`, `summary.md`) |
