@@ -177,7 +177,7 @@ class NaiveOutbox(Outbox):
 
     timeout_ms: int = 120_000
     sent_at: dict[object, int] = field(default_factory=dict)
-    extra: list[Transfer] = field(default_factory=list)
+    extra: dict[object, list[Transfer]] = field(default_factory=dict)
 
     def step(self, net: Network, now: int, crash_before_broadcast: bool = False) -> None:
         for key in self.order:
@@ -190,14 +190,14 @@ class NaiveOutbox(Outbox):
                 net.submit(it.tx, now)
             elif it.state == "SIGNED":
                 if any(self.chain.executed.get((self.sender, t.nonce)) == t.tx_id
-                       for t in [it.tx] + [x for x in self.extra if x.tx_id.startswith(f"{key}#")]):
+                       for t in [it.tx] + self.extra.get(key, [])):
                     it.state = "FINAL"
                 elif now - self.sent_at[key] > self.timeout_ms:
                     self._ids += 1
                     tx = Transfer(f"{key}#r{self._ids}", self.sender, self.next_nonce, it.tx.fee, it.to,
                                   it.amount, now + self.ttl_ms)
                     self.next_nonce += 1
-                    self.extra.append(tx)
+                    self.extra.setdefault(key, []).append(tx)
                     self.sent_at[key] = now
                     net.submit(tx, now)
 
@@ -246,7 +246,8 @@ def run_payout_scenario(seed: int, n_payouts: int, drop_prob: float, max_delay_m
         "paid_twice_or_more": sum(c > 1 for c in counts),
         "unpaid": sum(c == 0 for c in counts),
         "overpaid_yip": sum((c - 1) * a for c, a in zip(counts, amounts) if c > 1),
-        "attempts": sum(it.attempts for it in ob.intents.values()),
+        "attempts": sum(it.attempts for it in ob.intents.values())
+        + sum(len(v) for v in getattr(ob, "extra", {}).values()),
         "fees_paid": chain.burned + chain.treasury,
         "conserved": chain.total() + chain.burned + chain.treasury == start_total,
         "nonce_final": chain.nonces.get("reserve", 0),
