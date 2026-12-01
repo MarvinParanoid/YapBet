@@ -3,7 +3,26 @@
 Canonical list of M0.1 product decisions. Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-01 (M0.1 review at `aa950a7`).
+Last updated: 2026-12-01 (M0.1 accepted and closed at `2d74c42`; owner clarifications recorded below).
+
+## M0.1 acceptance clarifications (owner, 2026-12-01)
+
+Recorded for subsequent milestones; they do not start any work.
+
+- Keep **YapBet** as the product name (D12).
+- **RU and EN** are the initial language candidates (D10).
+- The initial product remains an **adult-only play-money** experience (D14).
+- **Yapped integration is deferred** (D13).
+- **Telegram** is the first chat integration *candidate*, **not a mandatory alpha dependency** (D11).
+- Keep **economic performance and forecasting skill separate** (A3, leaderboard views).
+- Keep **wallet and chain integration architecture undecided until M0.3** (D2, D3).
+- **Market visibility modes** to explore in M0.3 and M0.4 (D8): **Open** — identities and predictions visible
+  within the community; **Anonymous** — aggregate information visible, identities hidden *in the interface*;
+  **Blind** — predictions hidden until the market closes. Interface-level privacy (the operator still knows
+  who predicted what) must be distinguished from cryptographic anonymity, which none of these modes provides.
+- Operator-signed receipts or signed logs alone do **not** prevent equivocation; they provide evidence and
+  tamper detection under specific assumptions. **M0.3 investigates** public anchoring, commitment timing,
+  completeness, equivocation detection and verification limitations.
 
 ## Summary
 
@@ -16,13 +35,13 @@ Last updated: 2026-12-01 (M0.1 review at `aa950a7`).
 | D5 | Login methods | OPEN | M0.4 |
 | D6 | Markets about community members | **APPROVED** 2026-12-01 (category list: OPEN detail) | — |
 | D7 | Default resolution and dispute process | OPEN | M1.0 |
-| D8 | Visibility of others' predictions | OPEN | M1.0 |
+| D8 | Market visibility modes | **DEFERRED** to M0.3/M0.4 (Open, Anonymous, Blind to be explored) | M0.4 |
 | D9 | Data retention and deletion | OPEN | M0.4 |
-| D10 | Languages | OPEN | M1.0 |
-| D11 | First chat platform | OPEN | M2.1 |
-| D12 | Product name "YapBet" | OPEN | M2.1 |
-| D13 | Yapped integration scope | OPEN | M3 |
-| D14 | Minimum age and eligibility | OPEN | M1.0 |
+| D10 | Languages | **CLARIFIED**: RU and EN are the initial candidates | M1.0 |
+| D11 | First chat platform | **CLARIFIED**: Telegram is the first candidate, not an alpha dependency | M2.1 |
+| D12 | Product name "YapBet" | **APPROVED** 2026-12-01: keep YapBet | — |
+| D13 | Yapped integration scope | **DEFERRED** (owner, 2026-12-01) | later |
+| D14 | Minimum age and eligibility | **APPROVED** 2026-12-01: adult-only (exact age threshold subject to legal review) | — |
 | D15 | Market mechanism, starting balances, seasons vs balances | **DEFERRED** to M0.2 | M1.0 |
 
 ## Details
@@ -92,12 +111,16 @@ Last updated: 2026-12-01 (M0.1 review at `aa950a7`).
   cancel-and-refund as a first-class outcome.
 - Dependencies: D15 (refund and cancellation semantics depend on the mechanism).
 
-### D8 — Visibility of others' predictions — OPEN
+### D8 — Market visibility modes — DEFERRED to M0.3/M0.4
 
-- Options: named within the community · hidden until close (operator-hidden) · aggregate only · community
-  choice.
-- Recommendation: named within the community by default; "hidden until close" as a community option in beta.
-- Dependencies: D15 (a visible price conflicts with blind predictions), A5.
+- Modes to explore (owner, 2026-12-01): **Open** (identities and predictions visible within the community) ·
+  **Anonymous** (aggregate information visible, participant identities hidden in the interface) · **Blind**
+  (predictions hidden until the market closes). Per-community or per-market choice is part of the exploration.
+- Constraint: these are **interface-level privacy** modes; the operator still holds identities and
+  predictions, and on-chain models (I1/I4) may expose stakes publicly. None of them is cryptographic
+  anonymity, and product copy must not suggest otherwise.
+- M0.1 recommendation superseded: Open by default with Blind as an option remains a candidate, not a decision.
+- Dependencies: D15 (a visible price conflicts with Blind), D3 (on-chain exposure), A5.
 
 ### D9 — Data retention and deletion — OPEN
 
@@ -106,34 +129,37 @@ Last updated: 2026-12-01 (M0.1 review at `aa950a7`).
   community deletion (proposal: 12 months); nothing personal on chain.
 - Dependencies: data-protection review (risks §13 item 6), D3 (on-chain data cannot be deleted).
 
-### D10 — Languages — OPEN
+### D10 — Languages — CLARIFIED (2026-12-01)
 
 - Options: EN only · RU + EN · RU only.
-- Recommendation: RU + EN from the start, like Yapped.
+- Owner: **RU and EN are the initial language candidates.**
 - Dependencies: alpha cohorts.
 
-### D11 — First chat platform — OPEN
+### D11 — First chat platform — CLARIFIED (2026-12-01)
 
 - Options: Telegram · Discord · Microsoft Teams · Slack · none.
-- Recommendation: Telegram, confirmed by the alpha cohort survey.
+- Owner: **Telegram is the first chat integration candidate, not a mandatory alpha dependency.** The alpha
+  must work without any chat integration.
 - Dependencies: A8, D5.
 
-### D12 — Product name — OPEN
+### D12 — Product name — APPROVED (2026-12-01)
 
 - Options: keep "YapBet" · rename · keep as brand with a neutral product sub-name for workplaces.
-- Recommendation: keep for the alpha; collect evidence (alpha hypothesis H8).
+- **Decision: keep YapBet.** Alpha hypothesis H8 remains useful as feedback, not as a naming gate.
 - Dependencies: alpha evidence; legal/app-store review (risks §13 item 8).
 
-### D13 — Yapped integration scope — OPEN
+### D13 — Yapped integration scope — DEFERRED (2026-12-01)
 
 - Options: none · deep link "make it a market" · shared identity · shared achievements.
-- Recommendation: deep link only, after beta; no markets created automatically about quoted people.
+- Owner: **Yapped integration is deferred.** M0.1 note kept for later: deep link only; no markets created
+  automatically about quoted people.
 - Dependencies: D6, Yapped roadmap.
 
-### D14 — Minimum age and eligibility — OPEN
+### D14 — Minimum age and eligibility — APPROVED (2026-12-01)
 
 - Options: no minimum · 16+ · 18+.
-- Recommendation: 18+.
+- **Decision: the initial product is an adult-only play-money experience.** The exact age threshold per
+  jurisdiction is subject to legal review.
 - Dependencies: legal review (risks §13 item 7), app-store policies.
 
 ### D15 — Market mechanism, starting balances, seasons vs balances — DEFERRED to M0.2

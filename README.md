@@ -17,9 +17,9 @@ and when YAP and YapChain come in is undecided (D3, M0.3).
 
 ## Status
 
-**M0.1 — product research and vision, revised for final acceptance.** Approved: D1 (private social
+**M0.1 — product research and vision, accepted and closed at `2d74c42`.** Approved: D1 (private social
 prediction markets for existing communities), D4 (points-based prototype and alpha before the SDK) and D6
-(member consent; prohibited personal topics) — see the
+(member consent; prohibited personal topics), D12 (keep the name) and D14 (adult-only) — see the
 [decision register](docs/product/decision-register.md). There is no production code and no technology stack.
 Chain integration beyond the alpha depends on the YapChain SDK (YapChain M2.8.5), which does not exist yet.
 
