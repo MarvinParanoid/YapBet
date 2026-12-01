@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { advance, balance, challengeStatus, marketStatus, reduce, validate, type Action, type MarketDraft } from './logic';
-import { forecastBoard, economicBoard, hiddenAggregates } from './selectors';
+import { forecastBoard, economicBoard, hiddenAggregates, recentActivity, scoredForecasts, visibleParticipants } from './selectors';
 import { freshUserState, initialState, ME } from './seed';
 import type { AppState, ErrorCode } from './types';
 import { DAY, HOUR, sum } from './util';
@@ -96,7 +96,9 @@ describe('B. binary market: create, opposing predictions, close, resolve, pay ou
     const id = lastId('m');
     expect(act(ME, { type: 'PLACE', marketId: id, side: 'yes', stake: 0, probability: 60, reason: '' })).toBe('BELOW_MIN');
     expect(act(ME, { type: 'PLACE', marketId: id, side: 'yes', stake: 251, probability: 60, reason: '' })).toBe('OVER_CAP');
+    s = { ...s, proto: { ...s.proto, probabilityMode: 'required' } };
     expect(act(ME, { type: 'PLACE', marketId: id, side: 'yes', stake: 10, probability: null, reason: '' })).toBe('PROBABILITY_REQUIRED');
+    s = { ...s, proto: { ...s.proto, probabilityMode: 'optional' } };
     expect(act(ME, { type: 'PLACE', marketId: id, side: 'yes', stake: 10, probability: 100, reason: '' })).toBe('BAD_PROBABILITY');
     ok(ME, { type: 'PLACE', marketId: id, side: 'yes', stake: 200, probability: 60, reason: '' });
     expect(act(ME, { type: 'PLACE', marketId: id, side: 'no', stake: 10, probability: 60, reason: '' })).toBe('OTHER_SIDE');
@@ -105,6 +107,19 @@ describe('B. binary market: create, opposing predictions, close, resolve, pay ou
     expect(s.markets[id]?.predictions[0]?.stake).toBe(250);
     expect(act(ME, { type: 'CREATE_MARKET', draft: draft({ question: 'Will Sam get fired this year?' }) })).toBe('PROHIBITED_TOPIC');
     expect(act(ME, { type: 'CREATE_MARKET', draft: draft({ closeAt: s.now - 1 }) })).toBe('BAD_DATES');
+  });
+
+  it('a prediction without a forecast is settled but never scored (no artificial Brier)', () => {
+    expect(s.proto.probabilityMode).toBe('optional');
+    ok(ME, { type: 'CREATE_MARKET', draft: draft() });
+    const id = lastId('m');
+    ok('u-sam', { type: 'PLACE', marketId: id, side: 'yes', stake: 20, probability: null, reason: '' });
+    ok('u-mira', { type: 'PLACE', marketId: id, side: 'no', stake: 20, probability: 40, reason: '' });
+    s = advance(s, 2 * DAY);
+    ok('u-ilya', { type: 'PROPOSE', marketId: id, outcome: 'yes', evidence: [{ kind: 'note', label: 'n' }], eventTime: null, note: '' });
+    ok(ME, { type: 'FINALIZE_NOW', marketId: id });
+    expect(s.markets[id]?.settlement?.payouts['u-sam']).toBe(40);
+    expect(scoredForecasts(s, 'c-lighthouse').filter((f) => f.marketId === id).map((f) => f.memberId)).toEqual(['u-mira']);
   });
 
   it('optional-probability experiment accepts a prediction without a forecast', () => {
@@ -260,6 +275,24 @@ describe('G. leaderboards', () => {
     expect(fc.some((r) => r.status === 'ranked')).toBe(true);
     expect(fc.some((r) => r.status === 'unranked')).toBe(true);
     expect(sum(econ.map((r) => r.net))).toBe(0);
+  });
+});
+
+describe('M0.4.1 rules', () => {
+  it('forecasting board orders everyone with 10+ forecasts by Brier, provisional included', () => {
+    const fc = forecastBoard(s, 'c-lighthouse');
+    const eligible = fc.filter((r) => r.status !== 'unranked');
+    const briers = eligible.map((r) => r.meanBrier ?? 9);
+    expect(briers).toEqual([...briers].sort((a, b) => a - b));
+    expect(fc.slice(eligible.length).every((r) => r.status === 'unranked')).toBe(true);
+    expect(eligible.some((r) => r.status === 'provisional')).toBe(true);
+  });
+  it('activity never reveals participation in Hidden Identity markets', () => {
+    const items = recentActivity(s, 'c-lighthouse', 200);
+    const hidden = new Set(Object.values(s.markets).filter((m) => m.visibility === 'hidden').map((m) => m.id));
+    expect(items.some((i) => hidden.has(i.ref.id) && (i.kind === 'predicted' || i.kind === 'commented' || i.kind === 'disputed'))).toBe(false);
+    expect(items.some((i) => i.kind === 'predicted')).toBe(true);
+    expect(visibleParticipants(s.markets['demo']!)).toEqual([]);
   });
 });
 

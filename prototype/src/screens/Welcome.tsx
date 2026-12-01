@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../state/store';
 import type { Lang } from '../state/types';
-import { Logo, Seg } from '../ui/components';
+import { Avatar, Logo, Seg } from '../ui/components';
 import { go } from '../ui/router';
 
 export function Welcome() {
@@ -32,6 +32,15 @@ export function Welcome() {
         {t.welcome.title.split(' ').map((w, i, a) => (i === a.length - 1 ? <mark key={i}>{w}</mark> : `${w} `))}
       </h1>
       <p style={{ fontSize: '1.05rem' }}>{t.welcome.lead}</p>
+      <div className="card row" aria-hidden="true" style={{ gap: 14 }}>
+        <span className="stackav">
+          {['u-mira', 'u-dmitri', 'u-olya', 'u-sam', 'u-priya'].map((id) => <Avatar key={id} id={id} />)}
+        </span>
+        <div className="stack-sm" style={{ flex: '1 1 220px', gap: 6 }}>
+          <span className="question" style={{ fontSize: '1rem' }}>{t.design.sample}</span>
+          <div className="split"><span className="y" style={{ width: '72%' }} /><span className="n" style={{ width: '28%' }} /><span className="caret" style={{ left: '64%' }} /></div>
+        </div>
+      </div>
       <section className="card stack-sm" aria-labelledby="how">
         <h2 id="how">{t.welcome.how}</h2>
         <ol className="steps">

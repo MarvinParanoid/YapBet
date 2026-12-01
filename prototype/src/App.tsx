@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { balance } from './state/logic';
 import { tasksFor } from './state/selectors';
 import { useApp } from './state/store';
-import { Avatar, Logo, Skeleton, Toasts } from './ui/components';
+import { Avatar, CommunityBadge, Logo, Skeleton, Toasts } from './ui/components';
 import { ProtoPanel } from './ui/ProtoPanel';
 import { Link, useRoute, type Route } from './ui/router';
 import { Activity } from './screens/Activity';
@@ -56,14 +56,15 @@ function SideNav({ route }: { route: Route }) {
         <ul className="navlist">
           <li>
             <Link to="/" aria-current={route.name === 'home' ? 'page' : undefined}>
-              <span>{t.home.title}</span>
+              <span className="grow">{t.home.title}</span>
               {tasks > 0 && <span className="count">{tasks}</span>}
             </Link>
           </li>
           {mine.map((c) => (
             <li key={c.id}>
               <Link to={`/c/${c.id}`} aria-current={cid === c.id ? 'page' : undefined}>
-                <span>{tr(c.name)}</span>
+                <CommunityBadge c={c} size="sm" />
+                <span className="grow">{tr(c.name)}</span>
                 <span className="count">{balance(s, c.id, s.actingAs)}</span>
               </Link>
             </li>
@@ -117,19 +118,19 @@ function TabBar({ route }: { route: Route }) {
   return (
     <nav className="tabbar" aria-label={t.nav.main}>
       <Link to="/" aria-current={route.name === 'home' ? 'page' : undefined}>
-        <span aria-hidden="true">⌂</span>
+        <span className="ico" aria-hidden="true">⌂</span>
         {t.nav.communities}
       </Link>
       <Link to={firstCommunity ? `/c/${firstCommunity}/boards` : '/'} aria-current={route.name === 'community' && route.tab === 'boards' ? 'page' : undefined}>
-        <span aria-hidden="true">≡</span>
+        <span className="ico" aria-hidden="true">≡</span>
         {t.community.tabs.boards}
       </Link>
       <Link to="/activity" aria-current={route.name === 'activity' ? 'page' : undefined}>
-        <span aria-hidden="true">◷</span>
+        <span className="ico" aria-hidden="true">◷</span>
         {t.nav.activity}
       </Link>
       <Link to={`/u/${s.actingAs}`} aria-current={route.name === 'profile' ? 'page' : undefined}>
-        <span aria-hidden="true">◉</span>
+        <span className="ico" aria-hidden="true">◉</span>
         {t.nav.profile}
       </Link>
     </nav>

@@ -30,12 +30,14 @@ const MEMBERS: Member[] = [
 
 const L = (en: string, ru: string): Text => ({ en, ru });
 
+const HUES: Record<string, number> = { 'c-lighthouse': 245, 'c-owls': 285, 'c-padel': 165, 'c-allot': 25 };
+
 function community(
   id: string, name: Text, tagline: Text, members: string[], admins: string[], houseRules: Text[],
   settings: Partial<Community['settings']>, inviteCode: string,
 ): Community {
   return {
-    id, name, tagline, members: [], admins, houseRules, inviteCode, createdAt: SEASON_START - 7 * DAY,
+    id, hue: HUES[id] ?? 200, name, tagline, members: [], admins, houseRules, inviteCode, createdAt: SEASON_START - 7 * DAY,
     settings: {
       stakeCap: 250, minStake: 1, disputeWindowHours: 48, allowResolverPositions: true, defaultVisibility: 'open',
       allowChallenges: true, ...settings,
@@ -52,8 +54,8 @@ const HOUSE_RULES_DEV: Text[] = [
 ];
 
 export const DEFAULT_PROTO: ProtoSettings = {
-  lang: 'en', pseudoLong: false, theme: 'system', probabilityMode: 'required', poolDisplay: 'both',
-  hiddenTerm: 'hidden_identity', verifyDetail: 'simple', challengeAccept: 'review', latency: false, failNext: false,
+  lang: 'en', pseudoLong: false, theme: 'system', probabilityMode: 'optional', poolDisplay: 'both',
+  hiddenTerm: 'names_hidden', verifyDetail: 'simple', challengeAccept: 'review', latency: false, failNext: false,
   showLoading: false,
 };
 
@@ -148,7 +150,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   ];
 
   let s: AppState = {
-    version: 3, now: SEASON_START - 7 * DAY, me: ME, actingAs: ME, onboarded: false,
+    version: 4, now: SEASON_START - 7 * DAY, me: ME, actingAs: ME, onboarded: false,
     members: Object.fromEntries(MEMBERS.map((m) => [m.id, m])),
     communities: Object.fromEntries(communities.map((c) => [c.id, { ...c, members: [] }])),
     invitations: ['c-allot'], markets: {}, challenges: {}, ledger: [], log: [], receipts: [], seq: 0,
@@ -277,6 +279,16 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
   place('u-sam', tDemo + 1 * DAY, demo, 'no', 60, 15);
   place('u-priya', tDemo + 1 * DAY + 2 * HOUR, demo, 'yes', 25, 50);
 
+  // a few fictional comments so feeds show conversation
+  const comment = (actor: string, t: number, key: string, text: string): void => {
+    sched(t, () => run(actor, { type: 'COMMENT', marketId: idOf(key), text }));
+  };
+  comment('u-olya', tMig + 6 * HOUR, migration, 'Invoicing still calls the old service for refunds. That is the whole bet.');
+  comment('u-dmitri', tMig + 7 * HOUR, migration, 'Refunds move on Wednesday. Bookmark this.');
+  comment('u-sam', tMig + 1 * DAY + HOUR, migration, 'I put 40 on Dmitri being right for once.');
+  comment('u-priya', tRelease + 2 * DAY + HOUR, release, 'Is 99.4 % "all customers"? Asking for the criteria.');
+  comment('u-mira', tDemo + 2 * HOUR, demo, 'I have a sticky note on my monitor. It says SHARE FIRST.');
+
   // proposed resolution in its dispute window (flow F)
   sched(DEMO_START - 22 * HOUR, () => run('u-dmitri', {
     type: 'PROPOSE', marketId: idOf(release), outcome: 'yes', eventTime: null, note: 'Dashboard hit 100 % on Friday afternoon.',
@@ -313,6 +325,7 @@ export function buildState(opts: { meJoined: boolean; proto?: ProtoSettings }): 
     L('YES if the club confirms a recurring 20:00 Thursday booking for January.', 'ДА, если клуб подтвердит постоянную бронь на четверг 20:00 на январь.'),
     L('Club booking email', 'Письмо клуба о брони'));
   place('u-kenji', DEMO_START - 1 * DAY, padel, 'yes', 50, 65);
+  comment('u-zoe', DEMO_START - 2 * DAY + HOUR, padel, 'The club said “probably”. That is not a yes.');
 
   // allotment (invitation preview)
   const tomato = mk('u-rafe', DEMO_START - 5 * DAY, { id: 'tomato', communityId: 'c-allot', question: 'x', criteria: 'x', resolverId: 'u-rafe', closeAt: new Date(2027, 4, 1, 12, 0).getTime() },

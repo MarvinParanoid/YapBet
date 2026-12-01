@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { balance, marketStatus } from '../state/logic';
 import { tasksFor, type Task } from '../state/selectors';
 import { useApp } from '../state/store';
-import { Empty, Pts } from '../ui/components';
+import { AvatarStack, CommunityBadge, Empty, Pts } from '../ui/components';
 import { fmtRel } from '../ui/format';
 import { go, Link } from '../ui/router';
 
@@ -54,11 +54,14 @@ export function Home() {
           <section className="stack-sm" aria-labelledby="inv">
             <h2 id="inv">{t.home.invitations}</h2>
             {invites.map((c) => (
-              <div key={c.id} className="card row between">
-                <div>
-                  <span className="kicker">{t.home.invitedTo}</span>
-                  <div className="question">{tr(c.name)}</div>
-                  <span className="small muted">{tr(c.tagline)} · {t.common.members(c.members.length)}</span>
+              <div key={c.id} className="card accent row between">
+                <div className="chead">
+                  <CommunityBadge c={c} size="lg" />
+                  <div>
+                    <span className="kicker">{t.home.invitedTo}</span>
+                    <div className="question">{tr(c.name)}</div>
+                    <span className="small muted who"><AvatarStack ids={c.members} size="sm" max={5} /> {t.common.members(c.members.length)}</span>
+                  </div>
                 </div>
                 <Link className="btn" to={`/join/${c.inviteCode}`}>{t.home.openInvite}</Link>
               </div>
@@ -77,10 +80,15 @@ export function Home() {
               const open = Object.values(s.markets).filter((m) => m.communityId === c.id && !m.archived && marketStatus(s, m) === 'open').length;
               return (
                 <li key={c.id} className="card row between">
-                  <div className="stack-sm" style={{ gap: 2 }}>
-                    <Link className="question" to={`/c/${c.id}`}>{tr(c.name)}</Link>
-                    <span className="small muted">{tr(c.tagline)}</span>
-                    <span className="small muted">{t.common.members(c.members.length)} · {t.home.openMarkets(open)}</span>
+                  <div className="chead">
+                    <CommunityBadge c={c} size="lg" />
+                    <div className="stack-sm" style={{ gap: 4 }}>
+                      <Link className="question" to={`/c/${c.id}`}>{tr(c.name)}</Link>
+                      <span className="small muted">{tr(c.tagline)}</span>
+                      <span className="small muted who">
+                        <AvatarStack ids={c.members} size="sm" max={5} /> {t.common.members(c.members.length)} · {t.home.openMarkets(open)}
+                      </span>
+                    </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <span className="kicker">{t.home.balanceIn}</span>

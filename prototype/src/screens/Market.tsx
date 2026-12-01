@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { pools, type Resolution, type Side } from '../domain/pool';
+import { indicativeMultiplier, pools, type Resolution, type Side } from '../domain/pool';
 import {
   balance, canResolverPredict, disputeWindowEnd, marketStatus, positionOf, type EvidenceDraft,
 } from '../state/logic';
@@ -7,9 +7,9 @@ import { useApp } from '../state/store';
 import type { Evidence, Market, Receipt } from '../state/types';
 import { HOUR } from '../state/util';
 import { Avatar, Dialog, Empty, Pts, Seg, sideLabel, Stamp, StatusPill, useName, VisibilityPill } from '../ui/components';
-import { fmtDate, fmtNum, fmtRel, fmtSigned, fromLocalInput, toLocalInput } from '../ui/format';
+import { fmtDate, fmtDec, fmtNum, fmtRel, fmtSigned, fromLocalInput, toLocalInput } from '../ui/format';
 import { go, Link } from '../ui/router';
-import { PoolSummary, SettlementStamp } from './parts';
+import { Participants, PoolSummary, SettlementStamp } from './parts';
 
 export function MarketScreen({ cid, mid, receipt }: { cid: string; mid: string; receipt: string | null }) {
   const { s, t, tr, lang } = useApp();
@@ -33,16 +33,19 @@ export function MarketScreen({ cid, mid, receipt }: { cid: string; mid: string; 
       <main id="main" tabIndex={-1} className="stack">
         <div className="stack-sm">
           <Link to={`/c/${cid}`} className="small">← {tr(c.name)}</Link>
-          <div className="row">
+          <div className="byline row small muted" style={{ gap: 6 }}>
+            <Avatar id={m.creatorId} size="sm" />
+            <span>{t.social.asked(name(m.creatorId))} · {fmtRel(m.createdAt, s.now, lang)}</span>
+          </div>
+          <h1 className="question big">{tr(m.question)}</h1>
+          <div className="row small muted">
             <StatusPill status={status} />
             {m.visibility === 'hidden' && <VisibilityPill v={m.visibility} />}
             {m.settlement && <SettlementStamp m={m} />}
+            <span>{status === 'open' ? `${t.time.closes} ${fmtDate(m.closeAt, lang)} · ${fmtRel(m.closeAt, s.now, lang)}` : `${t.time.closed} ${fmtDate(m.closeAt, lang)}`}</span>
+            <Participants m={m} />
+            {m.comments.length > 0 && <a href="#comments">💬 {t.social.comments(m.comments.length)}</a>}
           </div>
-          <h1 className="question big">{tr(m.question)}</h1>
-          <p className="small muted">
-            {t.market.disclosureCreator} {name(m.creatorId)} · {t.time.created} {fmtDate(m.createdAt, lang)} ·{' '}
-            {status === 'open' ? `${t.time.closes} ${fmtDate(m.closeAt, lang)} (${fmtRel(m.closeAt, s.now, lang)})` : `${t.time.closed} ${fmtDate(m.closeAt, lang)}`}
-          </p>
         </div>
 
         {m.visibility === 'hidden' && (
@@ -51,19 +54,19 @@ export function MarketScreen({ cid, mid, receipt }: { cid: string; mid: string; 
           </p>
         )}
 
-        <section className="card" aria-labelledby="pool-h">
-          <h2 id="pool-h" className="section-title">{t.market.pool}</h2>
-          <PoolSummary m={m} />
-        </section>
-
         <details className="card rules-inline">
-          <summary><b>{t.market.rules}</b> <span className="small muted">· {t.market.resolver}: {name(m.resolverId)}</span></summary>
+          <summary><b>{t.market.rules}</b> <span className="small muted">· {t.social.resolverIs(name(m.resolverId))}</span></summary>
           <div style={{ marginTop: 10 }}>
             <Rules m={m} inline />
           </div>
         </details>
 
         <ActionPanel m={m} />
+
+        <section className="card" aria-labelledby="pool-h">
+          <h2 id="pool-h" className="section-title">{t.market.pool}</h2>
+          <PoolSummary m={m} />
+        </section>
 
         <Predictions m={m} />
         <Comments m={m} />
@@ -213,11 +216,22 @@ function ProbabilityField({ value, onChange, required }: { value: number | null;
         </output>
       </div>
       <span id="prob-h" className="hint">{value === null && required ? t.predict.forecastUnset : t.predict.forecastHint}</span>
-      {!required && value !== null && (
-        <button type="button" className="btn link small" onClick={() => onChange(null)}>{t.predict.forecastSkip}</button>
-      )}
     </div>
   );
+}
+
+/** Gross payout estimate at the current pool if `side` wins after adding `amount` (display only). */
+function estimate(m: Market, me: string, side: Side, amount: number): { atRisk: number; gross: number; net: number; alone: boolean } {
+  const stakes = m.predictions.map((p) => ({ seq: p.seq, member: p.memberId, side: p.side, amount: p.stake }));
+  const pl = pools(stakes);
+  const mine = positionOf(m, me)?.stake ?? 0;
+  const sidePool = (side === 'yes' ? pl.yes : pl.no) + amount;
+  const otherPool = side === 'yes' ? pl.no : pl.yes;
+  const total = pl.total + amount;
+  const atRisk = mine + amount;
+  if (otherPool === 0) return { atRisk, gross: atRisk, net: 0, alone: true };
+  const gross = Math.floor((total * atRisk) / sidePool);
+  return { atRisk, gross, net: gross - atRisk, alone: false };
 }
 
 function PredictPanel({ m }: { m: Market }) {
@@ -228,6 +242,7 @@ function PredictPanel({ m }: { m: Market }) {
   const [side, setSide] = useState<Side | null>(pos?.side ?? null);
   const [amount, setAmount] = useState(pos ? 10 : 50);
   const [prob, setProb] = useState<number | null>(null);
+  const [showProb, setShowProb] = useState(mode === 'required');
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [askForecast, setAskForecast] = useState(false);
@@ -238,15 +253,17 @@ function PredictPanel({ m }: { m: Market }) {
   const cap = c.settings.stakeCap;
   const room = cap - (pos?.stake ?? 0);
   const stakes = m.predictions.map((p) => ({ seq: p.seq, member: p.memberId, side: p.side, amount: p.stake }));
-  const pl = pools(stakes);
-  const sidePool = side ? (side === 'yes' ? pl.yes : pl.no) : 0;
-  const mine = pos?.stake ?? 0;
-  const back = side && amount > 0 ? Math.floor(((pl.total + amount) * (mine + amount)) / (sidePool + amount)) : 0;
+  const mult = (x: Side): string => {
+    const v = indicativeMultiplier(stakes, x);
+    return v === null ? '—' : `×${fmtDec(v, 2, lang)}`;
+  };
+  const est = side && amount > 0 ? estimate(m, s.actingAs, side, amount) : null;
+  const forecastVisible = mode === 'required' || (mode === 'optional' && showProb);
 
   const submit = async (): Promise<void> => {
     if (!side) return;
     setErr(null);
-    const probability = mode === 'separate' && !pos ? null : prob;
+    const probability = mode === 'separate' && !pos ? null : forecastVisible ? prob : null;
     const e = await run({ type: 'PLACE', marketId: m.id, side, stake: amount, probability, reason }, pos ? undefined : t.predict.placed);
     if (e) {
       setErr(t.errors[e]);
@@ -258,23 +275,30 @@ function PredictPanel({ m }: { m: Market }) {
   };
 
   return (
-    <section className="card stack" aria-labelledby="predict-h">
+    <section className="card accent stack" aria-labelledby="predict-h">
       <h2 id="predict-h">{pos ? t.market.yourPosition : t.predict.title}</h2>
       {pos && <YourPosition m={m} />}
-      {pos && pos.probability !== null && (
+      {pos && (
         <form className="stack-sm" onSubmit={(e) => { e.preventDefault(); if (revise !== null) void run({ type: 'REVISE', marketId: m.id, probability: revise }, t.predict.revised); }}>
           <ProbabilityField value={revise} onChange={setRevise} required />
-          <button type="submit" className="btn ghost" disabled={pending || revise === pos.probability}>{t.predict.revise}</button>
+          {pos.probability === null && <p className="small muted">{t.predict2.noForecast}</p>}
+          <button type="submit" className="btn ghost small" disabled={pending || revise === pos.probability}>{pos.probability === null ? t.predict2.addForecast : t.predict.revise}</button>
         </form>
       )}
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
         {pos && <h3>{t.predict.addMore}</h3>}
         {!pos && (
           <fieldset>
-            <legend>{t.predict.side}</legend>
-            <div className="sides" style={{ marginTop: 6 }}>
-              <button type="button" className="side-btn yes" aria-pressed={side === 'yes'} onClick={() => setSide('yes')}>{t.common.yes}</button>
-              <button type="button" className="side-btn no" aria-pressed={side === 'no'} onClick={() => setSide('no')}>{t.common.no}</button>
+            <legend className="sr-only">{t.predict.side}</legend>
+            <div className="sides">
+              <div className="side-cell">
+                <button type="button" className="side-btn yes" aria-pressed={side === 'yes'} onClick={() => setSide('yes')} aria-describedby="mult-yes">{t.common.yes}</button>
+                <span id="mult-yes" className="sub">{mult('yes')} {t.figures.mult.toLowerCase()}</span>
+              </div>
+              <div className="side-cell">
+                <button type="button" className="side-btn no" aria-pressed={side === 'no'} onClick={() => setSide('no')} aria-describedby="mult-no">{t.common.no}</button>
+                <span id="mult-no" className="sub">{mult('no')} {t.figures.mult.toLowerCase()}</span>
+              </div>
             </div>
           </fieldset>
         )}
@@ -284,31 +308,64 @@ function PredictPanel({ m }: { m: Market }) {
             {[10, 25, 50, 100].filter((x) => x <= room).map((x) => (
               <button key={x} type="button" className="chip" aria-pressed={amount === x} onClick={() => setAmount(x)}>{fmtNum(x, lang)}</button>
             ))}
+            <input id="amt" className="amount-input" type="number" inputMode="numeric" min={1} max={room} value={amount} onChange={(e) => setAmount(Math.floor(Number(e.target.value)))} aria-describedby="amt-h" />
           </div>
-          <input id="amt" type="number" inputMode="numeric" min={1} max={room} value={amount} onChange={(e) => setAmount(Math.floor(Number(e.target.value)))} aria-describedby="amt-h" />
           <span id="amt-h" className="hint">{t.predict.amountHint(t.points(cap), t.points(bal))}</span>
         </div>
-        {!pos && mode !== 'separate' && <ProbabilityField value={prob} onChange={setProb} required={mode === 'required'} />}
-        {side && prob !== null && ((side === 'yes' && prob < 50) || (side === 'no' && prob > 50)) && (
+        {est && side && (
+          <div className="stack-sm" aria-live="polite">
+            <div className="figures three">
+              <div className="figure-tile">
+                <span className="k">{t.figures.atRisk}</span>
+                <span className="v">{fmtNum(est.atRisk, lang)}</span>
+                <span className="d">{pos ? t.figures.totalAtRisk(t.points(est.atRisk)) : t.points(est.atRisk)}</span>
+              </div>
+              <div className="figure-tile">
+                <span className="k">{t.figures.gross}</span>
+                <span className="v" style={{ color: side === 'yes' ? 'var(--yes)' : 'var(--no)' }}>≈{fmtNum(est.gross, lang)}</span>
+                <span className="d">{t.figures.ifWins(sideLabel(t, side))}</span>
+              </div>
+              <div className="figure-tile">
+                <span className="k">{t.figures.net}</span>
+                <span className="v">≈+{fmtNum(est.net, lang)}</span>
+                <span className="d">{t.figures.ifWins(sideLabel(t, side))}</span>
+              </div>
+            </div>
+            <p className="small muted">{est.alone ? t.figures.refundIfAlone : t.figures.estimate}</p>
+          </div>
+        )}
+        {!pos && mode === 'optional' && !showProb && (
+          <div>
+            <button type="button" className="btn link" onClick={() => { setShowProb(true); setProb(prob ?? 50); }}>+ {t.predict2.addForecast}</button>
+            <p className="small muted">{t.predict2.forecastOptional}</p>
+          </div>
+        )}
+        {!pos && forecastVisible && (
+          <div className="stack-sm">
+            <ProbabilityField value={prob} onChange={setProb} required={mode === 'required'} />
+            {mode === 'optional' && (
+              <button type="button" className="btn link small" onClick={() => { setShowProb(false); setProb(null); }}>{t.predict2.removeForecast}</button>
+            )}
+          </div>
+        )}
+        {side && prob !== null && forecastVisible && ((side === 'yes' && prob < 50) || (side === 'no' && prob > 50)) && (
           <p className="note small">{t.predict.mismatch(sideLabel(t, side), prob)}</p>
         )}
         {!pos && (
-          <div className="field">
-            <label htmlFor="reason">{m.visibility === 'hidden' ? t.predict.reasonHidden : t.predict.reason}</label>
-            <textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
-          </div>
-        )}
-        {side && amount > 0 && (
-          <div className="note small stack-sm" aria-live="polite">
-            <span>{t.predict.getBack(t.points(back), sideLabel(t, side))}</span>
-            <span>{t.predict.loseAll(sideLabel(t, side))}</span>
-            <span className="muted">{t.predict.finalNote}</span>
-          </div>
+          <details>
+            <summary className="small">{m.visibility === 'hidden' ? t.predict.reasonHidden : t.predict.reason}</summary>
+            <div className="field" style={{ marginTop: 6 }}>
+              <label htmlFor="reason" className="sr-only">{t.market.reason}</label>
+              <textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+            </div>
+          </details>
         )}
         {err && <p className="err" role="alert">{err}</p>}
-        <button type="submit" className={`btn block ${side ?? ''}`} disabled={!side || pending}>
-          {pending ? t.common.saving : side ? (pos ? t.predict.add(t.points(amount)) : t.predict.submit(sideLabel(t, side), t.points(amount))) : t.predict.chooseSide}
-        </button>
+        <div className="sticky-action">
+          <button type="submit" className={`btn block ${side ?? ''}`} disabled={!side || pending}>
+            {pending ? t.common.saving : side ? (pos ? t.predict.add(t.points(amount)) : t.predict.submit(sideLabel(t, side), t.points(amount))) : t.predict.chooseSide}
+          </button>
+        </div>
       </form>
       <Dialog open={askForecast} onClose={() => setAskForecast(false)} title={t.predict.separateTitle}>
         <ProbabilityField value={sepProb} onChange={setSepProb} required />
@@ -611,17 +668,20 @@ function Predictions({ m }: { m: Market }) {
                 <th scope="col">{t.receipt.side}</th>
                 <th scope="col" className="r">{t.predict.amount}</th>
                 <th scope="col" className="r">{t.receipt.forecast}</th>
-                <th scope="col">{t.market.reason}</th>
+                <th scope="col" className="col-reason">{t.market.reason}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((p) => (
                 <tr key={p.memberId} className={p.memberId === s.actingAs ? 'me' : ''}>
-                  <td>{hidden ? t.market.participant(p.seq + 1) + ` (${t.common.you})` : <span className="who"><Avatar id={p.memberId} />{name(p.memberId)}</span>}</td>
+                  <td>
+                    {hidden ? t.market.participant(p.seq + 1) + ` (${t.common.you})` : <span className="who"><Avatar id={p.memberId} />{name(p.memberId)}</span>}
+                    {p.reason && <span className="reason-inline">“{p.reason}”</span>}
+                  </td>
                   <td><span className={`pill ${p.side}`}>{sideLabel(t, p.side)}</span></td>
                   <td className="r num">{fmtNum(p.stake, lang)}</td>
                   <td className="r num">{p.probability === null ? '—' : `${p.probability}%`}</td>
-                  <td className="small">{p.reason}</td>
+                  <td className="small col-reason">{p.reason}</td>
                 </tr>
               ))}
             </tbody>
@@ -641,7 +701,7 @@ function Comments({ m }: { m: Market }) {
   const label = (id: string): string => (hidden ? `${t.market.participant(order.indexOf(id) + 1)}${id === s.actingAs ? ` (${t.common.you})` : ''}` : name(id));
   const member = s.communities[m.communityId]?.members.includes(s.actingAs);
   return (
-    <section aria-labelledby="com-h" className="stack-sm">
+    <section aria-labelledby="com-h" className="stack-sm" id="comments">
       <h2 id="com-h">{t.market.comments}</h2>
       {m.comments.length === 0 && <p className="small muted">{t.market.noComments}</p>}
       <ul className="stack-sm" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -739,63 +799,58 @@ export function ReceiptView({ r, m }: { r: Receipt; m: Market }) {
   const technical = s.proto.verifyDetail === 'technical';
   return (
     <div className="stack">
-      <p className="small">{t.receipt.intro}</p>
       <div className="receipt stack-sm">
         <div className="row between">
-          <span className="kicker">YapBet · {t.receipt.title}</span>
+          <span className="kicker" style={{ color: 'inherit' }}>YapBet · {t.receipt.title}</span>
           <span className="mono small">{r.id}</span>
         </div>
+        <p className="question" style={{ color: 'inherit' }}>{tr(m.question)}</p>
+        <hr className="receipt-rule" />
+        <p className="small">{t.receipt2.shows}</p>
         <dl className="kv">
-          <dt>{t.receipt.market}</dt>
-          <dd>{tr(m.question)}</dd>
-          <dt>{t.receipt.what}</dt>
-          <dd>{t.receipt.action[r.action]}</dd>
           <dt>{t.receipt.side}</dt>
-          <dd><span className={`pill ${r.side}`}>{sideLabel(t, r.side)}</span></dd>
-          <dt>{t.receipt.stake}</dt>
-          <dd className="num">{t.points(r.stake)}</dd>
+          <dd><span className={`pill ${r.side}`}>{sideLabel(t, r.side)}</span> · <span className="num">{t.points(r.stake)}</span></dd>
           <dt>{t.receipt.forecast}</dt>
-          <dd className="num">{r.probability === null ? '—' : `${r.probability}%`}</dd>
+          <dd className="num">{r.probability === null ? t.predict.forecastSkipped : `${r.probability}%`}</dd>
           <dt>{t.receipt.time}</dt>
-          <dd className="num">{fmtDate(r.at, lang)}</dd>
+          <dd className="num">{fmtDate(r.at, lang)} · {t.receipt.action[r.action]}</dd>
           <dt>{t.receipt.as}</dt>
           <dd className="mono">{r.pseudonym}</dd>
         </dl>
-      </div>
-      <div className="stack-sm">
-        <h3>{t.receipt.checks}</h3>
+        <hr className="receipt-rule" />
         <ul className="ticks small">
           <li>{t.receipt.check1}</li>
-          <li>{t.receipt.check2}</li>
           <li>{t.receipt.check3}</li>
         </ul>
-        <h3>{t.receipt.cannot}</h3>
         <ul className="ticks cross small">
           <li>{t.receipt.cannot1}</li>
-          <li>{t.receipt.cannot2}</li>
         </ul>
       </div>
-      {technical ? (
-        <div className="stack-sm">
-          <h3>{t.receipt.technical}</h3>
+      <details className="disclosure" open={technical}>
+        <summary>{t.receipt2.technical}</summary>
+        <div className="stack-sm" style={{ marginTop: 6 }}>
           <p className="proto-note">{t.receipt.mock}</p>
+          <ul className="ticks small">
+            <li>{t.receipt.check2}</li>
+          </ul>
+          <ul className="ticks cross small">
+            <li>{t.receipt.cannot2}</li>
+          </ul>
           <dl className="kv small">
             <dt>{t.receipt.logIndex}</dt>
             <dd className="num">#{r.logIndex}</dd>
             <dt>{t.receipt.entry}</dt>
-            <dd className="hash">{r.entryHash}</dd>
+            <dd className="hash mono">{r.entryHash}</dd>
             <dt>{t.receipt.head}</dt>
-            <dd className="hash">{r.headHash}</dd>
+            <dd className="hash mono">{r.headHash}</dd>
             <dt>{t.receipt.rules}</dt>
-            <dd className="hash">{r.rulesHash}</dd>
+            <dd className="hash mono">{r.rulesHash}</dd>
             <dt>{t.receipt.signature}</dt>
             <dd className="muted">{t.receipt.signatureMock}</dd>
           </dl>
+          <p className="small muted">{t.receipt.verifyLater}</p>
         </div>
-      ) : (
-        <p className="proto-note">{t.receipt.mock}</p>
-      )}
-      <p className="small muted">{t.receipt.verifyLater}</p>
+      </details>
       <button type="button" className="btn ghost small" onClick={() => toast('info', t.receipt.copy)}>{t.receipt.copy}</button>
     </div>
   );

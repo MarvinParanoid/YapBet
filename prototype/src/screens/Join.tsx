@@ -1,6 +1,6 @@
 import { marketStatus } from '../state/logic';
 import { useApp } from '../state/store';
-import { Avatar, Empty } from '../ui/components';
+import { Avatar, CommunityBadge, Empty } from '../ui/components';
 import { go, Link } from '../ui/router';
 import { MarketRow } from './parts';
 
@@ -32,8 +32,13 @@ export function Join({ code }: { code: string }) {
     <div className="content single">
       <main id="main" tabIndex={-1} className="stack">
         <span className="kicker">{t.join.title}</span>
-        <h1>{tr(c.name)}</h1>
-        <p className="muted">{tr(c.tagline)}</p>
+        <div className="chead">
+          <CommunityBadge c={c} size="lg" />
+          <div className="stack-sm" style={{ gap: 4 }}>
+            <h1>{tr(c.name)}</h1>
+            <p className="muted">{tr(c.tagline)}</p>
+          </div>
+        </div>
         <section className="card stack-sm" aria-labelledby="jm">
           <h2 id="jm">{t.join.members} · <span className="num">{c.members.length}</span></h2>
           <div className="row">

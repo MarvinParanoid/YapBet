@@ -64,6 +64,7 @@ export function CreateMarket({ cid }: { cid: string }) {
         <h1>{t.create.title}</h1>
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void publish(); }} noValidate>
           <div className="card stack">
+            <h2>{t.create2.essentials}</h2>
             <div className="field">
               <label htmlFor="q">{t.create.question} *</label>
               <textarea id="q" rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t.create.questionPh} aria-describedby="q-h q-e" aria-invalid={missingQ || prohibited} aria-required="true" />
@@ -84,16 +85,13 @@ export function CreateMarket({ cid }: { cid: string }) {
           </div>
 
           <div className="card stack">
+            <h2>{t.create2.when}</h2>
             <div className="row" style={{ alignItems: 'flex-start' }}>
               <div className="field" style={{ flex: '1 1 200px' }}>
                 <label htmlFor="close">{t.create.closeAt}</label>
                 <input id="close" type="datetime-local" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} />
               </div>
-              <div className="field" style={{ flex: '1 1 200px' }}>
-                <label htmlFor="rby">{t.create.resolveBy}</label>
-                <input id="rby" type="datetime-local" value={resolveBy} onChange={(e) => setResolveBy(e.target.value)} />
               </div>
-            </div>
             <div className="field">
               <label htmlFor="resolver">{t.create.resolver}</label>
               <select id="resolver" value={resolverId} onChange={(e) => setResolverId(e.target.value)} aria-describedby="res-h">
@@ -101,6 +99,18 @@ export function CreateMarket({ cid }: { cid: string }) {
               </select>
               <span id="res-h" className="hint">{t.create.resolverHint}</span>
             </div>
+          </div>
+
+          <details className="card">
+            <summary><b>{t.create2.advanced}</b> <span className="small muted">· {visibility === 'open' ? t.visibility.open : t.visibility.hidden[s.proto.hiddenTerm]}</span></summary>
+            <p className="small muted" style={{ margin: '6px 0 12px' }}>{t.create2.advancedHint}</p>
+            <div className="stack">
+              <div className="row" style={{ alignItems: 'flex-start' }}>
+              <div className="field" style={{ flex: '1 1 200px' }}>
+                <label htmlFor="rby">{t.create.resolveBy}</label>
+                <input id="rby" type="datetime-local" value={resolveBy} onChange={(e) => setResolveBy(e.target.value)} />
+              </div>
+              </div>
             <div className="field">
               <label htmlFor="reviewer">{t.create.reviewer}</label>
               <select id="reviewer" value={reviewerId} onChange={(e) => setReviewerId(e.target.value)}>
@@ -113,9 +123,6 @@ export function CreateMarket({ cid }: { cid: string }) {
               <Seg<'invalid' | 'resolver'> label={t.create.ambiguity} value={ambiguity} onChange={setAmbiguity}
                 options={[{ value: 'invalid', label: t.market.ambiguityInvalid }, { value: 'resolver', label: t.market.ambiguityResolver }]} />
             </div>
-          </div>
-
-          <div className="card stack">
             <fieldset className="stack-sm">
               <legend>{t.create.visibility}</legend>
               <label className="check">
@@ -138,7 +145,8 @@ export function CreateMarket({ cid }: { cid: string }) {
               </select>
               {subjectId && <span id="subj-h" className="note small">{t.create.subjectHint}</span>}
             </div>
-          </div>
+            </div>
+          </details>
 
           <fieldset className="card stack-sm">
             <legend>{t.create.checklist}</legend>

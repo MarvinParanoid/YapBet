@@ -51,8 +51,10 @@ export function forecastBoard(s: AppState, communityId: string): ForecastRow[] {
       tier: meanBrier === null ? null : brierTier(meanBrier),
     };
   });
-  const order: Record<BoardStatus, number> = { ranked: 0, provisional: 1, unranked: 2 };
-  return rows.sort((a, b) => order[a.status] - order[b.status] || (a.meanBrier ?? 9) - (b.meanBrier ?? 9));
+  // D34 (M0.4.1): everyone with >= 10 scored forecasts is ordered by Brier, provisional members included
+  // (they keep their "provisional" label); members below 10 follow, unranked.
+  const eligible = (r: ForecastRow): number => (r.status === 'unranked' ? 1 : 0);
+  return rows.sort((a, b) => eligible(a) - eligible(b) || (a.meanBrier ?? 9) - (b.meanBrier ?? 9) || b.n - a.n);
 }
 
 export interface EconomicRow {
@@ -177,4 +179,59 @@ export function myMarkets(s: AppState, memberId: MemberId): Market[] {
   return Object.values(s.markets)
     .filter((m) => !m.archived && (positionOf(m, memberId) || m.creatorId === memberId || m.resolverId === memberId))
     .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+// --------------------------------------------------------------------------------------- people and activity
+
+/** Members whose participation may be shown for a market: none for Hidden Identity markets. */
+export function visibleParticipants(m: Market): MemberId[] {
+  if (m.visibility === 'hidden') return [];
+  return m.predictions.map((p) => p.memberId);
+}
+
+export type ActivityKind =
+  | 'joined' | 'market_created' | 'predicted' | 'commented' | 'proposed' | 'disputed' | 'settled' | 'cancelled'
+  | 'challenge_offered' | 'challenge_accepted' | 'challenge_settled';
+
+export interface ActivityItem {
+  kind: ActivityKind;
+  at: number;
+  memberId: MemberId | null;
+  ref: { type: 'market' | 'challenge' | 'community'; id: string };
+  side?: 'yes' | 'no';
+}
+
+/**
+ * Recent community activity built from the fictional state. Hidden Identity markets never contribute
+ * predictions or comments (not even anonymously, to avoid timing inference); only their publication and outcome.
+ */
+export function recentActivity(s: AppState, communityId: string, limit = 8): ActivityItem[] {
+  const out: ActivityItem[] = [];
+  for (const e of s.ledger) {
+    if (e.communityId === communityId && e.kind === 'allowance') out.push({ kind: 'joined', at: e.at, memberId: e.memberId, ref: { type: 'community', id: communityId } });
+  }
+  for (const m of Object.values(s.markets)) {
+    if (m.communityId !== communityId || m.archived) continue;
+    const ref = { type: 'market' as const, id: m.id };
+    out.push({ kind: 'market_created', at: m.createdAt, memberId: m.creatorId, ref });
+    if (m.visibility === 'open') {
+      for (const p of m.predictions) out.push({ kind: 'predicted', at: p.placedAt, memberId: p.memberId, ref, side: p.side });
+      for (const c of m.comments) out.push({ kind: 'commented', at: c.at, memberId: c.memberId, ref });
+    }
+    if (m.resolution) out.push({ kind: 'proposed', at: m.resolution.proposedAt, memberId: m.resolution.proposedBy, ref });
+    if (m.resolution?.dispute && m.visibility === 'open') out.push({ kind: 'disputed', at: m.resolution.dispute.at, memberId: m.resolution.dispute.by, ref });
+    if (m.cancellation) out.push({ kind: 'cancelled', at: m.cancellation.at, memberId: m.cancellation.by, ref });
+    else if (m.settlement) out.push({ kind: 'settled', at: m.settlement.at, memberId: null, ref });
+  }
+  for (const ch of Object.values(s.challenges)) {
+    if (ch.communityId !== communityId) continue;
+    const ref = { type: 'challenge' as const, id: ch.id };
+    out.push({ kind: 'challenge_offered', at: ch.createdAt, memberId: ch.terms.proposer, ref });
+    if (ch.book.filled > 0) {
+      const acceptedAt = s.log.find((e) => e.ref === ch.id && e.type === 'challenge_accepted')?.at ?? ch.createdAt;
+      out.push({ kind: 'challenge_accepted', at: acceptedAt, memberId: ch.terms.opponent, ref });
+    }
+    if (ch.settledAt !== null) out.push({ kind: 'challenge_settled', at: ch.settledAt, memberId: null, ref });
+  }
+  return out.filter((x) => x.at <= s.now).sort((a, b) => b.at - a.at).slice(0, limit);
 }

@@ -9,6 +9,7 @@ export function Design() {
         <Link to="/" className="small">← {t.common.goHome}</Link>
         <h1>{t.design.title}</h1>
         <p>{t.design.intro}</p>
+        <p className="note info">{t.design.social}</p>
         <div className="directions">
           <section className="stack-sm" aria-labelledby="da">
             <h2 id="da">{t.design.a}</h2>

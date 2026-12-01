@@ -26,6 +26,8 @@ export interface CommunitySettings {
 
 export interface Community {
   id: string;
+  /** Identity colour (hue) for the community badge. */
+  hue: number;
   name: Text;
   tagline: Text;
   members: MemberId[];

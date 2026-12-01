@@ -29,29 +29,56 @@ export function ChallengeScreen({ cid, chid }: { cid: string; chid: string }) {
     <div className="content">
       <main id="main" tabIndex={-1} className="stack">
         <Link to={`/c/${cid}/challenges`} className="small">← {tr(c.name)}</Link>
+        <span className="kicker">{t.chal.friendly}</span>
+        <h1 className="question big">{tr(ch.claim)}</h1>
         <div className="row">
           <span className="pill warn">{t.challenge.states[st]}</span>
           {(st === 'settled' || st === 'void' || st === 'cancelled') && <ResultStamp ch={ch} />}
         </div>
-        <h1 className="question big">{tr(ch.claim)}</h1>
-        <div className="card stack-sm">
-          <div className="row">
-            <span className="who"><Avatar id={ch.terms.proposer} /><b>{name(ch.terms.proposer)}</b></span>
-            <span className={`pill ${ch.terms.side}`}>{sideLabel(t, ch.terms.side)}</span>
-            <span className="muted">{t.challenge.vs}</span>
-            <span className="who"><Avatar id={ch.terms.opponent} /><b>{name(ch.terms.opponent)}</b></span>
-            <span className={`pill ${other}`}>{sideLabel(t, other)}</span>
+        <section className="card stack" aria-label={`${name(ch.terms.proposer)} ${t.challenge.vs} ${name(ch.terms.opponent)}`}>
+          <div className="faceoff">
+            <div className={`party ${ch.terms.side}`}>
+              <Avatar id={ch.terms.proposer} size="lg" />
+              <b>{name(ch.terms.proposer)}</b>
+              <span className={`pill ${ch.terms.side}`}>{t.chal.says(sideLabel(t, ch.terms.side))}</span>
+              <span className="small muted">{t.chal.putsIn}</span>
+              <span className="stake">{t.points(ch.terms.a)}</span>
+            </div>
+            <span className="vs">{t.challenge.vs}</span>
+            <div className={`party ${other}`}>
+              <Avatar id={ch.terms.opponent} size="lg" />
+              <b>{name(ch.terms.opponent)}</b>
+              <span className={`pill ${other}`}>{t.chal.says(sideLabel(t, other))}</span>
+              <span className="small muted">{ch.book.filled ? t.chal.putIn : t.chal.asksUpTo}</span>
+              <span className="stake">{t.points(ch.book.filled || ch.terms.c)}</span>
+              {!ch.book.filled && <span className="small muted">{t.chal.waiting}</span>}
+            </div>
           </div>
-          <p>
-            <b>{t.challenge.stakeLine(t.points(ch.terms.a), t.points(ch.terms.c))}</b> · {s.actingAs === ch.terms.proposer ? t.challenge.implied(Math.round(100 * impliedProbability(ch.terms))) : t.challenge.impliedFor(name(ch.terms.proposer), Math.round(100 * impliedProbability(ch.terms)))}
-          </p>
-          {ch.book.filled > 0 && (
+          {ch.book.filled > 0 ? (
+            <div className="figures three">
+              <div className="figure-tile">
+                <span className="k">{t.chal.matched}</span>
+                <span className="v">{fmtNum(ch.book.atRisk, lang)} ↔ {fmtNum(ch.book.filled, lang)}</span>
+                <span className="d">{name(ch.terms.proposer)} ↔ {name(ch.terms.opponent)}</span>
+              </div>
+              <div className="figure-tile">
+                <span className="k">{t.chal.returnedTo(name(ch.terms.proposer))}</span>
+                <span className="v">{fmtNum(ch.terms.a - ch.book.atRisk, lang)}</span>
+                <span className="d">{t.challenge.reviewReturned}</span>
+              </div>
+              <div className="figure-tile">
+                <span className="k">{t.chal.pot}</span>
+                <span className="v">{fmtNum(ch.book.atRisk + ch.book.filled, lang)}</span>
+                <span className="d">{t.points(ch.book.atRisk + ch.book.filled)}</span>
+              </div>
+            </div>
+          ) : (
             <p className="small">
-              {t.challenge.matched(t.points(ch.book.atRisk), t.points(ch.book.filled))}
-              {ch.terms.a - ch.book.atRisk > 0 && <> · {t.challenge.released(t.points(ch.terms.a - ch.book.atRisk))}</>}
+              {s.actingAs === ch.terms.proposer ? t.challenge.implied(Math.round(100 * impliedProbability(ch.terms))) : t.challenge.impliedFor(name(ch.terms.proposer), Math.round(100 * impliedProbability(ch.terms)))}{' '}
+              <span className="muted">{t.challenge.partialMatchingNote}</span>
             </p>
           )}
-        </div>
+        </section>
         <Actions ch={ch} />
       </main>
       <aside className="rail">
@@ -204,7 +231,7 @@ function AcceptPanel({ ch }: { ch: Challenge }) {
     void run({ type: 'ACCEPT_CHALLENGE', challengeId: ch.id, amount, probability: prob }, t.challenge.accepted);
   };
   return (
-    <section className="card stack" aria-labelledby="acc-h">
+    <section className="card accent stack" aria-labelledby="acc-h">
       <h2 id="acc-h">{t.challenge.offer(name(ch.terms.proposer))}</h2>
       <p>{t.challenge.theyBack(name(ch.terms.proposer), sideLabel(t, ch.terms.side))} · {t.challenge.youBack(sideLabel(t, other))}</p>
       {!reviewing ? (
@@ -222,13 +249,29 @@ function AcceptPanel({ ch }: { ch: Challenge }) {
               })}
             </div>
           </div>
-          <div className="note small stack-sm" aria-live="polite">
+          <div className="stack-sm" aria-live="polite">
             {tooSmall ? (
               <span className="err">{t.challenge.acceptTooSmall}</span>
             ) : (
               <>
-                <span>{amount === ch.terms.c ? t.challenge.acceptFull : t.challenge.acceptPartial(t.points(A), t.points(back))}</span>
-                <span>{t.challenge.acceptWin(t.points(pot))}</span>
+                <div className="figures three">
+                  <div className="figure-tile">
+                    <span className="k">{t.chal.youPut}</span>
+                    <span className="v">{fmtNum(amount, lang)}</span>
+                    <span className="d">{t.points(amount)}</span>
+                  </div>
+                  <div className="figure-tile">
+                    <span className="k">{t.chal.youGross}</span>
+                    <span className="v">{fmtNum(pot, lang)}</span>
+                    <span className="d">{t.figures.ifWins(sideLabel(t, other))}</span>
+                  </div>
+                  <div className="figure-tile">
+                    <span className="k">{t.chal.youNet}</span>
+                    <span className="v">+{fmtNum(A, lang)}</span>
+                    <span className="d">{t.figures.ifWins(sideLabel(t, other))}</span>
+                  </div>
+                </div>
+                <p className="small">{amount === ch.terms.c ? t.challenge.acceptFull : t.challenge.acceptPartial(t.points(A), t.points(back))}</p>
               </>
             )}
           </div>
@@ -239,7 +282,7 @@ function AcceptPanel({ ch }: { ch: Challenge }) {
               <output htmlFor="acc-prob" className="num">{prob}%</output>
             </div>
           </div>
-          <div className="row">
+          <div className="row sticky-action">
             {s.proto.challengeAccept === 'review' ? (
               <button type="button" className="btn" disabled={tooSmall} onClick={() => setReviewing(true)}>{t.challenge.review}</button>
             ) : (

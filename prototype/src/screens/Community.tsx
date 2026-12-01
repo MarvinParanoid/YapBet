@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { balance, challengeStatus, marketStatus } from '../state/logic';
 import { economicBoard, forecastBoard, tasksFor } from '../state/selectors';
 import { useApp } from '../state/store';
 import type { Challenge, Community, Visibility } from '../state/types';
 import { DAY } from '../state/util';
-import { Avatar, Empty, Pts, Seg, sideLabel, useName } from '../ui/components';
+import { Avatar, AvatarStack, CommunityBadge, Empty, Pts, Seg, sideLabel, useName } from '../ui/components';
 import { fmtDate, fmtDec, fmtRel, fmtSigned } from '../ui/format';
 import { Link } from '../ui/router';
 import { TaskList } from './Home';
-import { Balance, MarketRow } from './parts';
+import { ActivityFeed, Balance, MarketRow } from './parts';
 
 type Tab = 'markets' | 'challenges' | 'boards' | 'members' | 'points' | 'settings';
 type Filter = 'open' | 'closing' | 'resolving' | 'resolved' | 'mine';
@@ -33,9 +33,16 @@ export function CommunityScreen({ cid, tab }: { cid: string; tab: Tab }) {
       <main id="main" tabIndex={-1} className="stack">
         <header className="stack-sm">
           <div className="row between" style={{ alignItems: 'flex-start' }}>
-            <div className="stack-sm" style={{ gap: 2 }}>
-              <h1>{tr(c.name)}</h1>
-              <span className="muted">{tr(c.tagline)} · {t.common.members(c.members.length)}</span>
+            <div className="chead">
+              <CommunityBadge c={c} size="lg" />
+              <div className="stack-sm" style={{ gap: 4 }}>
+                <h1>{tr(c.name)}</h1>
+                <span className="muted">{tr(c.tagline)}</span>
+                <Link to={`/c/${cid}/members`} className="who small" style={{ color: 'var(--muted)', textDecoration: 'none' }}>
+                  <AvatarStack ids={c.members} size="sm" max={6} />
+                  {t.common.members(c.members.length)}
+                </Link>
+              </div>
             </div>
             {member && (
               <div style={{ textAlign: 'right' }}>
@@ -75,6 +82,11 @@ export function CommunityScreen({ cid, tab }: { cid: string; tab: Tab }) {
           <h2 className="section-title">{t.home.waiting}</h2>
           <TaskList tasks={tasksFor(s, s.actingAs, cid)} />
         </section>
+        <section className="card stack-sm" aria-labelledby="act-h">
+          <h2 id="act-h">{t.social.activity}</h2>
+          <ActivityFeed cid={cid} />
+          <p className="small muted">{t.social.activityHiddenNote}</p>
+        </section>
         <section className="card stack-sm">
           <h2>{t.community.houseRules}</h2>
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
@@ -103,8 +115,20 @@ function Feed({ c }: { c: Community }) {
   const list = pick(filter).sort((a, b) => (filter === 'resolved' ? b.createdAt - a.createdAt : a.closeAt - b.closeAt));
   const archived = Object.values(s.markets).filter((m) => m.communityId === c.id && m.archived).length;
   const filters: Filter[] = ['open', 'closing', 'resolving', 'resolved', 'mine'];
+  const liveChallenges = Object.values(s.challenges)
+    .filter((x) => x.communityId === c.id && ['open', 'running', 'awaiting_outcome', 'awaiting_response', 'disagreed'].includes(challengeStatus(s, x)))
+    .sort((a, b) => b.createdAt - a.createdAt);
   return (
     <section className="stack-sm">
+      {liveChallenges.length > 0 && (
+        <div className="stack-sm" aria-labelledby="lc-h">
+          <div className="row between">
+            <h2 id="lc-h">⚔ {t.social.challengesTitle}</h2>
+            <Link to={`/c/${c.id}/challenges`} className="small">{t.social.seeAll}</Link>
+          </div>
+          <ul className="mlist">{liveChallenges.slice(0, 2).map((ch) => <ChallengeCard key={ch.id} ch={ch} />)}</ul>
+        </div>
+      )}
       <div className="seg" role="group" aria-label={t.feed.filterLabel}>
         {filters.map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
@@ -132,22 +156,26 @@ export function ChallengeCard({ ch }: { ch: Challenge }) {
   const st = challengeStatus(s, ch);
   const settled = st === 'settled' || st === 'void' || st === 'cancelled' || st === 'declined' || st === 'withdrawn' || st === 'expired';
   return (
-    <li className="mrow">
+    <li className="mcard">
       <div>
+        <div className="byline">
+          <span className="mini-face"><Avatar id={ch.terms.proposer} size="sm" /><span className={`pill ${ch.terms.side}`}>{sideLabel(t, ch.terms.side)}</span></span>
+          <span>{t.challenge.vs}</span>
+          <span className="mini-face"><Avatar id={ch.terms.opponent} size="sm" /><span className={`pill ${ch.terms.side === 'yes' ? 'no' : 'yes'}`}>{sideLabel(t, ch.terms.side === 'yes' ? 'no' : 'yes')}</span></span>
+          <span>{name(ch.terms.proposer)} · {name(ch.terms.opponent)}</span>
+        </div>
         <Link className="question" to={`/c/${ch.communityId}/ch/${ch.id}`}>{tr(ch.claim)}</Link>
         <div className="meta">
-          <span className={`pill ${settled ? 'void' : st === 'open' || st === 'awaiting_response' || st === 'disagreed' ? 'warn' : ''}`}>{t.challenge.states[st]}</span>
-          <span className="who"><Avatar id={ch.terms.proposer} /> {name(ch.terms.proposer)}</span>
-          <span>{t.challenge.vs}</span>
-          <span className="who"><Avatar id={ch.terms.opponent} /> {name(ch.terms.opponent)}</span>
+          <span className={`pill ${settled ? 'void' : st === 'open' || st === 'awaiting_response' || st === 'disagreed' ? 'warn' : 'live'}`}>{t.challenge.states[st]}</span>
           {st === 'open' && <span>{t.time.acceptBy} {fmtRel(ch.acceptDeadline, s.now, lang)}</span>}
+          {st === 'open' && ch.terms.opponent === s.actingAs && <span className="pill live">{t.tasks.accept_challenge}</span>}
         </div>
       </div>
       <div className="figure small">
-        <span>{t.challenge.theyBack(name(ch.terms.proposer), sideLabel(t, ch.terms.side))}</span>
         <span className="num">
           {ch.book.filled ? t.challenge.matched(t.points(ch.book.atRisk), t.points(ch.book.filled)) : t.challenge.stakeLine(t.points(ch.terms.a), t.points(ch.terms.c))}
         </span>
+        {ch.book.filled > 0 && ch.terms.a - ch.book.atRisk > 0 && <span className="muted">{t.challenge.released(t.points(ch.terms.a - ch.book.atRisk))}</span>}
       </div>
     </li>
   );
@@ -182,7 +210,7 @@ export function Boards({ c }: { c: Community }) {
         options={[{ value: 'economic', label: t.boards.economic }, { value: 'forecasting', label: t.boards.forecasting }]} />
       {kind === 'economic' ? (
         <>
-          <p className="small muted">{t.boards.economicHint}</p>
+          <p className="small muted">{t.boards2.resultsPlain}</p>
           {econ.every((r) => r.settledCount === 0) ? (
             <Empty>{t.boards.emptyEconomic}</Empty>
           ) : (
@@ -215,7 +243,8 @@ export function Boards({ c }: { c: Community }) {
         </>
       ) : (
         <>
-          <p className="small muted">{t.boards.forecastingHint}</p>
+          <p className="small">{t.boards2.forecastPlain}</p>
+          <p className="small muted">{t.boards2.thresholds}</p>
           <div className="table-wrap">
             <table className="board">
               <caption className="sr-only">{t.boards.forecasting}</caption>
@@ -224,6 +253,7 @@ export function Boards({ c }: { c: Community }) {
                   <th scope="col">{t.boards.rank}</th>
                   <th scope="col">{t.boards.member}</th>
                   <th scope="col" className="r">{t.boards.brier}</th>
+                  <th scope="col">{t.boards2.accuracy}</th>
                   <th scope="col" className="r">{t.boards.n}</th>
                   <th scope="col">{t.boards.tier}</th>
                   <th scope="col" className="r"><abbr title={t.boards.vsGroupHint}>{t.boards.vsGroup}</abbr></th>
@@ -231,10 +261,15 @@ export function Boards({ c }: { c: Community }) {
               </thead>
               <tbody>
                 {fc.map((r, i) => (
-                  <tr key={r.memberId} className={r.memberId === s.actingAs ? 'me' : ''}>
+                  <Fragment key={r.memberId}>
+                  {r.status === 'unranked' && fc[i - 1]?.status !== 'unranked' && (
+                    <tr className="sep"><td colSpan={7}>{t.boards2.unrankedSep}</td></tr>
+                  )}
+                  <tr className={r.memberId === s.actingAs ? 'me' : ''}>
                     <td className="num">{r.status === 'unranked' ? '—' : i + 1}</td>
                     <td><Link to={`/u/${r.memberId}`} className="who"><Avatar id={r.memberId} />{name(r.memberId)}</Link></td>
                     <td className="r num">{r.status === 'unranked' || r.meanBrier === null ? '—' : fmtDec(r.meanBrier, 3, lang)}</td>
+                    <td>{r.status === 'unranked' || r.meanBrier === null ? '' : <span className="meter" role="img" aria-label={`${t.boards2.accuracy}: ${Math.round(100 * Math.max(0, 1 - r.meanBrier / 0.25))}%`}><span style={{ width: `${Math.round(100 * Math.max(0, 1 - r.meanBrier / 0.25))}%` }} /></span>}</td>
                     <td className="r num">{r.n}</td>
                     <td>
                       {r.status === 'unranked' ? (
@@ -248,6 +283,7 @@ export function Boards({ c }: { c: Community }) {
                     </td>
                     <td className="r num">{r.vsGroup === null || r.status === 'unranked' ? '—' : `${r.vsGroup > 0 ? '+' : r.vsGroup < 0 ? '−' : ''}${fmtDec(Math.abs(r.vsGroup), 3, lang)}`}</td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

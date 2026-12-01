@@ -1,6 +1,6 @@
 import { economicBoard, forecastBoard } from '../state/selectors';
 import { useApp } from '../state/store';
-import { Avatar, Empty, sideLabel } from '../ui/components';
+import { Avatar, CommunityBadge, Empty, sideLabel } from '../ui/components';
 import { fmtDay, fmtDec, fmtSigned } from '../ui/format';
 import { Link } from '../ui/router';
 
@@ -36,24 +36,31 @@ export function Profile({ uid }: { uid: string }) {
           </div>
         </div>
         <p className="note small">{t.profile.separateNote}</p>
+        <div className="figures" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+          <div className="figure-tile"><span className="k">{t.profile.results}</span><span className="d">{t.boards2.resultsPlain}</span></div>
+          <div className="figure-tile"><span className="k">{t.profile.forecasting}</span><span className="d">{t.boards2.forecastPlain}</span></div>
+        </div>
         {communities.map((c) => {
           const e = economicBoard(s, c.id).find((r) => r.memberId === uid);
           const f = forecastBoard(s, c.id).find((r) => r.memberId === uid);
           return (
             <section key={c.id} className="card stack-sm" aria-label={tr(c.name)}>
-              <Link to={`/c/${c.id}`} className="question">{tr(c.name)}</Link>
+              <Link to={`/c/${c.id}`} className="who question" style={{ textDecoration: 'none' }}><CommunityBadge c={c} size="sm" />{tr(c.name)}</Link>
               <div className="row" style={{ alignItems: 'stretch' }}>
-                <div className="card flat tight" style={{ flex: '1 1 200px' }}>
+                <div className="card flat tight stack-sm" style={{ flex: '1 1 200px', gap: 4 }}>
                   <span className="kicker">{t.profile.results}</span>
                   <div className="big-figure" style={{ color: (e?.net ?? 0) >= 0 ? 'var(--yes)' : 'var(--no)' }}>{fmtSigned(e?.net ?? 0, lang)}</div>
-                  <span className="small muted">{t.boards.markets}: <span className="num">{e?.settledCount ?? 0}</span></span>
+                  <span className="small muted">{t.boards.markets}: <span className="num">{e?.settledCount ?? 0}</span> · {t.pointsPage.balance}: <span className="num">{e?.balance ?? 0}</span></span>
                 </div>
-                <div className="card flat tight" style={{ flex: '1 1 200px' }}>
+                <div className="card flat tight stack-sm" style={{ flex: '1 1 200px', gap: 4 }}>
                   <span className="kicker">{t.profile.forecasting}</span>
                   <div className="big-figure">{f && f.status !== 'unranked' && f.meanBrier !== null ? fmtDec(f.meanBrier, 3, lang) : '—'}</div>
                   <span className="small muted">
                     {f?.status === 'unranked' ? t.boards.unranked(f.n) : <>n = <span className="num">{f?.n ?? 0}</span> · {f?.tier ? t.boards.tiers[f.tier] : ''} {f?.status === 'provisional' ? `(${t.boards.provisional})` : ''}</>}
                   </span>
+                  {f && f.status !== 'unranked' && f.meanBrier !== null && (
+                    <span className="meter" role="img" aria-label={`${t.boards2.accuracy}: ${Math.round(100 * Math.max(0, 1 - f.meanBrier / 0.25))}%`}><span style={{ width: `${Math.round(100 * Math.max(0, 1 - f.meanBrier / 0.25))}%` }} /></span>
+                  )}
                 </div>
               </div>
             </section>

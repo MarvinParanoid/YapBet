@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { Resolution, Side } from '../domain/pool';
 import type { MarketStatus } from '../state/logic';
 import { useApp } from '../state/store';
-import type { MemberId, Visibility } from '../state/types';
+import type { Community, MemberId, Visibility } from '../state/types';
 import { fmtNum } from './format';
 
 export function Logo({ size = 28 }: { size?: number }) {
@@ -16,7 +16,7 @@ export function Logo({ size = 28 }: { size?: number }) {
   );
 }
 
-export function Avatar({ id, size }: { id: MemberId | null; size?: 'lg' }) {
+export function Avatar({ id, size }: { id: MemberId | null; size?: 'lg' | 'sm' }) {
   const { s } = useApp();
   if (!id) {
     return <span className={`avatar anon ${size ?? ''}`} aria-hidden="true">?</span>;
@@ -25,6 +25,29 @@ export function Avatar({ id, size }: { id: MemberId | null; size?: 'lg' }) {
   const initials = (m?.name ?? '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('');
   return (
     <span className={`avatar ${size ?? ''}`} style={{ ['--h' as string]: m?.hue ?? 0 }} aria-hidden="true">
+      {initials}
+    </span>
+  );
+}
+
+/** Overlapping faces; never pass members of a names-hidden market. */
+export function AvatarStack({ ids, max = 5, size }: { ids: MemberId[]; max?: number; size?: 'sm' }) {
+  const shown = ids.slice(0, max);
+  return (
+    <span className="stackav" aria-hidden="true">
+      {shown.map((id) => <Avatar key={id} id={id} size={size} />)}
+      {ids.length > max && <span className="more">+{ids.length - max}</span>}
+    </span>
+  );
+}
+
+export function CommunityBadge({ c, size }: { c: Community; size?: 'lg' | 'sm' }) {
+  const { tr } = useApp();
+  const name = tr(c.name).replace(/[«»"“”]/g, '');
+  const words = name.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w));
+  const initials = (words.length > 1 ? words.slice(0, 2).map((w) => w[0]) : [name[0], name[1]]).join('').toUpperCase();
+  return (
+    <span className={`cbadge ${size ?? ''}`} style={{ ['--h' as string]: c.hue }} aria-hidden="true">
       {initials}
     </span>
   );

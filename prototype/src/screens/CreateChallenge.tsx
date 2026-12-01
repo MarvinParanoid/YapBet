@@ -4,12 +4,12 @@ import { balance } from '../state/logic';
 import { useApp } from '../state/store';
 import type { ErrorCode } from '../state/types';
 import { DAY } from '../state/util';
-import { Empty, Seg, useName } from '../ui/components';
-import { fromLocalInput, toLocalInput } from '../ui/format';
+import { Empty, Seg, sideLabel, useName } from '../ui/components';
+import { fmtNum, fromLocalInput, toLocalInput } from '../ui/format';
 import { go, Link } from '../ui/router';
 
 export function CreateChallenge({ cid, opponent }: { cid: string; opponent: string | null }) {
-  const { s, t, tr, run, pending } = useApp();
+  const { s, t, tr, run, pending, lang } = useApp();
   const name = useName();
   const c = s.communities[cid];
   const others = c ? c.members.filter((id) => id !== s.actingAs) : [];
@@ -94,6 +94,14 @@ export function CreateChallenge({ cid, opponent }: { cid: string; opponent: stri
               <br />
               {t.challenge.implied(implied)}
             </p>
+            <div className="stack-sm">
+              <span className="kicker">{t.chal.previewFull}</span>
+              <div className="figures three">
+                <div className="figure-tile"><span className="k">{t.chal.youPut}</span><span className="v">{fmtNum(a, lang)}</span><span className="d">{t.points(a)}</span></div>
+                <div className="figure-tile"><span className="k">{t.chal.youGross}</span><span className="v">{fmtNum(a + cc, lang)}</span><span className="d">{t.figures.ifWins(sideLabel(t, side))}</span></div>
+                <div className="figure-tile"><span className="k">{t.chal.youNet}</span><span className="v">+{fmtNum(cc, lang)}</span><span className="d">{t.figures.ifWins(sideLabel(t, side))}</span></div>
+              </div>
+            </div>
             <p className="small muted">{t.challenge.partialMatchingNote}</p>
             <div className="field">
               <label htmlFor="cprob">{t.challenge.probability} <span className="muted small">({t.common.optional})</span></label>

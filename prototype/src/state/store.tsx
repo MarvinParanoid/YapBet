@@ -6,7 +6,7 @@ import type { AppState, ErrorCode, Lang, Text } from './types';
 import { tx } from './util';
 
 const STORAGE_KEY = 'yapbet-m04-prototype';
-const STATE_VERSION = 3;
+const STATE_VERSION = 4;
 
 export interface Toast {
   id: number;

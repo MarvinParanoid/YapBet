@@ -70,7 +70,10 @@ test('keyboard: skip link, visible focus, predict with keys only', async ({ page
   expect(outline).not.toBe('none');
   await page.keyboard.press('Enter');
   await expect(yes).toHaveAttribute('aria-pressed', 'true');
-  // range input responds to arrow keys
+  // the optional forecast opens with the keyboard and the range input responds to arrow keys
+  const add = page.getByRole('button', { name: '+ Add your forecast' });
+  await add.focus();
+  await page.keyboard.press('Enter');
   await page.locator('#prob').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('output[for=prob]')).toHaveText('51%');
@@ -92,9 +95,39 @@ test('reduced motion: stamps are not rotated and skeletons do not animate', asyn
   expect(transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)').toBe(true);
 });
 
-for (const lang of ['en', 'ru', 'pseudo'] as const) {
-  test(`mobile 360 px: no horizontal overflow (${lang})`, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 780 });
+const WIDTHS = [360, 390, 430];
+
+for (const width of WIDTHS) {
+  test(`mobile ${width} px: primary actions are not covered by fixed bars`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await onboard(page);
+    const checks: [string, string][] = [
+      ['/c/c-lighthouse/m/migration', 'form .sticky-action button[type=submit]'],
+      ['/c/c-lighthouse/ch/coffee', '.sticky-action button'],
+      ['/c/c-lighthouse/new-market', 'form > button[type=submit]'],
+    ];
+    for (const [route, sel] of checks) {
+      await page.goto(`/#${route}`);
+      const el = page.locator(sel).first();
+      await el.scrollIntoViewIfNeeded();
+      const covered = await el.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !(hit && (node === hit || node.contains(hit)));
+      });
+      expect(covered, `${route} ${sel}`).toBe(false);
+    }
+    // dialogs sit above the tab bar
+    await page.goto('/#/c/c-lighthouse/m/release');
+    await page.getByRole('button', { name: 'Dispute this outcome' }).click();
+    const btn = page.getByRole('button', { name: 'Open dispute' });
+    await expect(btn).toBeInViewport();
+  });
+}
+
+for (const [lang, width] of [['en', 360], ['ru', 360], ['pseudo', 360], ['en', 390], ['ru', 430]] as const) {
+  test(`mobile ${width} px: no horizontal overflow (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
     await onboard(page, lang === 'ru' ? 'ru' : 'en');
     if (lang === 'pseudo') {
       await openProto(page);
@@ -106,7 +139,7 @@ for (const lang of ['en', 'ru', 'pseudo'] as const) {
       await page.goto(`/#${p}`);
       await page.waitForTimeout(80);
       const w = await page.evaluate(() => document.documentElement.scrollWidth);
-      if (w > 362) bad.push(`${p}: ${w}px`);
+      if (w > width + 2) bad.push(`${p}: ${w}px`);
     }
     expect(bad, bad.join('\n')).toEqual([]);
   });

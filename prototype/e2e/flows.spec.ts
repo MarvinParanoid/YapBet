@@ -27,15 +27,15 @@ test('B: create a market, opposing predictions, close, resolve, pay out', async 
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
   await page.getByRole('button', { name: '100', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Put 100 points on Yes' })).toBeVisible();
-  await page.getByRole('button', { name: 'Put 100 points on Yes' }).click();
-  await toast(page, 'Add your forecast');
-  await page.locator('#prob').fill('70');
+  // forecast is optional by default (D29): this prediction carries none and will not be scored
+  await expect(page.getByText('Gross payout')).toBeVisible();
   await page.getByRole('button', { name: 'Put 100 points on Yes' }).click();
   await toast(page, 'Prediction placed');
 
   await actAs(page, 'u-mira');
   await page.getByRole('button', { name: 'No', exact: true }).click();
   await page.locator('#amt').fill('50');
+  await page.getByRole('button', { name: '+ Add your forecast' }).click();
   await page.locator('#prob').fill('40');
   await page.getByRole('button', { name: 'Put 50 points on No' }).click();
   await toast(page, 'Prediction placed');
@@ -63,8 +63,9 @@ test('C: challenge accepted with a smaller amount, unmatched stake released, res
   await expect(page.getByText('Returned to them now (unmatched)')).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and accept' }).click();
   await toast(page, 'Challenge accepted.');
-  await expect(page.getByText('Matched: 100 points vs 40 points')).toBeVisible();
-  await expect(page.getByText('50 points unmatched, returned')).toBeVisible();
+  await expect(page.getByText('100 ↔ 40')).toBeVisible();
+  await expect(page.getByText('Returned to Sam Okafor')).toBeVisible();
+  await expect(page.locator('.figure-tile').filter({ hasText: 'Returned to Sam Okafor' })).toContainText('50');
 
   await tick(page, '+3 days', 6);
   await page.getByRole('button', { name: 'No', exact: true }).click();
@@ -118,7 +119,6 @@ test('F: dispute a resolution and reach a reviewed outcome', async ({ page }) =>
 test('F2: dispute with nobody eligible falls back to a refund', async ({ page }) => {
   await page.goto('/#/c/c-padel/m/court');
   await page.getByRole('button', { name: 'No', exact: true }).click();
-  await page.locator('#prob').fill('30');
   await page.getByRole('button', { name: /Put 50 points on No/ }).click();
   await tick(page, '+3 days', 1);
   await tick(page, '+6 hours', 1);
@@ -139,7 +139,8 @@ test('G: switch between economic and forecasting leaderboards', async ({ page })
   await page.getByRole('button', { name: 'Forecasting', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: 'Brier' })).toBeVisible();
   await expect(page.getByText('provisional').first()).toBeVisible();
-  await expect(page.getByText(/\/10 forecasts/).first()).toBeVisible();
+  await expect(page.getByText(/of 10 forecasts/).first()).toBeVisible();
+  await expect(page.getByText('Fewer than 10 scored forecasts')).toBeVisible();
 });
 
 test('H: inspect a prediction receipt', async ({ page }) => {
@@ -148,13 +149,14 @@ test('H: inspect a prediction receipt', async ({ page }) => {
   await page.locator('.rail').getByRole('link', { name: /Receipt/ }).click();
   const dlg = page.locator('dialog[open]');
   await expect(dlg.getByRole('heading', { name: 'Prediction receipt' })).toBeVisible();
-  await expect(dlg.getByText('What it cannot prove')).toBeVisible();
+  await expect(dlg.getByText('Technical details (placeholders)')).toBeVisible();
   await expect(dlg.getByText('they are not real hashes or signatures', { exact: false })).toBeVisible();
   await expect(dlg.locator('.hash').first()).toHaveText(/^[0-9a-f]{64}$/);
 });
 
 test('I: Hidden Identity market and its visibility restrictions', async ({ page }) => {
   await page.goto('/#/c/c-padel/new-market');
+  await page.getByText('More settings').click();
   await expect(page.locator('input[name=vis]').nth(1)).toBeDisabled();
   await expect(page.getByText('Available in communities of 4 or more.')).toBeVisible();
 
@@ -162,6 +164,7 @@ test('I: Hidden Identity market and its visibility restrictions', async ({ page 
   await expect(page.getByText('Too few predictions to show totals (fewer than 3).').first()).toBeVisible();
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
   await page.getByRole('button', { name: '25', exact: true }).click();
+  await page.getByRole('button', { name: '+ Add your forecast' }).click();
   await page.locator('#prob').fill('55');
   await page.getByRole('button', { name: /Put 25 points on Yes/ }).click();
   await toast(page, 'Prediction placed');
@@ -176,7 +179,6 @@ test('failure and boundary states are shown, not swallowed', async ({ page }) =>
   await page.goto('/#/c/c-lighthouse/m/migration');
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
   await page.locator('#amt').fill('300');
-  await page.locator('#prob').fill('60');
   await page.getByRole('button', { name: /Put 300 points on Yes/ }).click();
   await expect(page.locator('.err')).toHaveText('That goes over the community’s per-market cap.');
   await page.locator('#amt').fill('20');
