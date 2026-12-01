@@ -1,7 +1,7 @@
 # Competitive Landscape — Prediction Markets and Forecasting Products
 
-Status: **M0.1 research**, accessed **2026-12-01** (all URLs). Section numbers are referenced from other
-documents as "CL §n".
+Status: **M0.1 research, revised after review**, accessed **2026-12-01** (all URLs). Section numbers are
+referenced from other documents as "CL §n". The strongest claims used in conclusions are graded in §1.1.
 
 ## 1. Method and labels
 
@@ -18,6 +18,28 @@ documents as "CL §n".
   complaints appear only as reported by press.
 - Research was performed with web search and fetching on 2026-12-01; claims about events in 2025–2026
   should be re-checked before they are cited externally.
+- **Causation.** Where a source or we explain *why* something happened (a product failed, users left, a
+  feature drove growth), the explanation is marked as **attributed** (the source's explanation) or **[HYP]**
+  (ours). Correlational studies are reported as correlations.
+
+### 1.1 Review of the strongest claims
+
+| # | Claim used in conclusions | Evidence | Grade | Causal claim? |
+|---|---|---|---|---|
+| 1 | Polymarket and Kalshi have no private groups and do not let users create markets | Official help pages read in full (P3, K1, K4) | Primary; absence = not found in reviewed docs | No |
+| 2 | Manifold has no private markets today | Current open-source code: visibility `public`/`unlisted`, groups `public`/`curated` (M3) | Primary | No |
+| 3 | Manifold deprecated private groups in 2023 *after a bug exposed private-market data* | A user-created Manifold market and its comments (U4); no official changelog found | Community report | Cause is **attributed**, not confirmed |
+| 4 | Metaculus deprecated private questions; sells private domains/tournaments | Official FAQ text read from the official repository (C1) | Primary | No |
+| 5 | Resolution disputes damaged trust (UMA minerals 2025, Zelenskyy "suit" 2025, Kalshi Khamenei 2026) | Minerals: press article quoting Polymarket (P15); "suit": **snippet only** (P16); Khamenei: press article (K8), class action **snippet only** (K9) | Secondary press | That disputes *caused* loss of trust or users is **[HYP]** |
+| 6 | Augur's daily users fell ~90 % within weeks of launch | Single press article (O4) | Secondary | Causes (sync, ETH, gas) are **attributed** by the article, not measured |
+| 7 | Polymarket offers email sign-in and gasless smart wallets | Official docs (P7) | Primary | That this drove growth is **not established** |
+| 8 | Corporate prediction markets had 20–60 traders and were short-lived | Practitioner review (E4) and long-form journalism with interviews (E1) | Secondary, qualitative | Reasons (champions leaving, management resistance) are **attributed**; no longitudinal study found |
+| 9 | Play money is less accurate than real money, most in thin markets | Mixed academic results (L1, L2); vendor observational analysis (L3) | Mixed; vendor data | Correlational |
+| 10 | Gamified design is linked to problem gambling | Loot boxes: correlational studies (L4); FCA: association (L5); press on dark patterns (L6) | Academic/regulator, correlational | **Not** established as causal |
+| 11 | Manifold streaks and leagues are criticised as compulsive | User comments and markets (U3, U8 — partly **snippet only**) | User feedback | Opinion, not evidence of harm |
+| 12 | Twitch predictions are parimutuel, host-resolved, auto-refund after 24 h | Official developer docs (T2) | Primary | That it is "the most proven" pattern is **[HYP]** |
+| 13 | ~25 % of Polymarket volume was likely wash trading | Working paper reported by press, **snippet only** (P17) | Secondary, not peer reviewed | Motive (airdrop farming) is the authors' inference |
+
 
 ## 2. Real-money and crypto venues
 
@@ -58,8 +80,9 @@ documents as "CL §n".
   shutdown (Jul 2023) [O1]; July 2025 settlement raised the per-contract cap and removed the 5 000-trader
   limit [O2]; DCM/DCO approval Sept 2025 [O3]. Sources disagree whether the old $850 cap persists.
   Lesson [HYP]: regulatory dependency can be existential for years.
-- **Augur** [FACT]: launched Jul 2018 with ~260 users, down to ~24/day by Sept 2018; reasons cited include
-  node sync, needing ETH, gas fees and gambling association [O4]. v2 (Jul 2020) onboarding "too costly" at
+- **Augur** [FACT]: launched Jul 2018 with ~260 users, down to ~24/day by Sept 2018 [O4]. The article
+  *attributes* the decline to node sync, needing ETH, gas fees and gambling association; these causes were
+  not measured. v2 (Jul 2020) onboarding "too costly" at
   record gas prices [O5]. Current status unverified (effectively dormant).
 - **Omen / Presagio (Gnosis)** [FACT]: Omen handed to DXdao; Presagio is a grant-funded "Omen 2.0" front end
   [O6]. [HYP] Very low usage, partly AI-agent-driven.
@@ -81,9 +104,9 @@ documents as "CL §n".
 | Economy | [FACT] M1 000 signup, M1 000 per referral, daily streak bonuses, quests; purchases 100 mana per $1; crypto checkout off since 23 Oct 2026 (code comment). [M1][M3] Apr 2024: announced 10× devaluation (to 1 000/$1) ahead of sweepstakes; users urged to donate before 1 May. [U2] Sweepcash dropped 13 Feb 2025: "haven't met our usage goals", "drawing focus away". [M2] Jan 2026: mana shop (cosmetics, **streak freezes**) and Plus/Pro/Premium memberships with higher quest rewards and loan limits. [M6] |
 | Loans / leverage | [FACT] Free daily loans, margin loans at 0.03 %/day for members, leverage up to 4× (Premium), negative balances possible; loan interest removed Jan 2026 because users created fake markets to capture interest. [M1][M7] |
 | Discovery | [FACT] Topics; paid boosts. [M1][M3] [USER] 2023 survey: weak search, hard-to-find new markets, low-quality joke markets. [U3] |
-| Private groups | [FACT] Current code: markets `public` or `unlisted`, groups `public` or `curated` — **no private markets**. [M3] Private groups were deprecated in 2023 after a bug exposed private-market comments including aggregate position data; owners could unlist or N/A-and-delete. [U4] A "Manifold for Teams" was reportedly trialled with two teams in 2022 (weak evidence). [U5] Jan 2026: planned removal of DMs (spam, boosts), reversed. [M8] |
+| Private groups | [FACT] Current code: markets `public` or `unlisted`, groups `public` or `curated` — **no private markets**. [M3] [USER, community-reported] Private groups were deprecated in 2023; a user-created market thread attributes this to a bug that exposed private-market comments including aggregate position data, and says owners could unlist or N/A-and-delete. No official changelog was found, so the cause is attributed, not confirmed. [U4] A "Manifold for Teams" was reportedly trialled with two teams in 2022 (weak evidence). [U5] Jan 2026: planned removal of DMs (spam, boosts), reversed. [M8] |
 | Resolution | [FACT] Creator resolves; PARTIAL for binary, split resolutions for multiple choice; N/A (refund) only by moderators/staff; re-resolution for abuse/misresolution. Moderation ladder: ping creator, wait 24 h; a moderator **with no position** takes over a disputed market; creator has 48 h to reclaim; only "blatantly wrong" resolutions are fixed. [M1][M9] |
-| Users on resolution | [USER] 2023 survey (~150 respondents): 12 admitted misresolving a market, 17 had a resolution cause major controversy; satisfaction 7.5/10. [U3] Critics call creator-bet "personal markets" endorsed insider trading; defenders cite creator autonomy. [U7 (s)] |
+| Users on resolution | [USER] 2023 unofficial, self-selected user survey (~150 respondents): 12 admitted misresolving a market, 17 had a resolution cause major controversy; satisfaction 7.5/10. [U3] Critics call creator-bet "personal markets" endorsed insider trading; defenders cite creator autonomy. [U7 (s)] |
 | Reputation / retention | [FACT] Monthly leagues in seven divisions ranked by mana earned; per-user calibration endpoint; daily quests and streaks. [M1][M10] [USER] Streaks make Manifold "embarrassing to recommend"; leagues may put newcomers in dead cohorts and reward short-term trading; survey respondents named addictiveness, "especially Leagues". [U8 (s)][U3] |
 | Mobile / privacy | [FACT] iOS app 4.5 (147 ratings), age rating 18+ "Simulated Gambling". [M5] [USER] Apps described as web wrappers. [U9] [FACT] Open API, public data dumps, MIT-licensed code. [M1][M3] |
 
@@ -122,8 +145,11 @@ selective participation is a leaderboard design risk.
 | Twitch predictions | Per channel (community = audience) | Streamer/mods | Streamer | None; cancel = refund; auto-refund after 24 h |
 | Fatebook (Slack) | Per workspace | Anyone in channel | Author | None reported |
 
-[HYP] Every major platform either never offered private groups or retreated from them; the ones that
-serve private communities are single-purpose tools without reputation, receipts or a dispute process.
+[HYP] None of the major platforms offers free private groups today: two never did, Manifold removed them and
+Metaculus moved private use to paid offerings for organisations. The tools that serve private communities
+are single-purpose and, in what we reviewed, lack reputation, receipts or a dispute process. This pattern is
+consistent with an unmet need but equally with low demand or high cost of serving private groups; it does
+not show which.
 
 ## 5. Community bots, corporate markets, discontinued products and literature
 
@@ -159,9 +185,10 @@ serve private communities are single-purpose tools without reputation, receipts 
   problems. [E1] Most popular use: return-to-office questions; no sign executives used it for decisions;
   the most valuable questions (acquisitions) raise insider issues. [E2]
 - **Cross-firm** [FACT]: corporate markets "perform reasonably well" despite thinness (Cowgill &
-  Zitzewitz 2015) [E3]; but HP, Google, Microsoft, Siemens, Ford, Nokia, Goldman used them only briefly —
-  champions leave, 20–60 traders, weak prizes, ambiguous questions drive traders away, threat to managers,
-  winners/losers hurt morale, forecasts often do not change decisions (Samotsvety 2021). [E4]
+  Zitzewitz 2015) [E3]. A practitioner review reports that HP, Google, Microsoft, Siemens, Ford, Nokia and
+  Goldman used them only briefly, with 20–60 traders, and *attributes* this to champions leaving, weak
+  prizes, ambiguous questions, threat to managers, morale effects and forecasts not changing decisions
+  (Samotsvety 2021) [E4]. These are qualitative explanations; no longitudinal attrition study was found.
 - **Vendors** [FACT]: Cultivate Labs now emphasises "continuous sensemaking" and AI forecasting [E5];
   Inkling still describes corporate/university use [E6]. **RAND Forecasting Initiative** (lineage
   Foretell → INFER → RAND, on Cultivate) "has concluded", archived read-only (date and reason not given). [E7]
@@ -172,8 +199,9 @@ serve private communities are single-purpose tools without reputation, receipts 
 - **Play vs real money accuracy** [FACT]: comparable accuracy in NFL markets (Servan-Schreiber, Wolfers et
   al. 2004) [L1]; other studies favour real money [L2]; Futuur's vendor analysis (19 094 markets, 2020–24):
   real money ~6 % better Brier, gap largest in thin markets (< 40 transactions); play money needed ~5–8× more
-  participants for equal accuracy. [L3] [HYP] Small private groups are thin by definition; mechanism and
-  calibration feedback matter more than stakes, and accuracy is secondary to fun.
+  participants for equal accuracy. [L3] This is the vendor's observational data, not a controlled
+  comparison. [HYP] Small private groups are thin by definition, so accuracy will be limited; whether members
+  care more about accuracy, winning or fun is unknown.
 - **Gambling-harm design** [FACT]: loot-box spending correlates with problem-gambling severity (Zendle &
   Cairns 2018, replicated 2019; correlational) [L4]; UK FCA: trading apps with more "gaming" features
   (celebrations, frequent pushes, badges) associated with problem-gambling behaviour and over-trading [L5];
@@ -192,9 +220,9 @@ serve private communities are single-purpose tools without reputation, receipts 
 | Community / private | Fatebook, Twitch | Incumbents retreated from private groups | Private-first architecture, not a bolt-on |
 | Resolution | Manifold ladder, Metaculus ambiguous/annulled | UMA whale votes, Kalshi carve-out wording | Evidence, window, neutral reviewer, first-class cancel |
 | Disputes | Manifold neutral moderator | Kalshi: none | Disputes decided by someone with no position |
-| Reputation | Metaculus peer/baseline + periodic medals | Manifold leagues by mana; GJO skip gaming | Calibration with minimum n, per-period |
+| Reputation | Metaculus peer/baseline + periodic medals; P&L boards | Manifold leagues by mana; GJO skip gaming | Separate results and calibration views, minimum n, per season |
 | Onboarding | Polymarket email/gasless wallets | Augur; KYC venues | No wallet for core use |
-| Retention | GJO/Metaculus track record | Manifold streaks criticised | Weekly digest, seasons, no streaks |
+| Retention | No retention data found for any product | Manifold streaks criticised (opinion) | Weekly digest, seasons, no streaks; test which motivation matters |
 | Sharing | Kalshi trade sharing | Public P&L enables tracking | Redacted receipts |
 | Wallet | Polymarket abstraction | Four wallet types, collateral migrations | Wallet optional and late |
 | Privacy | Kalshi off-chain positions | Polymarket public positions; Manifold private-data leak | Nothing readable on chain; careful access control |
@@ -208,11 +236,13 @@ serve private communities are single-purpose tools without reputation, receipts 
 1. Rules box with named source, separate close and determination times, explicit edge-case handling
    (Polymarket, Kalshi, Metaculus checklist).
 2. Creator/host resolves inside a trusted group, with refund on cancel and auto-refund on timeout (Twitch,
-   Manifold).
+   Manifold). [HYP: "successful" here means widely used, not shown to cause retention.]
 3. Neutral reviewer with no position for disputes (Manifold moderation ladder).
 4. First-class "ambiguous/annulled → refund" outcome (Metaculus).
 5. Hide the group consensus until a member commits, to avoid anchoring (Metaculus CP).
-6. Reputation from calibration with periodic fresh starts (Metaculus medals, GJO).
+6. Reputation from calibration with periodic fresh starts (Metaculus medals, GJO) — and, separately,
+   results-based standings (Manifold leagues, Kalshi/Polymarket P&L boards). Which motivates a small group
+   is untested.
 7. Visible, timestamped clarifications (Polymarket "Additional context", GJO).
 8. Earned, non-purchasable, non-convertible currency (Twitch).
 
@@ -229,9 +259,10 @@ serve private communities are single-purpose tools without reputation, receipts 
 
 **Underserved use cases**
 
-1. Truly private groups with accountable resolution — every incumbent left this space.
+1. Truly private groups with accountable resolution — the major platforms do not offer this for free today
+   (whether because of low demand or cost is unknown).
 2. Small-group social questions: project dates, office events, friend-group bets, personal challenges.
-3. Calibration and track record *within a group* rather than against the internet.
+3. Results and track record *within a group* rather than against the internet.
 4. Chat-native (Telegram/Teams) prediction with more than hobby-grade quality.
 5. A clearly non-gambling, harm-aware alternative as "prediction" becomes a sportsbook word.
 
