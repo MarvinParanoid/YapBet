@@ -1,0 +1,180 @@
+import { brier, boardStatus, brierTier, type BoardStatus } from '../domain/scoring';
+import { pools } from '../domain/pool';
+import { challengeStatus, HIDDEN_MIN_PREDICTORS, hiddenBatchCutoff, marketStatus, positionOf } from './logic';
+import type { AppState, Challenge, Market, MemberId } from './types';
+import { SEASON_START, sum } from './util';
+
+export interface ForecastRow {
+  memberId: MemberId;
+  n: number;
+  meanBrier: number | null;
+  /** Mean over questions of (others' mean Brier − own Brier); positive = better than the group. Optional display. */
+  vsGroup: number | null;
+  status: BoardStatus;
+  tier: ReturnType<typeof brierTier> | null;
+}
+
+/** Scored forecasts: valid outcome, settled in the season, last probability before close (P-5). */
+export function scoredForecasts(s: AppState, communityId: string): { memberId: MemberId; brier: number; marketId: string }[] {
+  const out: { memberId: MemberId; brier: number; marketId: string }[] = [];
+  for (const m of Object.values(s.markets)) {
+    if (m.communityId !== communityId || !m.settlement?.scored || m.settlement.at < SEASON_START) continue;
+    const outcome = m.settlement.outcome;
+    if (outcome !== 'yes' && outcome !== 'no') continue;
+    const late = m.settlement.lateRefunds;
+    for (const p of m.predictions) {
+      if (p.probability === null || late[p.memberId]) continue;
+      const last = [...p.history].reverse().find((h) => h.at < m.closeAt && h.probability !== null)?.probability ?? p.probability;
+      out.push({ memberId: p.memberId, brier: brier(last, outcome), marketId: m.id });
+    }
+  }
+  return out;
+}
+
+export function forecastBoard(s: AppState, communityId: string): ForecastRow[] {
+  const c = s.communities[communityId];
+  if (!c) return [];
+  const all = scoredForecasts(s, communityId);
+  const byMarket = new Map<string, { memberId: MemberId; brier: number }[]>();
+  for (const f of all) byMarket.set(f.marketId, [...(byMarket.get(f.marketId) ?? []), f]);
+  const rows = c.members.map((id): ForecastRow => {
+    const mine = all.filter((f) => f.memberId === id);
+    const n = mine.length;
+    const meanBrier = n ? sum(mine.map((f) => f.brier)) / n : null;
+    const rel: number[] = [];
+    for (const f of mine) {
+      const others = (byMarket.get(f.marketId) ?? []).filter((o) => o.memberId !== id);
+      if (others.length >= 2) rel.push(sum(others.map((o) => o.brier)) / others.length - f.brier);
+    }
+    return {
+      memberId: id, n, meanBrier, vsGroup: rel.length ? sum(rel) / rel.length : null, status: boardStatus(n),
+      tier: meanBrier === null ? null : brierTier(meanBrier),
+    };
+  });
+  const order: Record<BoardStatus, number> = { ranked: 0, provisional: 1, unranked: 2 };
+  return rows.sort((a, b) => order[a.status] - order[b.status] || (a.meanBrier ?? 9) - (b.meanBrier ?? 9));
+}
+
+export interface EconomicRow {
+  memberId: MemberId;
+  net: number;
+  staked: number;
+  settledCount: number;
+  balance: number;
+}
+
+/** Net points won or lost on settled markets and challenges in the season. Not a measure of skill. */
+export function economicBoard(s: AppState, communityId: string): EconomicRow[] {
+  const c = s.communities[communityId];
+  if (!c) return [];
+  const rows = c.members.map((id): EconomicRow => {
+    let net = 0;
+    let staked = 0;
+    let settledCount = 0;
+    for (const m of Object.values(s.markets)) {
+      if (m.communityId !== communityId || !m.settlement || m.settlement.at < SEASON_START) continue;
+      const p = positionOf(m, id);
+      if (!p) continue;
+      settledCount++;
+      staked += p.stake;
+      net += (m.settlement.payouts[id] ?? 0) - p.stake;
+    }
+    for (const ch of Object.values(s.challenges)) {
+      if (ch.communityId !== communityId || ch.settledAt === null) continue;
+      if (ch.terms.proposer !== id && ch.terms.opponent !== id) continue;
+      const put = ch.terms.proposer === id ? ch.terms.a : ch.book.filled;
+      settledCount++;
+      staked += put;
+      net += (ch.book.released[id] ?? 0) - put;
+    }
+    const balance = sum(s.ledger.filter((e) => e.communityId === communityId && e.memberId === id).map((e) => e.delta));
+    return { memberId: id, net, staked, settledCount, balance };
+  });
+  return rows.sort((a, b) => b.net - a.net || a.memberId.localeCompare(b.memberId));
+}
+
+export interface HiddenAggregates {
+  shown: boolean;
+  predictors: number;
+  countLabel: string;
+  yesSharePct: number | null;
+  communityProbability: number | null;
+  asOf: number;
+}
+
+function coarseCount(n: number): string {
+  if (n < 3) return '<3';
+  if (n <= 4) return '3–4';
+  if (n <= 9) return '5–9';
+  return '10+';
+}
+
+/** Interface-level aggregates for Hidden Identity markets (privacy model §2.1): ≥ 3 predictors, 5 % rounding, 30-min batches. */
+export function hiddenAggregates(s: AppState, m: Market): HiddenAggregates {
+  const cutoff = hiddenBatchCutoff(s, m);
+  const visible = m.predictions.filter((p) => p.placedAt < cutoff);
+  const n = visible.length;
+  const shown = n >= HIDDEN_MIN_PREDICTORS;
+  const st = pools(visible.map((p) => ({ seq: p.seq, member: p.memberId, side: p.side, amount: p.stake })));
+  const probs = visible.map((p) => p.probability).filter((p): p is number => p !== null);
+  const round5 = (x: number): number => Math.round(x / 5) * 5;
+  return {
+    shown,
+    predictors: n,
+    countLabel: coarseCount(n),
+    yesSharePct: shown && st.total ? round5((100 * st.yes) / st.total) : null,
+    communityProbability: shown && probs.length ? round5(sum(probs) / probs.length) : null,
+    asOf: cutoff,
+  };
+}
+
+export function communityProbability(m: Market): number | null {
+  const probs = m.predictions.map((p) => p.probability).filter((p): p is number => p !== null);
+  return probs.length ? Math.round(sum(probs) / probs.length) : null;
+}
+
+export type TaskKind = 'accept_challenge' | 'resolve_market' | 'decide_dispute' | 'vote' | 'respond_challenge' | 'propose_challenge' | 'arbitrate';
+
+export interface Task {
+  kind: TaskKind;
+  communityId: string;
+  refId: string;
+  due: number | null;
+}
+
+/** "Waiting for you" items for a member, across or within communities. */
+export function tasksFor(s: AppState, memberId: MemberId, communityId?: string): Task[] {
+  const tasks: Task[] = [];
+  for (const m of Object.values(s.markets)) {
+    if (m.archived || (communityId && m.communityId !== communityId)) continue;
+    const st = marketStatus(s, m);
+    if (st === 'closed' && m.resolverId === memberId) tasks.push({ kind: 'resolve_market', communityId: m.communityId, refId: m.id, due: m.resolveBy });
+    const d = m.resolution?.dispute;
+    if (st === 'disputed' && d) {
+      if (d.reviewer.kind !== 'vote' && d.reviewer.memberId === memberId) tasks.push({ kind: 'decide_dispute', communityId: m.communityId, refId: m.id, due: null });
+      if (d.reviewer.kind === 'vote' && d.reviewer.eligible.includes(memberId) && !d.votes[memberId]) tasks.push({ kind: 'vote', communityId: m.communityId, refId: m.id, due: d.at });
+    }
+  }
+  for (const ch of Object.values(s.challenges)) {
+    if (communityId && ch.communityId !== communityId) continue;
+    const st = challengeStatus(s, ch);
+    if (st === 'open' && ch.terms.opponent === memberId) tasks.push({ kind: 'accept_challenge', communityId: ch.communityId, refId: ch.id, due: ch.acceptDeadline });
+    const party = ch.terms.proposer === memberId || ch.terms.opponent === memberId;
+    if (st === 'awaiting_outcome' && party) tasks.push({ kind: 'propose_challenge', communityId: ch.communityId, refId: ch.id, due: null });
+    if (st === 'awaiting_response' && party && ch.proposal?.by !== memberId) tasks.push({ kind: 'respond_challenge', communityId: ch.communityId, refId: ch.id, due: null });
+    if (st === 'disagreed' && ch.arbiterId === memberId) tasks.push({ kind: 'arbitrate', communityId: ch.communityId, refId: ch.id, due: null });
+  }
+  return tasks;
+}
+
+export function myChallenges(s: AppState, memberId: MemberId): Challenge[] {
+  return Object.values(s.challenges)
+    .filter((c) => c.terms.proposer === memberId || c.terms.opponent === memberId)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function myMarkets(s: AppState, memberId: MemberId): Market[] {
+  return Object.values(s.markets)
+    .filter((m) => !m.archived && (positionOf(m, memberId) || m.creatorId === memberId || m.resolverId === memberId))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
