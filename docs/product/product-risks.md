@@ -1,7 +1,9 @@
 # Product Risks
 
-Status: **DRAFT (M0.1)**. Baseline assumption throughout: **play-money YAP only — no cash redemption, no
-real-money trading, no purchasable YAP, no material prizes.** Mitigations are proposals.
+Status: **DRAFT (M0.1, revised after review)**. Baseline assumption throughout: **play money only — no cash
+redemption, no real-money trading, no purchasable YAP or points, no material prizes.** In the pre-SDK
+prototype and alpha (D4, approved) the play money is **points**, which are not YAP and carry no promise of
+conversion, redemption or future value. Mitigations are proposals unless marked with an approved decision.
 
 This document is not legal advice and does not claim legal compliance. §13 lists the questions that need
 qualified review before that baseline changes.
@@ -20,23 +22,24 @@ Rating: **L**ikelihood and **I**mpact as H/M/L for the closed alpha (5–50 peop
 | 6 | Conflicts of interest | H | M | Declaration, labels, configurable trading ban for resolver/subjects |
 | 7 | Insider information | H | L–M | Accept and disclose in play money; exclude categories that create pressure |
 | 8 | Harassment and sensitive personal markets | M | H | Consent for markets about members; banned categories; reporting |
-| 9 | Privacy leakage | M | H | Nothing readable on chain; redacted receipts; no anonymity claims |
+| 9 | Privacy leakage | M | H | Nothing readable on chain; redacted receipts; no anonymity claims; I1/I4 expose every stake |
 | 10 | Manipulation | M | M | Stake caps, multi-account checks, calibration-based rankings |
 | 11 | Wallet onboarding friction | H (if required) | H | No wallet for core use; wallet only for optional withdrawal |
 | 12 | Dependence on a single community | H | M | Second, unrelated community before beta; avoid colleague-only features |
 | 13 | Legal and regulatory | L–M (baseline) | H | Keep the baseline; qualified review before any change |
 | 14 | Maintenance burden | H | M | Small surface, no order book, no real money, few integrations |
-| 15 | Operator trust and custody | M | M | Anchored ledger roots, open rules, export; no custody of money |
+| 15 | Operator trust and custody | M | M | Signed receipts and logs; published mechanism; export; model-dependent (D3) |
 | 16 | Brand perception ("Bet") | M | M | Decision D12; non-gambling copy |
 
 ---
 
 ## 1. Empty markets and cold start
 
-Evidence: corporate prediction markets typically had only 20–60 traders and faded when champions left
-(Samotsvety 2021 review; Asterisk on Google's Prophit/Gleangen — see
-[competitive landscape](../research/competitive-landscape.md)). A third of Google's Prophit markets were
-"fun" questions, which suggests fun drives participation.
+Evidence: a qualitative review reports that corporate prediction markets typically had 20–60 traders and
+that many were short-lived, with champions leaving among the reasons given (Samotsvety 2021; Asterisk on
+Google's Prophit/Gleangen — see [competitive landscape](../research/competitive-landscape.md)). These are
+practitioner explanations, not measured causes. A third of Google's Prophit markets were "fun" questions;
+that fun *drives* participation is our hypothesis, not a finding.
 
 - A new community sees an empty feed and leaves.
 - Mitigations: guided starter market on community creation (J10); 5–10 templates; organiser checklist
@@ -48,8 +51,8 @@ Evidence: corporate prediction markets typically had only 20–60 traders and fa
 
 - With 5–15 people, most markets will have 2–6 predictors. Price-discovery mechanisms built for crowds
   (order books) fail; even AMMs feel arbitrary when two people move the price by 30 %.
-- Play-money accuracy degrades most in thin markets (Futuur 2025 vendor analysis, see landscape) — but
-  for friend groups accuracy is secondary to fun and bragging rights (*hypothesis*).
+- A vendor analysis (Futuur 2025, observational) found the play-money accuracy gap largest in thin markets.
+  Whether members care more about accuracy, winning points or fun is **unknown** until the alpha (A3).
 - Mitigations: M0.2 must evaluate mechanisms specifically at 2–10 participants; probability-only
   forecasts as a fallback; slower rhythm (weekly) instead of daily; community estimate shown with "n = 4".
 
@@ -102,9 +105,13 @@ market, 2025), Kalshi's Khamenei death carve-out wording mismatch (2026), and GJ
 - "Will Alex get fired?", "Will they break up?", markets on health, pregnancy, death, crime accusations.
   Public platforms remove such markets reactively after backlash (Polymarket removed several in 2026;
   Kalshi has a no-death-markets policy). In a small group the target is a real colleague or friend.
-- Mitigations (proposed defaults, not configurable off): banned categories — health, death, pregnancy,
-  sexual life, crime accusations, protected characteristics, employment status of a named person;
-  markets naming a member require that member's consent before opening (J2); a non-member named person
+- **Approved rule (D6, 2026-12-01):** permitted markets about a specific member require that member's
+  consent; sensitive, humiliating and harmful personal topics are prohibited **regardless of consent**.
+- Proposed prohibited categories (list awaiting owner confirmation; not configurable off): health,
+  death, pregnancy, sexual life, relationships, crime accusations, protected characteristics, employment
+  status or pay of a named person, appearance and body, and any market whose evident purpose is to
+  ridicule or humiliate a person. Consent cannot unlock these.
+- Further mitigations: markets naming a member are held pending until that member consents (J2); a non-member named person
   (e.g. a public figure) is allowed only for public-role questions; report button on every market and
   comment; admins can remove and the subject can request removal.
 - Yapped-style humour ("things that should've stayed in the meeting") increases this risk if markets can be
@@ -112,11 +119,19 @@ market, 2025), Kalshi's Khamenei death carve-out wording mismatch (2026), and GJ
 
 ## 9. Privacy leakage
 
-- On chain: anything in a memo or a transfer is public and permanent. Addresses are pseudonymous and
-  linkable, **not anonymous**. A YapBet withdrawal ties an address to a person for anyone who knows either.
+- On chain: anything in a memo or a transfer is public and permanent. Addresses are pseudonymous, **not
+  anonymous**. Two different things must be kept apart:
+  - *address linkage* — anyone can see which addresses transact with each other (e.g. all addresses that
+    paid the YapBet escrow, or all addresses tagged with the same market reference);
+  - *identity disclosure* — someone connects an address to a person, via YapBet's records, a shared receipt
+    or address, or by matching timing and amounts with what they saw in the app. In a small community this
+    is easy, so linkage should be treated as leading to identity *inside the group*.
+- Exposure depends on the integration model (D3, deferred): I2 publishes deposits and withdrawals only; I1
+  and I4 publish every stake (address, amount, time).
 - Off chain: receipts reveal membership and beliefs; screenshots leave the group; digest emails go to work
   inboxes; an LLM assistant would send private text to a third party.
-- Mitigations: on chain only salted hashes and aggregate reserve movements (chain integration I2); receipts
+- Mitigations: put nothing readable about a community on chain (salted hashes at most); prefer per-user
+  rather than per-market escrow references so stakes are not trivially grouped by market; receipts
   redacted by default for public sharing; explicit copy before any public export; no third-party
   analytics with message content; LLM features behind explicit opt-in; data export and deletion for
   members; retention policy (decision D9). Never state "anonymous" anywhere in the product.
@@ -132,10 +147,14 @@ market, 2025), Kalshi's Khamenei death carve-out wording mismatch (2026), and GJ
 
 ## 11. Wallet onboarding friction
 
-- Augur lost about 90 % of its launch users within weeks; node sync, buying ETH and gas were cited
-  (see landscape). Polymarket's growth followed hiding wallets behind email sign-in and gasless relayers.
-- Mitigation: no wallet required for any core action (principle P3). Wallet is an advanced, optional path
-  for withdrawals and independent verification, after YapWallet exists.
+- Augur's daily users fell by about 90 % within weeks of launch; press attributed this to node sync, buying
+  ETH and gas fees (attributed causes, not established — see landscape §2.3). Polymarket today offers email
+  sign-in and gasless smart wallets; that this drove its growth is **not established** (many other factors
+  changed at the same time).
+- Mitigation: no separate wallet installation or crypto knowledge needed for any core action (principle P3).
+  Under I4 (embedded wallet) the friction moves to **key recovery**: a user who loses an unbacked device key
+  loses their balance permanently, because YapChain accounts cannot be re-keyed. Under I0 (alpha) there is
+  no wallet at all.
 
 ## 12. Dependence on a single community
 
@@ -183,11 +202,18 @@ ideally before a public launch:
 
 ## 15. Operator trust and custody
 
-- In the I2 model YapBet holds the YAP reserve and runs all market logic. A bug or a dishonest operator
-  could misallocate balances.
-- Mitigations: anchored ledger roots and receipts make silent changes detectable; published market
-  mechanism; member data export; reserve address public; no real money at stake. Residual risk accepted for
-  a play-money product; revisit if YAP gains value.
+- In every model the operator runs the market logic off chain (YapChain has no escrow). In I2 it also
+  holds all balances; in I1/I4 it holds open stakes in escrow. A bug or a dishonest operator could
+  misallocate balances or settle incorrectly.
+- The operator cannot create native YAP, but it **can create unbacked internal balances** in any off-chain
+  ledger. A public reserve balance and a commitment to liabilities do not by themselves prove solvency or
+  that all liabilities are included (see
+  [chain integration concepts §4](../architecture/chain-integration-concepts.md#4-what-verification-can-and-cannot-establish)).
+- Commitment checks show that records were not changed after the fact; they do not show that rules were
+  fair, outcomes true or settlement correct.
+- Mitigations: operator-signed receipts and an append-only signed event log (possible already in I0);
+  published mechanism so members can recompute settlements; member data export; optional external anchoring
+  of log heads. Residual risk accepted for a play-money product; revisit if YAP gains value.
 
 ## 16. Brand perception
 
