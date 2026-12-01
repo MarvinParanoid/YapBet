@@ -1,7 +1,10 @@
 # UX Concepts — Screen Inventory and Low-Fidelity Wireframes
 
-Status: **DRAFT (M0.1)**. Conceptual only; no production frontend. Wireframes are ASCII so they live in
-the repository and diff cleanly. Amounts and payout wording are placeholders until M0.2 selects a mechanism.
+Status: **DRAFT (M0.1, revised after review)**. Conceptual only; no production frontend. Wireframes are
+ASCII so they live in the repository and diff cleanly. Amounts and payout wording are placeholders until
+M0.2 selects a mechanism. Wireframes say "YAP"; in the prototype and alpha every such label reads
+**points** (D4, approved), and no screen may suggest that points convert into YAP or have value. Wallet
+screens (S8, S8b) depend on the integration decision D3 (M0.3).
 
 ## 1. Design rules
 
@@ -25,8 +28,8 @@ the repository and diff cleanly. Amounts and payout wording are placeholders unt
 | S5 | Market creation | Turn a disagreement into a market | Claim, checklist, type, criteria, resolver, dates, consent, preview | J2 |
 | S6 | Resolution and dispute | Decide fairly and leave a record | Outcome, evidence, ambiguity option, dispute window, review | J5, J6 |
 | S7 | User profile | Track record | Calibration chart, resolved markets, created/resolved history, disputes | J9 |
-| S8 | Wallet onboarding | Optional: own your YAP | Explainer, address entry/QR, fees, public-ness warning, status | J7 |
-| S9 | Leaderboard | Social standing | Season selector, calibration-weighted score, n, opt-out | J9 |
+| S8 | Wallet onboarding | Optional: own your YAP (I2 withdrawal / I4 embedded wallet, D3) | Explainer, address entry/QR or recovery setup, fees, public-ness warning, status | J1, J7 |
+| S9 | Leaderboard | Social standing | Season selector, separate Results and Calibration tabs, n, opt-out | J9 |
 | S10 | Prediction receipt | Share and verify | Card, audience control, redaction, verify view | J8 |
 | S11 | Weekly digest (email/bot) | Return without opening the app | Resolved, closing, contested, my week | J9 |
 | S12 | Join / invite landing | Convert an invite into a prediction | Market preview, join button, sign-in options | J1 |
@@ -250,7 +253,7 @@ Member view during the window:
 ```
 Desktop adds a calibration plot (predicted vs observed) and per-community tabs.
 
-### S8. Wallet onboarding (optional, later stage)
+### S8. Wallet onboarding — external wallet withdrawal (I2 variant, later stage)
 
 ```
 ┌──────────────────────────────────┐
@@ -270,21 +273,52 @@ Desktop adds a calibration plot (predicted vs observed) and per-community tabs.
 │ fee 1 YAP (first time only)      │
 ├──────────────────────────────────┤
 │ [ Send ]  → Pending → Final ✓    │
+│ Usually seconds; can take longer │
+│ if the network is degraded.      │
 │ View on YapScan ›                │
 └──────────────────────────────────┘
 ```
+
+### S8b. Embedded wallet and recovery setup (I4 variant, conceptual)
+
+Shown once, before the balance exceeds a threshold (proposal), not at sign-up:
+```
+┌──────────────────────────────────┐
+│ Keep your YAP safe               │
+├──────────────────────────────────┤
+│ Your YAP is stored with a key on │
+│ this phone. YapBet can't see or  │
+│ restore it.                      │
+│ If you lose this phone without a │
+│ backup, your YAP is gone.        │
+├──────────────────────────────────┤
+│ Choose a backup                  │
+│ (•) Encrypted backup, unlocked   │
+│     with your passkey/password   │
+│ ( ) Add a second device          │
+│ ( ) Save a recovery file (adv.)  │
+├──────────────────────────────────┤
+│ ⚠ Your predictions are public    │
+│   transfers on YapChain and can  │
+│   be linked to this account.     │
+│ [ Set up backup ]   Later        │
+└──────────────────────────────────┘
+```
+Conceptual only: no provider, key storage method or backup construction is selected (see
+[chain integration concepts §2.1](../architecture/chain-integration-concepts.md#21-i4--embedded-wallet-and-recovery-options-conceptual)).
 
 ### S9. Leaderboard
 
 ```
 ┌──────────────────────────────────┐
 │ Platform Team · Season Q4 ▾      │
-│ Ranked by calibration, min n=5   │
+│ [Results]  Calibration           │
+│ Net YAP this season, min n=5     │
 ├──────────────────────────────────┤
-│ 1 Sam     0.81  n=22             │
-│ 2 Kim     0.77  n=8              │
-│ 3 Olya    0.74  n=15             │
-│ 4 you     0.71  n=14             │
+│ 1 Dima   +420  n=12              │
+│ 2 Sam    +310  n=22              │
+│ 3 Olya   +150  n=15              │
+│ 4 you     +60  n=14              │
 │ … 3 members below minimum n      │
 ├──────────────────────────────────┤
 │ Also: best early call · most     │
@@ -303,14 +337,18 @@ Card (image export, redacted default):
 │ Called NO at 30% · 2 Dec         │
 │ Resolved NO · 16 Dec             │
 │ Community: hidden · Amount: hidden│
-│ ✓ Recorded on YapChain           │
+│ ✓ Signed record · verify ›       │
 └──────────────────────────────────┘
  Share to: [Team only] [Public image]
  Show: [ ] community [ ] amount
 ```
-Verify view (link, members only): rules hash, receipt hash, anchor transaction id, inclusion check
-result — with one sentence explaining that this proves the record existed and was not edited, not that
-the outcome is true.
+The Calibration tab has the same layout, ranked by a proper score with the same minimum n. Results and
+calibration are deliberately separate views; which one members use is an alpha question (A3).
+
+Verify view (link, members only): receipt signature check, position in the signed log, rules and
+resolution entries; if D3 adds anchoring, the anchor transaction id. One sentence explains that this shows
+the record existed and was not edited later — not that the rules were fair, the outcome true or the
+settlement correct.
 
 ### S11. Weekly digest (email or bot message)
 

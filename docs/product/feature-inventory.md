@@ -1,6 +1,8 @@
 # Feature Inventory and Prioritisation
 
-Status: **DRAFT (M0.1)**. Priorities are proposals for owner review.
+Status: **DRAFT (M0.1, revised after review)**. Priorities are proposals. Approved decisions that constrain
+this list: D1, D4, D6 ([decision register](decision-register.md)). In the prototype and alpha, stakes are
+**points**, not YAP (D4).
 
 ## 1. Stages and scales
 
@@ -35,10 +37,10 @@ Complexity (solo developer, excluding chain integration unless stated): **S** �
 | **Prediction receipts** | Bragging rights, accountability, sharing loop. | S (card) / M (verifiable) | Anchoring for verify view | Leaks membership and beliefs (risks §9) | **MVP** (in-community card); verifiable view **Beta** |
 | **Market templates** | Reduces ambiguous rules and creation time. | S | — | Template sprawl | **MVP** (5–10 curated) |
 | **Weekly digests** | Primary retention without compulsive mechanics. | S–M | Email or bot channel | Becomes spam if empty; skip weeks with nothing | **MVP** (email or one chat platform) |
-| **Leaderboards** | Social status; makes good forecasters visible. | S | Scoring definition | Rewards volume or risk-taking if based on raw YAP; demotivates the bottom half | **MVP** (per community, calibration-weighted, opt-out) |
-| **Reputation and calibration** | The long-term reason to stay: "am I actually good at this?" | M | Recorded probabilities; proper scoring rule (M0.2) | Gaming via easy markets; small-sample noise — show confidence/sample size | **Beta** (MVP records the data) |
+| **Leaderboards** | Social status; makes both winners and good forecasters visible. | S | Scoring definition (M0.2) | Results boards can reward risk-taking; any board demotivates the bottom half; small samples are noise | **MVP**: two separate views per community and season — *results* (net points) and *calibration* — each with minimum n and opt-out; never ranked by volume |
+| **Reputation and calibration** | A candidate reason to stay for forecasting-minded members: "am I actually good at this?" (unvalidated, A3) | M | Recorded probabilities; proper scoring rule (M0.2) | Gaming via easy markets; small-sample noise — show confidence/sample size | **Beta** (MVP records the data) |
 | **Seasons** | Fresh start for newcomers, natural review points. | S | Leaderboards | Season-end rush encourages volume — use calibration, not totals | **Beta** |
-| **Achievements** | Light recognition for learning the product (first well-resolved market, first calibrated quarter). | S | Optional `ClaimAchievement` integration needs issuer registration (governance) | Turning into engagement farming; never reward volume, streaks or wins in a row | **Later**, non-monetary first |
+| **Achievements** | Light recognition for learning the product (first well-resolved market, first calibrated quarter). | S | Off-chain first. `ClaimAchievement` is specified but rejected by the current YapChain node until a later YapChain milestone, and would also need issuer registration | Turning into engagement farming; never reward volume, streaks or wins in a row | **Later**, non-monetary first |
 | **Anonymous community membership** | Lets people predict on sensitive work topics without social risk. | L | Identity separation inside the service; moderation without names | False sense of anonymity; within a 10-person group, style and timing deanonymise; addresses never anonymous on chain | **Explore** — at most "names hidden until close", not anonymity |
 | **Blind predictions** (hidden until close) | Removes anchoring on the loudest person; fairer for late joiners. | M | Mechanism compatibility (a visible price contradicts blindness — fits parimutuel or probability-only) | Commit–reveal cryptography is out of M0.1 scope; operator-side hiding is a trust-based alternative | **Beta** as operator-hidden; cryptographic version **Explore** |
 
@@ -51,8 +53,9 @@ Complexity (solo developer, excluding chain integration unless stated): **S** �
 | **Microsoft Teams app** | Corporate teams. | L | Tenant admin approval, app registration | Corporate policy: "betting" at work; admin consent friction | **Explore** |
 | **Yapped integration** | Cross-promotion inside the same team; a quote can become a market ("Will he actually do it?"). | S–M | Yapped API or link scheme; shared identity (optional) | Couples two projects' roadmaps; mocking people → harassment risk (risks §8) | **Later** (deep link "make it a market" only) |
 | **API-based oracles** (auto-resolve from GitHub, Jira, weather, sports, exchange rates) | Removes resolver burden and bias for objective questions. | M per source | Reliable public APIs; failure handling → fall back to human | Source outages, API changes, wrong mapping of "done"; maintenance per integration | **Later** (GitHub/Jira for team questions first) |
-| **Verifiable market history** (anchors + verify view) | Trust: no silent edits of rules, outcomes or ledger. | M | YapChain SDK (M2.8.5), operator account, anchoring service | Users may read "on blockchain" as "true" or "anonymous" — copy must be precise | **Beta** (MVP can run without; **Decision D4**) |
-| **Wallet deposit/withdraw** | Ownership and portability of YAP. | M–L | SDK, YapWallet (M2.10), reserve operations | Custody risk; support burden; privacy of withdrawn funds | **Later** |
+| **Verifiable market history** | Silent edits of rules, resolutions and settlements become detectable (not proof that they are correct). | S–M (signed receipts and append-only signed log) / M (public anchoring) | Off-chain: operator signing key only. Anchoring: YapChain SDK (M2.8.5), D3 | Users may read "verified" as "true" or "anonymous" — copy must be precise; equivocation possible without a public anchor | **MVP**: signed receipts and log; **anchoring after D3** |
+| **Wallet deposit/withdraw** (I2) | Ownership and portability of YAP. | M–L | SDK, YapWallet (M2.10), reserve operations, D3 | Custody risk; support burden; privacy of withdrawn funds | **Later**, if D3 selects I2 |
+| **Embedded client-side wallet** (I4) | Self-custody without installing a wallet. | L | Client-side SDK/port (not planned in YapChain yet), recovery design and review, D3 | Lost keys are unrecoverable (no re-keying); every stake public; highest support burden | **Explore** until M0.3 |
 
 ### 2.4 AI
 
@@ -66,11 +69,11 @@ Complexity (solo developer, excluding chain integration unless stated): **S** �
 Private communities with invites and roles · binary markets · written criteria, resolver, close and
 resolve-by dates · conflict-of-interest declaration · predictions with optional reason and probability ·
 flat comments · proposed resolution with evidence, dispute window and admin review · cancel-and-refund ·
-per-community leaderboard (calibration-aware, opt-out) · in-community receipts · 5–10 templates · weekly
+per-community results and calibration views (minimum n, opt-out) · signed in-community receipts · 5–10 templates · weekly
 digest on one channel · basic moderation (report, hide, delete, member removal) · data export for members.
 
-Chain anchoring and wallet features are **not required for the first alpha cohort** if the SDK is not yet
-available; this is open decision D4 (see [roadmap](../plans/roadmap.md)).
+The alpha runs on points (I0, D4 approved). Chain anchoring and wallet features are not part of the MVP;
+they depend on D3 (M0.3) and the YapChain SDK (see [roadmap](../plans/roadmap.md)).
 
 ## 4. Mechanics deliberately excluded
 
@@ -80,9 +83,11 @@ compulsive play rather than better forecasting:
 - Daily login rewards, streaks with loss on break, "come back" notifications.
 - Loot boxes, random bonuses, spin-to-win, near-miss animations.
 - Price-movement push alerts and live tickers designed for constant checking.
-- Leaderboards ranked purely by YAP won or volume traded.
+- Leaderboards ranked by volume traded or number of predictions; all-time money-style rankings without
+  seasons or minimum sample sizes.
 - Bonuses for betting more, larger or more often; "bet again" prompts after a loss.
-- Purchasable YAP or any path from money to YAP or from YAP to money/prizes.
+- Purchasable YAP or points, or any path from money to YAP/points or from YAP/points to money or prizes;
+  any promise that points will convert into YAP or gain value.
 - Leveraged positions, parlays/accumulators, very short-horizon (minutes) markets.
 - Social pressure mechanics such as public shaming of losses.
 
