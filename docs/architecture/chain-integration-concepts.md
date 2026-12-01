@@ -123,10 +123,14 @@ operator to promise payouts the escrow cannot cover.
 - Salting is mandatory for short texts; the exact construction is a later cryptographic design task.
 - **Off-chain alternatives exist and suit I0:** operator-signed receipts given to users, and an
   append-only, hash-chained log of events whose signed head is periodically published. Users holding old
-  receipts or heads can detect rewrites. The weakness of a purely off-chain log is **equivocation** —
-  showing different logs to different people. Publishing the log head somewhere public and timestamped
-  (a YapChain memo, or simply another public channel) is what an external anchor adds; it is an increment,
-  not the only route to tamper evidence.
+  receipts or heads can detect rewrites, assuming the signing key is secure and receipts are kept and
+  compared. Signed receipts and logs provide **evidence and tamper detection under these assumptions; they
+  do not by themselves prevent equivocation** (showing different logs to different people). Publishing log
+  heads somewhere public and timestamped (a YapChain memo or another public channel) can make some
+  equivocation detectable, but only if verifiers actually check the published head and only for what was
+  committed, and when; it does not prevent equivocation, establish completeness, or prove correctness.
+  Public anchoring, commitment timing, completeness, equivocation detection and verification limits are
+  to be investigated in M0.3.
 
 ### 4.4 Addresses, linkage and identity
 

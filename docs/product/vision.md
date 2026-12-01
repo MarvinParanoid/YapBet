@@ -97,8 +97,9 @@ What YapChain could add, depending on the integration model (D3, deferred to M0.
   in any off-chain ledger it runs, so this guarantee covers on-chain YAP only.
 - **A public timestamping point.** A salted hash written into a transaction memo (128 bytes on the testnet)
   shows that a record existed at a time and lets anyone detect later edits, without publishing the text. An
-  off-chain signed log already gives tamper evidence to people holding earlier receipts; the chain adds a
-  public point that the operator cannot show differently to different people.
+  off-chain signed log gives evidence and tamper detection to people holding earlier receipts, under
+  assumptions (key security, users keeping and comparing receipts). A public anchor can make some forms of
+  equivocation easier to detect; neither prevents it, and the limits are an M0.3 topic.
 - **Self-custody and portability** (I1/I4 only): idle balances in the user's own account, visible in
   YapScan and usable without YapBet.
 
