@@ -10,7 +10,7 @@ import { actAs, closeDialog, onboard, openProto, protoSwitch, tick } from './hel
 test.skip(!process.env.SCREENSHOTS, 'set SCREENSHOTS=1 (npm run screenshots)');
 test.describe.configure({ mode: 'serial', timeout: 300_000 });
 
-const OUT = path.resolve(import.meta.dirname, '../../docs/design/screenshots');
+const OUT = path.resolve(import.meta.dirname, '../../docs/design/screenshots/m0.4.1');
 const DESKTOP = { width: 1366, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 
@@ -40,8 +40,8 @@ test('desktop EN light', async ({ page }) => {
   await shot(page, 'd04-community-feed');
   await go(page, '/c/c-lighthouse/m/migration');
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
+  await page.getByRole('button', { name: '+ Add your forecast' }).click();
   await page.locator('#prob').fill('65');
-  await page.fill('#reason', 'Only the invoicing edge cases are left, and Olya is on them.');
   await shot(page, 'd05-market-predict');
   await go(page, '/c/c-lighthouse/m/demo');
   await shot(page, 'd06-market-hidden-identity');
@@ -50,6 +50,8 @@ test('desktop EN light', async ({ page }) => {
   await page.fill('#cr', 'YES if staging-old has no running pods on 31 December at 23:59. Paused pods count as running.');
   await page.fill('#src', 'Cluster dashboard');
   await shot(page, 'd07-create-market');
+  await page.getByText('More settings').click();
+  await shot(page, 'd07b-create-market-more-settings');
   await go(page, '/c/c-lighthouse/new-challenge?opponent=u-sam');
   await page.fill('#claim', 'The flaky checkout test will stay green for the whole week');
   await page.locator('#cc').fill('120');
@@ -102,10 +104,15 @@ test('desktop EN light', async ({ page }) => {
   await protoSwitch(page, 'Receipt detail', 'Plain + technical');
   await go(page, '/c/c-lighthouse/m/migration');
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
+  await page.getByRole('button', { name: '+ Add your forecast' }).click();
   await page.locator('#prob').fill('65');
   await page.getByRole('button', { name: /Put 50 points on Yes/ }).click();
   await page.locator('.rail').getByRole('link', { name: /Receipt/ }).first().click();
   await shot(page, 'd22-receipt-technical', false, false);
+  await closeDialog(page);
+  await protoSwitch(page, 'Receipt detail', 'Plain language');
+  await page.locator('.rail').getByRole('link', { name: /Receipt/ }).first().click();
+  await shot(page, 'd22b-receipt-concise', false, false);
   await closeDialog(page);
   await go(page, '/design');
   await shot(page, 'd23-visual-directions');
@@ -117,7 +124,6 @@ test('desktop EN light', async ({ page }) => {
   await closeDialog(page);
   await go(page, '/c/c-owls/m/master');
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
-  await page.locator('#prob').fill('60');
   await page.getByRole('button', { name: /Put 50 points on Yes/ }).click();
   await page.waitForTimeout(200);
   const tag = await page.addStyleTag({ content: '.proto-fab{display:none!important}' });
@@ -137,7 +143,7 @@ test('desktop RU dark', async ({ page }) => {
   await go(page, '/c/c-lighthouse/m/migration');
   await shot(page, 'd31-ru-dark-market');
   await go(page, '/c/c-lighthouse/boards');
-  await page.getByRole('button', { name: 'Прогнозы', exact: true }).click();
+  await page.getByRole('button', { name: 'Точность', exact: true }).click();
   await shot(page, 'd32-ru-dark-forecasting-board');
 });
 
@@ -156,7 +162,6 @@ test('mobile EN and RU', async ({ page }) => {
   await go(page, '/c/c-lighthouse/m/migration');
   await shot(page, 'm05-market-top', true);
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
-  await page.locator('#prob').fill('65');
   await page.locator('#predict-h').scrollIntoViewIfNeeded();
   await shot(page, 'm06-market-predict', true);
   await go(page, '/c/c-lighthouse/m/demo');
@@ -192,4 +197,37 @@ test('mobile EN and RU', async ({ page }) => {
   await page.getByRole('button', { name: 'RU', exact: true }).click();
   await shot(page, 'm15-ru-welcome', true);
   void tick;
+});
+
+test('mobile widths and RU dark', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/#/welcome');
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await onboard(page);
+  await go(page, '/c/c-lighthouse/m/migration');
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await page.locator('#predict-h').scrollIntoViewIfNeeded();
+  await shot(page, 'm16-360-market-predict', true);
+  await go(page, '/c/c-lighthouse/ch/coffee');
+  await page.locator('#acc-amt').fill('40');
+  await page.getByRole('button', { name: 'Review' }).click();
+  await shot(page, 'm17-360-challenge-review', true);
+  await page.setViewportSize({ width: 430, height: 900 });
+  await go(page, '/c/c-lighthouse');
+  await shot(page, 'm18-430-community-feed', true);
+  await go(page, '/u/u-me');
+  await shot(page, 'm19-430-profile', true);
+  await page.setViewportSize(MOBILE);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openProto(page);
+  await page.locator('dialog[open]').getByRole('group', { name: 'Language' }).getByRole('button', { name: 'Русский' }).click();
+  await closeDialog(page);
+  await go(page, '/c/c-lighthouse');
+  await shot(page, 'm20-ru-dark-feed', true);
+  await go(page, '/c/c-lighthouse/m/migration');
+  await shot(page, 'm21-ru-dark-market', true);
+  await go(page, '/c/c-lighthouse/ch/coffee');
+  await page.locator('#acc-h').scrollIntoViewIfNeeded();
+  await shot(page, 'm22-ru-dark-challenge', true);
 });
