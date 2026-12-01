@@ -1,0 +1,333 @@
+{
+ "id": "E7",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "cpmm/K=2/n=10": {
+   "brier": 0.1545,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -37.318,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=2/n=30": {
+   "brier": 0.1512,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -40.797,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=2/n=5": {
+   "brier": 0.1804,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -35.294,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=3/n=10": {
+   "brier": 0.1453,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -47.511,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=3/n=30": {
+   "brier": 0.1372,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -47.787,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=3/n=5": {
+   "brier": 0.2171,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -45.675,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=5/n=10": {
+   "brier": 0.1394,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -49.577,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=5/n=30": {
+   "brier": 0.1248,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -49.75,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "cpmm/K=5/n=5": {
+   "brier": 0.2419,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 50.0,
+   "operator_pnl_yap_min": -49.526,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=2/n=10": {
+   "brier": 0.1565,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 34.657,
+   "operator_pnl_yap_min": -33.033,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=2/n=30": {
+   "brier": 0.1531,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 34.657,
+   "operator_pnl_yap_min": -33.866,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=2/n=5": {
+   "brier": 0.184,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 34.657,
+   "operator_pnl_yap_min": -32.336,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=3/n=10": {
+   "brier": 0.1469,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 54.931,
+   "operator_pnl_yap_min": -53.889,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=3/n=30": {
+   "brier": 0.1343,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 54.931,
+   "operator_pnl_yap_min": -54.247,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=3/n=5": {
+   "brier": 0.2139,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 54.931,
+   "operator_pnl_yap_min": -51.811,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=5/n=10": {
+   "brier": 0.1368,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 80.472,
+   "operator_pnl_yap_min": -79.086,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=5/n=30": {
+   "brier": 0.1072,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 80.472,
+   "operator_pnl_yap_min": -79.568,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "lmsr/K=5/n=5": {
+   "brier": 0.2409,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 80.472,
+   "operator_pnl_yap_min": -75.482,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "parimutuel/K=2/n=10": {
+   "brier": 0.17,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "WINNER": 600
+   },
+   "void_rate": 0.0
+  },
+  "parimutuel/K=2/n=30": {
+   "brier": 0.1624,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "WINNER": 600
+   },
+   "void_rate": 0.0
+  },
+  "parimutuel/K=2/n=5": {
+   "brier": 0.1975,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "NO_LOSING_STAKE": 107,
+    "NO_WINNING_STAKE": 18,
+    "WINNER": 475
+   },
+   "void_rate": 0.2083
+  },
+  "parimutuel/K=3/n=10": {
+   "brier": 0.192,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "NO_WINNING_STAKE": 1,
+    "WINNER": 599
+   },
+   "void_rate": 0.0017
+  },
+  "parimutuel/K=3/n=30": {
+   "brier": 0.1759,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "WINNER": 600
+   },
+   "void_rate": 0.0
+  },
+  "parimutuel/K=3/n=5": {
+   "brier": 0.2652,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "NO_LOSING_STAKE": 63,
+    "NO_WINNING_STAKE": 54,
+    "WINNER": 483
+   },
+   "void_rate": 0.195
+  },
+  "parimutuel/K=5/n=10": {
+   "brier": 0.2003,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "NO_WINNING_STAKE": 1,
+    "WINNER": 599
+   },
+   "void_rate": 0.0017
+  },
+  "parimutuel/K=5/n=30": {
+   "brier": 0.1814,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "WINNER": 600
+   },
+   "void_rate": 0.0
+  },
+  "parimutuel/K=5/n=5": {
+   "brier": 0.2865,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {
+    "NO_LOSING_STAKE": 23,
+    "NO_WINNING_STAKE": 53,
+    "WINNER": 524
+   },
+   "void_rate": 0.1267
+  },
+  "wswm/K=2/n=10": {
+   "brier": 0.1698,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=2/n=30": {
+   "brier": 0.1687,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=2/n=5": {
+   "brier": 0.1825,
+   "brier_prior": 0.2041,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=3/n=10": {
+   "brier": 0.1864,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=3/n=30": {
+   "brier": 0.1835,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=3/n=5": {
+   "brier": 0.2244,
+   "brier_prior": 0.284,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=5/n=10": {
+   "brier": 0.1925,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=5/n=30": {
+   "brier": 0.1878,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  },
+  "wswm/K=5/n=5": {
+   "brier": 0.2411,
+   "brier_prior": 0.3582,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "settlement_reasons": {},
+   "void_rate": 0.0
+  }
+ },
+ "title": "Multiple outcomes"
+}

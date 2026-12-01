@@ -1,0 +1,587 @@
+{
+ "id": "E14",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "informed+crowd/challenge": {
+   "brier": 0.1896,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "crowd": -0.465,
+    "informed": 0.465
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.163,
+   "share_void": 0.837,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 11.0
+  },
+  "informed+crowd/cpmm": {
+   "brier": 0.2,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 5.0,
+   "operator_pnl_yap_mean": -0.136,
+   "operator_pnl_yap_min": -4.0,
+   "profit_per_agent_yap": {
+    "crowd": -2.377,
+    "informed": 2.514
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.949,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 14.42
+  },
+  "informed+crowd/lmsr": {
+   "brier": 0.207,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 3.466,
+   "operator_pnl_yap_mean": 0.02,
+   "operator_pnl_yap_min": -3.42,
+   "profit_per_agent_yap": {
+    "crowd": -2.53,
+    "informed": 2.51
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.951,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 14.02
+  },
+  "informed+crowd/parimutuel": {
+   "brier": 0.239,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "crowd": -0.14,
+    "informed": 0.14
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.192,
+   "share_void": 0.808,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+crowd/parimutuel_sealed": {
+   "brier": 0.2352,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "crowd": -0.31,
+    "informed": 0.31
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.185,
+   "share_void": 0.815,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+crowd/parimutuel_seeded": {
+   "brier": 0.2388,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 2.0,
+   "operator_pnl_yap_mean": 3.048,
+   "operator_pnl_yap_min": -0.952,
+   "profit_per_agent_yap": {
+    "crowd": -2.644,
+    "informed": -0.404
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 1.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+crowd/scoring": {
+   "brier": 0.1744,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "crowd": 0.0,
+    "informed": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 0.0
+  },
+  "informed+crowd/wswm": {
+   "brier": 0.1744,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "crowd": -0.104,
+    "informed": 0.104
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.689,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+informed/challenge": {
+   "brier": 0.1807,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.361,
+   "share_void": 0.639,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 11.88
+  },
+  "informed+informed/cpmm": {
+   "brier": 0.1629,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 5.0,
+   "operator_pnl_yap_mean": -1.109,
+   "operator_pnl_yap_min": -4.0,
+   "profit_per_agent_yap": {
+    "informed": 0.554
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.7447,
+   "share_void": 0.0,
+   "share_with_any_participant": 0.987,
+   "user_volume_yap": 7.24
+  },
+  "informed+informed/lmsr": {
+   "brier": 0.163,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 3.466,
+   "operator_pnl_yap_mean": -1.003,
+   "operator_pnl_yap_min": -3.42,
+   "profit_per_agent_yap": {
+    "informed": 0.502
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.7356,
+   "share_void": 0.0,
+   "share_with_any_participant": 0.987,
+   "user_volume_yap": 6.24
+  },
+  "informed+informed/parimutuel": {
+   "brier": 0.1855,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.37,
+   "share_void": 0.63,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+informed/parimutuel_sealed": {
+   "brier": 0.2185,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.178,
+   "share_void": 0.822,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+informed/parimutuel_seeded": {
+   "brier": 0.1819,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 2.0,
+   "operator_pnl_yap_mean": 1.502,
+   "operator_pnl_yap_min": -0.952,
+   "profit_per_agent_yap": {
+    "informed": -0.751
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 1.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+informed/scoring": {
+   "brier": 0.1628,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 0.0
+  },
+  "informed+informed/wswm": {
+   "brier": 0.1628,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.753,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+overconfident/challenge": {
+   "brier": 0.1939,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.657,
+    "overconfident": -0.657
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.433,
+   "share_void": 0.567,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 11.95
+  },
+  "informed+overconfident/cpmm": {
+   "brier": 0.1779,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 5.0,
+   "operator_pnl_yap_mean": -0.863,
+   "operator_pnl_yap_min": -4.0,
+   "profit_per_agent_yap": {
+    "informed": 0.896,
+    "overconfident": -0.033
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.7593,
+   "share_void": 0.0,
+   "share_with_any_participant": 0.993,
+   "user_volume_yap": 8.83
+  },
+  "informed+overconfident/lmsr": {
+   "brier": 0.1789,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 3.466,
+   "operator_pnl_yap_mean": -0.773,
+   "operator_pnl_yap_min": -3.42,
+   "profit_per_agent_yap": {
+    "informed": 0.818,
+    "overconfident": -0.045
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.7633,
+   "share_void": 0.0,
+   "share_with_any_participant": 0.993,
+   "user_volume_yap": 7.9
+  },
+  "informed+overconfident/parimutuel": {
+   "brier": 0.1928,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.89,
+    "overconfident": -0.89
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.439,
+   "share_void": 0.561,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+overconfident/parimutuel_sealed": {
+   "brier": 0.215,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.58,
+    "overconfident": -0.58
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.264,
+   "share_void": 0.736,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+overconfident/parimutuel_seeded": {
+   "brier": 0.1868,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 2.0,
+   "operator_pnl_yap_mean": 1.276,
+   "operator_pnl_yap_min": -0.952,
+   "profit_per_agent_yap": {
+    "informed": 0.182,
+    "overconfident": -1.458
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 1.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+overconfident/scoring": {
+   "brier": 0.1688,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0,
+    "overconfident": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 0.0
+  },
+  "informed+overconfident/wswm": {
+   "brier": 0.1688,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.21,
+    "overconfident": -0.21
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.785,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+random/challenge": {
+   "brier": 0.2403,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 1.337,
+    "random": -1.337
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.533,
+   "share_void": 0.467,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 13.08
+  },
+  "informed+random/cpmm": {
+   "brier": 0.2836,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 5.0,
+   "operator_pnl_yap_mean": 0.915,
+   "operator_pnl_yap_min": -4.0,
+   "profit_per_agent_yap": {
+    "informed": 2.399,
+    "random": -3.314
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.952,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 14.41
+  },
+  "informed+random/lmsr": {
+   "brier": 0.2974,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 3.466,
+   "operator_pnl_yap_mean": 1.074,
+   "operator_pnl_yap_min": -3.42,
+   "profit_per_agent_yap": {
+    "informed": 2.383,
+    "random": -3.457
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.944,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 13.9
+  },
+  "informed+random/parimutuel": {
+   "brier": 0.2535,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 2.22,
+    "random": -2.22
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.566,
+   "share_void": 0.434,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+random/parimutuel_sealed": {
+   "brier": 0.2627,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 2.07,
+    "random": -2.07
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.519,
+   "share_void": 0.481,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+random/parimutuel_seeded": {
+   "brier": 0.2493,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 2.0,
+   "operator_pnl_yap_mean": 2.04,
+   "operator_pnl_yap_min": -0.952,
+   "profit_per_agent_yap": {
+    "informed": 1.14,
+    "random": -3.18
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 1.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  },
+  "informed+random/scoring": {
+   "brier": 0.2079,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.0,
+    "random": 0.0
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 0.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 0.0
+  },
+  "informed+random/wswm": {
+   "brier": 0.2113,
+   "brier_prior": 0.1982,
+   "markets": 1000,
+   "operator_collateral_yap_max": 0.0,
+   "operator_pnl_yap_mean": 0.0,
+   "operator_pnl_yap_min": 0.0,
+   "profit_per_agent_yap": {
+    "informed": 0.655,
+    "random": -0.655
+   },
+   "share_forecast_defined": 1.0,
+   "share_score_record": 1.0,
+   "share_transfer_between_people": 1.0,
+   "share_void": 0.0,
+   "share_with_any_participant": 1.0,
+   "user_volume_yap": 20.0
+  }
+ },
+ "title": "Two-person disagreements and challenges"
+}

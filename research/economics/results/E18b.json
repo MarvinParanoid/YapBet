@@ -1,0 +1,115 @@
+{
+ "id": "E18b",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "per_market_escrow/hostile_independent/ttl=10min": {
+   "latency_mean_min": 123.7,
+   "latency_p95_min": 332.6,
+   "partially_paid_p95_min": 291.8,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/hostile_independent/ttl=60min": {
+   "latency_mean_min": 66.6,
+   "latency_p95_min": 185.9,
+   "partially_paid_p95_min": 159.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/moderate_independent/ttl=10min": {
+   "latency_mean_min": 6.3,
+   "latency_p95_min": 15.9,
+   "partially_paid_p95_min": 9.9,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/moderate_independent/ttl=60min": {
+   "latency_mean_min": 6.2,
+   "latency_p95_min": 13.2,
+   "partially_paid_p95_min": 8.2,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/outages_30min_every_~6h/ttl=10min": {
+   "latency_mean_min": 2.2,
+   "latency_p95_min": 6.3,
+   "partially_paid_p95_min": 0.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/outages_30min_every_~6h/ttl=60min": {
+   "latency_mean_min": 2.2,
+   "latency_p95_min": 6.3,
+   "partially_paid_p95_min": 0.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/hostile_independent/ttl=10min": {
+   "latency_mean_min": 940.8,
+   "latency_p95_min": 1771.4,
+   "partially_paid_p95_min": 290.2,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/hostile_independent/ttl=60min": {
+   "latency_mean_min": 155.2,
+   "latency_p95_min": 310.5,
+   "partially_paid_p95_min": 142.2,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/moderate_independent/ttl=10min": {
+   "latency_mean_min": 6.3,
+   "latency_p95_min": 15.9,
+   "partially_paid_p95_min": 9.9,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/moderate_independent/ttl=60min": {
+   "latency_mean_min": 6.2,
+   "latency_p95_min": 13.2,
+   "partially_paid_p95_min": 8.2,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/outages_30min_every_~6h/ttl=10min": {
+   "latency_mean_min": 2.2,
+   "latency_p95_min": 6.3,
+   "partially_paid_p95_min": 0.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/outages_30min_every_~6h/ttl=60min": {
+   "latency_mean_min": 2.2,
+   "latency_p95_min": 6.3,
+   "partially_paid_p95_min": 0.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  }
+ },
+ "title": "Sensitivity of E18 to validity window and fault model"
+}

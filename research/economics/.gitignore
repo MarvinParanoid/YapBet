@@ -1,0 +1,4 @@
+# Raw, regenerable experiment output (large). Compact results live in results/.
+/out/
+__pycache__/
+*.pyc

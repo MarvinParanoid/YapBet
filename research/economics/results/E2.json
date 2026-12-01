@@ -1,0 +1,571 @@
+{
+ "id": "E2",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "clob": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0746,
+     "n": 14,
+     "observed": 0.0
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1501,
+     "n": 147,
+     "observed": 0.0952
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2474,
+     "n": 259,
+     "observed": 0.1197
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3479,
+     "n": 281,
+     "observed": 0.2384
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4437,
+     "n": 241,
+     "observed": 0.4066
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5484,
+     "n": 302,
+     "observed": 0.5662
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6438,
+     "n": 297,
+     "observed": 0.697
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7454,
+     "n": 269,
+     "observed": 0.8327
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8383,
+     "n": 169,
+     "observed": 0.929
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 0.9174,
+     "n": 21,
+     "observed": 0.9524
+    }
+   ],
+   "brier": 0.173,
+   "markets": 2000,
+   "murphy_reliability": 0.00642,
+   "murphy_resolution": 0.08217,
+   "murphy_uncertainty": 0.24997
+  },
+  "cpmm": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0804,
+     "n": 59,
+     "observed": 0.0169
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1522,
+     "n": 270,
+     "observed": 0.0926
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2506,
+     "n": 267,
+     "observed": 0.1835
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3486,
+     "n": 216,
+     "observed": 0.2685
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4464,
+     "n": 193,
+     "observed": 0.4611
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5513,
+     "n": 208,
+     "observed": 0.5529
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6489,
+     "n": 207,
+     "observed": 0.6957
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7486,
+     "n": 260,
+     "observed": 0.8038
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8486,
+     "n": 279,
+     "observed": 0.9283
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 0.9211,
+     "n": 41,
+     "observed": 0.9756
+    }
+   ],
+   "brier": 0.1574,
+   "markets": 2000,
+   "murphy_reliability": 0.00348,
+   "murphy_resolution": 0.09505,
+   "murphy_uncertainty": 0.24997
+  },
+  "fixed_odds": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0647,
+     "n": 59,
+     "observed": 0.1356
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1567,
+     "n": 161,
+     "observed": 0.1553
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2537,
+     "n": 225,
+     "observed": 0.2311
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3525,
+     "n": 290,
+     "observed": 0.3448
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4501,
+     "n": 265,
+     "observed": 0.4491
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5519,
+     "n": 308,
+     "observed": 0.5422
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6489,
+     "n": 276,
+     "observed": 0.6558
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7454,
+     "n": 228,
+     "observed": 0.7105
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8447,
+     "n": 135,
+     "observed": 0.9111
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 0.9321,
+     "n": 53,
+     "observed": 0.9811
+    }
+   ],
+   "brier": 0.1981,
+   "markets": 2000,
+   "murphy_reliability": 0.00073,
+   "murphy_resolution": 0.05164,
+   "murphy_uncertainty": 0.24997
+  },
+  "lmsr": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0744,
+     "n": 90,
+     "observed": 0.0111
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1528,
+     "n": 237,
+     "observed": 0.1139
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2488,
+     "n": 245,
+     "observed": 0.1347
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3477,
+     "n": 242,
+     "observed": 0.2851
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4477,
+     "n": 194,
+     "observed": 0.433
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5488,
+     "n": 206,
+     "observed": 0.5971
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6479,
+     "n": 227,
+     "observed": 0.7181
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7503,
+     "n": 243,
+     "observed": 0.8025
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8476,
+     "n": 232,
+     "observed": 0.9138
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 0.9237,
+     "n": 84,
+     "observed": 0.9762
+    }
+   ],
+   "brier": 0.1555,
+   "markets": 2000,
+   "murphy_reliability": 0.0042,
+   "murphy_resolution": 0.09763,
+   "murphy_uncertainty": 0.24997
+  },
+  "parimutuel": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0,
+     "n": 1,
+     "observed": 1.0
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1111,
+     "n": 112,
+     "observed": 0.0625
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2222,
+     "n": 303,
+     "observed": 0.0759
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3333,
+     "n": 339,
+     "observed": 0.2684
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4444,
+     "n": 350,
+     "observed": 0.4686
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5556,
+     "n": 275,
+     "observed": 0.6727
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6667,
+     "n": 291,
+     "observed": 0.7354
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7778,
+     "n": 241,
+     "observed": 0.9129
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8889,
+     "n": 88,
+     "observed": 0.9545
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": null,
+     "n": 0,
+     "observed": null
+    }
+   ],
+   "brier": 0.1705,
+   "markets": 2000,
+   "murphy_reliability": 0.00965,
+   "murphy_resolution": 0.08912,
+   "murphy_uncertainty": 0.24997
+  },
+  "parimutuel_sealed": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0,
+     "n": 1,
+     "observed": 1.0
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1111,
+     "n": 269,
+     "observed": 0.1041
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2222,
+     "n": 394,
+     "observed": 0.1904
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3333,
+     "n": 183,
+     "observed": 0.3497
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4444,
+     "n": 159,
+     "observed": 0.4717
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5556,
+     "n": 158,
+     "observed": 0.5759
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6667,
+     "n": 208,
+     "observed": 0.625
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7778,
+     "n": 353,
+     "observed": 0.7875
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8889,
+     "n": 268,
+     "observed": 0.8993
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 1.0,
+     "n": 7,
+     "observed": 0.8571
+    }
+   ],
+   "brier": 0.1704,
+   "markets": 2000,
+   "murphy_reliability": 0.00111,
+   "murphy_resolution": 0.08067,
+   "murphy_uncertainty": 0.24997
+  },
+  "scoring": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0761,
+     "n": 30,
+     "observed": 0.0667
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1557,
+     "n": 165,
+     "observed": 0.0848
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2524,
+     "n": 241,
+     "observed": 0.1203
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.35,
+     "n": 282,
+     "observed": 0.2482
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4514,
+     "n": 275,
+     "observed": 0.3891
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5476,
+     "n": 310,
+     "observed": 0.629
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6479,
+     "n": 285,
+     "observed": 0.7018
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.7497,
+     "n": 250,
+     "observed": 0.848
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8457,
+     "n": 137,
+     "observed": 0.9854
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 0.9202,
+     "n": 25,
+     "observed": 1.0
+    }
+   ],
+   "brier": 0.1699,
+   "markets": 2000,
+   "murphy_reliability": 0.00858,
+   "murphy_resolution": 0.08779,
+   "murphy_uncertainty": 0.24997
+  },
+  "wswm": {
+   "bins": [
+    {
+     "bin": "0.0-0.1",
+     "mean_forecast": 0.0792,
+     "n": 32,
+     "observed": 0.0625
+    },
+    {
+     "bin": "0.1-0.2",
+     "mean_forecast": 0.1524,
+     "n": 151,
+     "observed": 0.0728
+    },
+    {
+     "bin": "0.2-0.3",
+     "mean_forecast": 0.2523,
+     "n": 274,
+     "observed": 0.1204
+    },
+    {
+     "bin": "0.3-0.4",
+     "mean_forecast": 0.3526,
+     "n": 274,
+     "observed": 0.2664
+    },
+    {
+     "bin": "0.4-0.5",
+     "mean_forecast": 0.4519,
+     "n": 260,
+     "observed": 0.3962
+    },
+    {
+     "bin": "0.5-0.6",
+     "mean_forecast": 0.5509,
+     "n": 319,
+     "observed": 0.6238
+    },
+    {
+     "bin": "0.6-0.7",
+     "mean_forecast": 0.6496,
+     "n": 275,
+     "observed": 0.6945
+    },
+    {
+     "bin": "0.7-0.8",
+     "mean_forecast": 0.747,
+     "n": 244,
+     "observed": 0.8607
+    },
+    {
+     "bin": "0.8-0.9",
+     "mean_forecast": 0.8413,
+     "n": 139,
+     "observed": 0.9712
+    },
+    {
+     "bin": "0.9-1.0",
+     "mean_forecast": 0.9219,
+     "n": 32,
+     "observed": 1.0
+    }
+   ],
+   "brier": 0.169,
+   "markets": 2000,
+   "murphy_reliability": 0.00826,
+   "murphy_resolution": 0.08837,
+   "murphy_uncertainty": 0.24997
+  }
+ },
+ "title": "Calibration (reliability, Murphy decomposition)"
+}
