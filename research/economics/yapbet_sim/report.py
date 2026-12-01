@@ -68,6 +68,18 @@ def render() -> str:
             parts.append(table(rows, cols))
             parts.append("\nProfit per agent by behaviour (YAP/market):\n")
             parts.append(table(rows, ["profits"]))
+        elif eid == "E14":
+            rows = [{"cell": k, **v, "profits": kinds_str(v["profit_per_agent_yap"])} for k, v in res.items()]
+            parts.append(table(rows, ["share_transfer_between_people", "share_void", "share_forecast_defined",
+                                      "brier", "brier_prior", "operator_pnl_yap_mean",
+                                      "operator_collateral_yap_max", "user_volume_yap", "profits"]))
+        elif eid == "E17":
+            ob = res.pop("onboarding_per_member")
+            cols = ["fee_yap_per_market", "fee_pct_of_stakes", "user_share_of_fees",
+                    "creation_burn_yap_per_market", "txs_per_market"]
+            parts.append(table([{"cell": k, **v} for k, v in res.items()], cols))
+            parts.append("\nOne-off chain cost per new member:\n")
+            parts.append(table([{"cell": k, **v} for k, v in ob.items()], ["yip", "note"]))
         elif eid == "E2":
             rows = [{"cell": k, **{c: v[c] for c in ("markets", "brier", "murphy_reliability",
                                                      "murphy_resolution", "murphy_uncertainty")}}
@@ -88,7 +100,7 @@ def render() -> str:
                     for k, v in res.items()]
             parts.append(table(rows, ["brier", "brier_prior", "void_rate", "settlement_reasons",
                                       "operator_pnl_yap_min", "operator_collateral_yap_max"]))
-        elif eid in ("E8", "E1b"):
+        elif eid in ("E8", "E1b", "E15", "E16", "E18"):
             rows = [{"cell": k, **v} for k, v in res.items()]
             cols = sorted({c for v in res.values() for c in v})
             parts.append(table(rows, cols))

@@ -1,0 +1,85 @@
+{
+ "id": "E18",
+ "meta": {
+  "chain_params": {
+   "account_creation_fee": 1000000,
+   "fee_burn_bps": 5000,
+   "max_memo_bytes": 128,
+   "max_tx_ttl_ms": 3600000,
+   "min_fee": 1000
+  },
+  "python": "3.14.10",
+  "quick": false,
+  "required_fee_new_account": 1001000,
+  "root_seed": 20261201
+ },
+ "results": {
+  "per_market_escrow/clean": {
+   "escrow_creation_burn_yap_per_market": 1.0,
+   "latency_mean_min": 1.0,
+   "latency_p95_min": 1.0,
+   "markets_per_run": 20,
+   "partially_paid_mean_min": 0.0,
+   "partially_paid_p95_min": 0.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/hostile": {
+   "escrow_creation_burn_yap_per_market": 1.0,
+   "latency_mean_min": 123.7,
+   "latency_p95_min": 332.6,
+   "markets_per_run": 20,
+   "partially_paid_mean_min": 90.9,
+   "partially_paid_p95_min": 291.8,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "per_market_escrow/moderate": {
+   "escrow_creation_burn_yap_per_market": 1.0,
+   "latency_mean_min": 6.3,
+   "latency_p95_min": 15.9,
+   "markets_per_run": 20,
+   "partially_paid_mean_min": 2.0,
+   "partially_paid_p95_min": 9.9,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/clean": {
+   "escrow_creation_burn_yap_per_market": 0.05,
+   "latency_mean_min": 1.0,
+   "latency_p95_min": 1.0,
+   "markets_per_run": 20,
+   "partially_paid_mean_min": 0.0,
+   "partially_paid_p95_min": 0.0,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/hostile": {
+   "escrow_creation_burn_yap_per_market": 0.05,
+   "latency_mean_min": 940.8,
+   "latency_p95_min": 1771.4,
+   "markets_per_run": 20,
+   "partially_paid_mean_min": 90.4,
+   "partially_paid_p95_min": 290.2,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  },
+  "shared_escrow/moderate": {
+   "escrow_creation_burn_yap_per_market": 0.05,
+   "latency_mean_min": 6.3,
+   "latency_p95_min": 15.9,
+   "markets_per_run": 20,
+   "partially_paid_mean_min": 2.0,
+   "partially_paid_p95_min": 9.9,
+   "runs": 100,
+   "runs_with_double_payment": 0,
+   "unfinished_markets": 0
+  }
+ },
+ "title": "Partial payout failures: shared vs per-market escrow"
+}

@@ -26,7 +26,8 @@ from .model import DEFAULT_MIX, YAP, PopulationConfig
 from .reputation import sample_size_curve, seasons
 from .rng import rng_for
 from .runner import MECHANISMS, MarketConfig, MechParams, run_market
-from .settlement import run_payout_scenario
+from .integration import ARCHS, market_cost, onboarding_cost
+from .settlement import run_payout_scenario, run_queue_scenario
 
 ROOT_SEED = 20261201
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -396,6 +397,130 @@ def e13_cancellation(q, raw):
     return out
 
 
+THIN_MECHS = ("parimutuel", "parimutuel_sealed", "challenge", "wswm", "scoring", "parimutuel_seeded")
+
+
+def thin_summary(recs: list[dict]) -> dict:
+    s = summarise(recs)
+    act = [x for x in recs if x["active"] > 0]
+    return {
+        "markets": len(recs),
+        "share_with_any_participant": r(len(act) / len(recs)),
+        # among markets with at least one participant:
+        "share_transfer_between_people": r(mean(x["n_nonzero_profit"] >= 2 for x in act)) if act else None,
+        "share_void": r(mean(bool(x["extra"].get("void")) for x in act)) if act else None,
+        "share_forecast_defined": r(mean(x["defined"] for x in act)) if act else None,
+        # a scored probability exists whenever someone predicted (recommended design: probability required)
+        "share_score_record": r(mean(x["any_report"] for x in act)) if act else None,
+        "brier": s["brier"], "brier_prior": s["brier_prior"],
+        "operator_pnl_yap_mean": s["operator_pnl_yap_mean"], "operator_pnl_yap_min": s["operator_pnl_yap_min"],
+        "operator_collateral_yap_max": s["operator_collateral_yap_max"],
+        "user_volume_yap": s["volume_yap_per_market"],
+        "profit_per_agent_yap": s["profit_per_agent_yap"],
+    }
+
+
+def e14_two_person(q, raw):
+    """Two-person disagreements and challenges: every pair acts once."""
+    res = {}
+    nm = 1000 if not q else 10
+    pairs = {"informed+informed": {"informed": 1.0}, "informed+overconfident": {"informed": .5, "overconfident": .5},
+             "informed+random": {"informed": .5, "random": .5}, "informed+crowd": {"informed": .5, "crowd": .5}}
+    for pname, mix in pairs.items():
+        for mech in THIN_MECHS + ("lmsr", "cpmm"):
+            mp = MechParams(lmsr_b_yap=5, cpmm_funding_yap=5)
+            cfg = MarketConfig(mechanism=mech, pop=pop_for(mech, n=2, mix=mix, actions_per_agent=1), mp=mp)
+            res[f"{pname}/{mech}"] = thin_summary(run_cell(cfg, nm, ROOT_SEED + 14, raw))
+    return res
+
+
+def e15_low_participation(q, raw):
+    """No opposing positions and low participation: what does each mechanism still deliver?"""
+    res = {}
+    nm = 600 if not q else 8
+    for n in (2, 3, 5, 10):
+        for part in (0.3, 0.6, 1.0):
+            for mech in THIN_MECHS:
+                cfg = MarketConfig(mechanism=mech, pop=pop_for(mech, n=n, participation=part))
+                res[f"{mech}/n={n}/participation={part}"] = {
+                    k: v for k, v in thin_summary(run_cell(cfg, nm, ROOT_SEED + 15, raw)).items()
+                    if k != "profit_per_agent_yap"}
+    return res
+
+
+def e16_thin_capital(q, raw):
+    """Capital and losses of user-funded vs operator-funded liquidity at n = 2..10."""
+    res = {}
+    nm = 600 if not q else 8
+    variants = [("parimutuel", "user", MechParams()), ("challenge", "user", MechParams()),
+                ("wswm", "user", MechParams()),
+                ("parimutuel_seeded", "operator seed 0.5 YAP/outcome", MechParams(seed_yap_per_outcome=0.5)),
+                ("parimutuel_seeded", "operator seed 2 YAP/outcome", MechParams(seed_yap_per_outcome=2)),
+                ("lmsr", "operator b=5 YAP", MechParams(lmsr_b_yap=5)),
+                ("lmsr", "operator b=20 YAP", MechParams(lmsr_b_yap=20)),
+                ("cpmm", "operator F=5 YAP", MechParams(cpmm_funding_yap=5)),
+                ("cpmm", "operator F=20 YAP", MechParams(cpmm_funding_yap=20))]
+    for n in (2, 3, 5, 10):
+        for mech, label, mp in variants:
+            cfg = MarketConfig(mechanism=mech, pop=pop_for(mech, n=n), mp=mp)
+            recs = run_cell(cfg, nm, ROOT_SEED + 16, raw)
+            t = thin_summary(recs)
+            pnl = sorted(x["operator_pnl"] / YAP for x in recs)
+            t["operator_pnl_yap_p5"] = r(pnl[int(0.05 * len(pnl))], 3)
+            t["funding"] = label
+            t.pop("profit_per_agent_yap")
+            res[f"{mech}[{label}]/n={n}"] = t
+    return res
+
+
+def e17_architecture_fees(q, raw):
+    """Fee overhead per market and per member for I0/I1/I2/I4 (none selected), small stakes."""
+    res = {}
+    nm = 300 if not q else 6
+    for mech in ("parimutuel", "challenge", "wswm"):
+        for n in (2, 5, 10):
+            for stake_yap in (0.01, 0.1, 1, 10):
+                cfg = MarketConfig(mechanism=mech, pop=pop_for(mech, n=n, stake_frac=stake_yap / 100))
+                recs = run_cell(cfg, nm, ROOT_SEED + 17, None)
+                vol = sum(x["volume"] for x in recs)
+                for arch in ARCHS:
+                    cs = [market_cost(x, arch) for x in recs]
+                    tot = sum(c_["user_yip"] + c_["operator_yip"] for c_ in cs)
+                    res[f"{mech}/n={n}/stake={stake_yap}YAP/{arch}"] = {
+                        "fee_yap_per_market": r(tot / len(recs) / YAP, 6),
+                        "fee_pct_of_stakes": r(100 * tot / vol, 3) if vol else None,
+                        "user_share_of_fees": r(sum(c_["user_yip"] for c_ in cs) / tot, 3) if tot else None,
+                        "creation_burn_yap_per_market": r(sum(c_["creation_burn_yip"] for c_ in cs)
+                                                          / len(recs) / YAP, 4),
+                        "txs_per_market": r(mean(c_["txs"] for c_ in cs), 2),
+                    }
+    res["onboarding_per_member"] = {a: onboarding_cost(a) for a in ARCHS}
+    return res
+
+
+def e18_partial_payouts(q, raw):
+    """On-chain settlement (I1/I4) under partial payout failures: one shared escrow vs per-market escrows.
+    I0 and I2 settle in the database; I2 uses the same queue only for withdrawals."""
+    res = {}
+    seeds = 100 if not q else 3
+    grid = [("clean", 0, 0, 0), ("moderate", 0.2, 300_000, 0.05), ("hostile", 0.4, 1_800_000, 0.2)]
+    for per in (False, True):
+        for name, d, dl, rs in grid:
+            rows = [run_queue_scenario(sd, 20, per, d, dl, rs) for sd in range(seeds)]
+            key = f"{'per_market_escrow' if per else 'shared_escrow'}/{name}"
+            res[key] = {
+                "runs": seeds, "markets_per_run": 20,
+                "latency_mean_min": r(mean(x["latency_mean_min"] for x in rows), 1),
+                "latency_p95_min": r(mean(x["latency_p95_min"] for x in rows), 1),
+                "partially_paid_mean_min": r(mean(x["partial_mean_min"] for x in rows), 1),
+                "partially_paid_p95_min": r(mean(x["partial_p95_min"] for x in rows), 1),
+                "runs_with_double_payment": sum(x["paid_twice"] > 0 for x in rows),
+                "unfinished_markets": sum(x["unfinished_markets"] for x in rows),
+                "escrow_creation_burn_yap_per_market": 1.0 if per else 0.05,
+            }
+    return res
+
+
 EXPERIMENTS = {
     "E1": ("Group size sweep, all mechanisms", e1_group_size),
     "E1b": ("Equal-opportunity control for E1", e1b_equal_opportunity),
@@ -411,6 +536,11 @@ EXPERIMENTS = {
     "E11": ("Rounding residuals", e11_rounding),
     "E12": ("Reputation leaderboards", e12_reputation),
     "E13": ("Cancellation after trading", e13_cancellation),
+    "E14": ("Two-person disagreements and challenges", e14_two_person),
+    "E15": ("No opposing positions and low participation", e15_low_participation),
+    "E16": ("Thin-market capital: user- vs operator-funded liquidity", e16_thin_capital),
+    "E17": ("Fee overhead by integration option (none selected)", e17_architecture_fees),
+    "E18": ("Partial payout failures: shared vs per-market escrow", e18_partial_payouts),
 }
 
 
