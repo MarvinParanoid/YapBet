@@ -192,8 +192,8 @@ Each line is one PostgreSQL transaction (`READ COMMITTED` plus explicit row lock
 | Propose resolution | insert resolution + evidence hashes; state; log | notify participants |
 | Finalize | lock market; compute settlement (pure); insert settlement + posting(s); insert/withdraw forecast scores; state `SETTLED`; log (resolution + settlement commitments) | notify, receipts |
 | Cancel | as finalize with event-void refunds | — |
-| Request withdrawal (S3) | lock user account; posting `user → pending`; insert withdrawal + intent | gateway processes intent |
-| Deposit final (S3) | insert deposit (unique tx_id); posting `chain_reserve → user` or `→ suspense` | notify |
+| Request withdrawal (S2) | lock user account; posting `user → pending`; insert withdrawal + intent | gateway processes intent |
+| Deposit final (S2) | insert deposit (unique tx_id); posting `chain_reserve → user` or `→ suspense` | notify |
 
 External effects (email, chain) happen only after commit, driven by durable rows (outbox pattern), never
 inside the transaction.

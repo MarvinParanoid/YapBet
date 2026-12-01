@@ -1,6 +1,6 @@
 # ADR-0002: Modular monolith with one chain-gateway process
 
-- Status: **Proposed**
+- Status: **Accepted (owner, 2026-12-01) — D16**
 - Date: 2026-12-01 (M0.3)
 - Details: [system design §2](../system-design.md#2-architecture-style)
 

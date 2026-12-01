@@ -1,6 +1,6 @@
 # ADR-0003: Technology stack
 
-- Status: **Proposed — owner decision D17**
+- Status: **Accepted (owner, 2026-12-01) — D17**: Python/FastAPI, PostgreSQL, React/TypeScript
 - Date: 2026-12-01 (M0.3)
 - Details: [system design §4](../system-design.md#4-technology-stack)
 

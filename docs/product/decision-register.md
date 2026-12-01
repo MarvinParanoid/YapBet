@@ -4,8 +4,8 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-01 (M0.3 start: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`; approved
-product baseline and M0.2 dispositions recorded below).
+Last updated: 2026-12-01 (M0.3 accepted at `a903e49` with targeted clarifications; see "M0.3 acceptance"
+below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
 ## Approved product baseline (owner, at M0.3 authorization, 2026-12-01)
 
@@ -24,6 +24,36 @@ product baseline and M0.2 dispositions recorded below).
 - Points-based prototype permitted before the YapChain SDK; initial allowance **1 000 non-convertible points**;
   no conversion promise from points to YAP.
 
+## M0.3 acceptance (owner, 2026-12-01)
+
+Reviewed HEAD `a903e49a6fd6bd62bfd323fb2500d7fd7651abc7`; accepted subject to targeted clarifications, which are
+recorded in the architecture documents.
+
+- **Approved architectural direction:** modular monolith (D16); Python/FastAPI, PostgreSQL, React/TypeScript
+  (D17); a separate chain gateway when blockchain integration is introduced; YapWallet as an independent product
+  (D19); points-only initial MVP (D2 for the MVP, D4); operator-signed receipts and verifiable community logs
+  (D23, direction); separate economic and forecasting reputation (D-M6).
+- **D3: H1 accepted as the planned integration direction**, with constraints: no user-facing YAP liabilities
+  before a working withdrawal mechanism exists; points never migrated or converted; wallet-native integration a
+  possible future alternative, not a rejected long-term direction.
+- **Revised stages:** S0 non-convertible points · S1 blockchain anchoring · S2 reserve-backed YAP ledger,
+  deposits and withdrawals introduced together · S3 improved wallet UX and integration automation · S4 optional
+  research into more decentralized mechanisms ([chain integration §5](../architecture/chain-integration.md#5-recommendation-and-staged-path)).
+- **Anchoring:** periodic log anchors distinguished from critical market checkpoints; limitations and candidate
+  checkpoint transitions documented; cost verified (1 001 yip per anchor on testnet-2)
+  ([verifiable markets §3.2–3.3](../architecture/verifiable-markets.md#32-periodic-anchors-vs-critical-market-checkpoints)).
+  Not implemented.
+- **Privacy terminology:** "Anonymous" renamed **Hidden Identity**; a three-predictor minimum is not an anonymity
+  guarantee; small-group inference, collusion and differencing documented
+  ([privacy model §3.1](../architecture/privacy-model.md#31-inference-risks-in-hidden-identity-mode)).
+- **Transaction recovery:** transaction-level vs obligation-level at-most-once distinguished; replacement
+  transactions must not fulfil an obligation twice
+  ([accounting §6.3](../architecture/accounting-and-settlement.md#63-transaction-level-vs-obligation-level-guarantees)).
+- **YapChain dependencies:** D20 stays open; D21 deferred until the SDK and explorer integration contracts are
+  reviewed; YapScan evaluated as a possible history provider, never trusted alone for critical settlement
+  ([chain integration §6.1](../architecture/chain-integration.md#61-incoming-transfer-history-for-deposit-attribution)).
+  No new YapChain functionality requested.
+
 ## M0.2 decisions and proposal dispositions
 
 Source: [M0.2 recommendation §14](../research/m0.2-recommendation.md#14-decision-register). The M0.2 text
@@ -32,7 +62,7 @@ mentions a "concierge alpha (M0.3)"; that plan predates the M0.3 assignment and 
 | ID | Item | Status |
 |---|---|---|
 | D-M1 | Pari-mutuel markets + two-person challenges | **APPROVED** (baseline) |
-| D-M2 | Visible aggregate pool totals by default | **APPROVED** for Open markets; interaction with Anonymous/Blind modes: see D8 |
+| D-M2 | Visible aggregate pool totals by default | **APPROVED** for Open markets; interaction with Hidden Identity/Blind modes: see D8 |
 | D-M3 | Community-configurable stake caps | **APPROVED** (defaults open) |
 | D-M4 | 1 000 non-convertible points for the prototype | **APPROVED** |
 | D-M5 | Binary markets in the initial UI | **APPROVED** |
@@ -71,30 +101,30 @@ Recorded for subsequent milestones; they do not start any work.
 | ID | Decision | Status | Needed by |
 |---|---|---|---|
 | D1 | Product direction | **APPROVED** 2026-12-01 | — |
-| D2 | Wallet requirement for core use | **PROPOSED (M0.3)**: no wallet for play; external wallet only for the S3 exit | M0.4 |
-| D3 | Chain integration model | **PROPOSED (M0.3)**: H1 — reserve-backed play ledger + self-custody exit, staged S0–S4 (I3 excluded) | M0.4 |
+| D2 | Wallet requirement for core use | **APPROVED for the MVP** 2026-12-01: points-only MVP, no wallet; external user wallets for deposits/withdrawals from S2 | — |
+| D3 | Chain integration model | **APPROVED** 2026-12-01 as planned direction, with constraints: H1, revised stages S0–S4, no YAP liabilities before withdrawals, points never converted, wallet-native a future alternative (I3 excluded) | — |
 | D4 | Prototype and alpha before the YapChain SDK | **APPROVED** 2026-12-01 | — |
 | D5 | Login methods | **PROPOSED (M0.3)**: email magic link + optional passkey login; Telegram later | M0.4 |
 | D6 | Markets about community members | **APPROVED** 2026-12-01 (category list: OPEN detail) | — |
 | D7 | Default resolution and dispute process | **PROPOSED (M0.3)**: see resolution-and-disputes §7 | M1.0 |
-| D8 | Market visibility modes | **PROPOSED (M0.3)**: Open + interface-level Anonymous in MVP; Blind later | M0.4 |
-| D9 | Data retention and deletion | OPEN | M0.4 |
+| D8 | Market visibility modes | **PROPOSED (M0.3)**: Open + Hidden Identity (interface-level) in MVP; Blind later; terminology tested in M0.4 | M1.0 |
+| D9 | Data retention and deletion | OPEN | M0.5 |
 | D10 | Languages | **CLARIFIED**: RU and EN are the initial candidates | M1.0 |
 | D11 | First chat platform | **CLARIFIED**: Telegram is the first candidate, not an alpha dependency | M2.1 |
 | D12 | Product name "YapBet" | **APPROVED** 2026-12-01: keep YapBet | — |
 | D13 | Yapped integration scope | **DEFERRED** (owner, 2026-12-01) | later |
 | D14 | Minimum age and eligibility | **APPROVED** 2026-12-01: adult-only (exact age threshold subject to legal review) | — |
 | D15 | Market mechanism, starting balances, seasons vs balances | **APPROVED** (mechanism and 1 000-point prototype allowance per baseline; seasons vs balances open) | — |
-| D16 | Architecture style | **PROPOSED (M0.3)**: modular monolith + one chain-gateway process | M0.4 |
-| D17 | Technology stack | **PROPOSED (M0.3)**: PostgreSQL, Python/FastAPI, React/TS PWA; alternative TS full stack | M0.4 |
+| D16 | Architecture style | **APPROVED** 2026-12-01: modular monolith; separate chain gateway when chain integration is introduced | — |
+| D17 | Technology stack | **APPROVED** 2026-12-01: Python/FastAPI, PostgreSQL, React/TypeScript | — |
 | D18 | Reserve key and withdrawal-limit policy | **PROPOSED (M0.3)** | S2 |
-| D19 | Wallet approach and YapWallet relationship | **PROPOSED (M0.3)**: YapWallet independent; YapBet integrates by address | S3 |
-| D20 | Source of YAP for allowances and the operator fee float | OPEN (owner/economics) | S1/S2 |
-| D21 | Request an incoming-transfer history interface from YapChain | OPEN (owner; no roadmap change made) | S3 |
+| D19 | Wallet approach and YapWallet relationship | **APPROVED** 2026-12-01: YapWallet is an independent product; YapBet integrates by address | — |
+| D20 | Source of YAP for allowances and the operator fee float | **OPEN** (owner/economics; reaffirmed 2026-12-01) | S1/S2 |
+| D21 | Request an incoming-transfer history interface from YapChain | **DEFERRED** (owner, 2026-12-01) until the SDK and explorer integration contracts are reviewed; nothing requested | S2 |
 | D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.3)** | M1.0 |
-| D23 | Minimum verification mechanism and anchoring | **PROPOSED (M0.3)** | M1.0 / S1 |
+| D23 | Minimum verification mechanism and anchoring | **APPROVED direction** 2026-12-01 (receipts + verifiable community logs); formats M0.5; anchoring S1, not implemented | M0.5 / S1 |
 | D24 | Balance scope | **PROPOSED (M0.3)**: points per community, YAP per user | M1.0 |
-| D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S3 |
+| D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S2 |
 | D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
 | D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
 
@@ -111,9 +141,11 @@ Recorded for subsequent milestones; they do not start any work.
   retention is a hypothesis to validate (A3, A6). C's verifiability depends on D3.
 - Dependencies: none. Unblocks M0.2.
 
-### D2 — Wallet requirement for core use — PROPOSED (M0.3)
+### D2 — Wallet requirement for core use — APPROVED for the MVP (2026-12-01)
 
-- M0.3 proposal: no wallet in S0–S2 (play needs none); passkeys only for login; S3 supports external
+- Owner: points-only initial MVP; no wallet. From S2 (revised stages), external user-controlled wallets for
+  deposits and withdrawals, introduced together with YAP balances.
+- M0.3 proposal (stage numbers before revision): no wallet in S0–S2 (play needs none); passkeys only for login; S3 supports external
   user-controlled wallets for deposits and withdrawals ([wallet design §6](../architecture/wallet-design.md#6-recommended-wallet-approach)).
 
 M0.1 text:
@@ -126,7 +158,12 @@ M0.1 text:
   to join and make a first prediction.
 - Dependencies: D3, A2, client-side SDK availability (for b).
 
-### D3 — Chain integration model — PROPOSED (M0.3)
+### D3 — Chain integration model — APPROVED as planned direction, with constraints (2026-12-01)
+
+- Owner: H1 accepted as the planned direction. Constraints: no user-facing YAP liabilities before a working
+  withdrawal mechanism exists; points never migrated or converted; wallet-native integration remains a possible
+  future alternative. Stages revised: S0 points · S1 anchoring · S2 YAP ledger with deposits and withdrawals ·
+  S3 wallet UX and automation · S4 optional research.
 
 - M0.3 recommendation: **H1** — reserve-backed internal ledger for play, self-custody exit, public reserve,
   daily anchoring; stages S0 points → S1 anchoring → S2 YAP communities → S3 exit → S4 optional research;
@@ -191,7 +228,10 @@ M0.1 text:
 
 ### D8 — Market visibility modes — PROPOSED (M0.3)
 
-- M0.3 proposal: Open (default) and interface-level Anonymous (communities ≥ 4 members, aggregates after ≥ 3
+- Terminology (owner, M0.3 acceptance): use honest wording for interface-level identity hiding; the mode is
+  renamed **Hidden Identity**; a minimum of three predictors does not guarantee anonymity
+  ([privacy model §3.1](../architecture/privacy-model.md#31-inference-risks-in-hidden-identity-mode)).
+- M0.3 proposal: Open (default) and interface-level Anonymous (now Hidden Identity) (communities ≥ 4 members, aggregates after ≥ 3
   predictors, coarsened, batched) in the MVP; Blind and cryptographic techniques later
   ([privacy model](../architecture/privacy-model.md), ADR-0009). Two-person challenges are always named between
   the parties.
@@ -264,11 +304,11 @@ M0.1 text, kept for history:
 
 Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
 
-### D16 — Architecture style — PROPOSED
+### D16 — Architecture style — APPROVED (2026-12-01): modular monolith
 - Options: modular monolith · small service-oriented architecture.
 - Recommendation: modular monolith with one chain-gateway process (ADR-0002). Depends on: —.
 
-### D17 — Technology stack — PROPOSED (owner choice)
+### D17 — Technology stack — APPROVED (2026-12-01): Python/FastAPI, PostgreSQL, React/TypeScript
 - Options: Python/FastAPI · Python/Django · TypeScript full stack (Next.js + Prisma) · Go; PostgreSQL in all.
 - Recommendation: PostgreSQL + Python/FastAPI/SQLAlchemy/Alembic + React/TypeScript/Vite PWA + Caddy (ADR-0003);
   main alternative TypeScript full stack. Depends on: D16.
@@ -278,27 +318,32 @@ Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
   withdrawal limits enforced by the gateway; cooling-off for new withdrawal addresses; gateway key unlock method
   (unattended vs manual) is an owner trade-off. Depends on: D3.
 
-### D19 — Wallet approach and YapWallet relationship — PROPOSED
+### D19 — Wallet approach and YapWallet relationship — APPROVED (2026-12-01): YapWallet independent
 - Options: YapWallet independent first · YapBet as first embedded consumer.
 - Recommendation: YapWallet independent; YapBet integrates by address and memo deposit codes; embedded wallet only
   as S4 research, preferably owned by YapWallet; no roadmap change (ADR-0005). Depends on: D3.
 
-### D20 — Source of YAP for allowances and fee float — OPEN
+### D20 — Source of YAP for allowances and fee float — OPEN (reaffirmed 2026-12-01)
 - Options: faucet allocation · treasury grant (YapChain governance) · owner's YAP · no allowances (deposits only).
-- No recommendation from M0.3 (economic/ecosystem decision). Needed by S1 (anchor fees, small) and S2.
+- No recommendation from M0.3 (economic/ecosystem decision). Needed by S1 (anchor fees: 0.365 YAP/year plus
+  1.001 YAP once on testnet-2) and S2. Under the revised stages, allowance YAP is withdrawable from the first day
+  of S2.
 
-### D21 — YapChain interface request — OPEN
-- Need: per-address incoming-transfer history with memo (deposit attribution, S3). Today only block scanning via
+### D21 — YapChain interface request — DEFERRED (owner, 2026-12-01)
+- Need: per-address incoming-transfer history with memo (deposit attribution, S2). Today only block scanning via
   CometBFT RPC. Options: request it for the M2.8.5/M2.9 interface · rely on block scanning · use YapScan.
-- Recommendation: raise it with the YapChain owner; no YapChain roadmap change made here.
+- Owner: deferred until the SDK and explorer integration contracts are reviewed; no new YapChain functionality is
+  requested. YapScan is evaluated as a discovery/display provider that is never trusted alone for credits,
+  finality or non-execution ([chain integration §6.1](../architecture/chain-integration.md#61-incoming-transfer-history-for-deposit-attribution)).
 
 ### D22 — Two-person challenge disagreement — PROPOSED
 - Proposal: mutual confirmation; optional arbiter agreed at acceptance; otherwise a jointly accepted eligible
   member; otherwise event void (ADR-0010).
 
-### D23 — Minimum verification mechanism — PROPOSED
-- Proposal: MVP signed receipts + per-community hash-chained log with signed heads + commitments C1–C5 + export +
-  open verification tool; S1 daily anchor (`Burn{1 yip}` with memo) (ADR-0008).
+### D23 — Minimum verification mechanism — APPROVED direction (2026-12-01)
+- Approved: operator-signed receipts and verifiable community logs. Proposal details: per-community hash-chained
+  log with signed heads + commitments C1–C5 + export + open verification tool; S1 daily periodic anchor
+  (`Burn{1 yip}` with memo); critical market checkpoints a later candidate (ADR-0008). Formats: M0.5.
 
 ### D24 — Balance scope — PROPOSED
 - Options: per community · per user global · both.

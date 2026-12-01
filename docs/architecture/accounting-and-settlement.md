@@ -12,7 +12,7 @@ lifecycle (§4.2). Nothing here changes the approved mechanism.
 | Asset | Balance scope (proposal, D24) | Source of balances | Notes |
 |---|---|---|---|
 | `POINTS` | per user **per community** | allowance posting from `issuance:points@community` (1 000 points, D-M4) | worthless by design; the operator can print points and says so |
-| `YAP` | per user, **global** | (S2) allowance from `operator_equity`; (S3) attributed deposits | real asset on chain; withdrawable at S3 |
+| `YAP` | per user, **global** | (S2) allowance from `operator_equity` (D20) and attributed deposits | real asset on chain; withdrawable from the first day of S2 |
 
 Accounts per asset: `user`, `market`, `challenge`, and for YAP `pending_withdrawal`, `suspense_deposit`,
 `operator_fees`, `operator_equity`, `chain_reserve` (contra, mirrors hot + cold reserve). Postings are
@@ -32,7 +32,7 @@ single-asset and sum to zero.
 | A8 = INV-7 | Settlement, refund and posting keys are idempotent | all | unique keys |
 | A9 = INV-9 | Stake acceptance by server sequence time < `close_at` | all | sequencer under market lock |
 | A10 = INV-10 | Pending, final and not-executed are distinct; only finality changes the ledger | S1+ | intent state machine |
-| A11 | Hot reserve ≤ configured cap; withdrawals per user/day ≤ limit | S3 | gateway-enforced (independent of the app) |
+| A11 | Hot reserve ≤ configured cap; withdrawals per user/day ≤ limit | S2 | gateway-enforced (independent of the app) |
 | A12 | Points and YAP never appear in one posting; communities never change asset | all | DB constraints |
 
 ## 3. Escrow and reserve topology
@@ -50,11 +50,11 @@ single-asset and sum to zero.
 
 ## 4. Fees
 
-| Fee | H1 (S1–S3) | I1 / I4 (for comparison) |
+| Fee | H1 (S1–S2) | I1 / I4 (for comparison) |
 |---|---|---|
 | Stake | none | staker pays 0.001 YAP per stake transfer |
 | Payout / refund | none (ledger) | escrow pays; P-1 `operator_pays` float (provisional) |
-| Anchor | operator pays from `operator_fees`: `Burn{1 yip}` + 1 000 yip fee per anchor ≈ 0.37 YAP/year at one per day | same |
+| Anchor | operator pays from `operator_fees`: `Burn{1 yip}` + 1 000 yip fee = 1 001 yip per anchor ≈ 0.365 YAP/year at one per day, plus 1.001 YAP once to create the anchor account ([verifiable markets §3.3](verifiable-markets.md#33-anchoring-cost-testnet-2-parameters)) | same |
 | Deposit | the depositor pays their own transfer fee (outside YapBet) | — |
 | Withdrawal | **deducted** from the withdrawal: `net = amount − 1 000 yip − (1 YAP if the address has never existed)`; shown before confirmation; rejected if `net < 1 yip` | — |
 | Account-creation surcharge (D-M7 → D25) | paid by the withdrawing user, only when withdrawing to a never-funded address; never needed for play | per member under I4 (unavoidable), per first funding under I1 |
@@ -83,7 +83,7 @@ of the reserve balance.
 
 ## 6. On-chain operations: intents, outbox and reconciliation
 
-Applies to every operator-signed transaction (anchors S1+, withdrawals and suspense returns S3+; payouts and
+Applies to every operator-signed transaction (anchors S1+, withdrawals and suspense returns S2+; payouts and
 refunds under I1/I4). It follows YapChain SDK requirements R1–R6 and protocol §6.4.
 
 ### 6.1 Records
@@ -143,11 +143,53 @@ Rules:
    `SUPERSEDED_FOREIGN` → halt); deposit scanning from a persisted block-height cursor (CometBFT `block`/`tx` RPC,
    until a per-address history interface exists), idempotent by tx_id.
 
-**What "exactly once" means here.** The design guarantees **at most one** execution per intent (nonce binding
-plus the chain rule) as long as reserve keys sign only through the gateway. It achieves **at least one** execution
+**What "exactly once" means here.** The design guarantees **at most one** execution per signed transaction and
+per bound nonce (chain rule), and **at most one fulfilment per obligation** only through the obligation rules in
+§6.3, as long as reserve keys sign only through the gateway. It achieves **at least one** execution
 only while the chain is live, the sender is funded and the operator keeps running the worker and reconciliation.
 The ledger and the chain are not updated atomically; they converge through the persisted intent/attempt records
 and reconciliation. Nothing promises exactly-once across independent systems beyond that protocol.
+
+### 6.3 Transaction-level vs obligation-level guarantees
+
+Two different "at most once" properties are involved. The chain provides the first; only YapBet's own records
+can provide the second.
+
+| Property | Statement | Provided by |
+|---|---|---|
+| **Transaction-level at-most-once** | a particular signed transaction (one `tx_id`) executes at most once, and at most one transaction executes per `(sender, nonce)` | YapChain protocol (nonce rule, Y4) |
+| **Obligation-level at-most-once** | an economic obligation — "pay withdrawal W of 5 YAP to address X" — is fulfilled by at most one executed transaction, **whatever nonces, senders or signatures were used** | YapBet: obligation records, nonce binding, the rules below, and reconciliation |
+
+The nonce rule alone does not give the second property. Examples where it would fail without extra rules: the
+gateway signs W at nonce 41 and, after a crash, the app creates a *new* intent for W that gets nonce 42 — both
+can execute; or the hot address is replaced (reserve migration) and W is re-issued from the new sender while old
+signed bytes from the old sender are still within their validity window.
+
+Records: every on-chain payment belongs to exactly one **obligation** (`withdrawal`, `suspense_return`, `anchor`),
+identified by its business key. An obligation has at most one *active binding* `(sender, nonce)`; attempts under
+that binding may be re-signed (same nonce) as §6.2 allows.
+
+Rules (in addition to §6.2):
+
+1. **One obligation → one intent → one binding.** Business actions never create a second intent for an
+   obligation that has one (unique key on `tx_intent.key`). Retrying means retrying the same intent.
+2. **Re-binding to a different nonce or sender** (replacement transaction) is allowed only when **every**
+   previous attempt of the obligation is proven unable to execute: for each attempt, a final block with time
+   `> expires_at_ms` and the sender's nonce state showing that attempt did not execute (Y5), or its nonce was
+   consumed by a different, identified tx. Timeouts, RPC errors, missing index entries or expiry seen on a local
+   clock are not proof (§6.2 rule 2). The re-binding is recorded with the proofs used.
+3. **Fulfilment is recorded once.** The ledger posting that marks an obligation fulfilled uses the obligation key;
+   a second executed tx for the same obligation cannot post and raises `DUPLICATE_FULFILMENT`.
+4. **Reconciliation checks both directions:** every executed transaction from an operator address maps to exactly
+   one obligation, and every obligation has at most one executed transaction. A violation freezes the sender queue
+   and opens an incident (recovering an over-payment is a social process, not a protocol one).
+5. **Memo reference.** Withdrawal and return transactions carry a short random obligation reference in the memo
+   (no personal data), so duplicates are detectable from the chain alone, also by an external auditor.
+6. **Reserve migration** (new hot address) waits until every open attempt from the old address is executed or
+   proven not executable; only then are open obligations re-bound to the new sender.
+
+The persistent signed-byte requirement (§6.2 rule 1) and continuous reconciliation (§6.2 rule 7) remain
+mandatory; they are what makes rule 2's proofs possible after a crash.
 
 ## 7. Application deadlines vs consensus time
 

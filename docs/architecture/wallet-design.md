@@ -124,12 +124,13 @@ exercise", while adding real loss risks for users.
 
 ## 6. Recommended wallet approach
 
-1. **MVP (S0–S2): no wallet.** Points and the YAP play ledger need none. Passkeys only as login.
-2. **S3 exit:** support **external user-controlled wallets** — any wallet that can send a transfer with a memo
+1. **MVP (S0–S1): no wallet.** Points and anchoring need none. Passkeys only as login.
+2. **S2 (YAP with exit):** support **external user-controlled wallets** — any wallet that can send a transfer with a memo
    (deposits) and show its address (withdrawals). YapWallet is the expected one. Withdrawal addresses are
    registered with step-up authentication and a cooling-off period, and verified by a small deposit from that
    address with a one-time memo code (no new signing scheme needed).
-3. **S4 (optional research):** an embedded wallet only as a *separate, versioned* component, preferably part of
+3. **S3 improves the wallet UX** (payment requests, saved addresses) without changing custody. **S4 (optional
+   research):** an embedded wallet only as a *separate, versioned* component, preferably part of
    YapWallet's roadmap (owner decision), with: software Ed25519 key (Web Crypto), wrapped by a key-encryption key
    from a password (Argon2id) and optionally passkey PRF, a **mandatory exportable backup** at onboarding, and a
    YCS encoder agreed with YapChain and validated against its vectors. Not before evidence that users want it.

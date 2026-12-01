@@ -1,6 +1,6 @@
 # System Design
 
-Status: **PROPOSED (M0.3)**. Architecture for owner review; nothing here is implemented. Companion documents:
+Status: **ACCEPTED direction (M0.3, 2026-12-01: D16, D17)**; nothing here is implemented. Companion documents:
 [domain model](domain-model.md) · [chain integration](chain-integration.md) · [wallet design](wallet-design.md) ·
 [accounting and settlement](accounting-and-settlement.md) · [privacy model](privacy-model.md) ·
 [verifiable markets](verifiable-markets.md) · [resolution and disputes](resolution-and-disputes.md) ·
@@ -163,8 +163,8 @@ Kept strictly separate from wallet signing (see [wallet design §2](wallet-desig
 | Place stake + forecast | lock market row → check open, caps, balance → insert prediction → ledger posting → log entry → receipt | [domain model §5](domain-model.md#5-transaction-boundaries) |
 | Close market | lock market → state `CLOSED` → compute prediction-set root → log entry | close is time-driven by the worker; requests after close are rejected by sequence |
 | Resolve → finalize | resolution proposed (tx1); dispute window; finalize: settlement postings + scores + log entry (tx2) | [resolution](resolution-and-disputes.md) |
-| Withdraw (stage 3) | tx1: debit user → pending + create intent; gateway signs/broadcasts; tx2: final → posting | [accounting §6](accounting-and-settlement.md#6-on-chain-operations-intents-outbox-and-reconciliation) |
-| Anchor (stage 2) | worker builds daily root → intent → gateway → final → `anchor` row | [verifiable markets](verifiable-markets.md) |
+| Withdraw (S2) | tx1: debit user → pending + create intent; gateway signs/broadcasts; tx2: final → posting | [accounting §6](accounting-and-settlement.md#6-on-chain-operations-intents-outbox-and-reconciliation) |
+| Anchor (S1) | worker builds daily root → intent → gateway → final → `anchor` row | [verifiable markets](verifiable-markets.md) |
 
 ## 7. Staging
 
@@ -172,9 +172,9 @@ Kept strictly separate from wallet signing (see [wallet design §2](wallet-desig
 |---|---|---|
 | S0 prototype / closed alpha | none (I0 points) | app, PostgreSQL, signed receipts, hash-chained log, export |
 | S1 public anchoring | YapChain anchoring only | + chain gateway, own full node, daily anchors (Burn 1 yip with memo) |
-| S2 YAP communities | I2 reserve-backed ledger | + YAP-denominated communities funded from operator equity; no deposits yet |
-| S3 self-custody exit | I2 + deposits from / withdrawals to user-controlled addresses | + outbox for withdrawals, deposit attribution |
-| S4 (research) | optional embedded wallet; per-stake on-chain verification | only on evidence that users want it |
+| S2 YAP ledger with exit | I2 reserve-backed ledger **with** deposits from / withdrawals to user-controlled addresses, introduced together | + YAP communities, reserve, outbox for withdrawals, deposit attribution; no YAP balance without a working withdrawal |
+| S3 wallet UX and automation | same model | + payment requests/deep links if available, saved addresses, clearer states; candidate critical checkpoints |
+| S4 (research) | wallet-native or embedded custody, per-stake proofs, more decentralized mechanisms | only on evidence that users want it |
 
 Details and justification: [chain integration §5](chain-integration.md#5-recommendation-and-staged-path).
 

@@ -1,6 +1,6 @@
 # ADR-0005: No wallet in the MVP; external wallets for the exit; YapWallet independent
 
-- Status: **Proposed — D2, D19**
+- Status: **Accepted (2026-12-01) — D2 for the MVP, D19**
 - Date: 2026-12-01 (M0.3)
 - Details: [wallet design](../wallet-design.md)
 
@@ -10,7 +10,7 @@ Passkeys cannot sign YapChain transactions; browser key storage is evictable and
 
 ## Decision
 
-No wallet in S0–S2; passkeys only for login. S3 supports external user-controlled wallets by address and memo deposit codes. An embedded wallet is S4 research and, if ever built, belongs with YapWallet. YapWallet remains an independent product; no roadmap change.
+No wallet in S0–S1; passkeys only for login. S2 introduces YAP together with external user-controlled wallets (address + memo deposit codes) for deposits and withdrawals; S3 improves that UX. An embedded or wallet-native wallet is S4 research (a possible future alternative, not rejected) and, if ever built, belongs with YapWallet. YapWallet remains an independent product; no roadmap change.
 
 ## Consequences
 

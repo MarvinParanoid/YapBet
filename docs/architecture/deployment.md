@@ -116,7 +116,7 @@ queue age per sender, reconciliation mismatches, hot-wallet balance vs cap, cert
 | Off-site backup storage (≤ 100 GB) | ≈ €1–4 |
 | Transactional email (free tier at alpha volumes) | €0–5 |
 | Domain | ≈ €1 |
-| YAP for anchors and fees | ≈ 0.4 YAP/year (operator equity) |
+| YAP for anchors and fees | ≈ 0.365 YAP/year for daily anchors + 1.001 YAP once for the anchor account (testnet-2) |
 | **Total** | **≈ €8–20** |
 
 Time cost is the real constraint: the design keeps routine operations to backups, updates, reports and alerts.
