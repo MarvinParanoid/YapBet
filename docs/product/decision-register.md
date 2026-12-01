@@ -4,8 +4,8 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-01 (M0.3 accepted at `a903e49` with targeted clarifications; see "M0.3 acceptance"
-below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
+Last updated: 2026-12-01 (M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
+clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
 ## Approved product baseline (owner, at M0.3 authorization, 2026-12-01)
 
@@ -127,6 +127,13 @@ Recorded for subsequent milestones; they do not start any work.
 | D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S2 |
 | D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
 | D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
+| D28 | Visual direction | **PROPOSED (M0.4)**: "Ledger & Ink" | M1.0 |
+| D29 | Forecast entry (M0.2 H-P1) | OPEN: required / optional / separate step; prototype default required | after validation |
+| D30 | Name of the interface-level hidden mode (refines D8) | OPEN: Hidden Identity / Names hidden / Totals only | after validation |
+| D31 | Pool display | OPEN: % of pool / multiplier / both; prototype default both | after validation |
+| D32 | Challenge acceptance review step | OPEN; prototype default on | after validation |
+| D33 | Receipt detail in the product | OPEN; prototype default plain language | after validation |
+| D34 | Forecasting board ordering and "vs group" column | OPEN | M1.0 |
 
 ## Details
 
@@ -362,4 +369,13 @@ Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
 - Options: new YAP communities · new YAP seasons inside existing communities (asset fixed per season).
 - Constraint: no balance migration either way (D4).
 - If seasons are chosen, ADR-0006's "asset fixed per community" becomes "asset fixed per season".
+
+### D28–D34 — UX decisions from the M0.4 prototype
+- D28 visual direction: "Ledger & Ink" selected over "Group Chat" and "Scoreboard"
+  ([visual identity](../design/visual-identity.md)). PROPOSED.
+- D29–D33 correspond to experiments X2, X8, X1, X3, X9 ([UX experiments](../design/ux-experiments.md)); each has a
+  prototype switch and a default that is a design choice, not a finding. Decide after the owner-led validation round
+  ([script](../research/m0.4-validation-script.md)).
+- D34: ranked members are listed above provisional ones regardless of Brier (P-4), which can look unfair; options:
+  keep with an explanation, sort by tier, or show personal calibration before rank. OPEN.
 

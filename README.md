@@ -21,17 +21,20 @@ them to your own wallet (D3).
 - **M0.1** product research — accepted (`2d74c42`).
 - **M0.2** market economics and simulation — accepted (`609031f`), integrated into main.
 - **M0.3** architecture, Web3 and privacy — accepted (`a903e49`, with clarifications in `7eb28c5`).
-- **M0.4** interactive UX prototype — in progress.
+- **M0.4** interactive UX prototype — complete, awaiting owner acceptance ([prototype](prototype/README.md),
+  [report](docs/research/m0.4-prototype-report.md)).
 
 Approved baseline: private communities, adult-only play money, binary pari-mutuel pools and two-person
 challenges, zero rake, no operator liquidity, separate results and skill (Brier) leaderboards, 1 000
-non-convertible points for the prototype. There is no production code. Chain integration beyond the points
+non-convertible points for the prototype. The only code is the M0.2 simulator and the M0.4 UX prototype (mocked data, no backend). Chain integration beyond the points
 prototype depends on the YapChain SDK (YapChain M2.8.5), which does not exist yet.
 
 ## Documents
 
 | | |
 |---|---|
+| [Prototype](prototype/README.md) | Runnable M0.4 UX prototype: `cd prototype && npm ci && npm run dev` |
+| [M0.4 report](docs/research/m0.4-prototype-report.md) | Prototype results, verification, UX decisions; [design notes](docs/design/visual-identity.md), [screens](docs/design/screen-inventory.md), [experiments](docs/design/ux-experiments.md), [validation script](docs/research/m0.4-validation-script.md) |
 | [Decision register](docs/product/decision-register.md) | All decisions with options, dependencies and status |
 | [Roadmap](docs/plans/roadmap.md) | Acceptance record, milestones, M0.4 scope, proposed M0.5, alpha plan, SDK dependencies |
 | [M0.3 architecture report](docs/research/m0.3-architecture-report.md) | Accepted architecture, trade-offs, open decisions, acceptance clarifications (§12) |
