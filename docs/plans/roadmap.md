@@ -11,7 +11,7 @@ timing is set in the YapChain roadmap.
 |---|---|---|---|
 | M0.1 Product research & vision | `2d74c4299fec48c496c532beb17a1b68feab47b4` | 2026-12-01 | Owner clarifications recorded afterwards in `4334eb2`, `32cd932` (equivocation wording, D10–D14, visibility modes) |
 | M0.2 Market economics & simulation | `609031fe0f234f5abc044a39e51f4321f1492955` | 2026-12-01 | Integrated into main by merge `7040ad6` (history preserved); stale anchor fixed in `8fca96f`; 55/55 tests pass after integration |
-| M0.3 Architecture, Web3 & privacy | — | — | Authorized 2026-12-01; in progress |
+| M0.3 Architecture, Web3 & privacy | — | — | Authorized 2026-12-01; complete, awaiting acceptance |
 
 ## 1. Milestones
 
@@ -19,18 +19,38 @@ timing is set in the YapChain roadmap.
 |---|---|---|---|
 | **M0.1** Product research & vision — **accepted** | Competitive research, positioning, journeys, features, risks, UX concepts | `docs/product/`, `docs/research/` | — |
 | **M0.2** Economic mechanism research — **accepted** | Mechanisms for 2–10 participants; fees; escrow/reserve implications; settlement invariants; reputation | `research/economics/`, `docs/research/m0.2-*` | D1 |
-| **M0.3** Architecture, Web3 & privacy — **in progress** | Integration of M0.2; architecture, domain model, chain integration recommendation (D3), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADRs, M0.3 report | M0.1, M0.2 |
-| **M0.4** Architecture & stack selection | Service architecture, data model, auth, hosting on ≤ €10/month VPS, signed receipts and event log, path from I0 to the D3 model, privacy design, threat model | `docs/architecture/`, ADRs | M0.2, M0.3 |
-| **M1.0** Closed alpha build | MVP feature set ([feature inventory §3](../product/feature-inventory.md#3-proposed-mvp-feature-set-summary)) on I0 points (D4, approved) | Running alpha for 1–2 communities | M0.4 |
-| **M1.1** Closed alpha run | 6–8 weeks, see §3 | Alpha report, go/no-go | M1.0 |
-| **M2.0** Chain integration | Implement the D3 model (e.g. I2 reserve, I4 embedded wallet, or hybrid); optional anchoring of log heads; YAP replaces points only for new play — points are never converted | YAP-based play | D3, YapChain M2.8.5 SDK, M2.9 YapScan; client-side SDK for I4 |
-| **M2.1** Beta | Telegram bot, multiple-outcome markets, calibration and seasons, second/third community | Beta report | M1.1 go |
-| **M3+** Later | Wallet withdrawal (YapWallet), oracles, Discord, AI forecaster, Yapped deep link | — | M2.10 YapWallet, D13 |
+| **M0.3** Architecture, Web3 & privacy — **complete, awaiting acceptance** | Integration of M0.2; architecture, domain model, chain integration recommendation (H1), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADR-0001…0010, [M0.3 report](../research/m0.3-architecture-report.md) | M0.1, M0.2 |
+| **M0.4** Specification and UX validation — *proposed* | See §1.1 | specs, prototype, validation report | M0.3 acceptance; D3, D16, D17 |
+| **M1.0** Closed alpha build (S0) | MVP feature set on points (D4): communities, pools, challenges, Open/Anonymous modes, resolution, ledger, evidence log, receipts, verification tool, digest | running alpha for 1–2 communities | M0.4 |
+| **M1.1** Closed alpha run | 6–8 weeks, see §3 | alpha report, go/no-go | M1.0 |
+| **M2.0** S1 public anchoring | chain gateway, own full node, daily anchors | anchored evidence log | YapChain M2.8.5 SDK; D20 (fee float) |
+| **M2.1** S2 YAP communities | reserve-backed YAP play; reserve policy; reconciliation | YAP play without deposits | D18, D20, D27; M2.0 |
+| **M2.2** S3 self-custody exit | attributed deposits, outbox withdrawals | exit right | YapWallet (M2.10) or any memo-capable wallet; D21 |
+| **M2.3** Beta | Telegram bot, multiple-outcome markets, seasons, more communities | beta report | M1.1 go |
+| **M3+** Later | oracles, Discord, AI forecaster, Yapped deep link, Blind markets, S4 research | — | D13 |
+
+Chain stages S0–S4 are defined in [chain integration §5](../architecture/chain-integration.md#5-recommendation-and-staged-path).
+They are independent of product milestones M2.0–M2.3 only in order of value; each needs its own approval.
+
+### 1.1 Proposed M0.4 scope (not started)
+
+1. **Clickable UX prototype** (RU/EN, mobile first) of S0 flows: invite → first prediction, pool and challenge
+   creation, Open vs Anonymous copy, resolution and challenge confirmation, receipts and the verification page.
+2. **Concierge validation** with one real community on points (chat + sheet or the prototype), testing H1–H9 plus
+   M0.2's H-P1 (mandatory probability), challenge acceptance rate and comprehension of pool totals.
+3. **Implementation specifications** for M1.0: API contract, database schema with constraints from the domain
+   model, canonical formats for log entries/receipts/commitments **with test vectors**, settlement port plan from
+   the M0.2 reference, verification-tool interface.
+4. **Security review** of the formats and the threat model mitigations that block the MVP (T1, T2, T4, T7, T9,
+   T16, T17, T20).
+5. **Measurement plan** for resource use (deployment §4) and, when the SDK exists, testnet latency.
+6. Owner decisions needed first: D3, D16, D17 (and D7, D8, D22–D24 before M1.0).
 
 ## 2. Open product decisions
 
-The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Approved: D1,
-D4, D6. Deferred: D3 to M0.3, D15 to M0.2. The remaining decisions are open and needed between M0.3 and M2.1.
+The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Approved: D1, D4,
+D6, D12, D14, D15 (mechanism), the M0.2 baseline and dispositions. Proposed by M0.3 and awaiting the owner: D2, D3,
+D5, D7, D8, D16–D19, D22–D26. Open: D9, D20, D21, D27 and the clarified items D10, D11, D13.
 
 ## 3. Lightweight closed-alpha validation plan
 
@@ -69,7 +89,9 @@ pivot (B/D), or stop.
 
 ## 4. Dependencies on the future YapChain SDK
 
-The prototype and alpha need nothing from YapChain (D4). Which of the following are needed depends on D3.
+The prototype and alpha need nothing from YapChain (D4). Under the proposed H1 path (D3) the operator side needs the
+rows below from S1; the browser rows apply only to the optional S4. The current per-stage list is in
+[chain integration §6](../architecture/chain-integration.md#6-sdk-dependencies).
 YapBet must not re-implement YapChain transaction encoding or signing on its own. It needs from the
 YapChain SDK and network interface (M2.8.5 and M2.9):
 
