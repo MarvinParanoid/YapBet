@@ -6,7 +6,8 @@ Findings: [`docs/research/m0.2-*.md`](../../docs/research/), starting with the
 
 > **Synthetic behaviour is not evidence of real user behaviour.** Agents here are stress tests for the
 > mechanisms, built from a simple Bayesian signal model. Nothing in the results predicts what YapBet
-> communities will actually do.
+> communities will actually do, and no result here (calibration, void rates, transfers) is evidence of
+> user retention.
 
 ## Inputs from M0.1 (kept from the M0.1 placeholder)
 
@@ -54,11 +55,13 @@ identical events and identical agents.
 | `yapbet_sim/mechanisms/clob.py` | Binary order book with complete-set matching |
 | `yapbet_sim/mechanisms/fixed_odds.py` | Bookmaker model with optional liability cap |
 | `yapbet_sim/mechanisms/wagering.py` | Proper scores; weighted-score wagering mechanism (exact rationals) |
+| `yapbet_sim/mechanisms/challenge.py` | Two-person / peer-to-peer challenge with exact partial fills |
+| `yapbet_sim/integration.py` | Per-market chain cost for I0, I1 (shared / per-market escrow), I2, I4 — none selected |
 | `yapbet_sim/model.py` | Event/signal model and the ten participant behaviours |
 | `yapbet_sim/runner.py` | One market under one mechanism → metrics; asserts trader net + operator net = 0 |
-| `yapbet_sim/settlement.py` | Double-entry ledger; nonce-bound payout outbox; naive outbox; fault-injecting network |
+| `yapbet_sim/settlement.py` | Double-entry ledger; nonce-bound payout outbox; naive outbox; fault-injecting network; shared vs per-market escrow queues |
 | `yapbet_sim/reputation.py` | Season leaderboards (profit, Brier, log, peer, skill-vs-prior), farming, sample size |
-| `yapbet_sim/experiments.py` | Experiments E1–E13 (definitions and parameters) |
+| `yapbet_sim/experiments.py` | Experiments E1–E18 (definitions and parameters); E14–E18 focus on 2–10 participants |
 | `yapbet_sim/report.py` | Renders `results/summary.md` |
 | `tests/` | Unit and property tests |
 | `results/` | **Tracked** compact aggregates (`E*.json`, `summary.md`) |
