@@ -89,3 +89,39 @@ class Parimutuel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OneSidedBoundaries(unittest.TestCase):
+    def test_economic_vs_event_void(self):
+        m = ParimutuelMarket(2)
+        m.place("a", 1, 5, 0.1)
+        m.place("b", 1, 7, 0.2)
+        won = m.settle(1)                       # everyone on the winner
+        lost = m.settle(0)                      # everyone on the loser
+        for st in (won, lost):
+            self.assertTrue(st.economic_void)
+            self.assertTrue(st.outcome_valid)
+            self.assertEqual(st.payouts, {"a": 5, "b": 7})
+        self.assertEqual((won.reason, lost.reason), ("NO_LOSING_STAKE", "NO_WINNING_STAKE"))
+        for r in (CANCELLED, INVALID):
+            ev = m.settle(r)
+            self.assertFalse(ev.outcome_valid)
+            self.assertFalse(ev.economic_void)
+
+    def test_multi_outcome_no_winner_and_self_hedge(self):
+        m = ParimutuelMarket(3)
+        m.place("a", 0, 5, 0.1)
+        m.place("b", 1, 5, 0.1)
+        self.assertTrue(m.settle(2).economic_void)
+        h = ParimutuelMarket(2)
+        h.place("a", 0, 10, 0.1)
+        h.place("a", 1, 10, 0.1)                # one person on both sides: settles, pays themselves
+        st = h.settle(1)
+        self.assertEqual((st.status, st.payouts), ("RESOLVED", {"a": 20}))
+
+    def test_minimum_opposing_stake_settles(self):
+        m = ParimutuelMarket(2, min_stake=10_000)
+        m.place("a", 1, 10_000_000, 0.1)
+        m.place("b", 0, 10_000, 0.2)
+        st = m.settle(1)
+        self.assertEqual(st.payouts, {"a": 10_010_000})
