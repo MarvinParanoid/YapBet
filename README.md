@@ -17,27 +17,28 @@ and when YAP and YapChain come in is undecided (D3, M0.3).
 
 ## Status
 
-**M0.1 — product research and vision, accepted and closed at `2d74c42`.** Approved: D1 (private social
-prediction markets for existing communities), D4 (points-based prototype and alpha before the SDK) and D6
-(member consent; prohibited personal topics), D12 (keep the name) and D14 (adult-only) — see the
-[decision register](docs/product/decision-register.md). There is no production code and no technology stack.
-Chain integration beyond the alpha depends on the YapChain SDK (YapChain M2.8.5), which does not exist yet.
+- **M0.1** product research — accepted (`2d74c42`).
+- **M0.2** market economics and simulation — accepted (`609031f`), integrated into main.
+- **M0.3** architecture, Web3 and privacy — complete, awaiting owner acceptance.
+
+Approved baseline: private communities, adult-only play money, binary pari-mutuel pools and two-person
+challenges, zero rake, no operator liquidity, separate results and skill (Brier) leaderboards, 1 000
+non-convertible points for the prototype. There is no production code. Chain integration beyond the points
+prototype depends on the YapChain SDK (YapChain M2.8.5), which does not exist yet.
 
 ## Documents
 
 | | |
 |---|---|
-| [M0.1 report](docs/research/m0.1-product-research-report.md) | Findings, direction, MVP scope, non-goals, decisions, assumptions |
-| [Decision register](docs/product/decision-register.md) | D1–D15 with options, dependencies and status |
-| [Competitive landscape](docs/research/competitive-landscape.md) | Polymarket, Kalshi, Manifold, Metaculus, GJO, Twitch, bots, corporate and discontinued markets |
-| [Vision](docs/product/vision.md) | Problem, principles, personas, why YapChain (and its limits) |
-| [Positioning](docs/product/positioning.md) | Five alternatives compared; recommendation |
-| [User journeys](docs/product/user-journeys.md) | Ten journeys from invite to weekly digest |
-| [Feature inventory](docs/product/feature-inventory.md) | Prioritised features and excluded mechanics |
-| [Product risks](docs/product/product-risks.md) | Risk register and legal questions for qualified review |
-| [UX concepts](docs/product/ux-concepts.md) | Screen inventory and low-fidelity wireframes |
-| [Roadmap](docs/plans/roadmap.md) | Milestones, alpha validation plan, YapChain SDK dependencies |
-| [Chain integration concepts](docs/architecture/chain-integration-concepts.md) | YapChain facts, models I0–I4, what verification can and cannot show |
+| [Decision register](docs/product/decision-register.md) | All decisions with options, dependencies and status |
+| [Roadmap](docs/plans/roadmap.md) | Acceptance record, milestones, proposed M0.4, alpha plan, SDK dependencies |
+| [M0.3 architecture report](docs/research/m0.3-architecture-report.md) | Recommended architecture, trade-offs, open decisions |
+| [Architecture](docs/architecture/) | System design, domain model, chain integration, wallet, accounting, privacy, verification, resolution, threat model, deployment, [ADRs](docs/architecture/adr/README.md) |
+| [M0.2 recommendation](docs/research/m0.2-recommendation.md) | Market mechanism, fees, reputation; simulator in [research/economics](research/economics/README.md) |
+| [M0.1 report](docs/research/m0.1-product-research-report.md) | Product findings, MVP scope, non-goals, assumptions |
+| [Competitive landscape](docs/research/competitive-landscape.md) | Graded competitive research |
+| [Product documents](docs/product/) | Vision, positioning, journeys, features, risks, UX concepts |
+| [Feasibility checks](research/feasibility/) | F1: Web Crypto Ed25519 vs YapChain vectors |
 
 ## Related projects
 
