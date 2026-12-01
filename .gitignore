@@ -1,0 +1,21 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+# Local notes and scratch output
+/scratch/
+/tmp/
+*.local.md
+# Secrets (never commit keys, keystores or env files)
+.env
+.env.*
+*.key
+*.keystore
+# Future build output (stack not selected yet)
+/build/
+/dist/
+node_modules/
+__pycache__/
