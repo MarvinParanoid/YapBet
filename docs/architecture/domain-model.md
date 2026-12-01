@@ -200,7 +200,8 @@ inside the transaction.
 
 ## 6. Ledger accounts per asset
 
-For each asset separately: `user:<u>@<community>` (proposed: balances are per community — see D24), `market:<m>`,
+For each asset separately: `user` (proposed, D24: points balances per user **per community**, YAP balances per
+user **globally** — [accounting §1](accounting-and-settlement.md#1-balances-and-accounts)), `market:<m>`,
 `challenge:<c>`, and for YAP only `pending_withdrawal:<w>`, `operator_fees`, `operator_equity`,
 `chain_reserve` (contra), `suspense_deposit`. Points: the allowance is a posting from a per-community
 `issuance:points` account (allowed negative, the only one), which makes "the operator can print points"
