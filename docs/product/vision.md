@@ -1,12 +1,15 @@
 # YapBet — Product Vision
 
-Status: **DRAFT for owner review (M0.1)**. Nothing in this document is approved. Statements marked
-*assumption* need validation in the closed alpha (see [roadmap](../plans/roadmap.md)).
+Status: **DRAFT (M0.1, revised after review)**. Approved so far: D1 (direction), D4 (points before the SDK),
+D6 (member consent and prohibited topics) — see the [decision register](decision-register.md). Everything
+else is a proposal. Statements marked *assumption* need validation in the closed alpha (see
+[roadmap](../plans/roadmap.md)).
 
 ## 1. One sentence
 
 YapBet turns disagreements inside a group of people who know each other into small, fair, play-money
-prediction markets with clear rules, an accountable resolution and a record that nobody can quietly rewrite.
+prediction markets with clear rules, an accountable resolution and a record in which silent edits are
+detectable.
 
 > *Put your YAP where your mouth is.*
 
@@ -27,21 +30,26 @@ referendum passes", "this ticket will be closed by Friday". These arguments have
 
 - **A place for small groups** (*assumption*: 5–50 active members) to create markets from their own
   disagreements, in minutes, with rules a third party could resolve.
-- **A play-money game with no cash value.** Stakes are YAP, the native currency of YapChain. YAP in YapBet
-  cannot be bought for or redeemed into money, and there are no material prizes (see
-  [product risks §legal](product-risks.md#13-legal-questions-requiring-qualified-review)).
-- **A scorekeeper.** Over weeks and seasons the group learns who is calibrated, not just who is lucky or loud.
+- **A play-money game with no cash value.** Stakes are play money that cannot be bought for or redeemed into
+  money, and there are no material prizes (see
+  [product risks §13](product-risks.md#13-legal-questions-requiring-qualified-review)). In the prototype and
+  closed alpha (D4) they are **points**, not YAP, with no promise of conversion, redemption or future value.
+  YAP stakes come only after the chain integration decision (D3, M0.3).
+- **A scorekeeper.** Over weeks and seasons the group sees two distinct things: who ends up ahead in play
+  money (economic performance) and who forecasts well (calibration). Which of these, if either, brings people
+  back is **not known** and is tested in the alpha (A3, A6).
 - **An accountable referee.** Every market has a named resolver, written criteria, a resolution deadline and
-  a dispute window. Resolutions and the rules they were judged against are recorded and cannot be silently
-  edited afterwards.
-- **A YapChain application.** YapChain provides the currency and a tamper-evident public timeline for the
-  facts that need it (what the rules were, when the market closed, how it was resolved, what the
-  payouts were). The chain is infrastructure, not the product.
+  a dispute window. Resolutions and the rules they were judged against are kept in a signed, append-only
+  record, so later edits are detectable. This makes the *record* checkable; it does not make the outcome
+  true or the rules fair.
+- **A YapChain application, eventually.** YapChain can provide the currency and a public timestamping point
+  for that record. How deeply YapBet integrates is open (D3). The chain is infrastructure, not the product.
 
 ## 4. What YapBet is not
 
 - Not a gambling product, sportsbook or real-money exchange. No deposits of money, no cash-out, no prizes.
 - Not a public, global prediction exchange competing with Polymarket, Kalshi or Manifold for liquidity.
+  Public or listed *communities* are not excluded for later (D1), but the product is built for existing groups.
 - Not an anonymous platform. Wallet addresses are pseudonymous and linkable; community members know each
   other. YapBet must never promise anonymity it cannot provide.
 - Not engagement-maximising. No streak pressure, loot boxes, near-miss effects, "bet again" prompts or
@@ -55,10 +63,10 @@ referendum passes", "this ticket will be closed by Friday". These arguments have
 |---|---|---|
 | P1 | **The disagreement is the unit, not the market.** | Creation starts from "who says what by when"; markets are short, specific and local. |
 | P2 | **Rules before money.** | A market cannot open without resolution criteria, a resolver, a close time and a resolve-by date. |
-| P3 | **Crypto is invisible until it is useful.** | No seed phrase, wallet or fee is required to join, read or predict in the first version (*assumption to validate*, see open decision D2). |
-| P4 | **Verifiable where it matters, private where it must be.** | Commitments to rules and outcomes can be anchored on chain; the content of private communities is not published on chain. |
-| P5 | **Calibration over volume.** | Reputation rewards being right with good probabilities, not betting more often. |
-| P6 | **People are not markets by default.** | Markets about a specific person's private life, health or employment need explicit safeguards (consent, restricted categories). |
+| P3 | **Crypto is invisible until it is useful.** | No wallet installation, seed phrase, fee or crypto vocabulary is required to join, read or make a first prediction (D2 open; in the alpha there is no wallet at all). |
+| P4 | **Verifiable where it matters, private where it must be.** | Signed receipts and an append-only record from the start; optional public anchoring later (D3). The content of private communities is never published on chain. |
+| P5 | **Skill, not volume.** | Recognition reflects results and forecasting quality, shown separately; nothing rewards betting more often or larger. |
+| P6 | **People are not markets by default.** | Permitted markets about a member need that member's consent; sensitive, humiliating and harmful personal topics are prohibited regardless of consent (D6, approved). |
 | P7 | **Solo-maintainable.** | Every feature must be operable by one developer on a ~€10/month VPS. No order-matching engine, no 24/7 moderation team, no custody of real money. |
 
 ## 6. Who it is for
@@ -71,29 +79,41 @@ Personas used in [user journeys](user-journeys.md):
 
 - **Organiser (Olya)** — creates the community, invites people, writes the first markets, acts as default resolver.
 - **Sceptic (Dmitri)** — joins because a colleague tagged him in a bet; never touched crypto; will leave if
-  onboarding takes more than a minute.
-- **Forecaster (Sam)** — enjoys probabilities and calibration, will predict on everything, wants stats.
+  onboarding takes more than a minute. Motivated by winning the argument and ending up ahead of Olya
+  (economic performance).
+- **Forecaster (Sam)** — enjoys probabilities and calibration, will predict on everything, wants stats
+  (forecasting skill).
+
+Economic performance and forecasting skill are treated as **distinct, both plausible motivations**; neither is
+assumed to be the primary retention driver until the alpha shows it.
 - **Lurker (Kim)** — reads the market feed and the weekly digest, predicts rarely.
 
 ## 7. Why YapChain (and why only partly)
 
-YapChain gives YapBet things that are hard to get otherwise for a solo developer:
+What YapChain could add, depending on the integration model (D3, deferred to M0.3):
 
-- **A currency with rules the operator cannot change on a whim.** Total supply, issuance and transfers
-  follow a public protocol; the YapBet operator cannot mint YAP.
-- **A tamper-evident timeline.** A hash of a market's rules or of its resolution written into a
-  transaction memo (protocol v2 allows up to 128 bytes on the testnet) proves *that* the text existed at that
-  time and was not altered later, without publishing the text.
-- **Portability.** Balances and receipts can outlive YapBet: a user can hold YAP in YapWallet and see
-  history in YapScan.
+- **A currency whose supply the operator does not control.** Native YAP is created only by genesis and
+  time-based issuance; the YapBet operator cannot mint it. The operator *can* still create unbacked balances
+  in any off-chain ledger it runs, so this guarantee covers on-chain YAP only.
+- **A public timestamping point.** A salted hash written into a transaction memo (128 bytes on the testnet)
+  shows that a record existed at a time and lets anyone detect later edits, without publishing the text. An
+  off-chain signed log already gives tamper evidence to people holding earlier receipts; the chain adds a
+  public point that the operator cannot show differently to different people.
+- **Self-custody and portability** (I1/I4 only): idle balances in the user's own account, visible in
+  YapScan and usable without YapBet.
 
-YapChain does **not** give YapBet, and YapBet must not pretend it does:
+What YapChain does **not** give YapBet, and YapBet must not pretend it does:
 
-- No escrow, market or settlement logic on chain. Protocol v2 has `Transfer`, `Burn` and
-  `ClaimAchievement` only; YapBet introduces no new operations. Market logic runs in the YapBet service,
-  which is therefore a trusted party (custody, matching, payouts).
-- No privacy. Everything on chain is public and linkable.
-- No proof that an outcome is *true* — only that a named resolver *declared* it at a given time.
+- No escrow, market or settlement logic on chain. The implemented operations are `Transfer` and `Burn`;
+  `ClaimAchievement` is specified but rejected by the current node until a later YapChain milestone. YapBet
+  introduces no new operations. Market logic runs in the YapBet service, which is a trusted party for
+  matching, settlement and payouts in every model.
+- No privacy. Transfers are public and addresses linkable; in a small group, linkage readily becomes
+  identity.
+- No proof that rules are fair, that an outcome is *true*, or that settlement was computed correctly — only
+  that a record existed unaltered since a given time.
+- No guaranteed confirmation time. On a healthy network transactions execute within seconds; if validators
+  are unavailable the network can stall.
 
 The details and options are in [chain integration concepts](../architecture/chain-integration-concepts.md).
 

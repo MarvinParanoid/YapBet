@@ -1,6 +1,7 @@
 # Positioning Alternatives
 
-Status: **DRAFT (M0.1)**. A recommendation is given in §4; it is **not approved**.
+Status: **DRAFT (M0.1, revised after review)**. D1 is approved (see §4 and the
+[decision register](decision-register.md)); the other recommendations are not.
 
 Evidence references point to [competitive landscape](../research/competitive-landscape.md) (CL).
 
@@ -75,40 +76,50 @@ effects dependence", "privacy requirements" and "operational burden", ●●● 
 | Target audience clarity | ●●● existing groups | ●● forecasting enthusiasts | ● crypto users (tiny inside YapChain) | ●● work teams | ●●● chat groups |
 | Differentiation vs incumbents | ●●● private-first gap | ● Metaculus/GJO/Fatebook strong | ● Polymarket owns category | ●● Fatebook exists | ●● hobby bots exist |
 | Adoption friction (low = good) | ●● invite + login | ●● | ● wallet, fees, keys | ●●● | ●●● |
-| Retention potential | ●● social, but group-dependent | ●●● track record compounds | ● speculation-driven | ●● fades without sponsor (CL §5) | ● novelty |
+| Retention potential | ●● social, but group-dependent | ●●● track record compounds (*judgement*) | ● speculation-driven | ●● fades without sponsor (CL §5) | ● novelty |
 | Technical complexity (low = good) | ●● | ●● scoring | ● custody, signing, recovery, contracts absent | ●●● | ●● |
 | Dependence on network effects (low = good) | ●●● only needs one group | ● needs many forecasters and questions | ● needs liquidity | ●●● | ●●● |
-| Value provided by YapChain | ●● currency + tamper-evident record | ● reputation could be off-chain | ●●● in theory, ● in practice (no contracts) | ● hardly any | ● |
+| Value provided by YapChain | ●● currency + public timestamping (depends on D3) | ● reputation could be off-chain | ●●● in theory, ● in practice (no contracts) | ● hardly any | ● |
 | Privacy requirements (low = good) | ● high: private groups, people as subjects | ●● | ● public chain vs private bets | ● work data | ● chat content |
 | Solo operational burden (low = good) | ●● moderation per community is delegated | ●● question curation is heavy | ● custody, support, compliance | ●●● | ●● platform API churn |
 
 ## 3. Observations
 
-- A is the only alternative where the **gap is visible in the evidence**: the big venues are public and
-  operator-listed; the play-money and forecasting platforms withdrew private groups and questions; the social bots
-  that exist are hobby-grade.
-- B's strongest element — calibration as a long-term reason to stay — is cheap to add to A and is what
-  most clearly distinguishes YapBet from gambling-style "bet with friends" apps.
-- C's "verifiable history" is valuable as a **property** (rules and outcomes cannot be silently edited) but
-  not as a **positioning**: the audience is small, the onboarding cost is the main reason crypto
-  prediction markets lost users, and on-chain market logic is unavailable.
-- D is a strong fallback if the alpha shows that stakes add nothing for work teams, or if YAP stakes face
-  HR/legal objections. It can be offered as a market type inside A ("probability-only market").
+All retention ratings in §2 are judgements, not measurements; none has been validated with users.
+
+- A is the alternative where the **gap is most visible in the evidence**: the big venues are public and
+  operator-listed; Manifold and Metaculus withdrew free private groups and questions (Metaculus still sells
+  private domains to organisations); the social bots that exist are hobby-grade. Absence of competitors is
+  consistent with an unmet need but also with low demand — the alpha has to tell which.
+- Two distinct motivations are plausible: **economic performance** (ending up ahead in play money, winning the
+  argument) and **forecasting skill** (calibration, track record). Forecasting sites retain a core of users
+  around track records; social betting products lean on winning. Which one matters for YapBet's audience —
+  and whether either drives retention at all — is unknown. Both should be shown, separately, and tested.
+- C's "verifiable history" is valuable as a **property** (silent edits become detectable) but not as a
+  **positioning**: the audience is small, crypto onboarding is a widely reported (not proven) cause of user
+  loss in crypto prediction markets, and on-chain market logic is unavailable.
+- D is a strong fallback if the alpha shows that stakes add nothing for work teams, or if stakes face HR or
+  legal objections. It can be offered as a market type inside A ("probability-only market").
 - E is a distribution channel, not a product.
 
-## 4. Recommendation (not approved)
+## 4. Decision
 
-**A, with B as the retention layer and C as a quiet trust layer** — "private social prediction markets
-where your track record is real and the rules can't be rewritten".
+**D1 approved (2026-12-01): A — private social prediction markets for existing communities — is the primary
+direction. Future public communities are not excluded.**
+
+Remaining recommendations (not approved):
 
 - Lead with A in all copy and onboarding.
-- Record probabilities from day one so B-style calibration and seasons can be added without migration.
-- Use YapChain where it adds a guarantee users can feel (rules/resolution records, verifiable receipts,
-  a currency the operator cannot inflate) and keep it invisible elsewhere.
+- Record both outcomes and (optional) probabilities from day one, so that results-based and
+  calibration-based views can both be shown and compared in the alpha without migration.
+- Do not commit to B-style calibration or to profit rankings as *the* retention mechanism before alpha
+  evidence (A3, A6).
+- Use YapChain only where it adds a guarantee users can feel; the integration model is deferred to M0.3 (D3).
 - Keep D available as a market type and as a pivot path; keep E as the chat channel for A.
 
-What would change the recommendation:
+What would change these recommendations:
 
-- Alpha shows members ignore stakes but engage with probabilities → move towards D/B.
+- Alpha shows members ignore stakes but engage with probabilities → emphasise D/B elements.
+- Alpha shows members care about ending up ahead and ignore calibration → emphasise results and seasons.
 - Organisers cannot get members past login → invest in E first.
 - YapChain gains contracts or escrow in a future protocol version (not proposed here) → revisit C.
