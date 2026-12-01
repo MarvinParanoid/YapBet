@@ -6,7 +6,7 @@ is excluded.
 
 ## 1. Inspected YapChain state
 
-Repository `/home/rofl/Projects/YapChain`, commit **`d56e2d7`** (2026-12-01, during M2.8.4e acceptance). `docs/`
+Repository YapChain (local checkout), commit **`d56e2d7`** (2026-12-01, during M2.8.4e acceptance). `docs/`
 and `src/` are identical to `df26e31`, the commit M0.2 used. YapChain was read only; no tests were run against it.
 
 | # | Fact | Source |
