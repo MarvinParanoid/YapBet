@@ -1,5 +1,8 @@
 # Chain Integration Concepts (M0.1, conceptual)
 
+> **Superseded in M0.3** by [chain-integration.md](chain-integration.md). Kept as the M0.1 record; facts
+> below were verified at YapChain `df26e31`.
+
 Status: **EXPLORATION — no integration model is selected.** The final integration decision (D3) is deferred
 to M0.3. I0 is acceptable for product validation (D4, approved). I3 is rejected for the initial product.
 No stack, no wallet provider, no cryptographic construction, no protocol change and no economic mechanism is
