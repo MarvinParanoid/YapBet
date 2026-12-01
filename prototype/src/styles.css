@@ -567,8 +567,9 @@ fieldset legend {
   color: var(--muted);
 }
 
-.field .err {
-  font-size: 0.85rem;
+.field .err,
+.err {
+  font-size: 0.88rem;
   color: var(--no);
   font-weight: 500;
 }

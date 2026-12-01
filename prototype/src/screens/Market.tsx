@@ -117,7 +117,7 @@ function Rules({ m, inline = false }: { m: Market; inline?: boolean }) {
         <dt>{t.time.resolveBy}</dt>
         <dd className="num">{fmtDate(m.resolveBy, lang)}</dd>
         <dt>{t.visibility.whoSees}</dt>
-        <dd>{m.visibility === 'open' ? `${t.visibility.open} — ${t.visibility.openHint}` : `${t.visibility.hidden[s.proto.hiddenTerm]} — ${t.visibility.hiddenHint}`}</dd>
+        <dd>{m.visibility === 'open' ? `${t.visibility.open}. ${t.visibility.openHint}` : `${t.visibility.hidden[s.proto.hiddenTerm]}. ${t.visibility.hiddenHint}`}</dd>
       </dl>
       {resolverHasPosition && <p className="note warn small">{t.market.resolverPredicts(name(m.resolverId))}</p>}
       {m.clarifications.length > 0 && (
