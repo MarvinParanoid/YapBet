@@ -925,6 +925,11 @@ input[type='range'] {
   overflow-wrap: anywhere;
 }
 
+code {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 @media (max-width: 520px) {
   .kv {
     grid-template-columns: 1fr;

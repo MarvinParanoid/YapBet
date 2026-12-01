@@ -5,7 +5,8 @@ import type { Lang } from '../state/types';
 /** Pseudo-localisation for layout testing: pads every string by ~40 % with visible brackets. */
 function expand(v: unknown): unknown {
   if (typeof v === 'string') {
-    const pad = '·'.repeat(Math.max(2, Math.round(v.length * 0.4)));
+    // breakable padding (real long strings contain spaces too)
+    const pad = ' ·'.repeat(Math.max(1, Math.round(v.length * 0.2)));
     return `⟦${v}${pad}⟧`;
   }
   if (typeof v === 'function') {

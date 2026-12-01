@@ -573,7 +573,7 @@ function SettlementPanel({ m }: { m: Market }) {
             <tbody>
               {m.predictions.map((p) => (
                 <tr key={p.memberId} className={p.memberId === me ? 'me' : ''}>
-                  <td className="who"><Avatar id={p.memberId} />{name(p.memberId)}</td>
+                  <td><span className="who"><Avatar id={p.memberId} />{name(p.memberId)}</span></td>
                   <td><span className={`pill ${p.side}`}>{sideLabel(t, p.side)}</span></td>
                   <td className="r num">{fmtNum(p.stake, lang)}</td>
                   <td className="r num">{fmtNum(st.payouts[p.memberId] ?? 0, lang)}</td>

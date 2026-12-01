@@ -205,7 +205,15 @@ export function App() {
 
   return (
     <>
-      <a className="skip" href="#main">
+      {/* Hash routing: the skip link moves focus instead of changing the hash. */}
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
         {t.app.skip}
       </a>
       {needsWelcome ? (

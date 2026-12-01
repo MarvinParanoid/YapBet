@@ -173,7 +173,7 @@ function Actions({ ch }: { ch: Challenge }) {
               const back = ch.book.released[id] ?? 0;
               return (
                 <tr key={id} className={id === me ? 'me' : ''}>
-                  <td className="who"><Avatar id={id} />{name(id)}</td>
+                  <td><span className="who"><Avatar id={id} />{name(id)}</span></td>
                   <td className="r num">−{fmtNum(put, lang)}</td>
                   <td className="r num">+{fmtNum(back, lang)}</td>
                 </tr>
@@ -233,7 +233,7 @@ function AcceptPanel({ ch }: { ch: Challenge }) {
             )}
           </div>
           <div className="field">
-            <label htmlFor="acc-prob">{t.challenge.probability} <span className="muted small">({t.common.optional})</span></label>
+            <label htmlFor="acc-prob">{t.challenge.probabilityAcceptor} <span className="muted small">({t.common.optional})</span></label>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input id="acc-prob" type="range" min={1} max={99} value={prob} onChange={(e) => setProb(Number(e.target.value))} />
               <output htmlFor="acc-prob" className="num">{prob}%</output>

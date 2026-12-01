@@ -306,6 +306,7 @@ export const en = {
     arbiterHint: 'If you two disagree on the outcome, the referee decides. Without a referee, a disagreement refunds both of you.',
     noArbiter: 'No referee',
     probability: 'Your forecast for your claim',
+    probabilityAcceptor: 'Your forecast that the claim is true',
     send: 'Send challenge',
     sent: 'Challenge sent.',
     empty: 'No challenges here yet.',

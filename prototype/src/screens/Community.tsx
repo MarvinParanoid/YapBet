@@ -246,7 +246,7 @@ export function Boards({ c }: { c: Community }) {
                         </span>
                       )}
                     </td>
-                    <td className="r num">{r.vsGroup === null || r.status === 'unranked' ? '—' : fmtSigned(Math.round(r.vsGroup * 1000), lang)}</td>
+                    <td className="r num">{r.vsGroup === null || r.status === 'unranked' ? '—' : `${r.vsGroup > 0 ? '+' : r.vsGroup < 0 ? '−' : ''}${fmtDec(Math.abs(r.vsGroup), 3, lang)}`}</td>
                   </tr>
                 ))}
               </tbody>
