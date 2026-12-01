@@ -3,7 +3,8 @@
 The assignment listed 20 screens. The prototype combines them into 13 routes where that keeps the user in context
 (e.g. resolution, evidence, disputes, settlement and receipts all live on the market page, in the state where they
 apply). Routes are hash routes of the prototype (`#/…`). Screenshot prefixes: `d` desktop 1366×900, `m` phone
-390×844.
+390×844. Current screenshots: [m0.4.1/](screenshots/m0.4.1/) (M0.4.1 adds `d07b`, `d22b`, `m16`–`m22`); the M0.4
+set is in [m0.4/](screenshots/m0.4/) and compared in [before and after](before-after-m0.4.1.md).
 
 | # | Required screen | Where it lives | Route | Screenshots |
 |---|---|---|---|---|

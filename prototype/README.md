@@ -27,10 +27,10 @@ Checks:
 |---|---|
 | `npm run lint` | ESLint (TypeScript and React hooks rules) |
 | `npm run typecheck` | `tsc -b` for the app, tests and configs (no output files) |
-| `npm test` | Vitest: settlement port against 800 cases generated from the M0.2 Python reference, plus the owner's flows A–I on the state model (829 tests) |
+| `npm test` | Vitest: settlement port against 800 cases generated from the M0.2 Python reference, plus the owner's flows A–I and the M0.4.1 rules on the state model (832 tests) |
 | `npm run check` | lint + typecheck + test + build |
-| `npm run e2e` | Playwright: flows A–I through the UI, axe WCAG 2.1 A/AA in light and dark, keyboard, reduced motion, 360 px overflow in EN/RU/pseudo-locale (19 tests). Uses Chromium from the Playwright cache; run `npx playwright install chromium` once if it is missing |
-| `npm run screenshots` | Re-captures `docs/design/screenshots/` (44 images) |
+| `npm run e2e` | Playwright: flows A–I through the UI, axe WCAG 2.1 A/AA in light and dark, keyboard, reduced motion, fixed bars not covering actions at 360/390/430 px, no overflow in EN/RU/pseudo-locale (24 tests). Uses Chromium from the Playwright cache; run `npx playwright install chromium` once if it is missing |
+| `npm run screenshots` | Re-captures `docs/design/screenshots/m0.4.1/` (53 images) |
 
 Regenerating the M0.2 reference fixtures (only needed if the Python reference changes):
 
@@ -46,7 +46,9 @@ opens the prototype controls:
 
 - **Acting as** — switch person to play the other side of a flow (e.g. accept your own challenge as Sam).
 - **Prototype clock** — skip ahead to close markets, end dispute windows and let offers expire.
-- **UX experiments** — alternate flows (see [UX experiments](../docs/design/ux-experiments.md)).
+- **UX experiments** — alternate flows (see [UX experiments](../docs/design/ux-experiments.md)). Defaults are the
+  owner's provisional M0.4.1 defaults: optional forecast, both pool figures, "Names hidden", confirmation step,
+  concise receipt.
 - **Display** — language (EN/RU), theme (system/light/dark), +40 % long-string pseudo-locale.
 - **States** — slow network, fail the next action, loading skeletons.
 - **Reset** — back to the seeded state as an existing member, or as a brand-new user with only invitations.

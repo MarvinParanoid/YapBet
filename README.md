@@ -21,8 +21,9 @@ them to your own wallet (D3).
 - **M0.1** product research — accepted (`2d74c42`).
 - **M0.2** market economics and simulation — accepted (`609031f`), integrated into main.
 - **M0.3** architecture, Web3 and privacy — accepted (`a903e49`, with clarifications in `7eb28c5`).
-- **M0.4** interactive UX prototype — complete, awaiting owner acceptance ([prototype](prototype/README.md),
-  [report](docs/research/m0.4-prototype-report.md)).
+- **M0.4** interactive UX prototype — reviewed; **M0.4.1** visual and UX refinement ("Social Ledger") complete,
+  awaiting owner acceptance ([prototype](prototype/README.md), [M0.4 report](docs/research/m0.4-prototype-report.md),
+  [M0.4.1 report](docs/research/m0.4.1-refinement-report.md), [before/after](docs/design/before-after-m0.4.1.md)).
 
 Approved baseline: private communities, adult-only play money, binary pari-mutuel pools and two-person
 challenges, zero rake, no operator liquidity, separate results and skill (Brier) leaderboards, 1 000

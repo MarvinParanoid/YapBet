@@ -1,83 +1,80 @@
-# Visual Identity — "Ledger & Ink"
+# Visual Identity — "Social Ledger"
 
-Status: **PROPOSED (M0.4)**, implemented in the [prototype](../../prototype/README.md). Screenshots:
-[screenshots/](screenshots/). The three explored directions are also viewable in the prototype at `#/design`.
+Status: **PROVISIONAL DEFAULT (D28, M0.4.1)**, pending owner interaction and real-user validation. Implemented in
+the [prototype](../../prototype/README.md). Screenshots: [m0.4.1/](screenshots/m0.4.1/); comparison with M0.4:
+[before and after](before-after-m0.4.1.md).
 
-## 1. Directions explored
+Social Ledger is an evolution of M0.4's "Ledger & Ink", which the owner's review found too academic, administrative
+and monochromatic for a social product. It keeps what made Ledger & Ink recognisable and moves the rest towards
+people, communities and a modern interface.
 
-| | A · Ledger & Ink (**selected**) | B · Group Chat | C · Scoreboard |
-|---|---|---|---|
-| Idea | Every disagreement is a headline in a small newspaper; the record is a ledger | The product as a chat thread with bubbles and reactions | A live sports terminal with tickers and big numbers |
-| Look | Warm paper, ink black, teal (YES) and brick (NO), serif questions, monospace numbers | Pastels, rounded bubbles, emoji | Near-black, neon green/red, monospaced everything |
-| Strengths | Calm, adult, distinctive; the record-keeping story (receipts, logs) fits naturally; dense on desktop | Friendly, instantly familiar | Very information-dense |
-| Weaknesses | Needs care to avoid looking old-fashioned | Generic, childish for adults, low density, hard to show rules and money clearly | Drifts towards betting-shop and casino aesthetics; urgency by design |
-| Fit with M0.1 design rules (calm, no casino, rules visible, no crypto jargon) | good | partial | poor |
+## 1. What was kept and what changed
 
-Selected: **A**. B's warmth survives in the microcopy; C's density survives in the desktop market rows and tables.
+| Kept from Ledger & Ink | Changed in Social Ledger |
+|---|---|
+| Serif headlines for market questions (now bolder and larger) | Beige page and card surfaces → modern neutral surfaces (`#f4f4f2` page, white cards; near-black in dark) |
+| Paper receipt slip with perforated edge | Paper texture only on receipts, stamps and a few editorial elements |
+| Rubber-stamp outcomes | Ink-black primary buttons → a selective **indigo** accent for primary actions, links, focus and the current tab |
+| Rules always beside (desktop) or above (phone) the prediction | Communities get colour **badges**; people get **avatars** everywhere they are allowed to appear |
+| Information-dense market rows | Market rows → market **cards** with author byline, participant faces, comment count and status |
+| Two-ink pool bar with a separate forecast caret | Pool card shows three labelled figures: pool share, payout now, group forecast |
+| Teal (YES) and brick (NO) inks | Bolder type hierarchy (Plex Sans 700 headings), larger touch targets, sticky actions on phones |
+
+Explored and rejected in M0.4 (unchanged): "Group Chat" (generic, childish, low density) and "Scoreboard" (betting
+shop / casino aesthetics). The three original directions remain viewable at `#/design`.
 
 ## 2. Principles
 
-1. **Calm and factual.** No countdown timers, confetti, streaks or red badges. Times are relative and coarse
-   ("closes in 4 days"). Losses are shown as plainly as wins.
-2. **Money is not probability.** The pool is a two-ink bar; the group's forecast is a separate dashed caret on it.
-   Copy says "of the pool", never "chance".
-3. **Rules are part of the object.** The rules card sits beside every prediction form on desktop, and a collapsible
-   rules block sits above it on phones.
-4. **Records look like records.** Receipts are perforated slips; outcomes are rubber stamps; numbers are tabular.
-5. **Humour in words, not in decoration.** "Suspiciously quiet. Nobody disagrees about anything?" — no mascots.
-6. **No crypto vocabulary in core flows.** Hashes appear only in the technical receipt view, labelled as mock.
+1. **People first, then markets.** A community is a group of faces with a colour and a name; a market shows who asked
+   it and who is in it — except in names-hidden markets, which show only coarse counts and never appear in activity.
+2. **Calm and factual.** No countdowns, streaks, confetti or red badges. Relative, coarse times. Losses shown as
+   plainly as wins.
+3. **Money is not probability.** Pool share, current payout and group forecast are three separately labelled figures;
+   payout estimates say "estimated at the current pool … not guaranteed".
+4. **Records look like records.** Receipts are paper slips; outcomes are stamps.
+5. **Humour in words, not decoration.** No mascots, no neon, no heavy gradients, modest corner radii (6–10 px).
 
 ## 3. Tokens
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--paper` | `#f3efe4` | `#13120f` | page background |
-| `--card` | `#fffdf6` | `#1c1b17` | surfaces |
-| `--ink` / `--ink-2` / `--muted` | `#1b1a16` / `#45413a` / `#625d52` | `#efe9da` / `#cdc6b5` / `#a8a190` | text hierarchy |
-| `--yes` | `#0a6658` (teal ink) | `#5cc4ae` | YES side, positive results |
-| `--no` | `#a23b26` (brick) | `#f0907a` | NO side, losses, errors |
-| `--void` | `#4f5563` | `#b3b9c6` | refunds and voids |
-| `--marker` | `#f2d34a` | `#c7a81c` | highlighter (headline word, "you" rows, prototype button) |
-| `--focus` | `#1d4ed8` | `#93b4ff` | 3 px focus ring |
+| `--bg` / `--card` / `--sunk` | `#f4f4f2` / `#ffffff` / `#eeeeeb` | `#0f1012` / `#18191c` / `#212226` | page, surfaces, wells |
+| `--ink` / `--ink-2` / `--muted` | `#141417` / `#3d3e46` / `#595b64` | `#f2f2f4` / `#cbccd3` / `#a2a4ad` | text hierarchy |
+| `--brand` | `#4a40d4` (indigo) | `#9c96ff` | primary actions, links, focus, current tab, accent cards |
+| `--yes` / `--no` | `#0a7360` / `#b93d22` | `#4fcbb0` / `#ff8f74` | sides; always with the words Yes/No |
+| `--void` | `#535864` | `#b8bdc9` | refunds and voids |
+| `--paper` / `--paper-ink` | `#fbf6e8` / `#2b2518` | `#26221a` / `#f1e7cf` | receipts, stamps |
+| `--marker` | `#ffd84a` | `#d9b52a` | headline highlight; prototype button |
+| community badge | `hsl(hue 62% 30%)` with white initials | same | per-community identity colour |
 
-YES/NO are never conveyed by colour alone: every side carries its word ("Yes"/"No", "Да"/"Нет"). Teal/brick
-remain distinguishable for the common colour-vision deficiencies because they also differ strongly in lightness.
-
-**Contrast:** axe-core reports no WCAG 2.1 AA colour-contrast violations on 15 key screens plus the receipt dialog
-in both themes (prototype `e2e/a11y.spec.ts`). This is an automated check, not a manual audit.
+**Contrast:** axe-core reports no WCAG 2.1 AA violations on 15 key screens plus the receipt dialog in both themes
+(automated check; not a manual audit). M0.4.1's first run caught a green community badge below AA and a side-button
+name/label mismatch; both were fixed.
 
 ## 4. Typography
 
-| Role | Face | Notes |
-|---|---|---|
-| Market questions, page titles | IBM Plex Serif 600 | the "headline" voice |
-| UI text | IBM Plex Sans 400/500/600 | 15 px base, 1.5 line height |
-| Numbers, receipts, codes | IBM Plex Mono 400/500 | tabular figures |
+| Role | Face |
+|---|---|
+| Market questions, welcome headline | IBM Plex Serif 600/700 |
+| UI, headings | IBM Plex Sans 400–700 (headings 600–700, tighter tracking) |
+| Numbers, receipts, codes | IBM Plex Mono 400/500, tabular figures |
 
-All three have Cyrillic and are bundled locally (`@fontsource`, OFL), so the prototype works offline and nothing is
-loaded from third parties. Layouts tolerate +40 % string length (pseudo-locale test at 360 px).
+All with Cyrillic, bundled locally (OFL). Layouts are checked at 360, 390 and 430 px and with +40 % string length.
 
-## 5. Signature elements
+## 5. Components introduced in M0.4.1
 
-- **Logo:** a speech bubble split diagonally into a teal and a brick half — every market starts as an argument.
-- **Split bar:** pool share in two inks; the dashed caret marks the group forecast. Hidden Identity markets show the
-  bar only from three predictors, with "≈" values.
-- **Stamp:** `SETTLED · YES`, `REFUNDED`, `VOID · REFUNDED` in a double-ruled, slightly rotated frame (not rotated
-  under `prefers-reduced-motion`).
-- **Receipt slip:** perforated bottom edge, monospace details.
-- **Highlighter:** one marked word in the welcome headline; the "you" row in tables.
+- **Community badge** (initials on the community colour) in navigation, community header, home and invitations.
+- **Avatar stacks** for members and market participants (never for names-hidden markets).
+- **Market card**: byline ("Mira asked · 3 days ago"), serif question, status, closing time, participants, comment
+  count, your prediction; compact pool on the right.
+- **Activity panel**: recent joins, questions, predictions, comments, outcomes and challenges in open markets only.
+- **Figures**: small labelled tiles for pool share / payout now / group forecast, and for at risk / gross payout / net
+  gain (prediction) or max loss / gross payout / net gain (challenge).
+- **Face-off**: two people, their sides and stakes, with matched and returned amounts after acceptance.
+- **Sticky action bar** for the primary button of prediction and challenge forms on phones.
 
-## 6. Layout
+## 6. Open points
 
-- **Desktop (≥ 1100 px):** left navigation (communities with balances), main column (≤ 760 px), right rail
-  (rules, "Waiting for you", receipts). Market lists are compact rows: question, status, close time, resolver and
-  your position on the left; pool bar and figures on the right.
-- **Tablet (760–1100 px):** the rail moves below the main column; rules become a collapsible block above the form.
-- **Phone (< 760 px):** top bar (logo, prototype button, avatar) and a bottom tab bar (Communities, Leaderboards,
-  My activity, Profile). Forms are single-column with 40–48 px touch targets.
-
-## 7. Open points
-
-- A native RU copy edit and a brand review of the name and logo (D12 is approved; the mark is new).
-- Whether the serif feels "too formal" for friend groups — a question for the validation sessions.
-- Iconography is minimal (Unicode glyphs); a small custom icon set would be needed for production.
+- Owner review of the indigo accent and of Social Ledger as a whole (D28 is provisional).
+- A native RU copy edit (M0.4.1 revised the terminology; see the M0.4.1 report).
+- Iconography is still minimal (Unicode glyphs).

@@ -12,7 +12,7 @@ timing is set in the YapChain roadmap.
 | M0.1 Product research & vision | `2d74c4299fec48c496c532beb17a1b68feab47b4` | 2026-12-01 | Owner clarifications recorded afterwards in `4334eb2`, `32cd932` (equivocation wording, D10–D14, visibility modes) |
 | M0.2 Market economics & simulation | `609031fe0f234f5abc044a39e51f4321f1492955` | 2026-12-01 | Integrated into main by merge `7040ad6` (history preserved); stale anchor fixed in `8fca96f`; 55/55 tests pass after integration |
 | M0.3 Architecture, Web3 & privacy | `a903e49a6fd6bd62bfd323fb2500d7fd7651abc7` | 2026-12-01 | Accepted subject to targeted clarifications (stages, anchoring, privacy terminology, obligation-level recovery, YapChain dependencies), committed afterwards; D3 (with constraints), D16, D17, D19 approved |
-| M0.4 Interactive UX prototype | — | — | Authorized 2026-12-01; complete, awaiting acceptance; local commits only (no push until acceptance). Initial push of `main` up to `3f2af367` authorized and done 2026-12-01 |
+| M0.4 Interactive UX prototype | — | — | Reviewed at `6f9746a` (functional scope and tests satisfactory); visual refinement requested as M0.4.1. Local commits only (no push until acceptance). Initial push of `main` up to `3f2af367` authorized and done 2026-12-01 |
 
 ## 1. Milestones
 
@@ -22,7 +22,8 @@ timing is set in the YapChain roadmap.
 | **M0.2** Economic mechanism research — **accepted** | Mechanisms for 2–10 participants; fees; escrow/reserve implications; settlement invariants; reputation | `research/economics/`, `docs/research/m0.2-*` | D1 |
 | **M0.3** Architecture, Web3 & privacy — **accepted** | Integration of M0.2; architecture, domain model, chain integration recommendation (H1), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADR-0001…0010, [M0.3 report](../research/m0.3-architecture-report.md) | M0.1, M0.2 |
 | **M0.4** Interactive UX prototype — **complete, awaiting acceptance** | See §1.1: visual identity, React/TS prototype on mocked data, screens and flows A–I, UX experiments, RU/EN, accessibility, screenshots, validation script | [prototype/](../../prototype/README.md), [docs/design/](../design/visual-identity.md), [M0.4 report](../research/m0.4-prototype-report.md) | M0.3 acceptance |
-| **M0.5** Specifications and security review — *proposed* | See §1.2: production API contract, database schema, canonical formats with test vectors, detailed security review | specs, vectors, review | M0.4 acceptance |
+| **M0.4.1** Visual & UX refinement — **complete, awaiting acceptance** | Social Ledger direction; people-first feed; clearer prediction and challenge figures; simpler creation; Brier ordering; concise receipts; RU review; mobile; D28–D34 as provisional defaults | [M0.4.1 report](../research/m0.4.1-refinement-report.md), [before/after](../design/before-after-m0.4.1.md) | M0.4 review |
+| **M0.5** Specifications and security review — *proposed* | See §1.2: production API contract, database schema, canonical formats with test vectors, detailed security review | specs, vectors, review | M0.4/M0.4.1 acceptance |
 | **M1.0** Closed alpha build (S0) | MVP feature set on points (D4): communities, pools, challenges, Open/Hidden Identity modes, resolution, ledger, evidence log, receipts, verification tool, digest | running alpha for 1–2 communities | M0.5 |
 | **M1.1** Closed alpha run | 6–8 weeks, see §3 | alpha report, go/no-go | M1.0 |
 | **M2.0** S1 public anchoring | chain gateway, own full node, daily anchors | anchored evidence log | YapChain M2.8.5 SDK; D20 (fee float) |

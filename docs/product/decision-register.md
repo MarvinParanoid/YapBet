@@ -127,13 +127,13 @@ Recorded for subsequent milestones; they do not start any work.
 | D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S2 |
 | D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
 | D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
-| D28 | Visual direction | **PROPOSED (M0.4)**: "Ledger & Ink" | M1.0 |
-| D29 | Forecast entry (M0.2 H-P1) | OPEN: required / optional / separate step; prototype default required | after validation |
-| D30 | Name of the interface-level hidden mode (refines D8) | OPEN: Hidden Identity / Names hidden / Totals only | after validation |
-| D31 | Pool display | OPEN: % of pool / multiplier / both; prototype default both | after validation |
-| D32 | Challenge acceptance review step | OPEN; prototype default on | after validation |
-| D33 | Receipt detail in the product | OPEN; prototype default plain language | after validation |
-| D34 | Forecasting board ordering and "vs group" column | OPEN | M1.0 |
+| D28 | Visual direction | **PROVISIONAL DEFAULT (owner, M0.4.1)**: "Social Ledger", an evolution of Ledger & Ink | after owner interaction and validation |
+| D29 | Forecast entry (M0.2 H-P1) | **PROVISIONAL DEFAULT**: optional probability; predictions without one are not scored; required and separate-step modes kept as experiments | after validation |
+| D30 | Name of the interface-level hidden mode (refines D8) | **PROVISIONAL DEFAULT**: "Names hidden" / «Имена скрыты» | after validation |
+| D31 | Pool display | **PROVISIONAL DEFAULT**: pool shares and current payout multipliers (both), labelled separately from the group forecast | after validation |
+| D32 | Challenge acceptance confirmation | **PROVISIONAL DEFAULT**: confirmation step retained | after validation |
+| D33 | Receipt detail | **PROVISIONAL DEFAULT**: concise receipt, technical details expandable and labelled as placeholders | after validation |
+| D34 | Forecasting board ordering | **PROVISIONAL DEFAULT**: everyone with ≥ 10 scored forecasts ordered by Brier, "provisional" label below 20; fewer than 10 listed separately | after validation |
 
 ## Details
 
@@ -371,6 +371,14 @@ Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
 - If seasons are chosen, ADR-0006's "asset fixed per community" becomes "asset fixed per season".
 
 ### D28–D34 — UX decisions from the M0.4 prototype
+
+**M0.4.1 (owner, 2026-12-01): recorded as provisional UX defaults pending owner interaction and real-user
+validation** — D28 Social Ledger; D29 optional probability; D30 Names hidden; D31 pool shares and current payout
+multipliers; D32 challenge confirmation retained; D33 concise receipt with expandable technical details; D34 Brier
+ordering with provisional status. The alternatives stay available as prototype switches where applicable.
+
+M0.4 text:
+
 - D28 visual direction: "Ledger & Ink" selected over "Group Chat" and "Scoreboard"
   ([visual identity](../design/visual-identity.md)). PROPOSED.
 - D29–D33 correspond to experiments X2, X8, X1, X3, X9 ([UX experiments](../design/ux-experiments.md)); each has a
