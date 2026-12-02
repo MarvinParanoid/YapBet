@@ -4,7 +4,7 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-02 (M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
+Last updated: 2026-12-02 (M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
 ## Approved product baseline (owner, at M0.3 authorization, 2026-12-01)
@@ -104,26 +104,26 @@ Recorded for subsequent milestones; they do not start any work.
 | D2 | Wallet requirement for core use | **APPROVED for the MVP** 2026-12-01: points-only MVP, no wallet; external user wallets for deposits/withdrawals from S2 | — |
 | D3 | Chain integration model | **APPROVED** 2026-12-01 as planned direction, with constraints: H1, revised stages S0–S4, no YAP liabilities before withdrawals, points never converted, wallet-native a future alternative (I3 excluded) | — |
 | D4 | Prototype and alpha before the YapChain SDK | **APPROVED** 2026-12-01 | — |
-| D5 | Login methods | **PROPOSED (M0.3)**: email magic link + optional passkey login; Telegram later | M0.4 |
+| D5 | Login methods | **PROPOSED (M0.5 default)**: email one-time link + code, optional passkeys, implemented in the app (alternative: self-hosted Ory Kratos); Telegram later ([MVP decisions](../spec/decisions.md)) | owner (M0.5 acceptance) |
 | D6 | Markets about community members | **APPROVED** 2026-12-01 (category list: OPEN detail) | — |
-| D7 | Default resolution and dispute process | **PROPOSED (M0.3)**: see resolution-and-disputes §7 | M1.0 |
-| D8 | Market visibility modes | **PROPOSED (M0.3)**: Open + Hidden Identity (interface-level) in MVP; Blind later; terminology tested in M0.4 | M1.0 |
-| D9 | Data retention and deletion | OPEN | M0.5 |
-| D10 | Languages | **CLARIFIED**: RU and EN are the initial candidates | M1.0 |
+| D7 | Default resolution and dispute process | **PROPOSED (M0.5 default)**: M0.3 procedure with resolver positions off by default, exact grace periods, no appeals ([MVP decisions](../spec/decisions.md)) | owner (M0.5 acceptance) |
+| D8 | Market visibility modes | **PROPOSED (M0.5 default)**: Open + Names hidden (interface-level) with server-enforced rules on every channel; Blind later ([privacy requirements](../spec/privacy-requirements.md)) | owner (M0.5 acceptance) |
+| D9 | Data retention and deletion | **PROPOSED (M0.5 default)**: retention table and deletion workflow in [privacy requirements §5](../spec/privacy-requirements.md#5-data-inventory-and-retention); legal review required | owner + legal |
+| D10 | Languages | **CLARIFIED**: RU and EN are the initial candidates | M1.1 |
 | D11 | First chat platform | **CLARIFIED**: Telegram is the first candidate, not an alpha dependency | M2.1 |
 | D12 | Product name "YapBet" | **APPROVED** 2026-12-01: keep YapBet | — |
 | D13 | Yapped integration scope | **DEFERRED** (owner, 2026-12-01) | later |
 | D14 | Minimum age and eligibility | **APPROVED** 2026-12-01: adult-only (exact age threshold subject to legal review) | — |
-| D15 | Market mechanism, starting balances, seasons vs balances | **APPROVED** (mechanism and 1 000-point prototype allowance per baseline; seasons vs balances open) | — |
+| D15 | Market mechanism, starting balances, seasons vs balances | **APPROVED** (mechanism and 1 000-point prototype allowance per baseline); seasons vs balances **PROPOSED (M0.5)**: quarterly leaderboard seasons, balances never reset | owner (seasons) |
 | D16 | Architecture style | **APPROVED** 2026-12-01: modular monolith; separate chain gateway when chain integration is introduced | — |
 | D17 | Technology stack | **APPROVED** 2026-12-01: Python/FastAPI, PostgreSQL, React/TypeScript | — |
 | D18 | Reserve key and withdrawal-limit policy | **PROPOSED (M0.3)** | S2 |
 | D19 | Wallet approach and YapWallet relationship | **APPROVED** 2026-12-01: YapWallet is an independent product; YapBet integrates by address | — |
 | D20 | Source of YAP for allowances and the operator fee float | **OPEN** (owner/economics; reaffirmed 2026-12-01) | S1/S2 |
 | D21 | Request an incoming-transfer history interface from YapChain | **DEFERRED** (owner, 2026-12-01) until the SDK and explorer integration contracts are reviewed; nothing requested | S2 |
-| D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.3)** | M1.0 |
-| D23 | Minimum verification mechanism and anchoring | **APPROVED direction** 2026-12-01 (receipts + verifiable community logs); formats M0.5; anchoring S1, not implemented | M0.5 / S1 |
-| D24 | Balance scope | **PROPOSED (M0.3)**: points per community, YAP per user | M1.0 |
+| D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.5 default)**: arbiter → jointly accepted member within 48 h → event void; no proposal within 14 days → void | owner (M0.5 acceptance) |
+| D23 | Minimum verification mechanism and anchoring | **APPROVED direction** 2026-12-01; **formats specified in M0.5** ([canonical formats](../spec/canonical-formats.md)), awaiting confirmation; anchoring S1, not implemented | owner (formats) / S1 |
+| D24 | Balance scope | **PROPOSED (M0.5 default)**: points per member per community (YAP per user, S2) | owner (M0.5 acceptance) |
 | D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S2 |
 | D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
 | D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
@@ -134,6 +134,18 @@ Recorded for subsequent milestones; they do not start any work.
 | D32 | Challenge acceptance confirmation | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: confirmation step retained (not empirically validated) | real-user validation |
 | D33 | Receipt detail | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: concise receipt, technical details expandable (not empirically validated) | real-user validation |
 | D34 | Forecasting board ordering | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: everyone with ≥ 10 scored forecasts ordered by Brier, "provisional" label below 20; fewer than 10 listed separately (not empirically validated) | real-user validation |
+| D35 | Replenishing points | **PROPOSED (M0.5)**: none in the alpha; allowance once per community | owner |
+| D36 | Scoring edge cases | **PROPOSED (M0.5)**: challenge probabilities not scored; subject's forecast never scored | owner |
+| D37 | Names-hidden results on boards | **PROPOSED (M0.5)**: finalised season totals only | owner |
+| D38 | Email delivery | **PROPOSED (M0.5)**: transactional provider, EU region, tracking off | owner + legal |
+| D39 | Hosting region | **OPEN**: after legal review (GDPR / 152-FZ) — alpha blocker | owner + legal |
+| D40 | Operator corrections | **PROPOSED (M0.5)**: issuance-only credits with a logged reason; never debit or re-settle | owner |
+| D41 | Prototype after M1 | **PROPOSED (M0.5)**: freeze; reuse code in `web/`; retire after M1.9 | owner |
+| D42 | Identity reveal in names-hidden markets | **PROPOSED (M0.5)**: only under a written abuse policy, logged, member told | owner |
+| D43 | Member-key rotation | **PROPOSED (M0.5)**: only on compromise | owner |
+| D44 | M1 milestone naming | **PROPOSED (M0.5)**: M1.1–M1.9 build, M1.10 alpha run | owner |
+| D45 | API deprecation notice | **PROPOSED (M0.5)**: ≥ 30 days in the alpha, ≥ 90 days after | owner |
+| D46 | Post-close metadata in names-hidden markets | **PROPOSED (M0.5)**: pad hidden prediction sets, omit `first_seq` from own payout lines (formats change in M1.6 if approved) | owner |
 
 ## Details
 
@@ -391,3 +403,10 @@ M0.4 text:
 - D34: ranked members are listed above provisional ones regardless of Brier (P-4), which can look unfair; options:
   keep with an explanation, sort by tier, or show personal calibration before rank. OPEN.
 
+
+### D35–D46 — MVP decisions from the M0.5 specification
+
+Recommended defaults, alternatives, rationale and consequences for these and for the M0.5 refinements of D5, D6,
+D7, D8, D9, D15, D22, D23 and D24 are in one table: [MVP decisions](../spec/decisions.md). The specification follows
+the recommended defaults; none is approved until the owner says so. Legal questions L1–L11 are listed there and in
+[auth and security §13](../spec/auth-and-security.md#13-technical-requirements-vs-unresolved-legal-requirements).

@@ -121,7 +121,7 @@ waits for the YapChain SDK. See [chain integration](docs/architecture/chain-inte
 | M0.2 Market economics and simulation | accepted |
 | M0.3 Architecture, Web3 and privacy | accepted |
 | M0.4 Interactive UX prototype + M0.4.1 refinement | accepted 2026-12-02 (`b09b8c5`) |
-| M0.5 MVP specification | in progress |
+| M0.5 MVP specification | complete, awaiting owner acceptance ([report](docs/research/m0.5-specification-report.md), [docs/spec](docs/spec/README.md)) |
 | M1 Points-based MVP implementation | not started |
 
 Details: [roadmap](docs/plans/roadmap.md), [decision register](docs/product/decision-register.md).
@@ -144,6 +144,7 @@ The full list is in the [prototype README](prototype/README.md#what-is-mocked-an
 
 | | |
 |---|---|
+| [MVP specification](docs/spec/README.md) | M0.5: requirements, state machines, database, API, security, privacy, formats, tests, operations, M1 roadmap, [decisions](docs/spec/decisions.md) |
 | [Decision register](docs/product/decision-register.md) | All decisions with status |
 | [Roadmap](docs/plans/roadmap.md) | Acceptance record and milestones |
 | [Architecture](docs/architecture/) | System design, domain model, accounting, privacy, verification, resolution, threat model, [ADRs](docs/architecture/adr/README.md) |

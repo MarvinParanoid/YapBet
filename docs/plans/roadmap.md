@@ -1,6 +1,6 @@
 # YapBet Roadmap (proposal)
 
-Status: **PROPOSED (updated at M0.4 acceptance, 2026-12-02)**. Each milestone starts only after explicit owner approval of the
+Status: **PROPOSED (updated at M0.4 acceptance and M0.5 completion, 2026-12-02)**. Each milestone starts only after explicit owner approval of the
 previous one. Decisions: [decision register](../product/decision-register.md).
 Dates are not given: YapBet depends on YapChain milestones (M2.8.5 SDK, M2.9 YapScan, M2.10 YapWallet) whose
 timing is set in the YapChain roadmap.
@@ -23,13 +23,13 @@ timing is set in the YapChain roadmap.
 | **M0.3** Architecture, Web3 & privacy — **accepted** | Integration of M0.2; architecture, domain model, chain integration recommendation (H1), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADR-0001…0010, [M0.3 report](../research/m0.3-architecture-report.md) | M0.1, M0.2 |
 | **M0.4** Interactive UX prototype — **accepted** | See §1.1: visual identity, React/TS prototype on mocked data, screens and flows A–I, UX experiments, RU/EN, accessibility, screenshots, validation script | [prototype/](../../prototype/README.md), [docs/design/](../design/visual-identity.md), [M0.4 report](../research/m0.4-prototype-report.md) | M0.3 acceptance |
 | **M0.4.1** Visual & UX refinement — **accepted** | Social Ledger direction; people-first feed; clearer prediction and challenge figures; simpler creation; Brier ordering; concise receipts; RU review; mobile; D28–D34 as provisional defaults | [M0.4.1 report](../research/m0.4.1-refinement-report.md), [before/after](../design/before-after-m0.4.1.md) | M0.4 review |
-| **M0.5** Specifications and security review — *proposed* | See §1.2: production API contract, database schema, canonical formats with test vectors, detailed security review | specs, vectors, review | M0.4/M0.4.1 acceptance |
-| **M1.0** Closed alpha build (S0) | MVP feature set on points (D4): communities, pools, challenges, Open/Hidden Identity modes, resolution, ledger, evidence log, receipts, verification tool, digest | running alpha for 1–2 communities | M0.5 |
-| **M1.1** Closed alpha run | 6–8 weeks, see §3 | alpha report, go/no-go | M1.0 |
+| **M0.5** MVP specification — **complete, awaiting acceptance** | See §1.2: requirements, state machines, database design and DDL, accounting invariants, OpenAPI contract, auth and security, privacy, canonical formats with vectors, reputation, frontend integration, tests, operations, M1 roadmap, decisions | [docs/spec/](../spec/README.md), [M0.5 report](../research/m0.5-specification-report.md) | M0.4/M0.4.1 acceptance |
+| **M1.1–M1.9** Points-based MVP build (S0) | Proposed breakdown in the [M1 roadmap](../spec/m1-roadmap.md): foundation and CI → auth and communities → markets and ledger → challenges → resolution and settlement → reputation, receipts, verification → frontend → security and operations → alpha readiness | a deployable closed alpha | M0.5 acceptance; legal blockers L1–L3, L5, L6 before real users |
+| **M1.10** Closed alpha run (was M1.1) | 6–8 weeks, see §3 | alpha report, go/no-go | M1.9 |
 | **M2.0** S1 public anchoring | chain gateway, own full node, daily anchors | anchored evidence log | YapChain M2.8.5 SDK; D20 (fee float) |
 | **M2.1** S2 YAP ledger with deposits and withdrawals | reserve-backed YAP play, attributed deposits and outbox withdrawals **introduced together**; reserve policy; obligation-level reconciliation | YAP play with an exit right from day one | D18, D20, D27; M2.0; YapWallet (M2.10) or any memo-capable wallet; a deposit-history source (D21 deferred) |
 | **M2.2** S3 wallet UX and automation | payment requests/deep links if available, saved addresses, clearer states; decide on critical market checkpoints | smoother deposits/withdrawals | M2.1 in use |
-| **M2.3** Beta | Telegram bot, multiple-outcome markets, seasons, more communities | beta report | M1.1 go |
+| **M2.3** Beta | Telegram bot, multiple-outcome markets, seasons, more communities | beta report | M1.10 go |
 | **M3+** Later | oracles, Discord, AI forecaster, Yapped deep link, Blind markets, S4 research (more decentralized mechanisms, wallet-native mode) | — | D13 |
 
 Chain stages S0–S4 are defined in [chain integration §5](../architecture/chain-integration.md#5-recommendation-and-staged-path).
@@ -50,30 +50,34 @@ wallet, YapChain connection or cryptographic receipt formats.
 7. Lint, type check, build, focused tests, desktop and mobile screenshots, mock-behaviour notes, a validation
    script for later owner-led sessions (no recruitment).
 
-### 1.2 Proposed M0.5 scope (not started)
+### 1.2 M0.5 scope (owner, 2026-12-02)
 
-Production API contract; database schema and migrations plan from the domain model; canonical formats for log
-entries, receipts and commitments with test vectors; settlement port plan from the M0.2 reference; verification
-tool interface; detailed security review of formats and MVP-blocking threat mitigations (T1, T2, T4, T7, T9, T16,
-T17, T20); measurement plan; concierge validation with one real community on points using the M0.4 validation
-script (owner-led). Owner decisions needed first: D5, D7, D8, D9, D22, D24, and the M0.4 UX decisions D28–D34
-(several after the validation round).
+Final implementation-ready specification of the points-based MVP, the last research and specification milestone
+before implementation: MVP requirements; state machines with authoritative database time and concurrency rules;
+database design, DDL and accounting invariants; OpenAPI contract; authentication, authorization, security and
+moderation; privacy requirements for names-hidden markets on every channel; canonical receipt and log formats with
+independent test vectors; reputation; frontend integration plan; test and acceptance strategy; deployment and
+operations; M1 roadmap; decision table. Isolated feasibility experiments, schema validation and vector generators
+only; no production application, no blockchain dependency, no deployment, no M1. Output: [docs/spec/](../spec/README.md)
+and the [M0.5 report](../research/m0.5-specification-report.md). The owner-led concierge validation round with the
+prototype is not part of M0.5 (no users are contacted).
 
 ## 2. Open product decisions
 
 The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Approved: D1, D2
 (MVP), D3 (with constraints), D4, D6, D12, D14, D15 (mechanism), D16, D17, D19, D23 (direction), the M0.2 baseline
-and dispositions. Proposed by M0.3 and awaiting the owner: D5, D7, D8, D18, D22, D24–D26. Open: D9, D20, D27 and
-the clarified items D10, D11, D13. Deferred: D21. Accepted as working defaults at M0.4 acceptance (not empirically validated): D28–D34.
+and dispositions. Proposed by M0.3: D18, D25, D26. Refined into recommended MVP defaults by M0.5 and awaiting the owner: D5, D6 (category
+list), D7, D8, D9, D15 (seasons), D22, D23 (formats), D24 and D35–D46 ([MVP decisions](../spec/decisions.md)). Open:
+D20, D27, D39 and the clarified items D10, D11, D13. Deferred: D21. Accepted as working defaults at M0.4 acceptance (not empirically validated): D28–D34.
 
 ## 3. Lightweight closed-alpha validation plan
 
-Applies to the concierge round (M0.5, owner-led, using the M0.4 validation script) and M1.1 (built alpha) with the same questions, so results are comparable.
+Applies to an optional owner-led concierge round with the prototype (using the M0.4 validation script) and M1.10 (built alpha) with the same questions, so results are comparable.
 
 **Cohorts.** (1) A colleague team, 10–15 people. (2) A non-colleague group (friends or hobby), 5–10
-people, recruited before M1.1. Each with one organiser who agrees to weekly 15-minute check-ins.
+people, recruited before M1.10. Each with one organiser who agrees to weekly 15-minute check-ins.
 
-**Duration.** Concierge round: 3–4 weeks. M1.1: 6–8 weeks (long enough to see week-4 decay and one resolution cycle
+**Duration.** Concierge round: 3–4 weeks. M1.10: 6–8 weeks (long enough to see week-4 decay and one resolution cycle
 of month-long markets).
 
 **Hypotheses and signals.**
