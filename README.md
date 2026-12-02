@@ -162,7 +162,7 @@ ecosystem that are still planned (a reachable testnet, wallet, explorer, faucet)
 | M0.4 Interactive UX prototype + M0.4.1 refinement | accepted 2026-12-02 (`b09b8c5`) |
 | M0.5 MVP specification (points-first) | reviewed; direction rejected by the owner |
 | M0.5.1 YapChain-first realignment | accepted 2026-12-02, with corrections ([report](docs/research/m0.5.1-yapchain-first-report.md), [docs/spec](docs/spec/README.md)) |
-| M1 YapChain-first MVP implementation | M1.1 accepted ([report](docs/research/m1.1-foundation-report.md)); M1.2 reserve ledger and chain gateway accepted ([report](docs/research/m1.2-reserve-ledger-report.md)); M1.3 first localnet product slice in progress |
+| M1 YapChain-first MVP implementation | M1.1 accepted ([report](docs/research/m1.1-foundation-report.md)); M1.2 reserve ledger and chain gateway accepted ([report](docs/research/m1.2-reserve-ledger-report.md)); M1.3 first localnet product slice complete, awaiting acceptance ([report](docs/research/m1.3-localnet-e2e-report.md)) |
 
 Details: [roadmap](docs/plans/roadmap.md), [decision register](docs/product/decision-register.md).
 
