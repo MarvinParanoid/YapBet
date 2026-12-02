@@ -40,11 +40,13 @@ def pg_cluster(tmp_path_factory: pytest.TempPathFactory) -> PgCluster:
 
 @pytest.fixture(scope="session")
 def migrated_template(pg_cluster: PgCluster) -> Iterator[str]:
-    """One database bootstrapped and upgraded to head by ``yapbet-migrate`` (subprocess); cloned per test."""
+    """One database bootstrapped and upgraded to head by ``yapbet-migrate`` (subprocess), with the test clock
+    installed (tests/pgharness.py); cloned per test."""
     name = f"yb_gwtpl_{secrets.token_hex(6)}"
     pg_cluster.create_database(name)
     try:
         pg_cluster.migrate(name)
+        pg_cluster.install_test_clock(name)
         yield name
     finally:
         pg_cluster.drop_database(name)

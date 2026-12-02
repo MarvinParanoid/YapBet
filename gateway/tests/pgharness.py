@@ -8,6 +8,11 @@ rejected: it creates no login roles and would test the reference, not the migrat
 ``yapbet-migrate`` is found in this order: ``YAPBET_MIGRATE_BIN`` (a command line), ``backend/.venv/bin/
 yapbet-migrate`` (after ``cd backend && uv sync --locked``), ``uv run --locked --project backend yapbet-migrate``.
 
+The migrated template also gets the **test clock** (M1.3 integration contracts §10): ``test_clock`` and the
+replacement ``yb_now() = clock_timestamp() + offset``, installed as the owner role from the SAME SQL file the backend
+test harness uses (``backend/tests/support/test_clock.sql``; the gateway reads the file, it imports no backend code).
+Time moves only through :meth:`GatewayTestDb.set_clock_offset`; no test updates a timestamp column directly.
+
 Environment: ``YAPBET_TEST_PG_URL`` = a superuser URL of a scratch PostgreSQL 18 (``backend/scripts/pg-test.sh``).
 Without it the database tests are skipped, unless ``YAPBET_TEST_REQUIRE_PG=1`` (CI), which makes them fail. The
 login-role passwords are cluster-wide and reset per session: do not run the backend and gateway database suites
@@ -35,6 +40,7 @@ from yapbet_gateway.db import DatabaseConfig
 
 REPO = Path(__file__).resolve().parents[2]
 BACKEND = REPO / "backend"
+TEST_CLOCK_SQL_FILE = BACKEND / "tests" / "support" / "test_clock.sql"
 LOGIN_ROLES = (
     "yapbet_migrator",
     "yapbet_app_login",
@@ -110,6 +116,12 @@ class PgCluster:
             "upgrade",
         )
 
+    def install_test_clock(self, dbname: str) -> None:
+        """The backend's test clock (test databases only), installed as the owner role ``yapbet_migrator``."""
+        url = _url(self.admin_url, dbname, "yapbet_migrator")
+        with psycopg.connect(url, password=self.passwords["yapbet_migrator"], autocommit=True) as owner:
+            owner.execute(TEST_CLOCK_SQL_FILE.read_text(encoding="utf-8"))
+
     def create_database(self, name: str, template: str | None = None) -> None:
         with self.admin() as conn:
             if template is None:
@@ -160,6 +172,29 @@ class GatewayTestDb:
 
     def admin(self) -> psycopg.Connection[Any]:
         return self.cluster.admin(self.name)
+
+    def clock_offset(self) -> float:
+        with self.connect("yapbet_migrator") as owner:
+            row = owner.execute('SELECT extract(epoch FROM "offset") FROM yapbet.test_clock WHERE id = 1').fetchone()
+        assert row is not None
+        return float(row[0])
+
+    def set_clock_offset(self, seconds: float) -> None:
+        """Move ``yb_now()`` of every process on this database to ``clock_timestamp() + seconds`` (owner role).
+        Offsets only grow within a test (M1.3 integration contracts §10)."""
+        current = self.clock_offset()
+        if seconds < current:
+            raise ValueError(f"the test clock only moves forward: offset {seconds} s < current {current} s")
+        with self.connect("yapbet_migrator") as owner:
+            owner.execute('UPDATE yapbet.test_clock SET "offset" = make_interval(secs => %s) WHERE id = 1', (seconds,))
+
+    def advance_clock(self, seconds: float) -> float:
+        """Advance the test clock by ``seconds`` (> 0); returns the new offset."""
+        if seconds <= 0:
+            raise ValueError("advance by a positive number of seconds")
+        offset = self.clock_offset() + seconds
+        self.set_clock_offset(offset)
+        return offset
 
 
 @contextmanager

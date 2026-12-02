@@ -2,8 +2,11 @@
 
 check            --config FILE                     start-up check of the own node against the pin
 conformance      --localnet-config FILE [--journal F]  CLI-bridge smoke on the pinned localnet (dev wallet only)
-serve            --config FILE [--once] [--max-ticks N]  the gateway: watcher, second node, service, reconciliation
-                                                    (M1.2; dev/test wallet only)
+serve            --config FILE [--once] [--max-ticks N] [--startup-timeout S]
+                                                    the gateway: watcher, second node, service, reconciliation
+                                                    (M1.2; dev/test wallet only). Own node or database unreachable
+                                                    at start: retries with backoff, not ready, signs nothing
+                                                    (service/supervisor.py); ``--once``: one attempt, exit 1 if down
 restore-export   --config FILE --out F             restore step 1 of 3: the application records of journaled
                                                     attempts the database lacks (gateway role, read-only)
 reimport-journal --config FILE                     restore step 3 of 3: re-import journaled attempts newer than the
@@ -29,6 +32,7 @@ import os
 import signal
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -53,6 +57,7 @@ from .service.config import ServiceConfig, load_service_config
 from .service.engine import GatewayService
 from .service.restore import export_missing, reimport_journal
 from .service.runner import GatewayRunner
+from .service.supervisor import Readiness, Started, StartupPolicy, serve
 from .startup import startup_check
 from .watcher import Watcher
 
@@ -137,7 +142,9 @@ def _single_instance(journal_path: Path) -> int:
     return fd
 
 
-def _service(args: argparse.Namespace, *, signing: bool = True) -> tuple[GatewayService, ServiceConfig]:
+def _service(
+    args: argparse.Namespace, *, signing: bool = True, lock: bool = True
+) -> tuple[GatewayService, ServiceConfig]:
     cfg = load_config(Path(args.config))  # refuses non-test key paths
     if signing and not cfg.signing_enabled:
         raise ConfigError(
@@ -145,7 +152,8 @@ def _service(args: argparse.Namespace, *, signing: bool = True) -> tuple[Gateway
             f'(signing.mode = "dev-test-wallet" and {DEV_SIGNING_ENV}=1)'
         )
     scfg = load_service_config(Path(args.config), cfg.journal_path, cfg.signing.key_name)
-    _single_instance(cfg.journal_path)
+    if lock:
+        _single_instance(cfg.journal_path)
     pin = load_pin(cfg.lock_path)
     adapter = LocalnetAdapter(cfg.rpc_url)
     policy = FeePolicy.from_params(pin.params, cfg.fee_ceiling)
@@ -212,26 +220,47 @@ def _runner(args: argparse.Namespace, svc: GatewayService) -> GatewayRunner:
 
 def _serve(args: argparse.Namespace) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    svc, scfg = _service(args)
-    runner = _runner(args, svc)
-    stop = {"now": False}
+    cfg = load_config(Path(args.config))  # configuration errors: exit 2 at once, never retried
+    if not cfg.signing_enabled:
+        raise ConfigError(
+            "refusing to start a signing service without explicit dev configuration "
+            f'(signing.mode = "dev-test-wallet" and {DEV_SIGNING_ENV}=1)'
+        )
+    scfg = load_service_config(Path(args.config), cfg.journal_path, cfg.signing.key_name)
+    _single_instance(cfg.journal_path)  # held for the life of the process, across start-up attempts
+    stop = threading.Event()
 
     def _term(signum: int, frame: object) -> None:
-        stop["now"] = True
+        stop.set()
 
     signal.signal(signal.SIGTERM, _term)
     signal.signal(signal.SIGINT, _term)
-    svc.startup()
-    ticks = 0
-    while not stop["now"]:
-        rep = runner.step()
-        ticks += 1
-        print(json.dumps({"tick": ticks, **rep.as_json()}, default=str), flush=True)
-        if args.once or (args.max_ticks and ticks >= args.max_ticks):
-            break
-        time.sleep(scfg.poll_seconds)
-    svc.conn.close()
-    return 0
+
+    def emit(line: dict[str, object]) -> None:
+        print(json.dumps(line, default=str), flush=True)
+
+    def start() -> Started:
+        """One start-up attempt: the service (database connection, then the network identity check FIRST in
+        ``startup``), and only after it passed the chain-facing loops. A failure releases what was opened."""
+        svc = runner = None
+        try:
+            svc, _ = _service(args, lock=False)
+            svc.startup()
+            runner = _runner(args, svc)
+            return Started(runner, runner.close)
+        except BaseException:
+            if runner is not None:
+                runner.close()
+            elif svc is not None:
+                svc.conn.close()
+            raise
+
+    timeout = scfg.startup_timeout_s if args.startup_timeout is None else args.startup_timeout
+    if timeout < 0:
+        raise ConfigError("--startup-timeout must be >= 0 (0 = retry until stopped)")
+    policy = StartupPolicy(scfg.startup_backoff_initial_s, scfg.startup_backoff_max_s, timeout)
+    return serve(start, policy=policy, readiness=Readiness(scfg.ready_file, emit=emit), stop=stop,
+                 poll_s=scfg.poll_seconds, once=args.once, max_ticks=args.max_ticks, emit=emit)  # fmt: skip
 
 
 def _restore_export(args: argparse.Namespace) -> int:
@@ -290,6 +319,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--config", required=True)
     s.add_argument("--once", action="store_true", help="start up, run one tick and exit")
     s.add_argument("--max-ticks", type=int, default=0)
+    s.add_argument(
+        "--startup-timeout",
+        type=float,
+        default=None,
+        help="seconds to keep retrying an unreachable node/database at start (0 = until stopped)",
+    )
     r = sub.add_parser("reimport-journal")
     r.add_argument("--config", required=True)
     m = sub.add_parser("import-signed")
@@ -322,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as e:  # refused to start: configuration missing, unsafe or not a dev/test wallet
         print(f"yapbet-gateway: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
-    except GatewayError as e:
+    except (GatewayError, psycopg.Error) as e:
         print(f"yapbet-gateway: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
 

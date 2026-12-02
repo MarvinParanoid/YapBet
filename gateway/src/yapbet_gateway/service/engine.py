@@ -87,6 +87,7 @@ class TickReport:
     broadcasts: dict[str, str] = field(default_factory=dict)
     cancelled_intents: int = 0
     skipped: dict[str, str] = field(default_factory=dict)
+    own_node: str = "ok"  # "unavailable": the own node did not answer, the tick took no decision (not ready)
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,7 +333,10 @@ class GatewayService:
             rep.signed = self.sign_ready(rep)
             rep.broadcasts = self.broadcast_pending()
         except ChainUnavailable as e:
+            rep.own_node = "unavailable"
             logger.warning("own node unavailable: %s (no decision taken)", e)
+        if "own node unavailable" in rep.confirmed.values():
+            rep.own_node = "unavailable"
         with transaction(self.conn) as c:
             store.heartbeat(c, self.worker_id)
         return rep

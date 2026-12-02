@@ -27,6 +27,11 @@ class ChainUnavailable(GatewayError):
     """The own node did not answer. Never a statement about any transaction."""
 
 
+class StartupTimeout(GatewayError):
+    """``yapbet-gateway serve`` gave up waiting for its own node or database (``[service] startup_timeout_seconds``);
+    nothing was signed, broadcast or recorded."""
+
+
 class FeeRejected(GatewayError):
     """The requested fee violates the gateway-owned fee policy (R-3); raised before anything is signed."""
 

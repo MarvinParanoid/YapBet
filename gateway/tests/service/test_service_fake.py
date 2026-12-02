@@ -521,9 +521,7 @@ def test_b15_fee_accounting_with_and_without_the_account_creation_surcharge(fw: 
     w1 = fw.backend.request(fw.member, aid1, 5 * YAP, exists=False)
     w2 = fw.backend.request(fw.member, aid2, 5 * YAP, exists=False)
     assert w1["fee_reserved"] == w2["fee_reserved"] == 1_001_000 and w1["net"] == 3_999_000
-    with fw.seeded.owner() as o:  # unverified addresses: end the cooling-off (SEC-W4) for the test
-        o.execute("UPDATE withdrawal SET cooling_off_until = now() - interval '1 second' WHERE id = ANY(%s)",
-                  ([uuid.UUID(w1["id"]), uuid.UUID(w2["id"])],))  # fmt: skip
+    fw.db.advance_clock(24 * 3600 + 1)  # unverified addresses: the cooling-off (SEC-W4) passes on the test clock
     fw.backend.approve(w1["id"])
     fw.backend.approve(w2["id"])
     fw.chain.fund(addr2, 1)  # addr2 appears before signing

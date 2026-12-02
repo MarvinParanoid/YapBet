@@ -12,7 +12,9 @@ operator funding address (grant budget), ``bob`` = the member's own wallet. The 
 the dev wallet for each test (no opening balance, nonce 0); cold and anchor are new addresses.
 
 A machine-readable evidence summary is printed (``M12_EVIDENCE {...}``) and written to ``$YAPBET_E2E_EVIDENCE`` (or
-the test's tmp dir). Things an honest localnet cannot produce are documented where they would appear (F5).
+the test's tmp dir). A failed inclusion (pinned interface F5) cannot be produced on an honest localnet (honest
+proposers drop failing transactions at PrepareProposal): this acceptance does NOT exercise it; its only evidence is
+the fake chain's byzantine proposer (tests/watcher/test_watcher_fake.py; deployment-and-operations.md §3b.3).
 """
 
 from __future__ import annotations
@@ -513,9 +515,11 @@ def test_m12_integrated_lifecycle_on_the_real_localnet(e2e: E2E) -> None:
     fresh_aid = str(w.wd({"op": "register_address", "user_id": member, "address": fresh})[0]["address_id"])
     w1 = w.withdrawal(10 * YAP, bob_aid)
     w2 = w.withdrawal(5 * YAP, fresh_aid, exists=False)
-    # an unverified address waits 24 h (SEC-W4); the gateway's test database has no test clock: the owner ends the
-    # cooling-off (the only shortcut in this scenario; the approval itself is the worker's)
-    w.q("UPDATE withdrawal SET cooling_off_until = now() WHERE id = %s RETURNING id", uuid.UUID(w2))
+    # an unverified address waits 24 h (SEC-W4): time moves only through the test clock (M1.3 contracts §10); the
+    # worker approves once yb_now() is past cooling_off_until. The gateway reads no deadline from yb_now() (its own
+    # timestamps and the reconciliation's staleness use clock_timestamp() and chain time), so it is unaffected.
+    assert w.withdrawal_row(w2)[0] == "COOLING_OFF"
+    ev["cooling_off_clock_offset_s"] = w.db.advance_clock(24 * 3600 + 1)
     for wid in (w1, w2):
         w.wait_status(wid, "FINAL", 180)
     f1, f2 = w.final_facts(w1), w.final_facts(w2)

@@ -128,6 +128,16 @@ class GatewayRunner:
             "lifted": run.lifted,
         }
 
+    def close(self) -> None:
+        """Close every database connection of the loops (the service's too)."""
+        conns = [self.service.conn, self.second_conn]
+        conns += [x.conn for x in (self.watcher, self.scheduled, self.event) if x is not None]
+        seen: set[int] = set()
+        for c in conns:
+            if c is not None and id(c) not in seen:
+                seen.add(id(c))
+                c.close()
+
     def step(self) -> StepReport:
         rep = StepReport()
         self._watch(rep)
