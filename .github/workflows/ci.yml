@@ -140,3 +140,141 @@ jobs:
         run: node docs/spec/tools/verify_crypto_vectors.mjs
       - name: Records validate against the JSON Schemas
         run: uv run --no-project --with jsonschema==4.25.1 --with referencing==0.37.0 python docs/spec/tools/validate_schemas.py
+
+  canonical:
+    name: M1.1 canonical-format library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: libs/canonical
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv (pinned)
+        run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
+      - run: uv sync --locked
+      - name: Lint and types
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+      - name: Tests, including every crypto vector (125 positive, 164 negative)
+        run: uv run pytest -q
+
+  backend:
+    name: M1.1 backend — lint, types, import boundaries, PostgreSQL tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_INITDB_ARGS: --data-checksums
+          TZ: UTC
+        ports: ["127.0.0.1:55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      YAPBET_TEST_PG_URL: postgresql://postgres:ci-only-password@127.0.0.1:55432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv (pinned)
+        run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
+      - run: uv sync --locked
+      - name: Lint, types and import boundaries (the backend must not import the gateway)
+        run: |
+          uv run ruff check src tests migrations
+          uv run ruff format --check src tests migrations
+          uv run mypy
+          uv run lint-imports
+      - name: Tests against real PostgreSQL 18.1 (no SQLite)
+        run: uv run pytest -q
+
+  gateway:
+    name: M1.1 gateway — decoder vectors, fake chain (C1; not real-chain evidence)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv (pinned)
+        run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
+      - run: uv sync --locked
+      - name: Lint and types
+        run: |
+          uv run ruff check src tests localnet
+          uv run ruff format --check src tests localnet
+          uv run mypy
+      - name: Unit tests and T-CHAIN-CONF on the fake chain
+        run: uv run pytest -q -m "not localnet"
+
+  localnet:
+    name: M1.1 real YapChain localnet (C2) — pinned public source, T-CHAIN-CONF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: gateway
+    env:
+      YAPCHAIN_SRC: ${{ github.workspace }}/../yapchain-src
+      LN_DIR: ${{ github.workspace }}/../yapbet-localnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv (pinned)
+        run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
+      - run: uv sync --locked
+      - name: Fetch YapChain at the pin (public repository, SHA verified; no credentials)
+        run: python3 -I localnet/yapchain_localnet.py fetch --src "$YAPCHAIN_SRC"
+      - name: Restore pinned images (keyed by the pin and the lock file)
+        id: images
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/yapchain-images.tar
+          key: yapchain-images-${{ hashFiles('ops/yapchain.lock') }}
+      - name: Load cached images
+        if: steps.images.outputs.cache-hit == 'true'
+        run: docker load -i "$RUNNER_TEMP/yapchain-images.tar"
+      - name: Build images from the pinned source (YapChain's own Dockerfile; ~20 min uncached)
+        if: steps.images.outputs.cache-hit != 'true'
+        run: |
+          python3 -I localnet/yapchain_localnet.py build --src "$YAPCHAIN_SRC"
+          docker save -o "$RUNNER_TEMP/yapchain-images.tar" yapbet-pin/yapchain:093927a yapbet-pin/yapchain-cometbft:093927a
+      - name: Create and start 4 validators + 1 full node
+        run: |
+          python3 -I localnet/yapchain_localnet.py create --dir "$LN_DIR" --src "$YAPCHAIN_SRC" \
+            --project yapbetci --rpc-port-base 38657 --subnet-prefix 172.31.243
+          python3 -I localnet/yapchain_localnet.py start --dir "$LN_DIR"
+      - name: Gateway start-up check against the real network (identity, pinned binaries)
+        run: uv run yapbet-gateway check --config "$LN_DIR/yapbet-gateway.toml"
+      - name: T-CHAIN-CONF and R-6 regressions on the real localnet
+        run: |
+          YAPBET_LOCALNET=1 YAPBET_LOCALNET_CONFIG="$LN_DIR/yapbet-localnet.json" uv run pytest -q -m localnet
+      - name: Tear down
+        if: always()
+        run: python3 -I localnet/yapchain_localnet.py destroy --dir "$LN_DIR" || true
