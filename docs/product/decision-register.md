@@ -4,7 +4,7 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-01 (M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
+Last updated: 2026-12-02 (M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
 ## Approved product baseline (owner, at M0.3 authorization, 2026-12-01)
@@ -127,13 +127,13 @@ Recorded for subsequent milestones; they do not start any work.
 | D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S2 |
 | D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
 | D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
-| D28 | Visual direction | **PROVISIONAL DEFAULT (owner, M0.4.1)**: "Social Ledger", an evolution of Ledger & Ink | after owner interaction and validation |
-| D29 | Forecast entry (M0.2 H-P1) | **PROVISIONAL DEFAULT**: optional probability; predictions without one are not scored; required and separate-step modes kept as experiments | after validation |
-| D30 | Name of the interface-level hidden mode (refines D8) | **PROVISIONAL DEFAULT**: "Names hidden" / «Имена скрыты» | after validation |
-| D31 | Pool display | **PROVISIONAL DEFAULT**: pool shares and current payout multipliers (both), labelled separately from the group forecast | after validation |
-| D32 | Challenge acceptance confirmation | **PROVISIONAL DEFAULT**: confirmation step retained | after validation |
-| D33 | Receipt detail | **PROVISIONAL DEFAULT**: concise receipt, technical details expandable and labelled as placeholders | after validation |
-| D34 | Forecasting board ordering | **PROVISIONAL DEFAULT**: everyone with ≥ 10 scored forecasts ordered by Brier, "provisional" label below 20; fewer than 10 listed separately | after validation |
+| D28 | Visual direction | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: "Social Ledger", an evolution of Ledger & Ink (not empirically validated) | real-user validation |
+| D29 | Forecast entry (M0.2 H-P1) | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: optional probability; predictions without one are not scored; required and separate-step modes kept as prototype experiments (not empirically validated) | real-user validation |
+| D30 | Name of the interface-level hidden mode (refines D8) | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: "Names hidden" / «Имена скрыты» (not empirically validated) | real-user validation |
+| D31 | Pool display | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: pool shares and current payout multipliers (both), labelled separately from the group forecast (not empirically validated) | real-user validation |
+| D32 | Challenge acceptance confirmation | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: confirmation step retained (not empirically validated) | real-user validation |
+| D33 | Receipt detail | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: concise receipt, technical details expandable (not empirically validated) | real-user validation |
+| D34 | Forecasting board ordering | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: everyone with ≥ 10 scored forecasts ordered by Brier, "provisional" label below 20; fewer than 10 listed separately (not empirically validated) | real-user validation |
 
 ## Details
 
@@ -371,6 +371,10 @@ Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
 - If seasons are chosen, ADR-0006's "asset fixed per community" becomes "asset fixed per season".
 
 ### D28–D34 — UX decisions from the M0.4 prototype
+
+**M0.4 acceptance (owner, 2026-12-02): M0.4 and M0.4.1 accepted at `b09b8c5e1ee877486516fb1fdb145470f5378cb3`.
+D28–D34 are accepted as working product defaults, subject to future real-user validation. They are design
+choices, not empirical findings.**
 
 **M0.4.1 (owner, 2026-12-01): recorded as provisional UX defaults pending owner interaction and real-user
 validation** — D28 Social Ledger; D29 optional probability; D30 Names hidden; D31 pool shares and current payout

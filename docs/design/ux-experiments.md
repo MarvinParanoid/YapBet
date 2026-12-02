@@ -1,6 +1,6 @@
 # UX Experiments (M0.4)
 
-Status: **DESIGNED, NOT RUN.** Defaults updated in M0.4.1 to the owner's provisional UX defaults D29–D34 (see the
+Status: **DESIGNED, NOT RUN.** Defaults are the owner's working UX defaults D29–D34 (accepted 2026-12-02, not empirically validated) (see the
 decision register); the alternatives remain as switches. Each item below is built into the prototype, several as alternate flows behind the
 prototype-only switches in **⚙ Prototype → UX experiments**. **No usability claim is made: nothing here has been
 tested with real participants.** The observations to collect are in the

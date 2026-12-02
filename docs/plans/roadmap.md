@@ -1,6 +1,6 @@
 # YapBet Roadmap (proposal)
 
-Status: **PROPOSED (updated at M0.3 acceptance and M0.4 start, 2026-12-01)**. Each milestone starts only after explicit owner approval of the
+Status: **PROPOSED (updated at M0.4 acceptance, 2026-12-02)**. Each milestone starts only after explicit owner approval of the
 previous one. Decisions: [decision register](../product/decision-register.md).
 Dates are not given: YapBet depends on YapChain milestones (M2.8.5 SDK, M2.9 YapScan, M2.10 YapWallet) whose
 timing is set in the YapChain roadmap.
@@ -12,7 +12,7 @@ timing is set in the YapChain roadmap.
 | M0.1 Product research & vision | `2d74c4299fec48c496c532beb17a1b68feab47b4` | 2026-12-01 | Owner clarifications recorded afterwards in `4334eb2`, `32cd932` (equivocation wording, D10–D14, visibility modes) |
 | M0.2 Market economics & simulation | `609031fe0f234f5abc044a39e51f4321f1492955` | 2026-12-01 | Integrated into main by merge `7040ad6` (history preserved); stale anchor fixed in `8fca96f`; 55/55 tests pass after integration |
 | M0.3 Architecture, Web3 & privacy | `a903e49a6fd6bd62bfd323fb2500d7fd7651abc7` | 2026-12-01 | Accepted subject to targeted clarifications (stages, anchoring, privacy terminology, obligation-level recovery, YapChain dependencies), committed afterwards; D3 (with constraints), D16, D17, D19 approved |
-| M0.4 Interactive UX prototype | — | — | Reviewed at `6f9746a` (functional scope and tests satisfactory); visual refinement requested as M0.4.1. Local commits only (no push until acceptance). Initial push of `main` up to `3f2af367` authorized and done 2026-12-01 |
+| M0.4 Interactive UX prototype + M0.4.1 refinement | `b09b8c5e1ee877486516fb1fdb145470f5378cb3` | 2026-12-02 | Reviewed at `6f9746a`; M0.4.1 "Social Ledger" refinement accepted with the owner's screenshot review; D28–D34 accepted as working defaults (not empirically validated); no further visual milestone required. Initial push of `main` up to `3f2af367` done 2026-12-01; publication push of the accepted prototype with CI authorized 2026-12-02 |
 
 ## 1. Milestones
 
@@ -21,8 +21,8 @@ timing is set in the YapChain roadmap.
 | **M0.1** Product research & vision — **accepted** | Competitive research, positioning, journeys, features, risks, UX concepts | `docs/product/`, `docs/research/` | — |
 | **M0.2** Economic mechanism research — **accepted** | Mechanisms for 2–10 participants; fees; escrow/reserve implications; settlement invariants; reputation | `research/economics/`, `docs/research/m0.2-*` | D1 |
 | **M0.3** Architecture, Web3 & privacy — **accepted** | Integration of M0.2; architecture, domain model, chain integration recommendation (H1), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADR-0001…0010, [M0.3 report](../research/m0.3-architecture-report.md) | M0.1, M0.2 |
-| **M0.4** Interactive UX prototype — **complete, awaiting acceptance** | See §1.1: visual identity, React/TS prototype on mocked data, screens and flows A–I, UX experiments, RU/EN, accessibility, screenshots, validation script | [prototype/](../../prototype/README.md), [docs/design/](../design/visual-identity.md), [M0.4 report](../research/m0.4-prototype-report.md) | M0.3 acceptance |
-| **M0.4.1** Visual & UX refinement — **complete, awaiting acceptance** | Social Ledger direction; people-first feed; clearer prediction and challenge figures; simpler creation; Brier ordering; concise receipts; RU review; mobile; D28–D34 as provisional defaults | [M0.4.1 report](../research/m0.4.1-refinement-report.md), [before/after](../design/before-after-m0.4.1.md) | M0.4 review |
+| **M0.4** Interactive UX prototype — **accepted** | See §1.1: visual identity, React/TS prototype on mocked data, screens and flows A–I, UX experiments, RU/EN, accessibility, screenshots, validation script | [prototype/](../../prototype/README.md), [docs/design/](../design/visual-identity.md), [M0.4 report](../research/m0.4-prototype-report.md) | M0.3 acceptance |
+| **M0.4.1** Visual & UX refinement — **accepted** | Social Ledger direction; people-first feed; clearer prediction and challenge figures; simpler creation; Brier ordering; concise receipts; RU review; mobile; D28–D34 as provisional defaults | [M0.4.1 report](../research/m0.4.1-refinement-report.md), [before/after](../design/before-after-m0.4.1.md) | M0.4 review |
 | **M0.5** Specifications and security review — *proposed* | See §1.2: production API contract, database schema, canonical formats with test vectors, detailed security review | specs, vectors, review | M0.4/M0.4.1 acceptance |
 | **M1.0** Closed alpha build (S0) | MVP feature set on points (D4): communities, pools, challenges, Open/Hidden Identity modes, resolution, ledger, evidence log, receipts, verification tool, digest | running alpha for 1–2 communities | M0.5 |
 | **M1.1** Closed alpha run | 6–8 weeks, see §3 | alpha report, go/no-go | M1.0 |
@@ -64,7 +64,7 @@ script (owner-led). Owner decisions needed first: D5, D7, D8, D9, D22, D24, and 
 The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Approved: D1, D2
 (MVP), D3 (with constraints), D4, D6, D12, D14, D15 (mechanism), D16, D17, D19, D23 (direction), the M0.2 baseline
 and dispositions. Proposed by M0.3 and awaiting the owner: D5, D7, D8, D18, D22, D24–D26. Open: D9, D20, D27 and
-the clarified items D10, D11, D13. Deferred: D21. Proposed by M0.4: D28; open pending validation: D29–D34.
+the clarified items D10, D11, D13. Deferred: D21. Accepted as working defaults at M0.4 acceptance (not empirically validated): D28–D34.
 
 ## 3. Lightweight closed-alpha validation plan
 

@@ -1,6 +1,6 @@
 # Visual Identity — "Social Ledger"
 
-Status: **PROVISIONAL DEFAULT (D28, M0.4.1)**, pending owner interaction and real-user validation. Implemented in
+Status: **ACCEPTED AS WORKING DEFAULT (D28, owner, 2026-12-02)**, subject to real-user validation; not empirically validated. Implemented in
 the [prototype](../../prototype/README.md). Screenshots: [m0.4.1/](screenshots/m0.4.1/); comparison with M0.4:
 [before and after](before-after-m0.4.1.md).
 
@@ -75,6 +75,6 @@ All with Cyrillic, bundled locally (OFL). Layouts are checked at 360, 390 and 43
 
 ## 6. Open points
 
-- Owner review of the indigo accent and of Social Ledger as a whole (D28 is provisional).
+- Real-user validation of Social Ledger (D28 is an accepted working default, not a validated finding); the owner's screenshot review is complete.
 - A native RU copy edit (M0.4.1 revised the terminology; see the M0.4.1 report).
 - Iconography is still minimal (Unicode glyphs).
