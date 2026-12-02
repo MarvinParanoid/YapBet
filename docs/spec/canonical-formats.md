@@ -138,9 +138,9 @@ withdrawals have UUIDv7 primary keys (text form §2.1). `user_id` never appears 
   stable across communities, because balances are per user, and it never appears in a community log, an export
   bundle (§9) or anything another member receives: every account record is delivered to its own user only. It is
   not a YapChain address and is not derivable from one.
-- The displayed label "Participant *n*" uses a **random** `n` in 1…99 assigned and stored at the member's first
-  prediction or first comment in the market ([privacy requirements](privacy-requirements.md)); `n` is not derived
-  from `pmid` and appears in no canonical record.
+- The displayed label "Participant *n*" uses a **random** six-digit `n` (D70) assigned and stored at the member's
+  first prediction, zero-stake forecast or comment in the market ([privacy requirements](privacy-requirements.md));
+  `n` is not derived from `pmid` and appears in no canonical record (so the change from 1…99 changes no format).
 - Vectors: `encoding.json` `ID-*` (TEST-ONLY `k_member`); YapChain addresses `ADDR-*` (including YapChain's own
   `address.json` vector).
 

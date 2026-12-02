@@ -14705,11 +14705,19 @@ components:
             enum: [RESOLVER]
             description: Present on resolver comments in names-hidden markets.
       unevaluatedProperties: false
+    PseudonymLabel:
+      type: integer
+      minimum: 100000
+      maximum: 999999
+      description: |
+        `n` of "Participant n" in one names-hidden market: a random six-digit label (D70, PRV-C2), unique in the
+        market, stable, never reused and independent across markets; never derived from a user or member id.
     PseudonymousComment:
       description: |
         Comment in a `NAMES_HIDDEN` market by anyone other than the named resolver — predictor or not, including the
-        creator. The pseudonym number is drawn at random from 1…99 at the member's first prediction or first comment
-        and does not reveal whether the commenter has a position or in which order anyone predicted (PRV-C1, PRV-C2).
+        creator. The pseudonym number is a random six-digit label (D70) assigned at the member's first prediction,
+        zero-stake forecast or comment and does not reveal whether the commenter has a position or in which order
+        anyone predicted (PRV-C1, PRV-C2).
       allOf:
       - $ref: '#/components/schemas/CommentBase'
       - type: object
@@ -14719,9 +14727,7 @@ components:
             type: string
             const: PSEUDONYM
           author_pseudonym:
-            type: integer
-            minimum: 1
-            maximum: 99
+            $ref: '#/components/schemas/PseudonymLabel'
             description: '`n` of "Participant n" in this market.'
       unevaluatedProperties: false
     Comment:
@@ -14812,8 +14818,7 @@ components:
             type: string
             const: PSEUDONYM
           pseudonym:
-            type: integer
-            minimum: 1
+            $ref: '#/components/schemas/PseudonymLabel'
     Evidence:
       type: object
       required: [evidence_id, kind, state, added_by, added_at, content_hash]
@@ -14981,8 +14986,7 @@ components:
             type: string
             const: PSEUDONYM
           pseudonym:
-            type: integer
-            minimum: 1
+            $ref: '#/components/schemas/PseudonymLabel'
     DisputeClaim:
       type: object
       required: [claimant, ground, reason, claimed_at, is_mine, evidence]
@@ -16274,9 +16278,7 @@ components:
         market_id:
           $ref: '#/components/schemas/Uuid'
         pseudonym:
-          type: integer
-          minimum: 1
-          description: '`n` of "Participant n".'
+          $ref: '#/components/schemas/PseudonymLabel'
         report_id:
           $ref: '#/components/schemas/Uuid'
         justification:

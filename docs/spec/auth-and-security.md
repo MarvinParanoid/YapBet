@@ -322,7 +322,7 @@ Grant rules: [MVP requirements REQ-W5](mvp-requirements.md#10a-yap-balance-walle
 | ID | Requirement |
 |---|---|
 | SEC-GR1 | A grant is decided only at the caller's **first** successful `acceptInvitation` (the invitation names the inviter for the caps); self-registered accounts that never joined by invitation receive none. One grant per user (`UNIQUE(user_id)`) and per normalised email address ever used for a granted account (a deleted account's email hash is kept in a grant-exclusion list for the retention of the grant record). |
-| SEC-GR2 | Caps (defaults, §6.2): ≤ 20 grants per inviter (`INVITER_CAP`, final), ≤ 20 per UTC day globally (`DAILY_CAP`, claimable later), none while `exposure_frozen` (`PAUSED`, claimable later); grants stop (`REFUSED`, reason `BUDGET_EXHAUSTED`) when the budget is exhausted — there is no overdraft and YapBet never issues YAP (REQ-B9). A grant refused for a temporary reason (daily cap, budget paused) may be retried with `claimWelcomeGrant`; refusals for `NOT_ELIGIBLE` or `ALREADY_CREDITED` are final. |
+| SEC-GR2 | Caps (defaults, §6.2): ≤ 20 grants per inviter (`INVITER_CAP`, final), ≤ 20 per UTC day globally (`DAILY_CAP`, claimable later), none while `exposure_frozen` (`PAUSED`, claimable later); grants stop (`REFUSED`, reason `BUDGET_EXHAUSTED`) when the budget is exhausted — there is no overdraft and YapBet never issues YAP (REQ-B9). A grant refused for a temporary reason — `PAUSED`, `DAILY_CAP`, a temporary `BUDGET_EXHAUSTED` or a transient technical failure (D56) — may be retried with `claimWelcomeGrant`; every retry re-evaluates eligibility, caps, budget and freeze state atomically, and a deferred claim is no liability, reservation or promise of funding. Refusals for `INVITER_CAP`, `NOT_ELIGIBLE` or `ALREADY_CREDITED` are final (aligned with D56 in M1.6, D74). |
 | SEC-GR3 | Joins through an invitation whose creator is suspended, or whose creator's account is younger than 7 days when the invitee joins, do not produce grants **(owner)**; nor do joins into communities created less than 24 h earlier. These rules stop instant self-invitation chains at the cost of delaying grants for genuinely new communities. |
 | SEC-GR4 | Anomaly signals reviewed by staff (`staffGetGrantBudget` shows them): many grants from one inviter within a day, grant recipients who withdraw the full grant to the **same** address or to an address also registered by another account, recipients with no prediction before withdrawing. Staff may suspend accounts (§11.4); a credited grant is never debited (REQ-R8), but suspension stops its withdrawal. |
 | SEC-GR5 | Withdrawals of granted YAP follow the ordinary limits (SEC-W6, SEC-W7); in addition, the **first withdrawal of an account younger than 7 days** goes to staff review (SEC-W7). |
@@ -374,7 +374,7 @@ Where an item role is ✗ the restriction overrides a ✓ in a community-role co
 | 19 | Cancel before the first prediction | — | — | — | ✓ | — | — | — | — | — | — | — | — | ✗ | ✗ |
 | 20 | Admin cancel (`OPEN`/`CLOSED`, reason) | c8 | c8 | ✗ | — | — | ✗ | ✗ | — | — | — | — | — | ✗ | ✗ |
 | 21 | Place a prediction | ✓ | ✓ | ✓ | ✓ | c9 | ✓ | c10 | c11 | — | — | — | — | ✗ | ✗ |
-| 22 | Revise own forecast | — | — | — | — | — | ✓ | — | — | — | — | — | — | ✗ | ✗ |
+| 22 | Revise own forecast; give a zero-stake forecast (P3) | c30 | c30 | c30 | c30 | c9 | ✓ | c10 | c11 | — | — | — | — | ✗ | ✗ |
 | 23 | Comment; edit own within 10 min; delete own | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | ✗ | ✗ |
 | 24 | See identities and per-person rows in an `OPEN` market | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | c1 | c1 |
 | 25 | See identities in a `NAMES_HIDDEN` market (other than self) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | — | — | — | c12 | ✗ |
@@ -452,11 +452,12 @@ Conditions:
 | c22 | Moderation-related entries only. |
 | c23 | Deletion transfers ownership at execution to the longest-serving admin or, without admins, closes the community (privacy requirements §7). For every role: never refused because YAP is held; the account enters closing and the member withdraws (SEC-W14, PRV-DL2). |
 | c24 | Wallet rows apply to the **user**, not to a community: any `ACTIVE` user, including one without any community; wallet operations take no community id and never reveal community data. `SUSPENDED` and `DELETION_PENDING` (grace period) accounts have no session (SEC-SE8). An account in deletion **closing** keeps rows 51, 53–55 (withdrawing out) but not 52 or 56, and gets no deposit instructions (PRV-DL2). Staff accounts hold no YAP (SEC-ST2). |
-| c25 | Only if the earlier refusal was for a temporary reason (daily cap, budget paused) and the caller is still eligible (SEC-GR2). |
+| c25 | Only if the earlier refusal was for a temporary reason — `PAUSED`, `DAILY_CAP`, a temporary `BUDGET_EXHAUSTED` or a transient failure (D56) — and the caller is still eligible; every retry re-evaluates eligibility, caps, budget and freezes atomically (SEC-GR2). `INVITER_CAP` and `NOT_ELIGIBLE` refusals are final. |
 | c26 | Only within a support or abuse case through the staff console (`staffGetUser` and the wallet case views), each access audit-logged (`STAFF_VIEWED`). |
 | c27 | Attribution only to the member who proves control of the sender address (a later deposit from it with their code, or a deposit from their verified address); return only to the sending address, network fee deducted; reason and case id mandatory (SEC-W12). |
 | c28 | Withdrawals the gateway or the application flagged for review (SEC-W7); approval never overrides a freeze, a failed reconciliation or the hot cap. |
 | c29 | Only after a passing reconciliation run that started after the freeze; refused with `INVALID_STATE` otherwise (SEC-W10). |
+| c30 | Any eligible member (P1 eligibility except stake, cap and balance; D47, API-D14): a revision of an own forecast — with a position or an earlier zero-stake forecast — or a first zero-stake forecast without a position (P3, REQ-W9). A zero-stake forecaster is not a participant (no dispute, row 21 rules for resolver, subject and names-hidden reviewer apply, c9–c11). Corrected in M1.6 (D74). |
 
 ### 7.3 Conflict-of-interest rules (from the state machines)
 

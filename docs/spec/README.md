@@ -73,8 +73,8 @@ Native YapChain facts used throughout (protocol v2, `yapchain-testnet-2`, read a
 - **Community-scoped member id** (`cmid`): `HMAC-SHA-256(k_member, "yapbet/v1/cmid" ‖ community_id ‖ user_id)`,
   base32, used in community logs and exports so two communities' logs cannot be joined by members.
 - **Per-market pseudonym** (`pmid`): `HMAC-SHA-256(k_member, "yapbet/v1/pmid" ‖ market_id ‖ user_id)`; shown as
-  "Participant n" in names-hidden markets, where `n` is a random number 1–99 (unique in the market) assigned and
-  stored at the member's first prediction or first comment there — never the order of arrival, which would leak
+  "Participant n" in names-hidden markets, where `n` is a random six-digit number (unique in the market, D70) assigned
+  and stored at the member's first prediction, zero-stake forecast or comment there — never the order of arrival, which would leak
   how many predicted and when ([privacy requirements](privacy-requirements.md), PRV-C2).
 - Invitation codes and login tokens are random (≥ 128 bits) and stored only as SHA-256 hashes.
 

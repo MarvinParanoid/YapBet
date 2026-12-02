@@ -83,7 +83,7 @@ member themself and the operator may learn a member's hidden facts.
 | ID | Rule |
 |---|---|
 | PRV-C1 | In names-hidden markets every commenter except the named **resolver** (whose role is public) is shown with a **per-market pseudonym** "Participant n". The pseudonym does not reveal whether the commenter has a position: commenters without a position receive pseudonyms from the same space. |
-| PRV-C2 | `n` is drawn uniformly at random from unused numbers in 1…99 at the member's first prediction, first zero-stake forecast **or** first comment in that market (PRV-ZF6), stored, and never changed (it survives a `k_member` rotation, SEC-K3). It is **not** the order of first prediction, which would reveal counts and timing. |
+| PRV-C2 | `n` is drawn uniformly at random (CSPRNG) from the unused six-digit labels 100 000…999 999 at the member's first prediction, first zero-stake forecast **or** first comment in that market (PRV-ZF6), stored, never changed (it survives a `k_member` rotation, SEC-K3) and never reused (D70; it replaces the earlier 1…99 space, which capped a market at 99 participants). It is **not** the order of first prediction, which would reveal counts and timing, and it is independent across markets. |
 | PRV-C3 | Dispute claims, evidence added by claimants, and reports in names-hidden markets carry the same pseudonym. |
 | PRV-C4 | Admins handling a report see the content and the pseudonym only (privacy model §2.1 rule 7). |
 
@@ -247,7 +247,7 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | 15 | Resolutions, disputes, votes, evidence notes and links | text, outcome, decisions | resolution record | [legal] | life of the community record | community deletion |
 | 16 | Evidence image files | re-encoded image | resolution evidence | [legal] | **180 days after the item settles**; moderated (hidden) files 30 days after the decision; kept while a moderation case is open | file unlink + deletion journal; hash and row kept |
 | 17 | Reports and moderation cases | reporter, target, category, text, decision | moderation | [legal: legitimate interest?] | **12 months** after the case closes | row delete (moderation-action log entries remain, they contain no reporter) |
-| 18 | Review requests (held submissions) | submitted text | screening | [legal] | 30 days after decision or expiry | row delete |
+| 18 | Review requests (held submissions) | submitted text, matched categories, screening version, staff decision reason (M1.6, D67) | screening | [legal] | 30 days after decision or expiry | row delete |
 | 19 | Audit log | actor ids, actions, targets, `ip_hash`, request ids | security, accountability | [legal: legitimate interest?] | **12 months** (auth events), **24 months** (staff, reveals, moderation, corrections, role/policy) | prefix pruning with checkpoint (SEC-AL5) |
 | 20 | Community logs | entries with `cmid`s, hashes, commitments, signed heads | verifiability (D23) | [legal] | life of the community record | deleted with the community; signed heads already given to members remain with them |
 | 21 | Receipts | signed receipts | member verification | [legal] | life of the community record (members keep their own copies) | community deletion |
@@ -269,6 +269,10 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | 37 | Reserve reports and balance statements | reports (merged totals, PRV-Y13a); per-member statements with salts and proofs | transparency (REQ-W8) | [legal] | reports: life of the service (to members at ≥ 5 lines, public at ≥ 10, PRV-Y13a); per-member statements and salts: as row 13 | statements of a deleted account erased with the account except where needed for an open dispute about that report |
 | 38 | Wallet security events | address added/verified/revoked, withdrawal requested/approved/rejected, step-ups, freezes | security, audit | [legal: legitimate interest?] | as row 19 (staff actions 24 months, user security events 12 months) | as row 19 |
 | 39 | Claim records of deleted accounts (`KEEP_CLAIMABLE`) | tombstone `user_id`, kept amount (the member ledger account), HMAC of the claim code, HMAC of the former email address under a dedicated claim key, times | letting a former member claim a kept balance (PRV-DB2) | [legal: L17] | until claimed, or until the owner's decision after the legal answer to L17 and, at the latest, the end of the testnet service (D26′) | row delete after the claim or the decision; the claim key is destroyed when no claim record remains |
+| 40 | Market pseudonyms (M1.6, revision 0009 a) | `user_id` ↔ random six-digit label and `pmid` per market | "Participant n" in names-hidden markets (PRV-C1/C2, D70) | [legal] | life of the community record (never reused while the market exists) | deleted with the community; the mapping is never served to members (operator database access only, PRV-G1) |
+| 41 | Consent drafts and decisions (M1.6, 0009 g) | draft text and hash per version, the subject's decision and time | subject consent bound to the exact text (D69) | [legal] | 30 days after the market opened (rules v1 then holds the text) or was rejected | row delete (maintenance role) |
+| 42 | Provisional grant e-mail identifiers (M1.6, 0009 f) | `k_member`-keyed HMAC of an address an account used before its grant was credited; no address | one grant per address (SEC-GR1, D75) | [legal] | with the account's welcome-grant record (row 35); inert after a final refusal; promoted to the GRANTED list (row 35 retention, kept as a hash after deletion) at a credit | row delete (maintenance role) |
+| 43 | Names-hidden commitment secrets (M1.6, 0009 b) | pad salt and totals salt per market tree | padded commitments and member proofs (D46, PRV-H6) | [legal] | life of the community record | deleted with the community; never exported, logged or served |
 
 | ID | Rule |
 |---|---|
@@ -358,7 +362,7 @@ Documented for the privacy notice and the in-product explanation of names-hidden
 |---|---|---|
 | Retention periods in §5 (raw IPs 14 d, evidence files 180 d after settlement, exports 7 d, backups 35 d, reports 12 months, audit 12/24 months, closed community 12 months, inactive accounts 24 months) | as listed | owner (D9) + legal (L8) |
 | Comment texts on account deletion | kept as "Deleted member", erasure optional | owner (D9) + legal |
-| Pseudonym assignment random in 1…99 (PRV-C2) and neutral for non-predicting commenters | as stated | owner (changes README identifier text) |
+| Pseudonym assignment random in a six-digit space (PRV-C2, D70) and neutral for non-predicting commenters | as stated (D70 approved) | owner |
 | Named reviewer cannot predict in names-hidden markets (PRV-R2) | as stated | owner (adds a guard to state machines P1) |
 | Votes in names-hidden markets published as tallies only (PRV-R4) | as stated | owner (changes state machines §6.2 step 3 for these markets) |
 | Written abuse policy for identity reveal | to be written before the alpha | owner + legal (L9) |
@@ -384,7 +388,7 @@ and the reveal path). The following additional tests cover rules not listed ther
 |---|---|
 | T-PRV-09 | Aggregates: multipliers computed from rounded shares; batch boundaries at `:00`/`:30` UTC; close batch frozen through and after settlement; no recomputation on membership change (PRV-A3–A7) |
 | T-PRV-10 | Named reviewer of a names-hidden market cannot predict; votes in names-hidden markets published as tallies only, voters not listed (PRV-R2, PRV-R4) |
-| T-PRV-11 | Pseudonyms random in 1…99, stable, assigned to non-predicting commenters too, unchanged after a simulated `k_member` rotation (PRV-C1, PRV-C2) |
+| T-PRV-11 | Pseudonyms random six-digit labels (D70), stable, assigned to non-predicting commenters too, unchanged after a simulated `k_member` rotation (PRV-C1, PRV-C2) |
 | T-PRV-12 | Exports contain the member's own hidden data and proofs and nothing of others; community-log export holds commitments only for names-hidden markets; no keys or hashes of secrets (PRV-X1–X6) |
 | T-PRV-13 | Account deletion: closing refuses exactly the operations of API §2 with `phase = CLOSING`, withdraws/declines open offers, lets positions settle and withdrawals complete; the grace period starts only when nothing is locked or pending and the balance is zero (or the chosen remainder is left); sessions revoked at grace start; erasure, tombstone, "Deleted member" attribution, owner transfer/closure, deletion journal written (PRV-DL1–DL9) |
 | T-PRV-14 | Retention job deletes each category at its period (time-travel test with the DB clock) and is idempotent (§5) |
