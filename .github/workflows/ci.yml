@@ -107,3 +107,36 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Relative links and anchors in Markdown
         run: python3 tools/check_links.py
+
+  spec:
+    name: M0.5 specification artefacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install uv (pinned)
+        run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
+      - name: DDL applies to PostgreSQL 18.1 and passes the smoke test
+        run: bash docs/spec/tools/validate_ddl.sh
+      - name: OpenAPI contract (openapi-spec-validator, Redocly lint, contract checks)
+        run: bash docs/spec/tools/validate_openapi.sh
+      - name: Economic vectors reproduce from the M0.2 reference
+        run: |
+          python3 docs/spec/tools/gen_economic_vectors.py
+          git diff --exit-code -- docs/spec/vectors/economics
+      - name: Reputation vectors reproduce
+        run: python3 docs/spec/tools/gen_reputation_vectors.py --check
+      - name: Crypto vectors reproduce (Python reference verifier)
+        run: uv run --no-project --with rfc8785==0.1.4 --with cryptography==50.0.2 python docs/spec/tools/gen_crypto_vectors.py --check
+      - name: Crypto vectors verify independently (Node built-ins)
+        run: node docs/spec/tools/verify_crypto_vectors.mjs
+      - name: Records validate against the JSON Schemas
+        run: uv run --no-project --with jsonschema==4.25.1 --with referencing==0.37.0 python docs/spec/tools/validate_schemas.py
