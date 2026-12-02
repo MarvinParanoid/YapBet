@@ -1,0 +1,7 @@
+Subject: Confirm the YapBet address change requested through the operator
+
+The operator prepared moving a YapBet account to this address (ticket ${ticket}). Sign in to that account (with a passkey or an existing session) and enter this code there to confirm:
+
+    ${code_display}
+
+It expires at ${expires_at} (UTC).

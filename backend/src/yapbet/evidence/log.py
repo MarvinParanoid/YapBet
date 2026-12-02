@@ -132,6 +132,33 @@ def append(
     return LogAppend(community_id, index, entry_hash, envelope, True)
 
 
+def sign_missing_head(tx: Tx, signer: LogSigner, community_id: UUID, index: int) -> dict[str, Any]:
+    """Sign the head of an existing entry that has no signed head (M1.5 change request CR-B1: the gap filler of the
+    daily ``signed_heads`` job, canonical formats §3.4/§6.6). Takes the log head lock (the same serialisation as
+    :func:`append`), re-reads the entry and does nothing (``{}``) if a head already exists; ``signed_at`` is
+    ``yb_now()``. Never re-signs an existing (possibly invalid) head: that would hide tampering."""
+    key = f"log:{community_id}"
+    tx.lock(LockLevel.LOG_HEAD, "SELECT 1 FROM log_head WHERE community_id = %s FOR UPDATE", (community_id,), key=key)
+    row = tx.execute(
+        """SELECT e.entry_hash, yb_now() FROM log_entry e
+            WHERE e.community_id = %s AND e.idx = %s
+              AND NOT EXISTS (SELECT 1 FROM signed_head h WHERE h.community_id = e.community_id AND h.idx = e.idx)""",
+        (community_id, index),
+    ).fetchone()
+    if row is None:
+        return {}
+    entry_hash, now = bytes(row[0]).hex(), row[1]
+    record = build_record("yapbet.head/1", community_id=str(community_id), index=str(index), entry_hash=entry_hash,
+                          signed_at=format_timestamp(now))  # fmt: skip
+    envelope = signer.envelope(record)
+    tx.execute(
+        """INSERT INTO signed_head (community_id, idx, entry_hash, key_id, signature, signed_at)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (community_id, index, bytes.fromhex(entry_hash), signer.key_id, bytes.fromhex(envelope["signature"]), now),
+    )
+    return envelope
+
+
 def items(db: Executor, community_id: UUID, *, from_index: int = 0, limit: int = 100) -> list[dict[str, Any]]:
     """Log items ``{entry, payload}`` from ``from_index`` in index order, as canonical formats §6.1 publishes them
     (the header is rebuilt from the stored columns; ``payload`` is the stored JCS document)."""

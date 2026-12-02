@@ -43,7 +43,7 @@ def test_staff_attribution_credits_once(world: World) -> None:
     with pytest.raises(InvalidState):
         suspense.attribute(world.pool, did, user_id=bob, staff_user_id=world.operator)
     assert world.balance("MEMBER", bob) == 5_000_000 and world.balance("SUSPENSE_DEPOSIT") == 0
-    assert world.scalar("SELECT count(*) FROM audit_event WHERE action = 'DEPOSIT_ATTRIBUTED'") == 1
+    assert world.scalar("SELECT count(*) FROM audit_event WHERE action = 'STAFF_DEPOSIT_ATTRIBUTED'") == 1
 
 
 def test_attribution_needs_an_operator_and_a_live_account(world: World) -> None:

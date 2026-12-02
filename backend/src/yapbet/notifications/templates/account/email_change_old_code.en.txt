@@ -1,0 +1,7 @@
+Subject: Confirm the change of your YapBet email address
+
+Someone signed in to your YapBet account asked to change its address to ${new_email_hint}. To confirm from this address, enter:
+
+    ${code_display}
+
+It expires at ${expires_at} (UTC). If this was not you, do not share the code; sign out everywhere and contact the operator.

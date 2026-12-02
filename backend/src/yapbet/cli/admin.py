@@ -30,6 +30,21 @@ yapbet-admin restore-obligations --input FILE
                                          restore step 2 of 3 (accounting §9.6): re-create the application rows of a
                                          ``yapbet-gateway restore-export`` file (app role)
 
+M1.5 account and wallet procedures (app role; M1.5 integration contracts §12):
+
+yapbet-admin staff-passkey-enrolment --operator UUID --staff-user UUID [--recovery-ticket REF]
+                                         a one-time staff passkey enrolment code (DEC-4; printed once, never logged
+                                         or audited; audit ``STAFF_PASSKEY_ENROLMENT_ISSUED``)
+yapbet-admin staff-passkey-enrolment-revoke --operator UUID --staff-user UUID
+                                         kill an outstanding enrolment code (audit ``STAFF_PASSKEY_ENROLMENT_REVOKED``)
+yapbet-admin reassign-email --operator UUID --user UUID --new-email ADDR --ticket REF
+                                         SEC-R3 step 1: operator-assisted email reassignment (code to the new address;
+                                         audit ``STAFF_EMAIL_REASSIGNED``); the member confirms in the app
+yapbet-admin reassign-email-cancel --operator UUID --user UUID
+                                         SEC-R3 step 3 by the operator (members cancel with ``cancelEmailChange``)
+yapbet-admin seal-deposit-codes          SEC-DC2 migration: seal every plaintext deposit code (batches until none is
+                                         left; idempotent; needs ``YAPBET_DEPOSIT_CODE_KEY_FILE``); prints counts only
+
 Every command prints one JSON object on stdout; a refusal exits 2 (configuration) or 3 (refused by a rule).
 """
 
@@ -51,10 +66,11 @@ from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
 from yapbet.evidence import log_signing
 from yapbet.freeze import flags as freeze
-from yapbet.identity import staff
+from yapbet.identity import admin_commands, staff
 from yapbet.ledger import accounts, grants, invariants
 from yapbet.ledger._support import require_operator
 from yapbet.transfers import chain_setup
+from yapbet.transfers.deposits import sealing
 from yapbet.transfers.withdrawals import restore
 
 
@@ -222,6 +238,69 @@ def _restore_obligations(settings: Any, args: argparse.Namespace) -> int:
     )
 
 
+def _staff_passkey_enrolment(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        out = admin_commands.staff_passkey_enrolment(pool, settings, operator=UUID(args.operator),
+                                                     staff_user=UUID(args.staff_user),
+                                                     recovery_ticket=args.recovery_ticket)  # fmt: skip
+    finally:
+        pool.close()
+    return _out(out)
+
+
+def _staff_passkey_enrolment_revoke(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        out = admin_commands.revoke_staff_passkey_enrolment(pool, settings, operator=UUID(args.operator),
+                                                            staff_user=UUID(args.staff_user))  # fmt: skip
+    finally:
+        pool.close()
+    return _out(out)
+
+
+def _reassign_email(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        out = admin_commands.reassign_email(pool, settings, operator=UUID(args.operator), user=UUID(args.user),
+                                            new_email=args.new_email, ticket=args.ticket)  # fmt: skip
+    finally:
+        pool.close()
+    return _out(out)
+
+
+def _reassign_email_cancel(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        out = admin_commands.cancel_email_reassignment(pool, settings, operator=UUID(args.operator),
+                                                       user=UUID(args.user))  # fmt: skip
+    finally:
+        pool.close()
+    return _out(out)
+
+
+def _seal_deposit_codes(settings: Any, args: argparse.Namespace) -> int:
+    """SEC-DC2 migration path (M1.5 contracts §5.4): one transaction per batch until a batch seals nothing."""
+    sealer = sealing.from_settings(settings)
+    if sealer is None:
+        raise ConfigError("missing configuration: YAPBET_DEPOSIT_CODE_KEY_FILE")
+    pool = _app_pool(settings)
+    total = batches = 0
+    try:
+        while True:
+            with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+                sealed = sealing.seal_plaintext_codes(tx, sealer, limit=args.batch)
+            if sealed == 0:
+                break
+            total, batches = total + sealed, batches + 1
+        with pool.connection() as conn:
+            row = conn.execute("SELECT count(*) FROM deposit_code WHERE code IS NOT NULL").fetchone()
+            remaining = 0 if row is None else int(row[0])
+    finally:
+        pool.close()
+    return _out({"sealed": total, "batches": batches, "plaintext_remaining": remaining})
+
+
 COMMANDS = {
     "bootstrap-ledger": (_bootstrap_ledger, ("app",)),
     "register-network": (_register_network, ("migrate",)),
@@ -234,6 +313,11 @@ COMMANDS = {
     "publish-grant-policy": (_publish_grant_policy, ("app",)),
     "create-staff": (_create_staff, ("app",)),
     "restore-obligations": (_restore_obligations, ("app",)),
+    "staff-passkey-enrolment": (_staff_passkey_enrolment, ("app",)),
+    "staff-passkey-enrolment-revoke": (_staff_passkey_enrolment_revoke, ("app",)),
+    "reassign-email": (_reassign_email, ("app",)),
+    "reassign-email-cancel": (_reassign_email_cancel, ("app",)),
+    "seal-deposit-codes": (_seal_deposit_codes, ("app",)),
 }
 
 
@@ -285,7 +369,29 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--granted-by", help="user id of an active OPERATOR (omit only for the first operator)")
     o = sub.add_parser("restore-obligations")
     o.add_argument("--input", required=True, help="the JSON file written by yapbet-gateway restore-export")
+    _m15_parsers(sub)
     return p
+
+
+def _m15_parsers(sub: Any) -> None:
+    """The M1.5 account and wallet procedures (module docstring)."""
+    pe = sub.add_parser("staff-passkey-enrolment")
+    pe.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    pe.add_argument("--staff-user", required=True, help="user id of the staff account that enrols a passkey")
+    pe.add_argument("--recovery-ticket", help="recovery of a staff account that already holds a passkey (audited)")
+    pr = sub.add_parser("staff-passkey-enrolment-revoke")
+    pr.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    pr.add_argument("--staff-user", required=True)
+    re_ = sub.add_parser("reassign-email")
+    re_.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    re_.add_argument("--user", required=True, help="user id of the member account")
+    re_.add_argument("--new-email", required=True, help="the address the person wrote from (SEC-R3)")
+    re_.add_argument("--ticket", required=True, help="support ticket reference (audited as the case id)")
+    rc = sub.add_parser("reassign-email-cancel")
+    rc.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    rc.add_argument("--user", required=True, help="user id of the member account")
+    sd = sub.add_parser("seal-deposit-codes")
+    sd.add_argument("--batch", type=int, default=1000, help="codes per transaction")
 
 
 def main(argv: list[str] | None = None) -> int:

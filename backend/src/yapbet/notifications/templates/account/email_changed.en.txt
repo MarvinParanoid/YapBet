@@ -1,0 +1,4 @@
+Subject: Your YapBet email address was changed
+
+The sign-in address of your YapBet account was changed to ${new_email_hint}. Withdrawals are on hold for 24 hours.
+If this was not you, contact the operator at once.

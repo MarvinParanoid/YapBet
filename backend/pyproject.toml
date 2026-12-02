@@ -15,6 +15,7 @@ dependencies = [
   "cryptography==50.0.2",  # Ed25519 application log signing only (yapbet.evidence.log_signing; M1.3 contracts §5)
   "yapbet-canonical",    # libs/canonical (path source below): JCS and tagged hashes (M1.2 contract §9)
   "webauthn==3.0.1",     # py_webauthn (SEC-PK1 ≥ 3.0, SEC-AU6): passkey ceremonies, login only (SEC-PK7); M1.5 foundation
+  "cbor2==6.3.0",        # py_webauthn's CBOR decoder, pinned explicitly (SEC-AU6); the application never imports it
 ]
 
 [project.scripts]
@@ -25,7 +26,6 @@ yapbet-admin = "yapbet.cli.admin:main"
 
 [dependency-groups]
 dev = [
-  "cbor2==6.3.0",
   "httpx==0.29.0",
   "import-linter==2.17",
   "jsonschema==4.25.1",

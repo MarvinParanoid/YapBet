@@ -1,0 +1,4 @@
+Subject: A passkey was added to your YapBet account
+
+A passkey named "${name}" was added to your YapBet account. Passkeys only sign you in to YapBet; they never sign YapChain transactions.
+If this was not you, remove it in your account settings and sign out everywhere.

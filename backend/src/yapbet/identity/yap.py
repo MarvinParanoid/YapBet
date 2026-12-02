@@ -6,23 +6,34 @@ PRV-T5, SEC-DC3). The module is named after the asset because no backend module 
 * History: one row per posting that moved the member's account, newest first, ``available_after`` the running
   balance of the account after that posting; ``reason`` maps the posting kind (accounting §4.2).
 * Deposit instructions: the member's active deposit code (created lazily, ``transfers.deposits.codes.ensure_code``),
-  the active hot reserve address and the network identity. The code is shown only here (SEC-DC3).
+  the active hot reserve address and the network identity. The code is shown only here and in the answer of
+  ``rotateDepositCode`` (SEC-DC3); it is stored sealed and decrypted for its owner only (SEC-DC2, M1.5).
+* Chain status (``getChainStatus``, REQ-N11/N12): from the watcher cursor of the own node, the freeze flags and the
+  gateway's intent states — never from a third-party node.
+* Account receipts (``listMyAccountReceipts``): the caller's signed receipts, newest first.
+
+Owner: stream C (M1.5 integration contracts §2.1).
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from yapbet.db.tx import Tx
 from yapbet.errors import TransientError
+from yapbet.evidence import account_receipts
 from yapbet.identity.users import ts
 from yapbet.ledger.accounts import member_balances
 from yapbet.transfers.deposits import codes
+from yapbet.transfers.deposits.sealing import DepositCodeSealer
 
 MIN_DEPOSIT_YIP = 10_000  # DEP-3: smaller deposits are credited with a warning
 CHAIN_DELAY_AFTER = timedelta(minutes=10)
+CHAIN_STALL_AFTER = timedelta(minutes=15)  # REQ-N12: no new block for more than 15 minutes
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_SUBJECT = {"DEPOSIT": "DEPOSIT", "GRANT": "WELCOME_GRANT", "WITHDRAWAL": "WITHDRAWAL"}
 
 _REASON = {
     "DEPOSIT_CREDIT": "DEPOSIT",
@@ -122,13 +133,18 @@ def history(db: Any, user_id: UUID, *, limit: int,
     return out, (None if last is None else [last[2].isoformat(), str(last[0])])
 
 
-def deposit_instructions(tx: Tx, user_id: UUID) -> dict[str, Any]:
-    """``getDepositInstructions``: creates the member's deposit code on first use (contracts §3.1)."""
+def _network(tx: Tx) -> tuple[dict[str, Any], str, int]:
     net = tx.execute("SELECT chain_id, address_hrp, genesis_hash, min_fee FROM chain_network").fetchone()
     hot = tx.execute("SELECT address FROM reserve_address WHERE role = 'HOT' AND retired_at IS NULL").fetchone()
     if net is None or hot is None:
         raise TransientError("the chain network or the hot reserve address is not configured")
-    code = codes.ensure_code(tx, user_id)
+    network = {"chain_id": net[0], "address_hrp": net[1], "genesis_hash": bytes(net[2]).hex(), "testnet": True}
+    return network, str(hot[0]), int(net[3])
+
+
+def _instructions(tx: Tx, user_id: UUID, code: codes.DepositCode) -> dict[str, Any]:
+    network, hot, min_fee = _network(tx)
+    assert code.code is not None
     previous = tx.execute(
         """SELECT max(revoked_at) FROM deposit_code WHERE user_id = %s AND revoked_at IS NOT NULL
               AND revoked_at > yb_now() - %s""",
@@ -136,19 +152,96 @@ def deposit_instructions(tx: Tx, user_id: UUID) -> dict[str, Any]:
     ).fetchone()
     prev_until: datetime | None = None if previous is None or previous[0] is None else previous[0] + codes.REVOKED_GRACE
     return {
-        "network": {
-            "chain_id": net[0],
-            "address_hrp": net[1],
-            "genesis_hash": bytes(net[2]).hex(),
-            "testnet": True,
-        },
-        "reserve_address": hot[0],
+        "network": network,
+        "reserve_address": hot,
         "deposit_code": code.code,
         "code_created_at": ts(code.created_at),
         "previous_code_valid_until": None if prev_until is None else ts(prev_until),
         "min_deposit": str(MIN_DEPOSIT_YIP),
-        "network_fee": str(int(net[3])),
-        "cli_example": (f"yap network transfer --from KEY --to {hot[0]} --amount 10YAP --memo {code.code} --wait")[
-            :300
-        ],
+        "network_fee": str(min_fee),
+        "cli_example": (f"yap network transfer --from KEY --to {hot} --amount 10YAP --memo {code.code} --wait")[:300],
     }
+
+
+def deposit_instructions(tx: Tx, user_id: UUID, *, sealer: DepositCodeSealer | None) -> dict[str, Any]:
+    """``getDepositInstructions``: creates the member's (sealed) deposit code on first use (contracts §3.1)."""
+    _network(tx)  # configuration first: no code is issued for a deployment without a chain
+    return _instructions(tx, user_id, codes.ensure_code(tx, user_id, sealer=sealer))
+
+
+def rotate_deposit_code(tx: Tx, user_id: UUID, *, sealer: DepositCodeSealer | None) -> dict[str, Any]:
+    """``rotateDepositCode`` (DEP-5, SEC-DC4): a new random code at once; the previous one stays attributed to the
+    caller for 30 days. Returns the new deposit instructions."""
+    _network(tx)
+    return _instructions(tx, user_id, codes.rotate_code(tx, user_id, sealer=sealer))
+
+
+def chain_status(db: Any) -> dict[str, Any]:
+    """``ChainStatus`` (REQ-N11, REQ-N12) from YapBet's own-node facts: the watcher cursor (``chain_network``), the
+    withdrawal freeze and the gateway's intents. ``node_reachable`` means the watcher advanced within the delay window
+    (the API never calls a node itself)."""
+    row = db.execute(
+        """SELECT n.chain_id, n.address_hrp, n.genesis_hash, n.cursor_height, n.cursor_updated_at,
+                  (SELECT max(t.block_time_ms) FROM chain_tx t WHERE t.height = n.cursor_height),
+                  n.cursor_updated_at IS NOT NULL AND n.cursor_updated_at >= yb_now() - %s,
+                  n.cursor_updated_at IS NULL OR n.cursor_updated_at < yb_now() - %s,
+                  yb_now()
+             FROM chain_network n""",
+        (CHAIN_DELAY_AFTER, CHAIN_STALL_AFTER),
+    ).fetchone()
+    if row is None:
+        raise TransientError("the chain network is not configured")
+    flag = db.execute("SELECT cause FROM system_flag WHERE name = 'withdrawals_frozen' AND active").fetchone()
+    halted = db.execute("SELECT EXISTS (SELECT 1 FROM chain_intent WHERE status = 'HALTED')").fetchone()
+    reason: str | None = None
+    if flag is not None:
+        if flag[0] == "MANUAL":
+            reason = "OPERATOR_PAUSE"
+        elif halted is not None and halted[0]:
+            reason = "SIGNING_HALTED"
+        else:
+            reason = "RECONCILIATION_FAILED"
+    reachable, stalled = bool(row[6]), bool(row[7])
+    return {
+        "network": {"chain_id": row[0], "address_hrp": row[1], "genesis_hash": bytes(row[2]).hex(), "testnet": True},
+        "node_reachable": reachable,
+        "last_block_height": None if row[4] is None else int(row[3]),
+        "last_block_time": None if row[5] is None else ts(_EPOCH + timedelta(milliseconds=int(row[5]))),
+        "stalled": stalled,
+        "deposits_delayed": not reachable,
+        "withdrawals": {"paused": flag is not None, "reason": reason, "queued": stalled},
+        "checked_at": ts(row[8]),
+    }
+
+
+def receipt_view(r: account_receipts.AccountReceipt) -> dict[str, Any]:
+    env = r.envelope
+    return {
+        "receipt_id": str(r.receipt_id),
+        "type": r.receipt_type,
+        "subject": {"type": _SUBJECT[r.receipt_type], "id": str(r.source_id)},
+        "issued_at": env["record"]["issued_at"],
+        "record": env["record"],
+        "signature": env["signature"],
+        "key_id": env["key_id"],
+    }
+
+
+def receipts(db: Any, user_id: UUID, *, kind: str | None, limit: int,
+             after: list[str] | None) -> tuple[list[dict[str, Any]], list[str] | None]:  # fmt: skip
+    """``listMyAccountReceipts``: the caller's receipts, newest first; keyset ``(created_at, id)``."""
+    a_time, a_id = (after[0], after[1]) if after else ("infinity", "ffffffff-ffff-ffff-ffff-ffffffffffff")
+    rows = db.execute(
+        """SELECT id, created_at FROM account_receipt
+            WHERE user_id = %s AND (%s::text IS NULL OR receipt_type = %s)
+              AND (created_at, id) < (%s::timestamptz, %s::uuid)
+            ORDER BY created_at DESC, id DESC LIMIT %s""",
+        (user_id, kind, kind, a_time, a_id, limit + 1),
+    ).fetchall()
+    out = []
+    for rid, _ in rows[:limit]:
+        found = account_receipts.get(db, user_id=user_id, receipt_id=UUID(str(rid)))
+        assert found is not None
+        out.append(receipt_view(found))
+    last = rows[limit - 1] if len(rows) > limit else None
+    return out, (None if last is None else [last[1].isoformat(), str(last[0])])

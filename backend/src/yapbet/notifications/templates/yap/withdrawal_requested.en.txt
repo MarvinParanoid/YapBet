@@ -1,0 +1,5 @@
+Subject: A withdrawal was requested from your YapBet account
+
+A withdrawal of ${amount_display} YAP was requested from your YapBet account.
+The recipient gets ${net_display} YAP at ${address_short}.
+Not you? Revoke the address in your wallet settings and contact the operator.

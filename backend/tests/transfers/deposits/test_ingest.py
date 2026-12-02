@@ -24,7 +24,7 @@ def test_deposit_with_code_is_credited_exactly_once(world: World) -> None:
     tx = world.arrive(25_000_000, memo=world.code(alice).encode())
     assert world.ingest().outcomes == {"CREDITED": 1}
     assert world.ingest().outcomes == {}  # a second pass finds nothing to do
-    assert ingest_one(world.pool, tx, FUNDING, strict_lock_order=True) is Outcome.ALREADY
+    assert ingest_one(world.pool, tx, FUNDING, strict_lock_order=True, sealer=world.sealer) is Outcome.ALREADY
     dep = world.deposit(tx)
     assert dep is not None and dep[1:4] == ("CREDITED", "MEMBER", alice) and dep[4] is not None
     assert world.postings(tx) == [("DEPOSIT_CREDIT", naming.deposit_arrival(tx))]
@@ -54,7 +54,7 @@ def test_two_ingestion_workers_credit_once(world: World) -> None:
     def worker() -> None:
         barrier.wait()
         try:
-            outcomes.append(ingest_one(world.pool, tx, FUNDING, strict_lock_order=True))
+            outcomes.append(ingest_one(world.pool, tx, FUNDING, strict_lock_order=True, sealer=world.sealer))
         except BaseException as e:  # pragma: no cover - reported below
             errors.append(e)
 
@@ -133,14 +133,17 @@ def test_rotated_code_is_attributed_for_thirty_days(world: World) -> None:
     alice = world.user()
     old = world.code(alice)
     with world.tx() as tx:
-        new = codes.rotate_code(tx, alice).code
+        new = codes.rotate_code(tx, alice, sealer=world.sealer).code
     assert new != old
     t1 = world.arrive(1_000_000, memo=old.encode())
     t2 = world.arrive(2_000_000, memo=new.encode())
     world.ingest()
     assert world.deposit(t1)[1] == "CREDITED" and world.deposit(t2)[1] == "CREDITED"  # type: ignore[index]
     with world.tx() as tx:  # the old code was revoked 31 days ago
-        tx.execute("UPDATE deposit_code SET revoked_at = now() - %s WHERE code = %s", (timedelta(days=31), old))
+        tx.execute(
+            "UPDATE deposit_code SET revoked_at = now() - %s WHERE user_id = %s AND revoked_at IS NOT NULL",
+            (timedelta(days=31), alice),
+        )  # fmt: skip (codes are sealed: no plaintext column to match)
     t3 = world.arrive(3_000_000, memo=old.encode())
     world.ingest()
     assert world.deposit(t3)[1] == "SUSPENSE"  # type: ignore[index]
@@ -198,9 +201,9 @@ def test_outbound_and_internal_transactions_are_not_deposits(world: World) -> No
 
     out = f.record_chain_tx(world.owner, sender=world.reserve.hot, recipient=f.tyap_address(), amount=5)
     internal = f.record_chain_tx(world.owner, sender=world.reserve.hot, recipient=world.reserve.cold, amount=5)
-    assert ingest_one(world.pool, out, FUNDING, strict_lock_order=True) is Outcome.NOT_INBOUND
-    assert ingest_one(world.pool, internal, FUNDING, strict_lock_order=True) is Outcome.NOT_INBOUND
-    assert run_once(world.pool, FUNDING, strict_lock_order=True).outcomes == {}
+    assert ingest_one(world.pool, out, FUNDING, strict_lock_order=True, sealer=world.sealer) is Outcome.NOT_INBOUND
+    assert ingest_one(world.pool, internal, FUNDING, strict_lock_order=True, sealer=world.sealer) is Outcome.NOT_INBOUND
+    assert run_once(world.pool, FUNDING, strict_lock_order=True, sealer=world.sealer).outcomes == {}
     world.check_invariants = False  # two executed reserve transactions without their (stream B) postings: Q15/Q18
 
 

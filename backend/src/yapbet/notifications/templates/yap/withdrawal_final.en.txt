@@ -1,0 +1,4 @@
+Subject: Your withdrawal is complete
+
+Your withdrawal of ${amount_display} YAP to ${address_short} is final on YapChain; the recipient got ${net_display} YAP.
+A cancellation requested too late: ${cancel_too_late}.

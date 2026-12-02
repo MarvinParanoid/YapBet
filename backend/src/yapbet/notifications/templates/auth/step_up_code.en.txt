@@ -1,0 +1,7 @@
+Subject: Your YapBet confirmation code
+
+Use this code to confirm a sensitive action in YapBet:
+
+    ${code_display}
+
+It works once and expires at ${expires_at} (UTC). If you did not start such an action, sign out everywhere in your account settings.

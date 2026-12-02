@@ -133,6 +133,7 @@ class Settings:
     failpoints: str
     chain_poll_seconds: float = 5.0
     invariant_interval_seconds: float = 3600.0
+    signed_heads_interval_seconds: float = 86400.0  # M1.5: the daily J4 signed-heads job (evidence.heads_job)
     withdrawal_auto_approve: bool = True
     funding_addresses: tuple[str, ...] = ()
     grant_funding_memo: str = ""
@@ -459,6 +460,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         failpoints=failpoints,
         chain_poll_seconds=_number(env, "YAPBET_CHAIN_POLL_SECONDS", 5, minimum=0.05),
         invariant_interval_seconds=_number(env, "YAPBET_INVARIANT_INTERVAL_SECONDS", 3600, minimum=1),
+        signed_heads_interval_seconds=_number(env, "YAPBET_SIGNED_HEADS_INTERVAL_SECONDS", 86400, minimum=1),
         withdrawal_auto_approve=auto_approve == "true",
         funding_addresses=funding_addresses,
         grant_funding_memo=memos["GRANT_FUNDING_MEMO"],

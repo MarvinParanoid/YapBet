@@ -21,6 +21,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from yapbet_canonical import canonicalize_request_body, tagged_hash
 
+from yapbet.audit import context as request_context
 from yapbet.db.tx import LockLevel, Tx
 
 TAG = "YAPBET/v1/audit-entry"
@@ -98,9 +99,26 @@ def append(
     reason: str | None = None,
     case_id: str | None = None,
     details: dict[str, Any] | None = None,
+    ip_hash: bytes | None = None,
+    user_agent_summary: str | None = None,
 ) -> int:
-    """Append one event in the caller's transaction; returns its ``seq``."""
+    """Append one event in the caller's transaction; returns its ``seq``.
+
+    M1.5 (SEC-AL1, gap K3; stream A's granted additive edit): the request context — ``request_id``, ``ip_hash``
+    (128-bit HMAC under the monthly ``k_ip``, ``identity.ip_hashing``) and ``user_agent_summary`` (browser and OS
+    family, ≤ 100 characters) — is recorded when the caller passes it, or else (M1.5 integration CR-C5) taken from
+    the request context the API bound for this request (``audit.context``). Absent values stay ``null`` in the
+    hashed record, so the hashes of existing rows are unchanged."""
     details = details or {}
+    if request_id is None and ip_hash is None and user_agent_summary is None:
+        bound = request_context.bound()  # M1.5 CR-C5: the API request's context unless the caller passed its own
+        if bound is not None:
+            kw = bound.audit(tx)
+            request_id, ip_hash, user_agent_summary = kw["request_id"], kw["ip_hash"], kw["user_agent_summary"]
+    if ip_hash is not None and len(ip_hash) != 16:
+        raise ValueError("ip_hash is 128 bits")
+    if user_agent_summary is not None:
+        user_agent_summary = user_agent_summary[:100]
     _check_profile(details)
     tx.lock(LockLevel.AUDIT_CHAIN, "SELECT pg_advisory_xact_lock(hashtextextended('yapbet:audit_chain', 0))")
     last = tx.execute("SELECT seq, entry_hash FROM audit_event ORDER BY seq DESC LIMIT 1").fetchone()
@@ -117,8 +135,8 @@ def append(
         "target_id": target_id,
         "community_id": community_id,
         "request_id": request_id,
-        "ip_hash": None,  # M1.1 records no IP hashes (no ip_hash_key yet)
-        "user_agent_summary": None,
+        "ip_hash": ip_hash,
+        "user_agent_summary": user_agent_summary,
         "reason": reason,
         "case_id": case_id,
         "details": details,

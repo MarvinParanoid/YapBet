@@ -18,6 +18,11 @@ ingestion (accounting §9.5: it only adds backed YAP and is needed to reach a ``
 
 Return finalisation (``DEPOSIT_RETURN`` at the obligation's ``FINAL`` intent) lives in :mod:`.suspense` and runs in
 the same pass (:func:`run_once`).
+
+M1.5 (stream C): memos are matched against the **sealed** deposit codes (``sealer``, SEC-DC2; the worker passes
+``sealing.from_settings``), a member credit issues the signed ``yapbet.deposit-receipt/1`` in the crediting
+transaction (``receipts``, canonical formats §5.11), and an address verified by the credit is announced to its owner
+(SEC-W3) and audited (SEC-AL2). Codes never reach a log line: only the transaction id and the outcome are logged.
 """
 
 from __future__ import annotations
@@ -33,14 +38,19 @@ from psycopg import Cursor
 from psycopg.rows import TupleRow
 from psycopg_pool import ConnectionPool
 
+from yapbet.audit import events as audit
 from yapbet.db.errors import translate_db_errors
 from yapbet.db.tx import LockLevel, Tx, transaction
 from yapbet.ledger import boundary, naming
 from yapbet.ledger.contracts import AccountKind, DepositStatus, PostingKind
 from yapbet.ledger.posting import Entry, create_account, ensure_singleton_accounts, lock_accounts, post
 from yapbet.logging import log_event
+from yapbet.transfers import notices
+from yapbet.transfers import receipts as account_receipts
 from yapbet.transfers.deposits import codes
 from yapbet.transfers.deposits.attribution import Arrival, Candidate, Decision, FundingConfig, decide
+from yapbet.transfers.deposits.sealing import DepositCodeSealer
+from yapbet.transfers.receipts import ReceiptIssuer
 from yapbet.transfers.withdrawals import service as withdrawals
 
 logger = logging.getLogger(__name__)
@@ -106,9 +116,9 @@ def pending_arrivals(db: Executor, *, limit: int = 500) -> list[bytes]:
     return [bytes(r[0]) for r in rows]
 
 
-def _candidates(tx: Tx, t: ChainTx) -> tuple[Candidate | None, Candidate | None]:
+def _candidates(tx: Tx, t: ChainTx, sealer: DepositCodeSealer | None) -> tuple[Candidate | None, Candidate | None]:
     by_code: Candidate | None = None
-    found = codes.resolve(tx, t.memo, at=t.observed_at)
+    found = codes.resolve(tx, t.memo, at=t.observed_at, sealer=sealer)
     if found is not None:
         st = tx.execute("SELECT status FROM app_user WHERE id = %s", (found.user_id,)).fetchone()
         assert st is not None
@@ -122,10 +132,10 @@ def _candidates(tx: Tx, t: ChainTx) -> tuple[Candidate | None, Candidate | None]
     return by_code, by_address
 
 
-def decide_for(tx: Tx, t: ChainTx, funding: FundingConfig) -> Decision:
+def decide_for(tx: Tx, t: ChainTx, funding: FundingConfig, sealer: DepositCodeSealer | None = None) -> Decision:
     role_row = tx.execute("SELECT role FROM reserve_address WHERE address = %s", (t.recipient,)).fetchone()
     assert role_row is not None
-    by_code, by_address = _candidates(tx, t)
+    by_code, by_address = _candidates(tx, t, sealer)
     return decide(
         sender=t.sender,
         recipient_role=str(role_row[0]),
@@ -181,7 +191,8 @@ def _status_for(d: Decision) -> DepositStatus:
     return DepositStatus.SUSPENSE if d.arrival is Arrival.SUSPENSE else DepositStatus.CREDITED
 
 
-def ingest_arrival(tx: Tx, yap_tx_id: bytes, funding: FundingConfig) -> Outcome:
+def ingest_arrival(tx: Tx, yap_tx_id: bytes, funding: FundingConfig, *, sealer: DepositCodeSealer | None = None,
+                   receipts: ReceiptIssuer | None = None) -> Outcome:  # fmt: skip
     """Apply one inbound ``chain_tx`` in the caller's transaction (idempotent)."""
     r = tx.execute(
         """SELECT t.yap_tx_id, t.height, t.tx_index, t.sender, t.recipient, t.amount, t.fee, t.nonce, t.memo,
@@ -199,7 +210,7 @@ def ingest_arrival(tx: Tx, yap_tx_id: bytes, funding: FundingConfig) -> Outcome:
     existing = tx.execute("SELECT id, status FROM deposit WHERE yap_tx_id = %s", (t.yap_tx_id,)).fetchone()
     if existing is not None and existing[1] != DepositStatus.SEEN:
         return Outcome.ALREADY
-    decision = decide_for(tx, t, funding)
+    decision = decide_for(tx, t, funding, sealer)
     if decision.is_member_credit:
         assert decision.user_id is not None
         create_account(tx, AccountKind.MEMBER, decision.user_id)
@@ -252,11 +263,23 @@ def ingest_arrival(tx: Tx, yap_tx_id: bytes, funding: FundingConfig) -> Outcome:
             ),
         )
     _post_arrival(tx, t, deposit_id, decision)
+    if decision.is_member_credit:
+        account_receipts.deposit_credited(
+            tx, receipts, deposit_id,
+            attribution="DEPOSIT_CODE" if decision.arrival is Arrival.MEMBER_BY_CODE else "VERIFIED_ADDRESS",
+        )  # fmt: skip
     if decision.arrival is Arrival.MEMBER_BY_CODE:
         assert decision.user_id is not None
         verified = withdrawals.verify_address_by_deposit(
             tx, user_id=decision.user_id, sender=t.sender, yap_tx_id=t.yap_tx_id
         )
+        for address_id in verified:
+            audit.append(tx, actor_kind="SYSTEM", action="WITHDRAWAL_ADDRESS_VERIFIED", actor_id=None,
+                         target_type="withdrawal_address", target_id=address_id,
+                         details={"deposit_id": str(deposit_id)})  # fmt: skip
+            notices.notify(tx, decision.user_id, "wallet_address_verified",
+                           {"address_id": str(address_id), "address_short": notices.short_address(t.sender)},
+                           dedupe_key=f"address:{address_id}:verified")  # fmt: skip
         if verified:
             log_event(logger, logging.INFO, "withdrawal_address.verified_by_deposit", tx_id=hexid)
     outcome = {
@@ -269,14 +292,21 @@ def ingest_arrival(tx: Tx, yap_tx_id: bytes, funding: FundingConfig) -> Outcome:
     return outcome
 
 
-def ingest_one(pool: ConnectionPool, yap_tx_id: bytes, funding: FundingConfig, *, strict_lock_order: bool) -> Outcome:
+def ingest_one(pool: ConnectionPool, yap_tx_id: bytes, funding: FundingConfig, *, strict_lock_order: bool,
+               sealer: DepositCodeSealer | None = None, receipts: ReceiptIssuer | None = None) -> Outcome:  # fmt: skip
     """One inbound transaction in its own database transaction (commit included in the error translation)."""
     with translate_db_errors(), transaction(pool, strict_lock_order=strict_lock_order) as tx:
-        return ingest_arrival(tx, yap_tx_id, funding)
+        return ingest_arrival(tx, yap_tx_id, funding, sealer=sealer, receipts=receipts)
 
 
 def run_once(
-    pool: ConnectionPool, funding: FundingConfig, *, strict_lock_order: bool, limit: int = 500
+    pool: ConnectionPool,
+    funding: FundingConfig,
+    *,
+    strict_lock_order: bool,
+    limit: int = 500,
+    sealer: DepositCodeSealer | None = None,
+    receipts: ReceiptIssuer | None = None,
 ) -> IngestReport:
     """One ``chain_ingest`` pass of stream C: arrivals in block order, then return finalisation and the completion
     of return cancellations whose obligation became ``PROVEN_NOT_EXECUTED``."""
@@ -287,7 +317,8 @@ def run_once(
         todo = pending_arrivals(conn, limit=limit)
         conn.rollback()
     for yap_tx_id in todo:
-        report.add(ingest_one(pool, yap_tx_id, funding, strict_lock_order=strict_lock_order))
+        report.add(ingest_one(pool, yap_tx_id, funding, strict_lock_order=strict_lock_order, sealer=sealer,
+                              receipts=receipts))  # fmt: skip
     report.returns_finalised = suspense.finalise_returns(pool, strict_lock_order=strict_lock_order)
     report.cancellations_completed = suspense.complete_return_cancellations(pool, strict_lock_order=strict_lock_order)
     return report

@@ -119,7 +119,7 @@ def test_review_list_approval_and_worker_approval_after_cooling_off(world: World
     data = r.json()["data"]
     assert UUID(data["audit_event_id"]) and data["withdrawal"]["delay"] is None
     assert world.scalar("SELECT review_decision FROM withdrawal WHERE id = %s", (wid,)) == "APPROVED"
-    assert world.scalar("SELECT reason FROM audit_event WHERE action = 'WITHDRAWAL_REVIEW_APPROVED'") == (
+    assert world.scalar("SELECT reason FROM audit_event WHERE action = 'STAFF_WITHDRAWAL_APPROVED'") == (
         "known member, first withdrawal"
     )
     replay = op.post(url, {"reason": "known member, first withdrawal"}, key=key)

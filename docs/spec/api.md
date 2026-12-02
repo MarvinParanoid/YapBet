@@ -2,7 +2,7 @@
 
 Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Conventions of the YapBet HTTP API for the
 MVP on native YapChain testnet YAP ([YapChain-first architecture](../architecture/yapchain-first.md), Model A). The
-machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (165 operations, each with an
+machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (166 operations, each with an
 `x-priority`, §1.5); this document is normative for everything the
 OpenAPI document cannot express (idempotency, concurrency, privacy, precedence of errors). Where the two disagree,
 this document wins and the OpenAPI document has a bug. Names of enums and units follow the
@@ -30,7 +30,7 @@ Operations per tag:
 | Tag | Operations | Tag | Operations |
 |---|---|---|---|
 | `auth` | 19 | `leaderboards` | 3 |
-| `users` | 4 | `wallet` (new) | 15 |
+| `users` | 5 | `wallet` (new) | 15 |
 | `communities` | 5 | `reserve` (new; 3 public) | 6 |
 | `invitations` | 5 | `receipts` | 2 |
 | `members` | 9 | `verification` | 6 |
@@ -41,7 +41,7 @@ Operations per tag:
 | `resolution` | 1 | `staff` (19 + 10 wallet) | 29 |
 | `evidence` | 4 | `export` | 4 |
 | `disputes` | 5 | `account` | 4 |
-| `settlement` | 2 | **Total** | **165** |
+| `settlement` | 2 | **Total** | **166** |
 
 The `points` tag and its only operation (`listPointsHistory`, per community) are removed: YAP is one balance per
 user, so the history moved to `listYapHistory`. Scope review and priorities: §1.5.
@@ -106,7 +106,7 @@ changes the contract of another operation (the schemas already contain every fie
 | Tag | P0 | P1 | P2 |
 |---|---|---|---|
 | `auth` | `requestEmailLogin`, `consumeLoginLink`, `completeSignup`, `logout`, `getSession`, `requestStepUpCode`, `verifyStepUpCode`, `beginPasskeyRegistration`, `finishPasskeyRegistration`, `beginPasskeyAuthentication`, `finishPasskeyAuthentication` | `previewLoginLink`, `verifyLoginCode`, `logoutEverywhere`, `listSessions`, `revokeSession`, `listPasskeys`, `deletePasskey` | `renamePasskey` |
-| `users` | `getMe` | `updateMe`, `requestEmailChange`, `confirmEmailChange` | — |
+| `users` | `getMe` | `updateMe`, `requestEmailChange`, `confirmEmailChange`, `cancelEmailChange` | — |
 | `communities` | `createCommunity`, `listMyCommunities`, `getCommunity` | `updateCommunity`, `closeCommunity` | — |
 | `invitations` | `createInvitation`, `getInvitationPreview`, `acceptInvitation` | `listInvitations`, `revokeInvitation` | — |
 | `members` | `listMembers` | `getMemberProfile`, `changeMemberRole`, `removeMember`, `leaveCommunity`, `transferOwnership`, `getChallengePreferences`, `updateChallengePreferences` | `liftMemberRemoval` |
@@ -131,14 +131,14 @@ changes the contract of another operation (the schemas already contain every fie
 | `export` | — | `requestDataExport`, `listExports`, `getExport`, `downloadExport` | — |
 | `account` | — | `requestAccountDeletion`, `getAccountDeletion`, `updateAccountDeletion`, `cancelAccountDeletion` | — |
 
-Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections):
+Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166):
 
 | Change | Operations | Justification |
 |---|---|---|
 | Removed | `listPointsHistory` | per-community points history; replaced by the global `listYapHistory` (REQ-C4: one YAP balance per user) |
 | Removed fields | `CommunityPolicy.allowance`, `CreateCommunityRequest.allowance`, `InvitationPreview.allowance`, `MembershipCreated.allowance_granted`, `MyMembership.balance`, `MemberProfile.private.balance` | no allowance in the YAP MVP (REQ-B2, REQ-C4); balances are per user and only in `getYapBalance` (PRV-T5) |
 | Deferred to P2 | `renamePasskey`, `editComment`, `liftMemberRemoval`, `staffLiftRemoval`, `staffTransferOwnership` | conveniences; without them a removal stays in force (safe direction), a comment can still be deleted and re-posted, a passkey can be deleted and re-registered, and ownership passes automatically on deletion (PRV-DL3) |
-| Kept although rarely used | `previewLoginLink`, `listSessions`, `revokeSession`, `logoutEverywhere`, `deletePasskey`, `requestEmailChange`/`confirmEmailChange`, export, deletion, reports, `staffRevealIdentity`, `staffListAuditEvents` | security or privacy controls (SEC-L9, SEC-SE*, PRV-X*, PRV-DL*, SEC-MO*, PRV-M2) — never deferred beyond P1 |
+| Kept although rarely used | `previewLoginLink`, `listSessions`, `revokeSession`, `logoutEverywhere`, `deletePasskey`, `requestEmailChange`/`confirmEmailChange`/`cancelEmailChange`, export, deletion, reports, `staffRevealIdentity`, `staffListAuditEvents` | security or privacy controls (SEC-L9, SEC-SE*, PRV-X*, PRV-DL*, SEC-MO*, PRV-M2) — never deferred beyond P1 |
 | Not merged | `getLatestSignedHead` / `listSignedHeads`, `getLatestReserveReport` / `listReserveReports` | the "latest" reads are P0 and cheap to cache; history reads are P1 |
 | New (29) | wallet 15 (incl. `listMyAccountReceipts`), reserve 3, verification 1 (`getPublishedAddresses`), staff wallet 10 (§1.1) | YapChain-first: deposits, withdrawals, addresses, grant, account receipts, reserve reports, signed address publication, chain status, staff review, suspense, reconciliation, freeze |
 | Added by the M0.5.1 corrections (4) | `updateAccountDeletion` (account); `getPublicReserveStatus`, `listPublicReserveReports`, `getLatestPublicReserveReport` (reserve, public) | account closing chooses what happens to the remainder instead of forfeiting by default (API-D20); public reserve transparency without login (API-D13). Removed with them: the request field `forfeit_remaining_yap` and the error code `BALANCE_NOT_EMPTY` |
@@ -220,26 +220,27 @@ anything. "Operations" = number of operations whose contract lists the code.
 
 | Code | HTTP | Retryable | Meaning | Operations |
 |---|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 157 |
+| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 158 |
 | `INVALID_CURSOR` | 400 | no | Cursor is malformed, expired or belongs to another query or user. | 33 |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 71 |
 | `TOKEN_INVALID` | 400 | no | One-time token, code or signup ticket is unknown, expired or already used. | 6 |
 | `PASSKEY_VERIFICATION_FAILED` | 400 | no | WebAuthn ceremony failed verification or expired. | 2 |
-| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 154 |
+| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 155 |
 | `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 28 |
-| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 89 |
+| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 90 |
 | `STEP_UP_REQUIRED` | 403 | no | The action needs recent authentication (SEC-UP1–UP3); run a step-up and retry with the same `Idempotency-Key`. | 40 |
+| `STAFF_ENROLMENT_CODE_INVALID` | 403 | no | Staff passkey registration without a valid operator-issued enrolment code (`X-Staff-Enrolment-Code` missing, wrong, expired, used, revoked or superseded; M1.5 DEC-4). | 1 |
 | `REMOVED_FROM_COMMUNITY` | 403 | no | The caller was removed from this community and the removal has not been lifted (SEC-I6). | 1 |
 | `CREATION_RESTRICTED` | 403 | no | Market and challenge creation is paused for the caller after repeated rejected submissions (SEC-MA1). | 2 |
-| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 89 |
-| `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 116 |
+| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 90 |
+| `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 117 |
 | `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 9 |
 | `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
-| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 116 |
+| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 117 |
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
-| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 54 |
+| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 55 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
 | `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at`; the proposal may have been settled by this very request. | 3 |
 | `TERMS_CHANGED` | 409 | no | Echoed terms (challenge terms version and `A`, or house-rules version) differ from the current ones; `current_terms` included. | 2 |
@@ -259,8 +260,8 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `CONTENT_REMOVED` | 410 | no | The content was removed by moderation or its author. | 2 |
 | `EXPORT_EXPIRED` | 410 | no | The export file was deleted after its retention. | 1 |
 | `VERSION_CONFLICT` | 412 | no | `If-Match` does not match the community's current version; `current_version` included. | 6 |
-| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 93 |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 93 |
+| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 95 |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 95 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 71 |
 | `OTHER_SIDE` | 422 | no | The caller already holds a position on the other side of this market. | 1 |
 | `BELOW_MIN_STAKE` | 422 | no | Stake below the market's `min_stake`; `limits` included. | 1 |
@@ -278,10 +279,10 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_BELOW_FEE` | 422 | no | `amount − fee < 1` yip; `params.fee` included. | 3 |
 | `WITHDRAWAL_LIMIT_EXCEEDED` | 422 | no | The withdrawal would exceed the caller's rolling 24 h limit (default 1 000 YAP, SEC-W6); `params.daily_limit`, `remaining`. A business limit, not `429`. | 2 |
 | `PRECONDITION_REQUIRED` | 428 | no | `If-Match` header missing. | 6 |
-| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 165 |
-| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 165 |
-| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 165 |
-| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 165 |
+| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 166 |
+| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 166 |
+| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 166 |
+| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 166 |
 | `SETTLEMENT_FROZEN` | 503 | yes | Settlement is frozen after a failed invariant check (REQ-N1); actions that would settle are refused and nothing was committed. Reads continue. | 10 |
 | `RESERVE_FROZEN` | 503 | yes | New economic exposure is frozen (`exposure_frozen`, after a reserve `SHORTFALL` or an escalated reconciliation, or a staff `EXPOSURE` freeze): new stakes, challenge creation and acceptance, and grant claims are refused, nothing committed; deposits are still credited, reads and zero-stake forecasts continue ([accounting §9.5](accounting-invariants.md#95-mismatch-freezes-and-insolvency)). Joining still works; the grant is then `REFUSED` with `PAUSED`. | 4 |
 | `WITHDRAWALS_PAUSED` | 503 | yes | Withdrawals are frozen (failed reconciliation, staff freeze or a halted gateway sender, REQ-W6, WD-5); nothing was committed; `params.reason`: `RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`. A stalled chain or a hot-reserve refill does **not** produce this code: such requests are accepted and wait. | 3 |
@@ -580,7 +581,7 @@ error:
 | 3 | contract checks (`jsonschema` 4.26.0, `PyYAML` 6.0.3) | unique `operationId`s; every session write has `Idempotency-Key` (except §5.1) and a `422`; every community-scoped path documents `404`; no `type: number`; **every money field and money parameter is a yip string** (`YipAmount` family or a container of them, by field-name rule) and no points-era schema remains; every operation has `x-priority` `P0`/`P1`/`P2`; `/staff` operations use only `staffSession` and nothing else does; `addWithdrawalAddress`, `createWithdrawal`, `requestAccountDeletion` and `updateAccountDeletion` document `STEP_UP_REQUIRED`; `/public` operations are exactly the three public reserve GETs and take no session; 78 instance cases proving that names-hidden views reject pools, counts, participant and voter lists and other members' settlement lines (and that open settlement lines name their member while the caller's own line does not); that yip strings accept `"0"` … `"18446744073709551615"` and reject 2⁶⁴, leading zeros, signs, decimals, exponents, whitespace and JSON numbers; that addresses and deposit codes have the canonical shape; that balances are global, reserve summaries carry no per-member line and no split of member liabilities, the public reserve status carries no member count and is never labelled a proof, reconciliation outcomes are `PASS`/`INCONCLUSIVE`/`SHORTFALL`/`SURPLUS`, deletion requests carry no implicit forfeiture flag, a final withdrawal while closing may be fee-free, withdrawals may be `CANCEL_PENDING_PROOF`, transaction ids are lower-case 64-hex `yap_tx_id`/`cometbft_tx_hash`, quotes are always previews and policies carry no allowance |
 
 Result on this version (M0.5.1 with the account-closing and public-reserve corrections): all three steps pass with
-**0 errors and 0 warnings**; step 3 reports 165 operations (P0 66, P1 94, P2 5) and 78 schema cases. One defect was found only by step 2
+**0 errors and 0 warnings**; step 3 reports 165 operations (P0 66, P1 94, P2 5) and 78 schema cases. After the M1.5 integration (`cancelEmailChange`): 166 operations (P0 66, P1 95, P2 5), 78 schema cases, 0 errors and 0 warnings. One defect was found only by step 2
 during authoring: YAML 1.1 parsers read an unquoted `YES`/`NO`/`OFF` as booleans; enum values `'YES'`, `'NO'`,
 `'OFF'` are therefore quoted in the document, and editors MUST keep them quoted.
 

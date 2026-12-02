@@ -9,6 +9,9 @@
 
 A crash after claiming re-sends after the lease; a crash after the sink accepted but before ``sent_at`` committed
 sends again (duplicates are possible and accepted, losses are not).
+
+Retention (privacy §5: the payload may hold names and addresses; M1.5 integration CR-A4): :func:`purge_finished`
+deletes messages sent or dead for more than 30 days, as the maintenance role.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid7
 
+from psycopg import Connection
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
@@ -133,3 +137,15 @@ def _mark_failed(pool: ConnectionPool, msg: OutboxMessage, error: str, *, perman
                 (_backoff_seconds(msg.attempts), error, msg.id),
             )
     return dead
+
+
+RETENTION_DAYS = 30  # the statement below spells it out
+
+
+def purge_finished(conn: Connection[Any]) -> int:
+    """Retention (maintenance role ``yapbet_maintenance``, which holds ``DELETE`` on ``outbox_message``): delete the
+    messages sent or dead for more than 30 days; pending ones are never touched. Returns the count (idempotent)."""
+    cur = conn.execute(
+        "DELETE FROM outbox_message WHERE coalesce(sent_at, dead_at) < yb_now() - make_interval(days => 30)"
+    )
+    return cur.rowcount

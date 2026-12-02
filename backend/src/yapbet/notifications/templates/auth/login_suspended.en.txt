@@ -1,0 +1,4 @@
+Subject: Your YapBet account is suspended
+
+Someone asked to sign in to YapBet with this address. The account is suspended, so no sign-in code was sent.
+If you think this is a mistake, reply to the operator address published on the YapBet site.

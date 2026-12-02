@@ -27,7 +27,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from yapbet.api.responses import json_response, problem_body, problem_response
 from yapbet.api.routes import ROUTERS
+from yapbet.api.routes.auth import context as request_context
 from yapbet.api.validation import field_error
+from yapbet.audit import context as audit_context
 from yapbet.config import Settings
 from yapbet.db.clock import read_now
 from yapbet.db.pool import open_pool
@@ -109,6 +111,9 @@ class RequestContextMiddleware:
         headers = Headers(scope=scope)
         request_id = accepted_request_id(headers.get("x-request-id")) or str(uuid7())
         token = request_id_var.set(request_id)
+        # SEC-AL1/K3 (M1.5 CR-C5): every audit event of this request carries its request id, hashed client IP and
+        # device label (``audit.context``), also those appended by the communities and wallet code paths
+        audit_token = audit_context.bind(request_context(Request(scope)))
         started = time.perf_counter()
         outcome: dict[str, Any] = {"status": 500, "bytes": 0, "started": False}
 
@@ -150,6 +155,7 @@ class RequestContextMiddleware:
                 duration_ms=round((time.perf_counter() - started) * 1000, 2),
                 response_bytes=outcome["bytes"],
             )
+            audit_context.reset(audit_token)
             request_id_var.reset(token)
 
 

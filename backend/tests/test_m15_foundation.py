@@ -119,6 +119,7 @@ M15_NEW: dict[str, str] = {
             "staffReinstateUser",
             "staffGetUser",
             "staffListAuditEvents",
+            "cancelEmailChange",  # M1.5 integration change request CR-A3 (SEC-R3 cancellation from any session)
         ],
         "A",
     ),
@@ -173,13 +174,13 @@ ROUTER_OWNERS: dict[str, frozenset[str]] = {
 }
 
 
-def test_the_m15_operation_list_is_the_m13_subset_plus_41_operations_of_the_openapi_document() -> None:
+def test_the_m15_operation_list_is_the_m13_subset_plus_42_operations_of_the_openapi_document() -> None:
     ops = _openapi_operations()
-    assert len(M15_NEW) == 41 and len(M15_OPERATIONS) == 90
+    assert len(M15_NEW) == 42 and len(M15_OPERATIONS) == 91
     assert not set(M15_NEW) & set(M13_OPERATIONS)
     assert sorted(set(M15_OPERATIONS) - set(ops)) == []
     assert set(M15_OPERATIONS.values()) == {"A", "B", "C", "F"}
-    assert sum(1 for op in M15_NEW.values() if op == "A") == 18
+    assert sum(1 for op in M15_NEW.values() if op == "A") == 19
     assert sum(1 for op in M15_NEW.values() if op == "B") == 11
     assert sum(1 for op in M15_NEW.values() if op == "C") == 12
 
@@ -440,8 +441,11 @@ def test_existing_plaintext_codes_migrate_to_sealed_storage_without_leaking(
     plain: dict[Any, str] = {}
     for u in users:
         with transaction(app_pool, strict_lock_order=True) as tx:
-            dc = codes.ensure_code(tx, u)  # today's (pre-switch) path writes plaintext
-            plain[dc.id] = dc.code
+            # a pre-switch (revision 0007) row: the code paths write sealed rows only since M1.5, so the legacy
+            # plaintext row is inserted directly
+            cid, code = uuid7(), codes.generate_code()
+            tx.execute("INSERT INTO deposit_code (id, user_id, code) VALUES (%s, %s, %s)", (cid, u, code))
+            plain[cid] = code
     caplog.set_level(logging.DEBUG)
     with transaction(app_pool, strict_lock_order=True) as tx:
         assert sealing.seal_plaintext_codes(tx, s, limit=2) == 2

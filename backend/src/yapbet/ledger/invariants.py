@@ -15,6 +15,22 @@
    line. Freezes are lifted only by an operator after a passing run (never here).
 
 ``failures`` lists, per failed check, ``{"id": "ACC-n", "query": "Qn", "count": n, "sample": [≤ 20 rows]}``.
+
+M1.5 K5 (defect D-6; stream C's granted edit; auth SEC-AL4, T-SEC-18, T-SEC-56): the same snapshot also verifies
+
+* the **audit chain** (``AUDIT``, :func:`check_audit_chain`): every ``entry_hash`` recomputed with
+  ``audit.events.entry_hash``, every ``prev_hash`` link, gap-free ``seq`` (a deleted row breaks it), and a chain that
+  does not start at ``seq = 1`` only behind an ``audit_checkpoint`` naming exactly its ``prev_hash`` (SEC-AL5) — so an
+  altered, inserted or deleted row (also the first one) is detected;
+* every **community log** (``LOG``, :func:`check_community_logs`): the items rebuilt from ``log_entry`` verified with
+  ``yapbet_canonical.verify_log`` against all ``signed_head`` rows (index continuity, ``prev_hash`` links, payload
+  hashes, Ed25519 signatures of the application log-signing key from ``signing_key``, ``KEY_ROTATED`` handling), the
+  stored ``entry_hash`` equal to the recomputed one, one signed head for every index (CF-8), and ``log_head``
+  (``next_idx``, ``head_hash``) equal to the last entry.
+
+A failure of either is a failed run like any ACC check: the run row, ``settlement_frozen`` + ``withdrawals_frozen``
+(cause ``INVARIANT``), the audit event and the critical ``InvariantCheckFailed`` alert (accounting §7). Samples name
+sequence numbers, community ids and verification error codes only, never row contents.
 """
 
 from __future__ import annotations
@@ -29,10 +45,12 @@ from uuid import UUID, uuid7
 import psycopg
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
-from yapbet_canonical import compute_settlement
+from yapbet_canonical import KeyTimeline, VerificationError, compute_settlement
+from yapbet_canonical.verify.log import verify_log
 
 from yapbet.audit import events
 from yapbet.db.tx import Tx, transaction
+from yapbet.evidence import log as community_log
 from yapbet.freeze import flags as freeze
 from yapbet.logging import log_event
 
@@ -376,12 +394,131 @@ def check_settlement_determinism(conn: psycopg.Connection[Any], since: datetime 
     return Failure("ACC-10", "settle()", len(bad), bad[:SAMPLE_ROWS])
 
 
+def check_audit_chain(conn: psycopg.Connection[Any]) -> Failure | None:
+    """K5: the audit hash chain (SEC-AL4), including its start (genesis or a matching SEC-AL5 checkpoint)."""
+    problems: list[list[Any]] = []
+    bad = events.verify(conn)
+    if bad is not None:
+        problems.append([str(bad), "CHAIN_BROKEN"])
+    first = conn.execute("SELECT seq, prev_hash FROM audit_event ORDER BY seq LIMIT 1").fetchone()
+    if first is not None and int(first[0]) > 1:
+        anchored = conn.execute(
+            "SELECT 1 FROM audit_checkpoint WHERE pruned_until_seq = %s AND entry_hash = %s",
+            (int(first[0]) - 1, bytes(first[1])),
+        ).fetchone()
+        if anchored is None:
+            problems.append([str(first[0]), "START_WITHOUT_CHECKPOINT"])
+    if not problems:
+        return None
+    return Failure("AUDIT", "audit-chain", len(problems), problems)
+
+
+_LOG_PAGE = 500
+
+
+def _timeline(conn: psycopg.Connection[Any]) -> KeyTimeline | None:
+    """The application log-signing key timeline from its root key (later keys come from ``KEY_ROTATED`` entries)."""
+    row = conn.execute(
+        """SELECT key_id, public_key, activated_at FROM signing_key WHERE purpose = 'LOG_SIGNING'
+            ORDER BY introduced_by IS NOT NULL, activated_at LIMIT 1"""
+    ).fetchone()
+    if row is None:
+        return None
+    return KeyTimeline(str(row[0]), bytes(row[1]).hex(), community_log.format_timestamp(row[2]))
+
+
+def _verify_one_log(conn: psycopg.Connection[Any], community_id: UUID, next_idx: int,
+                    head_hash: bytes | None) -> list[Any] | None:  # fmt: skip
+    """The first problem of one community's log, or ``None``."""
+    entries: list[dict[str, Any]] = []
+    try:
+        while True:
+            page = community_log.items(conn, community_id, from_index=len(entries), limit=_LOG_PAGE)
+            entries.extend(page)
+            if len(page) < _LOG_PAGE:
+                break
+    except VerificationError as exc:  # a stored payload that is not canonical JSON any more
+        return [str(community_id), exc.code.value]
+    heads: list[dict[str, Any]] = [
+        {
+            "record": {
+                "schema": "yapbet.head/1",
+                "community_id": str(community_id),
+                "index": str(idx),
+                "entry_hash": bytes(entry_hash).hex(),
+                "signed_at": community_log.format_timestamp(signed_at),
+            },
+            "key_id": str(key_id),
+            "signature": bytes(signature).hex(),
+        }
+        for idx, entry_hash, key_id, signature, signed_at in conn.execute(
+            """SELECT idx, entry_hash, key_id, signature, signed_at FROM signed_head WHERE community_id = %s
+                ORDER BY idx, signed_at""",
+            (community_id,),
+        ).fetchall()
+    ]
+    timeline = _timeline(conn)
+    if timeline is None:
+        return [str(community_id), "NO_SIGNING_KEY"]
+    rotations = [e["payload"]["rotation"]["operator_id"] for e in entries if e["entry"]["type"] == "KEY_ROTATED"]
+    try:
+        result = verify_log(entries, heads, timeline, community_id=str(community_id),
+                            operator_id=rotations[0] if rotations else "")  # fmt: skip
+    except VerificationError as exc:
+        return [str(community_id), exc.code.value]
+    return _log_consistency(conn, community_id, computed=result.entry_hashes, heads=heads, next_idx=next_idx,
+                            head_hash=head_hash,
+                            last=bytes.fromhex(result.last_entry_hash) if entries else None)  # fmt: skip
+
+
+def _log_consistency(conn: psycopg.Connection[Any], community_id: UUID, *, computed: dict[int, str],
+                     heads: list[dict[str, Any]], next_idx: int, head_hash: bytes | None,
+                     last: bytes | None) -> list[Any] | None:  # fmt: skip
+    """The stored hashes, one signed head per index (CF-8) and ``log_head`` against the verified chain."""
+    stored = {
+        int(idx): bytes(h).hex()
+        for idx, h in conn.execute(
+            "SELECT idx, entry_hash FROM log_entry WHERE community_id = %s", (community_id,)
+        ).fetchall()
+    }
+    if stored != computed:
+        return [str(community_id), "ENTRY_HASH_MISMATCH"]
+    if {int(h["record"]["index"]) for h in heads} != set(range(len(computed))):
+        return [str(community_id), "HEAD_MISSING"]
+    if next_idx != len(computed) or head_hash != last:
+        return [str(community_id), "LOG_HEAD_MISMATCH"]
+    return None
+
+
+def check_community_logs(conn: psycopg.Connection[Any]) -> Failure | None:
+    """K5: every community log against its signed heads and its ``log_head`` (canonical formats §6, §10.2)."""
+    bad: list[list[Any]] = []
+    heads = conn.execute("SELECT community_id, next_idx, head_hash FROM log_head ORDER BY community_id").fetchall()
+    known = {UUID(str(r[0])) for r in heads}
+    for community_id, next_idx, head_hash in heads:
+        problem = _verify_one_log(conn, UUID(str(community_id)), int(next_idx),
+                                  None if head_hash is None else bytes(head_hash))  # fmt: skip
+        if problem is not None:
+            bad.append(problem)
+    for (orphan,) in conn.execute("SELECT DISTINCT community_id FROM log_entry").fetchall():
+        if UUID(str(orphan)) not in known:
+            bad.append([str(orphan), "LOG_HEAD_MISSING"])
+    if not bad:
+        return None
+    return Failure("LOG", "community-log", len(bad), bad[:SAMPLE_ROWS])
+
+
 def check_snapshot(conn: psycopg.Connection[Any], *, since: datetime | None = None) -> list[Failure]:
-    """Every check on the connection's current transaction (call inside one ``REPEATABLE READ`` snapshot)."""
+    """Every check on the connection's current transaction (call inside one ``REPEATABLE READ`` snapshot): the
+    accounting queries, ACC-10 and the K5 chain verifications."""
     failures = [f for f in (run_query(conn, c) for c in QUERIES) if f is not None]
     acc10 = check_settlement_determinism(conn, since)
     if acc10 is not None:
         failures.append(acc10)
+    for chain in (check_audit_chain, check_community_logs):
+        found = chain(conn)
+        if found is not None:
+            failures.append(found)
     return failures
 
 
@@ -457,7 +594,7 @@ def run_invariant_check(
                 details={"failed": [f.acc for f in failures]},
             )
     if ok:
-        log_event(logger, logging.INFO, "invariant_check.passed", check="invariant_check", count=len(QUERIES) + 1)
+        log_event(logger, logging.INFO, "invariant_check.passed", check="invariant_check", count=len(QUERIES) + 3)
     else:
         log_event(
             logger,
@@ -470,11 +607,17 @@ def run_invariant_check(
 
 
 def violations(conn: psycopg.Connection[Any], accs: Sequence[str] | None = None) -> dict[str, Failure]:
-    """Test and support helper: the failing checks (by ACC id) on the connection's current state."""
+    """Test and support helper: the failing checks (by ACC id, ``AUDIT``, ``LOG``) on the connection's current
+    state."""
     chosen = QUERIES if accs is None else tuple(CHECKS_BY_ACC[a] for a in accs if a in CHECKS_BY_ACC)
     out = {f.acc: f for f in (run_query(conn, c) for c in chosen) if f is not None}
     if accs is None or "ACC-10" in accs:
         acc10 = check_settlement_determinism(conn, None)
         if acc10 is not None:
             out["ACC-10"] = acc10
+    for name, chain in (("AUDIT", check_audit_chain), ("LOG", check_community_logs)):
+        if accs is None or name in accs:
+            found = chain(conn)
+            if found is not None:
+                out[name] = found
     return out

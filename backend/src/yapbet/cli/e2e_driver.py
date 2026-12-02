@@ -28,7 +28,7 @@ from yapbet.db.tx import Tx, transaction
 from yapbet.errors import YapbetError
 from yapbet.ledger import accounts, escrow, invariants
 from yapbet.ledger.contracts import AccountKind
-from yapbet.transfers.deposits import codes
+from yapbet.transfers.deposits import codes, sealing
 
 STRICT = True
 
@@ -53,8 +53,9 @@ def people(pool: ConnectionPool) -> dict[str, Any]:
         member = _user(tx, staff=False)
         opponent = _user(tx, staff=False)
         staff = _user(tx, staff=True)
+    sealer = sealing.from_settings(load_settings())  # M1.5 stream C: deposit codes are sealed (SEC-DC2)
     with transaction(pool, strict_lock_order=STRICT) as tx:
-        code = codes.ensure_code(tx, member)
+        code = codes.ensure_code(tx, member, sealer=sealer)
     return {"member": str(member), "opponent": str(opponent), "staff": str(staff), "code": code.code}
 
 

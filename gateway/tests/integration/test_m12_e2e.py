@@ -94,9 +94,19 @@ class E2E:
     def rpc(self, node: str) -> str:
         return str(self.cfg["nodes"][node]["rpc"])
 
+    def deposit_code_key_file(self) -> Path:
+        """M1.5 (SEC-DC2): deposit codes are sealed, so every backend process needs ``k_deposit`` — generated at test
+        time (version 1, mode 0600) in the test's own directory, never committed."""
+        path = self.tmp / "k_deposit.keys"
+        if not path.exists():
+            path.write_text(f"v1:{secrets.token_hex(32)}\n", encoding="utf-8")
+            path.chmod(0o600)
+        return path
+
     def backend_env(self, **extra: str) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items() if not k.startswith("YAPBET_") and k != "VIRTUAL_ENV"}
         env.update(
+            YAPBET_DEPOSIT_CODE_KEY_FILE=str(self.deposit_code_key_file()),
             YAPBET_ENVIRONMENT="test",
             YAPBET_LOG_LEVEL="INFO",
             YAPBET_APP_DATABASE_URL=_url(self.db.cluster.admin_url, self.db.name, APP),

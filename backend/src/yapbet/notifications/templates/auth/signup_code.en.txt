@@ -1,0 +1,11 @@
+Subject: Your YapBet sign-up code
+
+Use this code to create your YapBet account in the browser where you asked for it:
+
+    ${code_display}
+
+Or open this link on any device:
+${link}
+
+The code and the link work once and expire at ${expires_at} (UTC).
+If you did not ask for an account, ignore this email.

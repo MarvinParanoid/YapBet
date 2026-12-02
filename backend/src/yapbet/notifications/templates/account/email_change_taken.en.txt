@@ -1,0 +1,4 @@
+Subject: Someone tried to add this address to YapBet
+
+Someone tried to add this address to a YapBet account. You already have a YapBet account with this address, so nothing was changed.
+If this was you, sign in with this address instead.

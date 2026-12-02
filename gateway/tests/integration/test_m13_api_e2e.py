@@ -39,7 +39,8 @@ import socket
 import subprocess
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -124,10 +125,11 @@ class Browser:
         origin: str | None = ORIGIN,
         csrf: bool = True,
         query: dict[str, Any] | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> Resp:
         if query:
             path += "?" + "&".join(f"{k}={v}" for k, v in query.items())
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", **(extra_headers or {})}
         if origin:
             headers["Origin"] = origin
         if self.cookies:
@@ -497,6 +499,18 @@ def _yap_cli(cfg: dict[str, Any], image: str, *args: str) -> dict[str, Any]:
 
 @pytest.fixture
 def m13(gateway_db: GatewayTestDb, pin: YapChainPin, tmp_path: Path) -> Iterator[M13]:
+    with scenario_world(M13, gateway_db, pin, tmp_path, evidence_var="YAPBET_M13_EVIDENCE",
+                        evidence_name="m13-evidence.json") as w:  # fmt: skip
+        yield w
+
+
+@contextmanager
+def scenario_world[T: M13](cls: type[T], gateway_db: GatewayTestDb, pin: YapChainPin, tmp_path: Path, *,
+                           evidence_var: str, evidence_name: str,
+                           finish: Callable[[T], None] | None = None) -> Iterator[T]:  # fmt: skip
+    """The integrated scenario world (shared by the M1.3 and the M1.5 scenario): the localnet configuration, the
+    gateway's hot key, test-generated application secrets; at the end every process stops, stopped nodes restart
+    and the evidence is written (``finish`` may post-process it first)."""
     if os.environ.get("YAPBET_LOCALNET") != "1" or not os.environ.get("YAPBET_LOCALNET_CONFIG"):
         pytest.skip("needs YAPBET_LOCALNET=1 and YAPBET_LOCALNET_CONFIG=<dir>/yapbet-localnet.json")
     for tool in ("yapbet-worker", "yapbet-api", "yapbet-admin"):
@@ -522,7 +536,7 @@ def m13(gateway_db: GatewayTestDb, pin: YapChainPin, tmp_path: Path) -> Iterator
     for name in ("k_session.hex", "k_member.hex"):  # generated at test time, never committed (contracts §5.3)
         (secrets_dir / name).write_text(secrets.token_hex(32) + "\n", encoding="utf-8")
         (secrets_dir / name).chmod(0o600)
-    w = M13(
+    w = cls(
         cfg,
         pin,
         gateway_db,
@@ -551,9 +565,11 @@ def m13(gateway_db: GatewayTestDb, pin: YapChainPin, tmp_path: Path) -> Iterator
             print(f"localnet restart after the test failed: {e}", flush=True)
         w.evidence["requests"] = w.requests
         w.evidence["accounting_trace"] = w.trace
-        path = Path(os.environ.get("YAPBET_M13_EVIDENCE", tmp_path / "m13-evidence.json"))
+        if finish is not None:
+            finish(w)
+        path = Path(os.environ.get(evidence_var, tmp_path / evidence_name))
         path.write_text(json.dumps(w.evidence, indent=2, default=str), encoding="utf-8")
-        print(f"M13_EVIDENCE written to {path} ({len(w.requests)} API requests)", flush=True)
+        print(f"{evidence_var} written to {path} ({len(w.requests)} API requests)", flush=True)
 
 
 # --- independent expectations (plain integer arithmetic, accounting §5.2; not compute_settlement) --------------------

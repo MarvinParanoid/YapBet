@@ -5,9 +5,11 @@ preview without a node call.
 * Fee preview (§9.4, OC-8, WD-2): the destination counts as **existing on chain** iff YapBet's own-node facts show it —
   a ``chain_tx`` row with the address as sender or recipient. Otherwise the account-creation surcharge is included;
   if the address appears before signing, the surcharge returns at ``FINAL``. ``CHAIN_UNAVAILABLE`` is never produced.
-* Review (SEC-W7, SEC-GR5): a withdrawal waits for staff review when it is above 250 YAP, when it is the first
-  withdrawal of an account younger than 7 days, or when it is above 10 YAP to an address that was verified within
-  24 h of its registration. (The anomaly flag of SEC-W7 does not exist in the slice.)
+* Review (SEC-W7, SEC-GR5): a withdrawal waits for staff review when it is above the configured threshold
+  (``settings.withdrawal_review_yip``, D51: 100 YAP — M1.5 defect D-8 fixed the former 250 YAP constant), when it is
+  the first withdrawal of an account younger than 7 days, when it is above 10 YAP to an address that was verified
+  within 24 h of its registration, or while the account carries an anomaly flag (``app_user.anomaly_flagged_at``,
+  M1.5 DEC-9).
 * Only the caller's own rows are returned to members (PRV-T5); unknown and foreign ids are the same ``NOT_FOUND``.
 """
 
@@ -27,7 +29,7 @@ from yapbet.errors import (
 from yapbet.ledger.accounts import member_balances
 from yapbet.transfers.withdrawals.service import _W_COLUMNS, COOLING_OFF, DAILY_LIMIT_YIP, Withdrawal, _w, quote_fee
 
-REVIEW_AMOUNT_YIP = 250 * 1_000_000  # SEC-W7: a single withdrawal above 250 YAP
+DEFAULT_REVIEW_YIP = 100 * 1_000_000  # SEC-W7 / D51 default; the API passes settings.withdrawal_review_yip
 REVIEW_RECENT_ADDRESS_YIP = 10 * 1_000_000  # SEC-W7: above 10 YAP to an address verified within 24 h of registration
 NEW_ACCOUNT_AGE = timedelta(days=7)  # SEC-GR5
 _OPEN = ("REQUESTED", "COOLING_OFF", "APPROVED")
@@ -152,16 +154,18 @@ def limit_error(db: Any, user_id: UUID, *, used: int | None = None) -> Withdrawa
 
 
 def review_reasons(db: Any, *, user_id: UUID, gross: int, address: tuple[Any, ...], at: datetime,
-                   before: UUID | None = None) -> list[str]:  # fmt: skip
+                   before: UUID | None = None, threshold: int = DEFAULT_REVIEW_YIP) -> list[str]:  # fmt: skip
     """SEC-W7 / SEC-GR5 reasons that apply to a withdrawal of ``gross`` to ``address`` requested at ``at``
-    (``before``: an existing withdrawal, whose own row is excluded from "first withdrawal")."""
+    (``before``: an existing withdrawal, whose own row is excluded from "first withdrawal"; ``threshold``: review
+    strictly above this many yip, ``settings.withdrawal_review_yip``)."""
     reasons: list[str] = []
-    if gross > REVIEW_AMOUNT_YIP:
+    if gross > threshold:
         reasons.append("AMOUNT_ABOVE_THRESHOLD")
     row = db.execute(
         """SELECT u.created_at > %s::timestamptz - %s,
                   NOT EXISTS (SELECT 1 FROM withdrawal w WHERE w.user_id = u.id AND w.status <> 'REJECTED'
-                                 AND w.id IS DISTINCT FROM %s AND w.requested_at < %s::timestamptz)
+                                 AND w.id IS DISTINCT FROM %s AND w.requested_at < %s::timestamptz),
+                  u.anomaly_flagged_at IS NOT NULL
              FROM app_user u WHERE u.id = %s""",
         (at, NEW_ACCOUNT_AGE, before, at, user_id),
     ).fetchone()
@@ -171,10 +175,13 @@ def review_reasons(db: Any, *, user_id: UUID, gross: int, address: tuple[Any, ..
     if (gross > REVIEW_RECENT_ADDRESS_YIP and address[3] == "VERIFIED" and verified_at is not None
             and verified_at - created_at < timedelta(hours=24)):  # fmt: skip
         reasons.append("RECENTLY_VERIFIED_ADDRESS")
+    if row is not None and row[2]:
+        reasons.append("ANOMALY_FLAG")
     return reasons
 
 
-def quote(db: Any, *, user_id: UUID, address_id: UUID, gross: int, now: datetime) -> dict[str, Any]:
+def quote(db: Any, *, user_id: UUID, address_id: UUID, gross: int, now: datetime,
+          threshold: int = DEFAULT_REVIEW_YIP) -> dict[str, Any]:  # fmt: skip
     """``quoteWithdrawal`` (a preview; errors mirror ``createWithdrawal`` except step-up and the fee echo)."""
     addr = address_of(db, user_id, address_id)
     if addr[3] == "REVOKED":
@@ -190,6 +197,9 @@ def quote(db: Any, *, user_id: UUID, address_id: UUID, gross: int, now: datetime
     if used + gross > DAILY_LIMIT_YIP:
         raise limit_error(db, user_id)
     cooling = addr[4] + COOLING_OFF if addr[3] == "UNVERIFIED" else None
+    hold = security_hold(db, user_id, now)
+    if hold is not None:
+        cooling = hold if cooling is None else max(cooling, hold)
     return {
         "preview": True,
         "address_id": str(address_id),
@@ -199,7 +209,9 @@ def quote(db: Any, *, user_id: UUID, address_id: UUID, gross: int, now: datetime
         "address_exists_on_chain": exists,
         "checked_at_height": chain_height(db),
         "cooling_off_until": ts(cooling) if cooling is not None and cooling > now else None,
-        "review_expected": bool(review_reasons(db, user_id=user_id, gross=gross, address=addr, at=now)),
+        "review_expected": bool(
+            review_reasons(db, user_id=user_id, gross=gross, address=addr, at=now, threshold=threshold)
+        ),
         "limits": {
             "available": str(available),
             "daily_limit": str(DAILY_LIMIT_YIP),
@@ -207,6 +219,13 @@ def quote(db: Any, *, user_id: UUID, address_id: UUID, gross: int, now: datetime
         },
         "as_of": ts(now),
     }
+
+
+def security_hold(db: Any, user_id: UUID, now: datetime) -> datetime | None:
+    """The end of the account's SEC-W8 security hold if it is active at ``now``."""
+    row = db.execute("SELECT security_hold_until FROM app_user WHERE id = %s", (user_id,)).fetchone()
+    hold: datetime | None = None if row is None else row[0]
+    return hold if hold is not None and hold > now else None
 
 
 # --- withdrawals ------------------------------------------------------------------------------------------------------
@@ -241,8 +260,17 @@ def _fee_charged(db: Any, w: Withdrawal) -> str | None:
     return str(w.gross - w.net - released)
 
 
+def _cooling_reason(w: Withdrawal, registered_at: datetime | None) -> str | None:
+    """``UNVERIFIED_ADDRESS`` when the cooling-off is the address's own 24 h, else ``SECURITY_HOLD`` (SEC-W8)."""
+    if w.cooling_off_until is None:
+        return None
+    if registered_at is not None and w.cooling_off_until == registered_at + COOLING_OFF:
+        return "UNVERIFIED_ADDRESS"
+    return "SECURITY_HOLD"
+
+
 def withdrawal_view(db: Any, w: Withdrawal, *, frozen: bool) -> dict[str, Any]:
-    label_row = db.execute("SELECT label FROM withdrawal_address WHERE id = %s", (w.address_id,)).fetchone()
+    label_row = db.execute("SELECT label, created_at FROM withdrawal_address WHERE id = %s", (w.address_id,)).fetchone()
     address: dict[str, Any] = {"address_id": str(w.address_id), "address": w.address}
     if label_row is not None and label_row[0] is not None:
         address["label"] = label_row[0]
@@ -263,7 +291,7 @@ def withdrawal_view(db: Any, w: Withdrawal, *, frozen: bool) -> dict[str, Any]:
         "status": status,
         "requested_at": ts(w.requested_at),
         "cooling_off_until": _opt(w.cooling_off_until),
-        "cooling_off_reason": "UNVERIFIED_ADDRESS" if w.cooling_off_until is not None else None,
+        "cooling_off_reason": _cooling_reason(w, None if label_row is None else label_row[1]),
         "review_required": w.review_required,
         "approved_at": _opt(w.approved_at),
         "sent_at": _opt(w.sent_at),
@@ -310,8 +338,8 @@ def list_own(db: Any, user_id: UUID, *, limit: int,
     return page, (None if last is None else [last.requested_at.isoformat(), str(last.id)])
 
 
-def pending_reviews(db: Any, *, limit: int,
-                    after: list[str] | None) -> tuple[list[dict[str, Any]], list[str] | None]:  # fmt: skip
+def pending_reviews(db: Any, *, limit: int, after: list[str] | None,
+                    threshold: int = DEFAULT_REVIEW_YIP) -> tuple[list[dict[str, Any]], list[str] | None]:  # fmt: skip
     """``staffListWithdrawalReviews``: withdrawals waiting for a review decision, oldest first (SEC-W7)."""
     a_time, a_id = (after[0], after[1]) if after else ("-infinity", _NIL)
     rows = db.execute(
@@ -329,7 +357,7 @@ def pending_reviews(db: Any, *, limit: int,
         addr = db.execute(f"SELECT {_A_COLUMNS} FROM withdrawal_address WHERE id = %s", (w.address_id,)).fetchone()
         assert user is not None and addr is not None
         reasons = review_reasons(db, user_id=w.user_id, gross=w.gross, address=tuple(addr), at=w.requested_at,
-                                 before=w.id) or ["ANOMALY_FLAG"]  # fmt: skip
+                                 before=w.id, threshold=threshold) or ["ANOMALY_FLAG"]  # fmt: skip
         out.append(
             {
                 "withdrawal": withdrawal_view(db, w, frozen=frozen),

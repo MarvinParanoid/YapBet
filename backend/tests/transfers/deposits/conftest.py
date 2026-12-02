@@ -15,11 +15,15 @@ from psycopg_pool import ConnectionPool
 
 from tests.support import factories as f
 from tests.support.testdb import TestDatabase
+from yapbet.config import load_settings
 from yapbet.db.tx import transaction
 from yapbet.ledger.accounts import bootstrap_singletons
 from yapbet.ledger.invariants import violations
+from yapbet.transfers.deposits import sealing
 from yapbet.transfers.deposits.attribution import FundingConfig
 from yapbet.transfers.deposits.ingest import IngestReport, run_once
+from yapbet.transfers.deposits.sealing import DepositCodeSealer
+from yapbet.transfers.receipts import ReceiptIssuer
 
 FAUCET = f.tyap_address()
 FUNDING = FundingConfig(
@@ -37,6 +41,8 @@ class World:
     reserve: f.Reserve
     owner: Any
     operator: UUID
+    sealer: DepositCodeSealer | None = None  # M1.5: deposit codes are sealed (SEC-DC2)
+    receipts: ReceiptIssuer | None = None  # M1.5: deposit receipts at CREDITED (canonical formats §5.11)
     check_invariants: bool = True
 
     def tx(self) -> Any:
@@ -66,7 +72,9 @@ class World:
         from yapbet.transfers.deposits import codes  # noqa: PLC0415
 
         with self.tx() as tx:
-            return codes.ensure_code(tx, user_id).code
+            code = codes.ensure_code(tx, user_id, sealer=self.sealer).code
+        assert code is not None
+        return code
 
     def arrive(self, amount: int, *, memo: bytes = b"", sender: str | None = None, to: str | None = None,
                height: int | None = None) -> bytes:  # fmt: skip
@@ -77,7 +85,7 @@ class World:
         )  # fmt: skip
 
     def ingest(self) -> IngestReport:
-        return run_once(self.pool, FUNDING, strict_lock_order=True)
+        return run_once(self.pool, FUNDING, strict_lock_order=True, sealer=self.sealer, receipts=self.receipts)
 
     def deposit(self, yap_tx_id: bytes) -> tuple[Any, ...] | None:
         rows = self.rows(
@@ -104,7 +112,9 @@ def world(db: TestDatabase, app_pool: ConnectionPool) -> Iterator[World]:
     with transaction(app_pool, strict_lock_order=True) as tx:
         bootstrap_singletons(tx)
         operator = f.create_staff(tx)
-    w = World(db, app_pool, reserve, owner, operator)
+    settings = load_settings(db.env())
+    w = World(db, app_pool, reserve, owner, operator, sealing.from_settings(settings),
+              ReceiptIssuer.from_settings(settings, db.cluster.log_signer()))  # fmt: skip
     try:
         yield w
         if w.check_invariants:

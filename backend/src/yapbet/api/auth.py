@@ -169,7 +169,10 @@ def require_staff_step_up(principal: Principal, now: datetime, *, production: bo
 
 def require_active_account(principal: Principal) -> None:
     """api.md §2 (precedence step 7): a ``DELETION_PENDING`` account may only read its status, cancel and log out.
-    (The ``CLOSING`` phase of a deletion request is not part of the M1.3 slice.)"""
+    (The ``CLOSING`` phase of a deletion request is not part of the M1.3 slice.) A ``SUSPENDED`` account is refused
+    with ``ACCOUNT_SUSPENDED`` (SEC-GR4; its sessions are revoked at suspension, so this is defence in depth)."""
+    if principal.user_status == "SUSPENDED":
+        raise ProblemError(403, "ACCOUNT_SUSPENDED", "The account is suspended.")
     if principal.user_status != "ACTIVE":
         raise ProblemError(403, "ACCOUNT_DELETION_PENDING", "Account deletion is pending.", params={"phase": "GRACE"})
 

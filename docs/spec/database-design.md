@@ -411,6 +411,17 @@ due. `yapbet-gateway serve` runs, per poll: the watcher, the second-node confirm
 service tick, and the reconciliation — `SCHEDULED` at start and every 10 min, `EVENT` after reserve activity or a
 foreign transaction once the application has ingested up to the cursor ([contracts §15](m1.2-integration-contracts.md#15-integration-m12-integration-agent)).
 
+Wiring in M1.5 ([M1.5 contracts §12](m1.5-integration-contracts.md#12-integration-step-i-responsibilities)): the
+ingestion resolves deposit codes through the sealed lookup (`YAPBET_DEPOSIT_CODE_KEY_FILE`) and, like the withdrawal
+steps (now also the SEC-W7 anomaly flags and the SEC-W5 completion of cancellations to revoked addresses), issues the
+signed account receipts with the application log-signing key; every `YAPBET_WORKER_POLL_SECONDS` the account
+lifecycle step applies due operator email reassignments (SEC-R3) and ends suspensions; `signed_heads` runs at start
+and every `YAPBET_SIGNED_HEADS_INTERVAL_SECONDS` (default 24 h) under `yapbet:job:signed_heads` and re-signs a missing
+head through `evidence.log.sign_missing_head`; the maintenance-role `retention` step (every
+`YAPBET_RETENTION_INTERVAL_SECONDS`, `yapbet:job:retention`) purges idempotency records, the authentication tables,
+ended invitations with the D57 exception, rate counters past the longest window + 48 h and outbox messages finished
+more than 30 days ago, each part in its own transaction.
+
 The state machines list `chain_watcher` as "credit deposits"; with the role split the gateway records the
 observation and the application's `chain_ingest` writes the posting a few seconds later (reconciliation treats the
 gap as an incomplete cut, never as a mismatch).

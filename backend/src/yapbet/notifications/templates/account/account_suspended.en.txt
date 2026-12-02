@@ -1,0 +1,4 @@
+Subject: Your YapBet account was suspended
+
+Your YapBet account was suspended by the operator until ${until}. You are signed out on every device.
+If you think this is a mistake, contact the operator.

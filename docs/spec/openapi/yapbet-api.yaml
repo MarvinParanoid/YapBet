@@ -433,6 +433,10 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/CsrfFailed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -751,7 +755,10 @@ paths:
       operationId: beginPasskeyRegistration
       tags: [auth]
       summary: Start registering a passkey
-      description: 'SEC-PK3: requires recent authentication.'
+      description: 'SEC-PK3: requires recent authentication. Staff accounts (M1.5 DEC-4) also send the one-time enrolment
+        code issued by an operator (`yapbet-admin staff-passkey-enrolment`) in `X-Staff-Enrolment-Code`; a missing,
+        wrong, expired, used, revoked or superseded code is refused with `403 STAFF_ENROLMENT_CODE_INVALID` (counted,
+        5 wrong attempts kill the code). Members send no such header.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -764,6 +771,15 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Staff-Enrolment-Code
+        in: header
+        required: false
+        description: Staff accounts only (DEC-4) - the operator-issued one-time enrolment code (128 bits, base32 without
+          padding). Never logged, stored in clear or echoed.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
       responses:
         '200':
           description: OK
@@ -792,8 +808,8 @@ paths:
         '401':
           $ref: '#/components/responses/NotAuthenticated'
         '403':
-          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `STEP_UP_REQUIRED`, `ACCOUNT_DELETION_PENDING` (api.md
-            §3).'
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `STEP_UP_REQUIRED`, `ACCOUNT_DELETION_PENDING`,
+            `STAFF_ENROLMENT_CODE_INVALID` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -808,7 +824,7 @@ paths:
                       const: 403
                     code:
                       type: string
-                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED, ACCOUNT_DELETION_PENDING]
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED, ACCOUNT_DELETION_PENDING, STAFF_ENROLMENT_CODE_INVALID]
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1404,6 +1420,56 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: cancelEmailChange
+      tags: [users]
+      summary: Cancel a pending email change
+      description: 'SEC-E1, SEC-R3 (M1.5 DEC-5): cancels every pending email change of the account - a self-service
+        change and an operator reassignment, confirmed or not (during the 72-hour delay) - from **any** session of the
+        account (CSRF, no step-up: protective). `404` when nothing is pending. Audited (`EMAIL_CHANGE_CANCELLED`,
+        `EMAIL_REASSIGNMENT_CANCELLED`).'
+      x-priority: P1
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: 'Optional: this operation is naturally idempotent; a key is honoured if sent (api.md §5).'
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No content
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfSuspendedOrDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /users/me/email-change/confirm:
     post:
       operationId: confirmEmailChange
@@ -1872,7 +1938,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `COMMUNITY_CLOSED` (api.md §3).'
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `COMMUNITY_CLOSED`, `INVALID_STATE` (api.md §3; M1.5 DEC-2).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -1889,7 +1955,7 @@ paths:
                       const: 409
                     code:
                       type: string
-                      enum: [IDEMPOTENCY_IN_PROGRESS, COMMUNITY_CLOSED]
+                      enum: [IDEMPOTENCY_IN_PROGRESS, COMMUNITY_CLOSED, INVALID_STATE]
         '412':
           $ref: '#/components/responses/VersionConflict'
         '413':
@@ -8748,6 +8814,9 @@ paths:
       operationId: staffRevokeInvitation
       tags: [staff]
       summary: Revoke an invitation
+      description: OPERATOR only, immediate (SEC-I7). Every staff action carries a mandatory reason (SEC-ST5; M1.5
+        integration) - recorded in the audit event `STAFF_INVITATION_REVOKED` with the optional case id, never in the
+        community log (its `INVITATION_REVOKED` entry names the staff account's community-scoped `cmid`).
       x-priority: P1
       security:
       - staffSession: [OPERATOR]
@@ -8762,6 +8831,12 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInvitationRevocationRequest'
       responses:
         '204':
           description: No content
@@ -9004,11 +9079,19 @@ paths:
       operationId: staffGetUser
       tags: [staff]
       summary: Get a user
+      description: OPERATOR only (auth §7.2 row 58, c26 - within a support or abuse case); every view is audited
+        `STAFF_VIEWED`, with `case_id` when given. A MODERATOR gets `404` like any non-staff caller.
       x-priority: P1
       security:
-      - staffSession: [OPERATOR, MODERATOR]
+      - staffSession: [OPERATOR]
       parameters:
       - $ref: '#/components/parameters/UserId'
+      - name: case_id
+        in: query
+        required: false
+        description: The support or abuse case of this view (recorded in the audit event).
+        schema:
+          $ref: '#/components/schemas/StaffCaseId'
       responses:
         '200':
           description: OK
@@ -10296,9 +10379,13 @@ paths:
       operationId: revokeWithdrawalAddress
       tags: [wallet]
       summary: Revoke a withdrawal address
-      description: Protective, so no step-up. Withdrawals to the address in `REQUESTED` or `COOLING_OFF` end as `REJECTED`
-        (`ADDRESS_REVOKED`) and their amounts return to the available balance; later states cannot be stopped. Revoking twice
-        is a no-op.
+      description: Protective, so no step-up (SEC-W5). The address is `REVOKED` at once and cannot be re-activated.
+        Every open withdrawal of the caller to it is cancelled with reason `ADDRESS_REVOKED` (WD-4) - `REQUESTED`,
+        `COOLING_OFF` and an `APPROVED` one whose obligation was never signed end as `REJECTED` and their amounts return
+        to the available balance (with a `REJECTED` account receipt); an `APPROVED` (signed) or `SENT` one goes to
+        `CANCEL_PENDING_PROOF` (no further signing or broadcast; released only on a proof of non-execution, otherwise
+        `FINAL`). Until each cancellation completes none of them can be approved; the worker completes cancellations
+        interrupted by a crash. Revoking twice is a no-op.
       x-priority: P0
       security: *id004
       parameters:
@@ -13570,7 +13657,9 @@ components:
       properties:
         status:
           type: string
-          enum: [CODES_SENT, COMPLETED]
+          enum: [CODES_SENT, COMPLETED, REASSIGNMENT_PENDING]
+          description: '`REASSIGNMENT_PENDING` (M1.5, SEC-R3): an operator reassignment was confirmed in the app and
+            applies at `effective_at` unless cancelled (`cancelEmailChange`, any session).'
         old_address_code_required:
           type: boolean
         new_email_hint:
@@ -13579,6 +13668,11 @@ components:
           description: Masked new address (`n***@example.org`).
         expires_at:
           $ref: '#/components/schemas/Timestamp'
+        effective_at:
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
+          description: Only with `REASSIGNMENT_PENDING` - the earliest time the reassignment applies (confirmation +
+            72 h).
     CommunityPolicy:
       type: object
       description: |
@@ -15600,7 +15694,9 @@ components:
         type:
           type: string
           enum: [COMMUNITY, MARKET, CHALLENGE, COMMENT, EVIDENCE, CORRECTION, REPORT, DEPOSIT, WITHDRAWAL, WITHDRAWAL_ADDRESS,
-            WELCOME_GRANT, GRANT_BUDGET, WALLET_FREEZE, USER]
+            WELCOME_GRANT, GRANT_BUDGET, WALLET_FREEZE, USER, SESSION, PASSKEY, INVITATION, MEMBERSHIP]
+          description: '`SESSION`, `PASSKEY`, `INVITATION` and `MEMBERSHIP` (M1.5) name audit targets in
+            `staffListAuditEvents` (sessions, passkeys, invitations and memberships have no other item view).'
         id:
           $ref: '#/components/schemas/Uuid'
     ReceiptKind:
@@ -16071,6 +16167,17 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+    StaffInvitationRevocationRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        case_id:
+          $ref: '#/components/schemas/StaffCaseId'
     StaffRemovalRequest:
       type: object
       required: [reason]
@@ -16186,7 +16293,9 @@ components:
           properties:
             kind:
               type: string
-              enum: [STAFF, SYSTEM]
+              enum: [MEMBER, STAFF, SYSTEM]
+              description: '`MEMBER` (M1.5) - a member''s own security or community action (SEC-AL2); listed
+                for operators only (SEC-AL6).'
             id:
               oneOf:
               - $ref: '#/components/schemas/Uuid'
@@ -17415,7 +17524,7 @@ components:
           - type: 'null'
     StaffAttributeDepositRequest:
       type: object
-      required: [user_id, reason, proof]
+      required: [user_id, reason, proof, case_id]
       additionalProperties: false
       properties:
         user_id:
@@ -17424,6 +17533,8 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        case_id:
+          $ref: '#/components/schemas/StaffCaseId'
         proof:
           type: string
           minLength: 1
@@ -17431,13 +17542,22 @@ components:
           description: How the member proved control of the sender address (e.g. a later deposit from it with their code).
     StaffReturnDepositRequest:
       type: object
-      required: [reason]
+      required: [reason, case_id]
       additionalProperties: false
       properties:
         reason:
           type: string
           minLength: 1
           maxLength: 2000
+        case_id:
+          $ref: '#/components/schemas/StaffCaseId'
+    StaffCaseId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: ^[\x21-\x7E]+$
+      description: The support or abuse case (ticket) reference (SEC-W12, auth §7.2 c26/c27); recorded as the audit
+        event's `case_id`. Printable ASCII without spaces.
     StaffDepositResult:
       type: object
       required: [deposit, audit_event_id]

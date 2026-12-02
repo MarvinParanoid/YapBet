@@ -1,0 +1,4 @@
+Subject: Security notice for a YapBet passkey
+
+Your passkey "${name}" reported a signature counter lower than before. This can mean the passkey was copied.
+If you do not recognise your recent sign-ins, remove the passkey and sign out everywhere.

@@ -1,0 +1,4 @@
+Subject: Your withdrawal was not sent
+
+Your withdrawal of ${amount_display} YAP to ${address_short} ended without a transfer (${end_reason}).
+The amount is back in your available balance.

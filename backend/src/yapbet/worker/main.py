@@ -5,12 +5,25 @@ retention.
   transaction (``yapbet.platform.jobs``); a full batch is followed immediately by the next one;
 * ``outbox_dispatch``: continuously, every ``outbox_poll_seconds`` when idle;
 * heartbeat: at start and every ``worker_heartbeat_seconds``;
-* retention (idempotency records past ``expires_at``): every ``retention_interval_seconds`` as the maintenance role,
-  under the session advisory lock ``yapbet:job:retention`` so only one worker runs it;
+* retention: every ``retention_interval_seconds`` as the maintenance role, under the session advisory lock
+  ``yapbet:job:retention`` so only one worker runs it; each part in its own transaction and guarded on its own:
+  idempotency records past ``expires_at``; the authentication tables (M1.5 stream A ``identity.retention``: login
+  requests, sessions, WebAuthn challenges, destroyed monthly IP-hash keys); ended invitations with the D57 exception
+  (stream B ``communities.retention``, DEC-7); rate counters (``platform.limits.purge_expired``) and finished outbox
+  messages after 30 days (``notifications.outbox.purge_finished``);
+* account lifecycle (M1.5 stream A, application role, every ``worker_poll_seconds``): confirmed operator email
+  reassignments whose 72-hour delay has passed (``identity.reassignment.apply_due``, SEC-R3) and suspensions whose
+  ``suspended_until`` has passed (``identity.suspension.reinstate_due``);
+* ``signed_heads`` (M1.5 stream B, J4): at start and every ``signed_heads_interval_seconds`` (daily) under the session
+  advisory lock ``yapbet:job:signed_heads``: every community-log entry has a valid signed head; a missing head is
+  re-signed through ``evidence.log.sign_missing_head`` and alerted, an invalid one only alerted;
 * ``chain_ingest`` (stream C: inbound ``chain_tx`` → deposits and arrival postings, return finalisation, return
   cancellations) and then the withdrawal steps (stream B: approve due, ``SENT``, ``WITHDRAWAL_FINAL``, cancellation
-  completion, reserve-transfer fees): at start and every ``chain_poll_seconds``; both are idempotent scans, one
-  transaction per item, safe with several workers (unique keys and item locks);
+  completion, reserve-transfer fees; M1.5 stream C: SEC-W7 anomaly flags and the SEC-W5 completion of cancellations
+  to revoked addresses): at start and every ``chain_poll_seconds``; both are idempotent scans, one transaction per
+  item, safe with several workers (unique keys and item locks). Since M1.5 the ingestion resolves deposit codes
+  through the sealed lookup (``YAPBET_DEPOSIT_CODE_KEY_FILE``, SEC-DC2) and both steps issue the signed account
+  receipts (deposit ``CREDITED``; withdrawal ``FINAL``/``REJECTED``) with the application log-signing key;
 * ``advance_due`` (M1.3, stream F's ``markets.jobs.run_once`` then ``challenges.jobs.run_once``): time transitions
   of markets and challenges whose ``next_due_at ≤ yb_now()`` (closure, window end and settlement, challenge expiry,
   closure and settlement on silence), at start and every ``worker_poll_seconds``. They write signed community-log
@@ -29,35 +42,45 @@ leaves leases behind that expire (``job_lease_seconds``, ``outbox_lease_seconds`
 
 from __future__ import annotations
 
+import functools
 import logging
 import signal
 import threading
 import time
 from collections.abc import Callable
 from types import FrameType
+from typing import Any
 
 import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 from yapbet.challenges import jobs as challenge_jobs
+from yapbet.communities import retention as community_retention
 from yapbet.config import Settings
 from yapbet.db.pool import open_pool
+from yapbet.db.tx import transaction
+from yapbet.evidence import heads_job
+from yapbet.evidence import log as community_log
 from yapbet.evidence.log_signing import load_signer
+from yapbet.identity import reassignment, suspension
+from yapbet.identity import retention as identity_retention
 from yapbet.ledger import invariants
 from yapbet.logging import log_event
 from yapbet.markets import jobs as market_jobs
 from yapbet.notifications import outbox
 from yapbet.notifications.sinks import make_sink
-from yapbet.platform import heartbeat, idempotency, jobs
+from yapbet.platform import heartbeat, idempotency, jobs, limits
 from yapbet.resolution.common import Ctx
-from yapbet.transfers.deposits import ingest
+from yapbet.transfers.deposits import ingest, sealing
 from yapbet.transfers.deposits.attribution import FundingConfig
+from yapbet.transfers.receipts import ReceiptIssuer
 from yapbet.transfers.withdrawals import worker as withdrawals
 
 logger = logging.getLogger("yapbet.worker")
 
 JOB_BATCH = 50
 INVARIANT_LOCK = "yapbet:job:invariant_check"
+HEADS_LOCK = "yapbet:job:signed_heads"
 
 
 def job_handlers(settings: Settings) -> dict[str, jobs.JobHandler]:
@@ -98,6 +121,11 @@ class Worker:
         )
         self.funding = FundingConfig.from_settings(settings)
         self.ctx = advance_context(settings)
+        # M1.5 (CR-C1): the sealed deposit-code lookup (SEC-DC2) and the account-receipt issuer (the same application
+        # log-signing key as advance_due; never a YapChain key)
+        self.sealer = sealing.from_settings(settings)
+        self.receipts = ReceiptIssuer.from_settings(settings, None if self.ctx is None else self.ctx.signer)
+        self.rate_limits = limits.from_settings(settings)
         self.next_heartbeat = 0.0
 
     def run_due_jobs(self) -> int:
@@ -131,19 +159,79 @@ class Worker:
             try:
                 deleted = idempotency.purge_expired(conn)
                 log_event(logger, logging.INFO, "retention.idempotency", count=deleted)
+                parts: list[tuple[str, Callable[[psycopg.Connection[Any]], int]]] = [
+                    ("retention.auth", self._auth_retention),
+                    ("retention.invitations", self._invitation_retention),
+                    ("retention.rate_counters", lambda c: limits.purge_expired(c, self.rate_limits)),
+                    ("retention.outbox", outbox.purge_finished),
+                ]
+                for event, part in parts:
+                    self._guard(event, functools.partial(self._retain, conn, event, part))
             finally:
                 conn.execute("SELECT pg_advisory_unlock(hashtext('yapbet:job:retention'))")
                 conn.autocommit = False
 
+    @staticmethod
+    def _retain(conn: psycopg.Connection[Any], event: str, step: Callable[[psycopg.Connection[Any]], int]) -> int:
+        """One retention part in its own transaction on the maintenance connection; logs the count only (PRV-D3)."""
+        with conn.transaction():
+            count = step(conn)
+        log_event(logger, logging.INFO, event, count=count)
+        return count
+
+    @staticmethod
+    def _auth_retention(conn: psycopg.Connection[Any]) -> int:
+        r = identity_retention.run(conn)
+        return r.login_requests + r.sessions + r.challenges + r.ip_hash_keys_destroyed
+
+    @staticmethod
+    def _invitation_retention(conn: psycopg.Connection[Any]) -> int:
+        r = community_retention.purge_invitations(conn)
+        return r.uses_deleted + r.invitations_deleted
+
+    def run_account_lifecycle(self) -> int:
+        """SEC-R3 reassignments due and suspensions that ended (each batch in its own transaction)."""
+        strict = not self.settings.is_production
+        with transaction(self.pool, strict_lock_order=strict) as tx:
+            applied = reassignment.apply_due(tx, self.settings.member_id_key)
+        with transaction(self.pool, strict_lock_order=strict) as tx:
+            reinstated = suspension.reinstate_due(tx)
+        if applied or reinstated:
+            log_event(logger, logging.INFO, "account_lifecycle.pass", count=applied + reinstated)
+        return applied + reinstated
+
+    def run_signed_heads(self) -> heads_job.HeadsReport | None:
+        """The daily J4 job unless another worker holds its session advisory lock; without the application
+        log-signing key it only reports gaps."""
+        with self.pool.connection() as conn:
+            conn.autocommit = True
+            got = conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (HEADS_LOCK,)).fetchone()
+            if not got or not got[0]:
+                return None
+            try:
+                return heads_job.run(
+                    self.pool,
+                    None if self.ctx is None else self.ctx.signer,
+                    sign_missing=community_log.sign_missing_head,
+                    strict_lock_order=not self.settings.is_production,
+                )
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (HEADS_LOCK,))
+                conn.autocommit = False
+
     def run_chain_ingest(self) -> ingest.IngestReport:
-        report = ingest.run_once(self.pool, self.funding, strict_lock_order=not self.settings.is_production)
+        report = ingest.run_once(self.pool, self.funding, strict_lock_order=not self.settings.is_production,
+                                 sealer=self.sealer, receipts=self.receipts)  # fmt: skip
         if report.outcomes or report.returns_finalised or report.cancellations_completed:
             log_event(logger, logging.INFO, "chain_ingest.pass", count=sum(report.outcomes.values()))
         return report
 
     def run_withdrawals(self) -> withdrawals.RunReport:
         return withdrawals.run_once(
-            self.pool, strict=not self.settings.is_production, auto_approve=self.settings.withdrawal_auto_approve
+            self.pool,
+            strict=not self.settings.is_production,
+            auto_approve=self.settings.withdrawal_auto_approve,
+            receipts=self.receipts,
         )
 
     def run_advance_due(self) -> int:
@@ -208,6 +296,7 @@ class Worker:
         next_retention = now
         next_chain = now
         next_invariant = now
+        next_heads = now
         while not self.stop.is_set():
             now = time.monotonic()
             self._beat_if_due()
@@ -218,8 +307,12 @@ class Worker:
                 self._step("chain_ingest", self.run_chain_ingest)
                 self._step("withdrawals", self.run_withdrawals)
                 next_chain = time.monotonic() + s.chain_poll_seconds
+            if now >= next_heads and not self.stop.is_set():
+                self._step("signed_heads", self.run_signed_heads)
+                next_heads = now + s.signed_heads_interval_seconds
             if now >= next_jobs:
                 self._step("advance_due", self.run_advance_due)
+                self._step("account_lifecycle", self.run_account_lifecycle)
                 claimed = self._guard("jobs", self.run_due_jobs) or 0
                 next_jobs = now if claimed >= JOB_BATCH else now + s.worker_poll_seconds
             if now >= next_outbox and not self.stop.is_set():
@@ -228,7 +321,8 @@ class Worker:
             if now >= next_retention:
                 self._guard("retention", self.run_retention)
                 next_retention = now + s.retention_interval_seconds
-            wake = min(self.next_heartbeat, next_jobs, next_outbox, next_retention, next_chain, next_invariant)
+            wake = min(self.next_heartbeat, next_jobs, next_outbox, next_retention, next_chain, next_invariant,
+                       next_heads)  # fmt: skip
             self.stop.wait(max(0.0, wake - time.monotonic()))
         log_event(logger, logging.INFO, "worker.stopped", worker_id=s.worker_id)
 

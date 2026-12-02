@@ -1,0 +1,4 @@
+Subject: Your withdrawal address is verified
+
+Your withdrawal address ${address_short} is verified: a deposit from it was credited to your YapBet account.
+Not you? Revoke the address in your wallet settings and contact the operator.

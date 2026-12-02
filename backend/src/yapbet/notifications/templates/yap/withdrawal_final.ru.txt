@@ -1,0 +1,4 @@
+Subject: Ваш вывод завершён
+
+Ваш вывод ${amount_display} YAP на адрес ${address_short} окончательно исполнен в YapChain; получатель получил ${net_display} YAP.
+Отмена запрошена слишком поздно: ${cancel_too_late}.

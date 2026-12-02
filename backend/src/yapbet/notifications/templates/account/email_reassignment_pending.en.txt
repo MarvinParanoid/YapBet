@@ -1,0 +1,4 @@
+Subject: Your YapBet email address will be changed
+
+At the account holder's request the operator will change the sign-in address of your YapBet account to ${new_email_hint} at ${effective_at} (UTC).
+If this was not you, cancel it from any signed-in session before then, or contact the operator.

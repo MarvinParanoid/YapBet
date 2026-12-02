@@ -795,7 +795,7 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `COMMUNITY_CREATED` | `owner` cmid, `operator_id`, `key_id` (active signing key), `policy` (policy record) | REQ-C1; index 0 |
 | `POLICY_CHANGED` | `changed_by` cmid, `policy` | REQ-C7 |
 | `INVITATION_CREATED` | `invitation_id`, `created_by` cmid, `expires_at`, `max_uses` | SEC-I2 (the code itself is never logged) |
-| `INVITATION_REVOKED` | `invitation_id`, `revoked_by` cmid | SEC-I2 |
+| `INVITATION_REVOKED` | `invitation_id`, `revoked_by` cmid | SEC-I2; a staff revocation (`staffRevokeInvitation`, M1.5) carries the staff account's own community-scoped `cmid`, which names no member (staff are never members); the staff actor and reason are in the audit log (`STAFF_INVITATION_REVOKED`), not in the community log. Known limitation: a member's verifier cannot tell a staff revocation from one by an unknown `cmid` |
 | `MEMBER_JOINED` | `member` cmid, `role`, `invitation_id`? (the invitation used; null for the creator) | REQ-C4, SEC-I2 (joining creates or moves no YAP) |
 | `MEMBER_LEFT` | `member` | REQ-C6 |
 | `MEMBER_REMOVED` | `member`, `removed_by` cmid | REQ-C6 (staff removals: `MODERATION_ACTION`) |

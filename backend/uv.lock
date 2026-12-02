@@ -1249,6 +1249,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "cbor2" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary"] },
@@ -1262,7 +1263,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "cbor2" },
     { name = "httpx" },
     { name = "import-linter" },
     { name = "jsonschema" },
@@ -1276,6 +1276,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
+    { name = "cbor2", specifier = "==6.3.0" },
     { name = "cryptography", specifier = "==50.0.2" },
     { name = "fastapi", specifier = "==0.165.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.9" },
@@ -1289,7 +1290,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "cbor2", specifier = "==6.3.0" },
     { name = "httpx", specifier = "==0.29.0" },
     { name = "import-linter", specifier = "==2.17" },
     { name = "jsonschema", specifier = "==4.25.1" },

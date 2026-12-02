@@ -1,0 +1,3 @@
+Subject: A passkey was removed from your YapBet account
+
+The passkey named "${name}" was removed from your YapBet account. If this was not you, sign out everywhere and contact the operator.

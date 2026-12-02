@@ -62,14 +62,17 @@ def test_create_community_logs_creation_and_owner_join_and_replays(world: World)
     assert result.verified_to == 1
 
 
-def test_create_community_minimal_policy_and_validation(world: World) -> None:
+def test_create_community_full_policy_and_validation(world: World) -> None:
+    """M1.5 (stream B) lifts the M1.3 restriction: every CommunityPolicyInput field may be set at creation."""
     alice = world.sign_up("Alice")
-    for field, value in (("members_may_invite", True), ("default_visibility", "OPEN"), ("subject_may_predict", False),
-                         ("member_markets_allowed", True)):  # fmt: skip
-        body = problem(alice.post("/api/v1/communities", {"name": "Club", "locale": "en", "policy": {field: value}}),
-                       400, "VALIDATION_FAILED")  # fmt: skip
-        assert body["errors"] == [{"pointer": f"/policy/{field}", "code": "NOT_ALLOWED", "message": body["errors"][0]
-                                   ["message"]}]  # fmt: skip
+    policy = {"members_may_invite": True, "default_visibility": "NAMES_HIDDEN", "subject_may_predict": True,
+              "member_markets_allowed": False}  # fmt: skip
+    r = alice.post("/api/v1/communities", {"name": "Club", "locale": "en", "policy": policy})
+    assert r.status_code == 201, r.text
+    assert {k: r.json()["data"]["policy"][k] for k in policy} == policy
+    problem(alice.post("/api/v1/communities", {"name": "Club", "locale": "en",
+                                               "policy": {"default_visibility": "SECRET"}}), 400, "VALIDATION_FAILED")  # fmt: skip
+    world.clock.advance(DAY + 1)  # community creation: 3 per user and day (auth §6.2)
     cases = [
         ({"min_stake": "9999"}, "OUT_OF_RANGE"),
         ({"stake_cap": "10000000001"}, "OUT_OF_RANGE"),
@@ -85,12 +88,15 @@ def test_create_community_minimal_policy_and_validation(world: World) -> None:
     problem(alice.post("/api/v1/communities", {"name": "ab", "locale": "en"}), 400, "VALIDATION_FAILED")
     problem(alice.post("/api/v1/communities", {"name": "Club", "locale": "fr"}), 400, "VALIDATION_FAILED")
     problem(alice.post("/api/v1/communities", {"name": "Club", "locale": "en", "x": 1}), 400, "VALIDATION_FAILED")
-    assert world.scalar("SELECT count(*) FROM community") == 0
+    assert world.scalar("SELECT count(*) FROM community") == 1
 
 
 def test_at_most_five_owned_communities(world: World) -> None:
     alice = world.sign_up("Alice")
     for i in range(5):
+        if i == 3:
+            world.clock.advance(DAY + 1)  # at most 3 creations per user and day (auth §6.2)
+            world.step_up(alice)  # keeps the session warm across the clock jump
         world.create_community(alice, f"Club {i}")
     problem(alice.post("/api/v1/communities", {"name": "Club 6", "locale": "en"}), 422, "OWNED_COMMUNITY_LIMIT")
 

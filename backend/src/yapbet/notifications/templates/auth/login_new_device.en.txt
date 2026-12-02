@@ -1,0 +1,4 @@
+Subject: New sign-in to your YapBet account
+
+Your YapBet account was signed in from a device type not seen before (${device}).
+If this was not you, open your account settings, sign out everywhere and contact the operator.

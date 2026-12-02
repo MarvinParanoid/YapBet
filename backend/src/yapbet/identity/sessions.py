@@ -17,6 +17,11 @@ both depend on it; E extends it, nobody else writes ``user_session``.
   revoked, expired, suspended or deleted are indistinguishable (SEC-SE7).
 * **Recent authentication (SEC-UP1).** ``authenticated_at`` ≥ now − 10 min (members) or − 5 min (staff).
 * At most 20 live sessions per user (SEC-SE9): creating the 21st revokes the least recently used.
+* M1.5 (stream A's granted edit, contracts §2.4): sessions record the coarse device label (``user_agent_summary``,
+  defect D-4), the monthly-keyed ``ip_hash`` (SEC-AL3) and ``link_other_device`` (SEC-L10); :func:`rotate` keeps them;
+  :func:`revoke_presented` revokes whatever session a browser presents when it logs in again (SEC-SE5 session
+  fixation, defect D-5); :func:`list_live` and :func:`revoke_own` serve the session list (SEC-SE6). Signatures used
+  by other streams are unchanged (new parameters are keyword-only with defaults).
 """
 
 from __future__ import annotations
@@ -143,6 +148,8 @@ def create_session(
     user_id: UUID,
     auth_method: AuthMethod,
     user_agent_summary: str | None = None,
+    ip_hash: bytes | None = None,
+    link_other_device: bool = False,
 ) -> NewSession:
     """Insert a new session for ``user_id`` (login, sign-up, rotation). Staff-ness comes from ``staff_grant``."""
     is_staff = _staff_role(tx, user_id) is not None
@@ -153,12 +160,12 @@ def create_session(
     row = tx.execute(
         """INSERT INTO user_session (id, user_id, token_hash, csrf_token_hash, auth_method, is_staff, created_at,
                                      last_seen_at, authenticated_at, idle_expires_at, absolute_expires_at,
-                                     user_agent_summary)
-           SELECT %s, %s, %s, %s, %s, %s, n, n, n, n + %s, n + %s, %s FROM (SELECT yb_now() AS n) AS now
+                                     user_agent_summary, ip_hash, link_other_device)
+           SELECT %s, %s, %s, %s, %s, %s, n, n, n, n + %s, n + %s, %s, %s, %s FROM (SELECT yb_now() AS n) AS now
            RETURNING absolute_expires_at, absolute_expires_at - created_at""",
         (sid, user_id, _mac(k_session, _SESSION_TAG, token_raw), _mac(k_session, _CSRF_TAG, csrf_raw),
          AuthMethod(auth_method).value, is_staff, idle, absolute,
-         None if user_agent_summary is None else user_agent_summary[:100]),
+         None if user_agent_summary is None else user_agent_summary[:100], ip_hash, link_other_device),
     ).fetchone()  # fmt: skip
     assert row is not None
     tx.execute(
@@ -223,6 +230,72 @@ def revoke_all(db: Executor, user_id: UUID, reason: str) -> int:
 
 def rotate(tx: Tx, k_session: bytes, principal: Principal, *, auth_method: AuthMethod, reason: str) -> NewSession:
     """SEC-SE5: a new token and CSRF token (step-up, email change, passkey registration); the old row is revoked.
-    The new session's ``authenticated_at`` is now (the caller has just re-authenticated)."""
+    The new session's ``authenticated_at`` is now (the caller has just re-authenticated). The device label, the
+    ``ip_hash`` and the cross-device mark of the old row carry over (same browser)."""
+    old = tx.execute(
+        "SELECT user_agent_summary, ip_hash, link_other_device FROM user_session WHERE id = %s",
+        (principal.session_id,),
+    ).fetchone()
     revoke(tx, principal.session_id, reason)
-    return create_session(tx, k_session, user_id=principal.user_id, auth_method=auth_method)
+    return create_session(
+        tx, k_session, user_id=principal.user_id, auth_method=auth_method,
+        user_agent_summary=None if old is None else old[0],
+        ip_hash=None if old is None or old[1] is None else bytes(old[1]),
+        link_other_device=False if old is None else bool(old[2]),
+    )  # fmt: skip
+
+
+def revoke_presented(db: Executor, k_session: bytes, token: str | None, reason: str) -> UUID | None:
+    """SEC-SE5 / defect D-5 (session fixation): at login, revoke the session the browser already presents — whoever
+    it belongs to — so a planted or stale token never survives a new authentication. Returns the revoked id."""
+    digest = token_hash(k_session, token or "")
+    if digest is None:
+        return None
+    row = db.execute(
+        """UPDATE user_session SET revoked_at = yb_now(), revoked_reason = %s
+            WHERE token_hash = %s AND revoked_at IS NULL RETURNING id""",
+        (reason[:64], digest),
+    ).fetchone()
+    return None if row is None else UUID(str(row[0]))
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRow:
+    """One live session of the caller's list (SEC-SE6)."""
+
+    session_id: UUID
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
+    auth_method: str
+    authenticated_at: datetime
+    user_agent_summary: str | None
+    link_other_device: bool
+    is_staff: bool
+
+
+def list_live(db: Executor, user_id: UUID, *, limit: int, after: tuple[datetime, UUID] | None) -> list[SessionRow]:
+    """Live sessions of ``user_id``, newest first, keyset ``(created_at, id)`` (``limit`` rows at most)."""
+    rows = db.execute(
+        """SELECT id, created_at, last_seen_at, least(idle_expires_at, absolute_expires_at), auth_method,
+                  authenticated_at, user_agent_summary, link_other_device, is_staff
+             FROM user_session
+            WHERE user_id = %s AND revoked_at IS NULL
+              AND idle_expires_at > yb_now() AND absolute_expires_at > yb_now()
+              AND (%s::timestamptz IS NULL OR (created_at, id) < (%s::timestamptz, %s::uuid))
+            ORDER BY created_at DESC, id DESC LIMIT %s""",
+        (user_id, None if after is None else after[0], None if after is None else after[0],
+         None if after is None else after[1], limit),
+    ).fetchall()  # fmt: skip
+    return [SessionRow(UUID(str(r[0])), r[1], r[2], r[3], str(r[4]), r[5], r[6], bool(r[7]), bool(r[8])) for r in rows]
+
+
+def revoke_own(db: Executor, user_id: UUID, session_id: UUID, reason: str) -> bool:
+    """SEC-SE6: revoke one live session of ``user_id``; ``False`` for another user's, unknown or dead session."""
+    cur = db.execute(
+        """UPDATE user_session SET revoked_at = yb_now(), revoked_reason = %s
+            WHERE id = %s AND user_id = %s AND revoked_at IS NULL
+              AND idle_expires_at > yb_now() AND absolute_expires_at > yb_now()""",
+        (reason[:64], session_id, user_id),
+    )
+    return cur.rowcount == 1

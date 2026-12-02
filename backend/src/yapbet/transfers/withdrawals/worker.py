@@ -9,8 +9,13 @@
   ``CANCELLED`` + withdrawal ``REJECTED`` + ``WITHDRAWAL_REJECT`` in one transaction (WD-4).
 * :func:`post_reserve_transfer_fees` — ``RESERVE_TRANSFER_FEE`` for executed reserve transfers (ACC-24).
 
+* :func:`flag_anomalies` (M1.5, SEC-W7) — an open withdrawal of an account with an anomaly flag needs review.
+* :func:`cancel_revoked` (M1.5, SEC-W5) — open withdrawals to a revoked address are cancelled (``ADDRESS_REVOKED``):
+  the API cancels them right after the revocation; this step completes the job after a crash in between.
+
 :func:`run_once` runs them in that order and returns counts. Wiring into ``yapbet-worker`` is a change request
-(contract §12): ``run_once(pool, strict=…)`` every poll round.
+(contract §12): ``run_once(pool, strict=…, receipts=…)`` every poll round; with a ``receipts`` issuer the ``FINAL``
+and ``REJECTED`` account receipts are issued in the finalising transaction, and the member is notified (SEC-W3).
 """
 
 from __future__ import annotations
@@ -32,8 +37,20 @@ from yapbet.ledger.contracts import (
     WithdrawalStatus,
 )
 from yapbet.ledger.posting import Entry, find_account, lock_accounts, post
-from yapbet.transfers import obligations
-from yapbet.transfers.withdrawals.service import _lock_withdrawal, _release, _singleton, _tx, approve, get
+from yapbet.transfers import notices, obligations
+from yapbet.transfers import receipts as account_receipts
+from yapbet.transfers.receipts import ReceiptIssuer
+from yapbet.transfers.withdrawals.service import (
+    _audit,
+    _lock_withdrawal,
+    _release,
+    _singleton,
+    _tx,
+    approve,
+    cancel_for_revoked,
+    get,
+    open_withdrawals,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +74,8 @@ def _executed(db: object, obligation_id: UUID) -> Executed | None:
 # --- single items ---------------------------------------------------------------------------------------------------
 
 
-def finalize(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False) -> bool:
+def finalize(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False,
+             receipts: ReceiptIssuer | None = None) -> bool:  # fmt: skip
     """Finalise one executed withdrawal; ``True`` when this call wrote the posting (``False``: nothing to do yet, or
     already final). A second confirmation of the same execution writes nothing (idempotent key and status)."""
     with _tx(pool, strict) as tx:
@@ -101,10 +119,15 @@ def finalize(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False)
         lock_accounts(tx, (e.account_id for e in entries))
         result = post(tx, PostingKind.WITHDRAWAL_FINAL, naming.withdrawal(w.id, "final"), entries,
                       user_id=w.user_id, withdrawal_id=w.id, obligation_id=ob.id, yap_tx_id=ex.yap_tx_id)  # fmt: skip
+        done = get(tx, w.id)
+        account_receipts.withdrawal_stage(tx, receipts, done, "FINAL", executed=ex.yap_tx_id)
+        _audit(tx, "WITHDRAWAL_FINAL", None, done)
+        notices.withdrawal(tx, done, "withdrawal_final", cancel_too_late=str(done.cancel_reason is not None).lower())
         return result.created
 
 
-def complete_cancellation(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False) -> bool:
+def complete_cancellation(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False,
+                          receipts: ReceiptIssuer | None = None) -> bool:  # fmt: skip
     """``CANCEL_PENDING_PROOF`` + ``PROVEN_NOT_EXECUTED`` → released (``True``); otherwise nothing (``False``)."""
     with _tx(pool, strict) as tx:
         w = _lock_withdrawal(tx, withdrawal_id)
@@ -123,6 +146,9 @@ def complete_cancellation(pool: ConnectionPool, withdrawal_id: UUID, *, strict: 
             (w.id,),
         )
         _release(tx, w)
+        done = get(tx, w.id)
+        account_receipts.withdrawal_stage(tx, receipts, done, "REJECTED")
+        notices.withdrawal(tx, done, "withdrawal_rejected", end_reason=str(done.reject_reason))
         return True
 
 
@@ -160,6 +186,35 @@ def _ids(pool: ConnectionPool, query: str) -> list[UUID]:
         return [UUID(str(r[0])) for r in conn.execute(query).fetchall()]
 
 
+def flag_anomalies(pool: ConnectionPool) -> int:
+    """SEC-W7: open, undecided withdrawals of an account with an anomaly flag (``app_user.anomaly_flagged_at``, set
+    by staff tooling) are flagged for staff review; ``review_required`` is never dropped once set."""
+    with pool.connection() as conn, conn.transaction():
+        cur = conn.execute(
+            """UPDATE withdrawal w SET review_required = true
+                WHERE w.status IN ('REQUESTED','COOLING_OFF') AND NOT w.review_required AND w.review_decision IS NULL
+                  AND EXISTS (SELECT 1 FROM app_user u WHERE u.id = w.user_id AND u.anomaly_flagged_at IS NOT NULL)"""
+        )
+        return cur.rowcount
+
+
+def cancel_revoked(pool: ConnectionPool, *, strict: bool = False, receipts: ReceiptIssuer | None = None) -> int:
+    """SEC-W5 completion: cancel the open withdrawals to revoked addresses (``ADDRESS_REVOKED``)."""
+    with pool.connection() as conn:
+        addresses = [
+            (UUID(str(r[0])), UUID(str(r[1])))
+            for r in conn.execute(
+                """SELECT DISTINCT a.id, a.user_id FROM withdrawal_address a JOIN withdrawal w ON w.address_id = a.id
+                    WHERE a.status = 'REVOKED' AND w.status NOT IN ('FINAL','REJECTED','CANCEL_PENDING_PROOF')"""
+            ).fetchall()
+        ]
+        todo = [(user, open_withdrawals(conn, aid)) for aid, user in addresses]
+        conn.rollback()
+    return sum(
+        len(cancel_for_revoked(pool, ids, actor_user_id=user, receipts=receipts, strict=strict)) for user, ids in todo
+    )
+
+
 @dataclass(slots=True)
 class RunReport:
     approved: int = 0
@@ -167,6 +222,8 @@ class RunReport:
     finalized: int = 0
     released: int = 0
     transfer_fees: int = 0
+    flagged: int = 0
+    revoked_cancelled: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -199,8 +256,11 @@ def approve_due(pool: ConnectionPool, *, strict: bool = False, report: RunReport
     return _each(ids, one, report)
 
 
-def run_once(pool: ConnectionPool, *, strict: bool = False, auto_approve: bool = True) -> RunReport:
+def run_once(pool: ConnectionPool, *, strict: bool = False, auto_approve: bool = True,
+             receipts: ReceiptIssuer | None = None) -> RunReport:  # fmt: skip
     report = RunReport()
+    report.flagged = flag_anomalies(pool)
+    report.revoked_cancelled = cancel_revoked(pool, strict=strict, receipts=receipts)
     if auto_approve:
         report.approved = approve_due(pool, strict=strict, report=report)
     report.sent = _each(
@@ -215,12 +275,12 @@ def run_once(pool: ConnectionPool, *, strict: bool = False, auto_approve: bool =
                  JOIN chain_intent i ON i.obligation_id = o.id
                WHERE i.status = 'FINAL' AND w.status NOT IN ('FINAL','REJECTED') ORDER BY i.updated_at""",
         ),
-        lambda w: finalize(pool, w, strict=strict),
+        lambda w: finalize(pool, w, strict=strict, receipts=receipts),
         report,
     )
     report.released = _each(
         _ids(pool, "SELECT id FROM withdrawal WHERE status = 'CANCEL_PENDING_PROOF' ORDER BY cancel_requested_at"),
-        lambda w: complete_cancellation(pool, w, strict=strict),
+        lambda w: complete_cancellation(pool, w, strict=strict, receipts=receipts),
         report,
     )
     report.transfer_fees = _each(
@@ -239,8 +299,10 @@ def run_once(pool: ConnectionPool, *, strict: bool = False, auto_approve: bool =
 __all__ = [
     "RunReport",
     "approve_due",
+    "cancel_revoked",
     "complete_cancellation",
     "finalize",
+    "flag_anomalies",
     "get",
     "mark_sent_one",
     "post_reserve_transfer_fee",

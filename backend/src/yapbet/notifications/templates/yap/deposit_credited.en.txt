@@ -1,0 +1,3 @@
+Subject: A deposit was credited to your YapBet account
+
+A deposit of ${amount_display} YAP was credited to your YapBet account after the operator's review.

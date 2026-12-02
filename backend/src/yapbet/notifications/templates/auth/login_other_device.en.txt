@@ -1,0 +1,4 @@
+Subject: New YapBet sign-in by email link
+
+Your YapBet account was signed in by an email link on another device (${device}).
+If this was not you, open your account settings, sign out everywhere and contact the operator.

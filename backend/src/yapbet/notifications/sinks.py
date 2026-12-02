@@ -4,7 +4,9 @@
   key), never the payload, which may hold personal data.
 * ``FileSink`` (development and test only; refused in production) appends one JSON line per delivery to
   ``<dir>/outbox.jsonl`` including the payload, so tests and developers can inspect messages. Every delivery
-  attempt is appended, so duplicates of at-least-once delivery are visible.
+  attempt is appended, so duplicates of at-least-once delivery are visible. M1.5 (contracts §7.1): each line also
+  carries the message as it would be mailed — ``subject`` and ``body`` rendered by ``notifications.templates`` in the
+  payload's ``locale`` — or ``"rendered": null`` for a name without a template file (test probes).
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from yapbet.logging import key_digest, log_event
+from yapbet.notifications import templates
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +58,19 @@ class FileSink:
         self._lock = threading.Lock()
 
     def send(self, dedupe_key: str, channel: str, template: str, payload: dict[str, Any]) -> None:
+        record: dict[str, Any] = {
+            "dedupe_key": dedupe_key,
+            "channel": channel,
+            "template": template,
+            "payload": payload,
+        }
+        if template in templates.names():
+            subject, body = templates.render(template, payload.get("locale"), payload)
+            record |= {"subject": subject, "body": body}
+        else:
+            record["rendered"] = None
         line = json.dumps(
-            {"dedupe_key": dedupe_key, "channel": channel, "template": template, "payload": payload},
+            record,
             sort_keys=True,
             ensure_ascii=False,
         )

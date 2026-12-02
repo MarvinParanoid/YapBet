@@ -1,0 +1,3 @@
+Subject: Your withdrawal was approved
+
+Your withdrawal of ${amount_display} YAP to ${address_short} was approved after review and will be sent.

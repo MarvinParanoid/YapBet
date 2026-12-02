@@ -17,6 +17,23 @@ Money rules:
   obligation ``CANCELLED`` from ``NEVER_SIGNED``/``PROVEN_NOT_EXECUTED``); otherwise ``CANCEL_PENDING_PROOF``.
 * WD-6 fee waiver: the whole available balance of a ``CLOSING`` account; ``FEE_WAIVER`` operator_fees → pending
   (``fee_reserved``) at the request; at ``FINAL`` the unused reserve returns to operator_fees.
+
+M1.5 (stream C):
+
+* SEC-W8 security hold: while ``app_user.security_hold_until`` (set by an e-mail change or an operator reassignment,
+  stream A) is in the future, every request enters ``COOLING_OFF`` until at least then — even to a verified address —
+  and approval is refused until it has passed (a hold set after the request is honoured too). A verification during
+  the hold lifts nothing: ``cooling_off_until`` is fixed at the request.
+* A ``SUSPENDED`` account cannot request (``ACCOUNT_SUSPENDED``) and its open withdrawals are not approved (SEC-GR4).
+* SEC-W7 anomaly flag (``app_user.anomaly_flagged_at``): a request is flagged for review; an open withdrawal of a
+  flagged account is not approved without an approving review (the worker flags it, :mod:`.worker`).
+* A revoked address (SEC-W5) is never approved; the request reads the address ``FOR SHARE`` so a request and a
+  revocation serialise (the revocation then finds the request and cancels it).
+* Account receipts (``yapbet.withdrawal-receipt/1``) at ``REQUESTED``, ``REJECTED`` (and ``FINAL`` in the worker) in
+  the balance-changing transaction when a :class:`~yapbet.transfers.receipts.ReceiptIssuer` is given; the member's
+  e-mails (SEC-W3) and the SEC-AL2 audit events in the same transaction.
+* Transaction-scoped :func:`cancel_tx` and :func:`revoke_address_tx` for the API (commit with the idempotency
+  record, M1.3 contracts §9.1).
 """
 
 from __future__ import annotations
@@ -62,8 +79,17 @@ from yapbet.ledger.contracts import (
     WithdrawalStatus,
 )
 from yapbet.ledger.posting import Entry, create_account, find_account, lock_accounts, post
-from yapbet.transfers import obligations
+from yapbet.transfers import notices, obligations
+from yapbet.transfers import receipts as account_receipts
 from yapbet.transfers.obligations import CancelOutcome
+from yapbet.transfers.receipts import ReceiptIssuer
+
+
+class AccountSuspended(Forbidden):
+    """SEC-GR4: a suspended account cannot withdraw (``403 ACCOUNT_SUSPENDED``)."""
+
+    code = "ACCOUNT_SUSPENDED"
+
 
 BIGINT_MAX = 2**63 - 1
 COOLING_OFF = timedelta(hours=24)  # SEC-W4: an unverified address waits 24 h after its registration
@@ -240,28 +266,68 @@ def register_address(pool: ConnectionPool, *, user_id: UUID, address: str, label
         return register_address_tx(tx, user_id=user_id, address=address, label=label)[0]
 
 
-def revoke_address(pool: ConnectionPool, *, user_id: UUID, address_id: UUID, strict: bool = False) -> list[UUID]:
-    """Revoke an address and cancel the member's open withdrawals to it (SEC-W5, reason ``ADDRESS_REVOKED``)."""
+@dataclass(frozen=True, slots=True)
+class Revocation:
+    address_id: UUID
+    revoked: bool  # False: it was already revoked (revoking twice is a no-op)
+    open_withdrawals: list[UUID]  # the member's non-terminal withdrawals to it, cancelled after the commit
+
+
+def revoke_address_tx(tx: Tx, *, user_id: UUID, address_id: UUID) -> Revocation:
+    """Transaction-scoped revocation (SEC-W5): ``REVOKED`` at once (``NOT_FOUND`` for an unknown or another member's
+    address; a second revocation changes nothing). The open withdrawals to it are returned for :func:`cancel` (one
+    item per transaction, M1.2 contract §7) — until then none of them can be approved (:func:`approve_tx`), and the
+    worker's ``cancel_revoked`` step completes the cancellation after a crash."""
+    row = tx.execute(
+        "SELECT status FROM withdrawal_address WHERE id = %s AND user_id = %s FOR UPDATE", (address_id, user_id)
+    ).fetchone()
+    if row is None:
+        raise NotFound("withdrawal address not found")
+    revoked = AddressStatus(row[0]) is not AddressStatus.REVOKED
+    if revoked:
+        tx.execute("UPDATE withdrawal_address SET status = 'REVOKED', revoked_at = yb_now() WHERE id = %s",
+                   (address_id,))  # fmt: skip
+        audit.append(tx, actor_kind="USER", actor_id=user_id, action="WITHDRAWAL_ADDRESS_REVOKED",
+                     target_type="withdrawal_address", target_id=address_id)  # fmt: skip
+    return Revocation(address_id, revoked, open_withdrawals(tx, address_id))
+
+
+def open_withdrawals(db: Any, address_id: UUID) -> list[UUID]:
+    """Withdrawals to ``address_id`` that a revocation still has to cancel (not terminal, not already pending a
+    proof)."""
+    return [
+        UUID(str(r[0]))
+        for r in db.execute(
+            """SELECT id FROM withdrawal WHERE address_id = %s
+                  AND status NOT IN ('FINAL','REJECTED','CANCEL_PENDING_PROOF') ORDER BY requested_at""",
+            (address_id,),
+        ).fetchall()
+    ]
+
+
+def cancel_for_revoked(pool: ConnectionPool, withdrawal_ids: list[UUID], *, actor_user_id: UUID | None,
+                       receipts: ReceiptIssuer | None = None, strict: bool = False) -> list[CancelResult]:  # fmt: skip
+    """Cancel each open withdrawal of a revoked address (reason ``ADDRESS_REVOKED``), one transaction each; one that
+    moved on meanwhile (final, rejected) is skipped."""
+    done = []
+    for wid in withdrawal_ids:
+        with suppress(InvalidState, WithdrawalAlreadyFinal):
+            done.append(cancel(pool, wid, reason=CancelReason.ADDRESS_REVOKED, actor_user_id=actor_user_id,
+                               receipts=receipts, strict=strict))  # fmt: skip
+    return done
+
+
+def revoke_address(pool: ConnectionPool, *, user_id: UUID, address_id: UUID, strict: bool = False,
+                   receipts: ReceiptIssuer | None = None) -> list[UUID]:  # fmt: skip
+    """Revoke an address and cancel the member's open withdrawals to it (SEC-W5, reason ``ADDRESS_REVOKED``).
+
+    M1.2 behaviour kept for its callers: an already revoked address is ``INVALID_STATE``."""
     with _tx(pool, strict) as tx:
-        cur = tx.execute(
-            """UPDATE withdrawal_address SET status = 'REVOKED', revoked_at = yb_now()
-               WHERE id = %s AND user_id = %s AND status <> 'REVOKED'""",
-            (address_id, user_id),
-        )
-        if cur.rowcount != 1:
+        r = revoke_address_tx(tx, user_id=user_id, address_id=address_id)
+        if not r.revoked:
             raise InvalidState("address not found or already revoked")
-        open_ids = [
-            UUID(str(r[0]))
-            for r in tx.execute(
-                """SELECT id FROM withdrawal WHERE address_id = %s AND status NOT IN ('FINAL','REJECTED')
-                   ORDER BY requested_at""",
-                (address_id,),
-            ).fetchall()
-        ]
-    for wid in open_ids:
-        with suppress(InvalidState, WithdrawalAlreadyFinal):  # moved on meanwhile (final, or pending its proof)
-            cancel(pool, wid, reason=CancelReason.ADDRESS_REVOKED, actor_user_id=user_id, strict=strict)
-    return open_ids
+    cancel_for_revoked(pool, r.open_withdrawals, actor_user_id=user_id, receipts=receipts, strict=strict)
+    return r.open_withdrawals
 
 
 # --- request ------------------------------------------------------------------------------------------------------
@@ -272,6 +338,32 @@ def quote_fee(db: Any, *, address_exists: bool) -> int:
     the caller learns existence from the own node — the gateway's preview, not the application)."""
     min_fee, creation = _chain_fees(db)
     return min_fee + (0 if address_exists else creation)
+
+
+def _request_checks(tx: Tx, user_id: UUID, address_id: UUID) -> tuple[tuple[Any, ...], Any, bool]:
+    """The account and address rules of a request: ``(address row, cooling_off_until or None, anomaly flagged)``."""
+    user = tx.execute(
+        "SELECT status, security_hold_until, anomaly_flagged_at FROM app_user WHERE id = %s", (user_id,)
+    ).fetchone()
+    if user is None:
+        raise NotFound("the member has no account")
+    if user[0] == "SUSPENDED":
+        raise AccountSuspended("the account is suspended")
+    # the address row FOR SHARE (not a tracked item lock: a sub-row of this request): a concurrent revocation either
+    # committed first (REVOKED is seen here) or waits for this request and then cancels it (SEC-W5)
+    addr = tx.execute(
+        "SELECT address, status, created_at FROM withdrawal_address WHERE id = %s AND user_id = %s FOR SHARE",
+        (address_id, user_id),
+    ).fetchone()
+    if addr is None:
+        raise NotFound("withdrawal address not found")
+    if AddressStatus(addr[1]) is AddressStatus.REVOKED:
+        raise AddressInvalid("the address is revoked", params={"reason": "REVOKED"})
+    cooling_until = addr[2] + COOLING_OFF if AddressStatus(addr[1]) is AddressStatus.UNVERIFIED else None
+    hold = user[1]
+    if hold is not None and hold > tx.now():  # SEC-W8: even a verified address waits until the hold ends
+        cooling_until = hold if cooling_until is None else max(cooling_until, hold)
+    return tuple(addr), cooling_until, user[2] is not None
 
 
 def request_tx(
@@ -285,9 +377,10 @@ def request_tx(
     review_required: bool = False,
     fee_waived: bool = False,
     withdrawal_id: UUID | None = None,
+    receipts: ReceiptIssuer | None = None,
 ) -> Withdrawal:
     """Transaction-scoped :func:`request` (M1.3 contracts §9.1): the effect commits with the caller's transaction (the
-    API's idempotency record)."""
+    API's idempotency record). The single production caller is ``createWithdrawal`` (T-SEC-48)."""
     if isinstance(gross, bool) or not isinstance(gross, int) or not 1 <= gross <= BIGINT_MAX:
         raise ValidationFailed("gross is an integer number of yip between 1 and 2^63 − 1")
     wid = withdrawal_id or uuid7()
@@ -302,23 +395,16 @@ def request_tx(
     net = gross if fee_waived else gross - fee
     if net < 1:
         raise WithdrawalBelowFee("the amount does not cover the network fee", params={"fee": str(fee)})
-    addr = tx.execute(
-        "SELECT address, status, created_at FROM withdrawal_address WHERE id = %s AND user_id = %s",
-        (address_id, user_id),
-    ).fetchone()
-    if addr is None:
-        raise NotFound("withdrawal address not found")
-    if AddressStatus(addr[1]) is AddressStatus.REVOKED:
-        raise AddressInvalid("the address is revoked", params={"reason": "REVOKED"})
-    unverified = AddressStatus(addr[1]) is AddressStatus.UNVERIFIED
+    addr, cooling_until, flagged = _request_checks(tx, user_id, address_id)
+    review_required = review_required or flagged  # SEC-W7 anomaly flag
     tx.mark(LockLevel.ITEM, f"withdrawal:{wid}")  # the new row
     tx.execute(
         """INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, fee_waived, status,
                    requested_at, cooling_off_until, review_required)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, yb_now(), %s, %s)""",
         (wid, user_id, address_id, addr[0], gross, fee, net, fee_waived,
-         WithdrawalStatus.COOLING_OFF if unverified else WithdrawalStatus.REQUESTED,
-         addr[2] + COOLING_OFF if unverified else None, review_required),
+         WithdrawalStatus.COOLING_OFF if cooling_until is not None else WithdrawalStatus.REQUESTED,
+         cooling_until, review_required),
     )  # fmt: skip
     member = find_account(tx, AccountKind.MEMBER, user_id)
     if member is None:
@@ -346,7 +432,11 @@ def request_tx(
     if fee_waived:
         post(tx, PostingKind.FEE_WAIVER, naming.withdrawal(wid, "fee-waiver"),
              [Entry(accounts[2], -fee), Entry(pending, fee)], user_id=user_id, withdrawal_id=wid)  # fmt: skip
-    return get(tx, wid)
+    w = get(tx, wid)
+    account_receipts.withdrawal_stage(tx, receipts, w, "REQUESTED")
+    notices.withdrawal(tx, w, "withdrawal_requested")
+    _audit(tx, "WITHDRAWAL_REQUESTED", user_id, w)
+    return w
 
 
 def request(
@@ -361,6 +451,7 @@ def request(
     fee_waived: bool = False,
     withdrawal_id: UUID | None = None,
     strict: bool = False,
+    receipts: ReceiptIssuer | None = None,
 ) -> Withdrawal:
     """WD-1: create the withdrawal and move ``gross`` member → pending in one transaction.
 
@@ -371,7 +462,7 @@ def request(
         return request_tx(
             tx, user_id=user_id, address_id=address_id, gross=gross, address_exists=address_exists,
             echoed_fee=echoed_fee, review_required=review_required, fee_waived=fee_waived,
-            withdrawal_id=withdrawal_id,
+            withdrawal_id=withdrawal_id, receipts=receipts,
         )  # fmt: skip
 
 
@@ -410,9 +501,10 @@ class ReviewResult:
 
 
 def decide_review_tx(tx: Tx, withdrawal_id: UUID, *, staff_user_id: UUID, decision: ReviewDecision,
-                     reason: str | None = None) -> ReviewResult:  # fmt: skip
+                     reason: str | None = None, receipts: ReceiptIssuer | None = None) -> ReviewResult:  # fmt: skip
     """Transaction-scoped :func:`decide_review` (M1.3 contracts §9.1); ``reason`` is the staff reason recorded in the
-    audit event (mandatory through the API, SEC-ST5)."""
+    audit event (mandatory through the API, SEC-ST5) — never shown to the member, who is told the category only
+    (``STAFF_REJECTED``). Audit actions ``STAFF_WITHDRAWAL_APPROVED`` / ``STAFF_WITHDRAWAL_REJECTED`` (SEC-AL2)."""
     decision = ReviewDecision(decision)
     w = _lock_withdrawal(tx, withdrawal_id)
     if not w.review_required:
@@ -437,8 +529,14 @@ def decide_review_tx(tx: Tx, withdrawal_id: UUID, *, staff_user_id: UUID, decisi
             (staff_user_id, w.id),
         )
         _release(tx, w)
-    seq = _audit(tx, f"WITHDRAWAL_REVIEW_{decision.value}", staff_user_id, w, reason)
-    return ReviewResult(get(tx, w.id), seq)
+    seq = _audit(tx, f"STAFF_WITHDRAWAL_{decision.value}", staff_user_id, w, reason)
+    after = get(tx, w.id)
+    if decision is ReviewDecision.REJECTED:
+        account_receipts.withdrawal_stage(tx, receipts, after, "REJECTED")
+        notices.withdrawal(tx, after, "withdrawal_rejected", end_reason="STAFF_REJECTED")
+    else:
+        notices.withdrawal(tx, after, "withdrawal_approved")
+    return ReviewResult(after, seq)
 
 
 def decide_review(pool: ConnectionPool, withdrawal_id: UUID, *, staff_user_id: UUID, decision: ReviewDecision,
@@ -447,6 +545,25 @@ def decide_review(pool: ConnectionPool, withdrawal_id: UUID, *, staff_user_id: U
     same statement and releases the funds (no obligation exists before approval)."""
     with _tx(pool, strict) as tx:
         return decide_review_tx(tx, withdrawal_id, staff_user_id=staff_user_id, decision=decision).withdrawal
+
+
+def _approval_blockers(tx: Tx, w: Withdrawal, now: Any) -> None:
+    """M1.5 conditions read under the withdrawal lock: the address not revoked (SEC-W5), the account not suspended
+    (SEC-GR4), no active security hold (SEC-W8), no anomaly flag without an approving review (SEC-W7)."""
+    row = tx.execute(
+        """SELECT a.status, u.status, u.security_hold_until, u.anomaly_flagged_at
+             FROM withdrawal_address a JOIN app_user u ON u.id = a.user_id WHERE a.id = %s""",
+        (w.address_id,),
+    ).fetchone()
+    assert row is not None
+    if row[0] == AddressStatus.REVOKED:
+        raise InvalidState("the address is revoked", params={"reason": "ADDRESS_REVOKED"})
+    if row[1] == "SUSPENDED":
+        raise InvalidState("the account is suspended", params={"reason": "ACCOUNT_SUSPENDED"})
+    if row[2] is not None and now < row[2]:
+        raise InvalidState("the account's security hold has not ended", params={"reason": "SECURITY_HOLD"})
+    if row[3] is not None and w.review_decision != ReviewDecision.APPROVED:
+        raise InvalidState("staff review required before approval", params={"reason": "REVIEW_REQUIRED"})
 
 
 def approve_tx(tx: Tx, withdrawal_id: UUID) -> Withdrawal:
@@ -461,6 +578,7 @@ def approve_tx(tx: Tx, withdrawal_id: UUID) -> Withdrawal:
     now = tx.now()
     if w.status is WithdrawalStatus.COOLING_OFF and w.cooling_off_until is not None and now < w.cooling_off_until:
         raise InvalidState("the cooling-off period has not ended", params={"reason": "COOLING_OFF"})
+    _approval_blockers(tx, w, now)
     freeze.check(tx, Operation.WITHDRAWAL_APPROVAL)  # under the withdrawal lock (contract §8.1)
     hot = tx.execute(
         "SELECT address FROM reserve_address WHERE role = %s AND retired_at IS NULL", (ReserveRole.HOT,)
@@ -501,60 +619,74 @@ class CancelResult:
     released: bool  # True: WITHDRAWAL_REJECT posted; False: CANCEL_PENDING_PROOF (funds stay pending)
 
 
+def cancel_tx(tx: Tx, withdrawal_id: UUID, *, reason: CancelReason, actor_user_id: UUID | None,
+              receipts: ReceiptIssuer | None = None) -> CancelResult:  # fmt: skip
+    """Transaction-scoped :func:`cancel` (M1.3 contracts §9.1): the release (or the cancel request), the
+    ``REJECTED`` receipt, the member's notice and the audit event commit with the caller's transaction."""
+    reason = CancelReason(reason)
+    if reason is CancelReason.STAFF_CANCELLED:
+        raise ValidationFailed("STAFF_CANCELLED is for returns and reserve transfers")
+    w = _lock_withdrawal(tx, withdrawal_id)
+    if reason is CancelReason.MEMBER_CANCELLED and actor_user_id != w.user_id:
+        raise Forbidden("only the member cancels their own withdrawal")
+    if reason is CancelReason.STAFF_REJECTED and not _is_active_staff(tx, actor_user_id):
+        raise Forbidden("staff rejection needs an active staff member")
+    if w.status is WithdrawalStatus.FINAL:
+        raise WithdrawalAlreadyFinal("the withdrawal executed")
+    if w.status is WithdrawalStatus.REJECTED:
+        raise InvalidState("the withdrawal is already rejected")
+    if w.status is WithdrawalStatus.CANCEL_PENDING_PROOF:  # already requested: idempotent, unless it executed
+        pending_ob = obligations.find_for_withdrawal(tx, w.id)
+        if pending_ob is not None and obligations.exec_state(tx, pending_ob.id) is ObligationExecState.EXECUTED:
+            raise WithdrawalAlreadyFinal("the withdrawal executed; it is being finalised")
+        return CancelResult(w, released=False)
+    if w.status in (WithdrawalStatus.REQUESTED, WithdrawalStatus.COOLING_OFF):
+        tx.execute(
+            "UPDATE withdrawal SET status = 'REJECTED', reject_reason = %s, rejected_at = yb_now() WHERE id = %s",
+            (reason, w.id),
+        )
+        _release(tx, w)
+        _audit(tx, "WITHDRAWAL_CANCELLED", actor_user_id, w, reason)
+        return _released(tx, w.id, receipts, reason)
+    ob = obligations.find_for_withdrawal(tx, w.id)
+    if ob is None:  # APPROVED and SENT always have one (approval creates it)
+        raise InvalidState(f"withdrawal {w.id} has no obligation")
+    failpoints.hit("withdrawal.cancel.before_obligation_lock")
+    outcome = obligations.cancel(tx, ob.id, reason, actor_user_id)
+    failpoints.hit("withdrawal.cancel.after_obligation_lock")
+    if outcome is CancelOutcome.EXECUTED:
+        raise WithdrawalAlreadyFinal("the withdrawal executed; it is being finalised")
+    if outcome is CancelOutcome.CANCELLED:
+        tx.execute(
+            "UPDATE withdrawal SET status = 'REJECTED', reject_reason = %s, rejected_at = yb_now() WHERE id = %s",
+            (reason, w.id),
+        )
+        _release(tx, w)
+        _audit(tx, "WITHDRAWAL_CANCELLED", actor_user_id, w, reason)
+        return _released(tx, w.id, receipts, reason)
+    tx.execute(
+        """UPDATE withdrawal SET status = 'CANCEL_PENDING_PROOF', cancel_reason = %s,
+                  cancel_requested_at = yb_now() WHERE id = %s""",
+        (reason, w.id),
+    )
+    _audit(tx, "WITHDRAWAL_CANCEL_REQUESTED", actor_user_id, w, reason)
+    return CancelResult(get(tx, w.id), released=False)
+
+
+def _released(tx: Tx, withdrawal_id: UUID, receipts: ReceiptIssuer | None, reason: str) -> CancelResult:
+    """After a ``WITHDRAWAL_REJECT``: the ``REJECTED`` receipt and the member's notice (category only)."""
+    w = get(tx, withdrawal_id)
+    account_receipts.withdrawal_stage(tx, receipts, w, "REJECTED")
+    notices.withdrawal(tx, w, "withdrawal_rejected", end_reason=str(reason))
+    return CancelResult(w, released=True)
+
+
 def cancel(pool: ConnectionPool, withdrawal_id: UUID, *, reason: CancelReason, actor_user_id: UUID | None,
-           strict: bool = False) -> CancelResult:  # fmt: skip
+           strict: bool = False, receipts: ReceiptIssuer | None = None) -> CancelResult:  # fmt: skip
     """Member cancellation, staff rejection, address revocation or ``FEE_INCREASED`` (WD-4).
 
     Releases at once when nothing was signed (``REQUESTED``, ``COOLING_OFF``, obligation ``NEVER_SIGNED``) or every
     attempt is proven not executed; otherwise ``CANCEL_PENDING_PROOF`` (no signing, no broadcast, funds stay pending
     until the proof or the execution). After execution: ``WITHDRAWAL_ALREADY_FINAL``."""
-    reason = CancelReason(reason)
-    if reason is CancelReason.STAFF_CANCELLED:
-        raise ValidationFailed("STAFF_CANCELLED is for returns and reserve transfers")
     with _tx(pool, strict) as tx:
-        w = _lock_withdrawal(tx, withdrawal_id)
-        if reason is CancelReason.MEMBER_CANCELLED and actor_user_id != w.user_id:
-            raise Forbidden("only the member cancels their own withdrawal")
-        if reason is CancelReason.STAFF_REJECTED and not _is_active_staff(tx, actor_user_id):
-            raise Forbidden("staff rejection needs an active staff member")
-        if w.status is WithdrawalStatus.FINAL:
-            raise WithdrawalAlreadyFinal("the withdrawal executed")
-        if w.status is WithdrawalStatus.REJECTED:
-            raise InvalidState("the withdrawal is already rejected")
-        if w.status is WithdrawalStatus.CANCEL_PENDING_PROOF:  # already requested: idempotent, unless it executed
-            pending_ob = obligations.find_for_withdrawal(tx, w.id)
-            if pending_ob is not None and obligations.exec_state(tx, pending_ob.id) is ObligationExecState.EXECUTED:
-                raise WithdrawalAlreadyFinal("the withdrawal executed; it is being finalised")
-            return CancelResult(w, released=False)
-        if w.status in (WithdrawalStatus.REQUESTED, WithdrawalStatus.COOLING_OFF):
-            tx.execute(
-                "UPDATE withdrawal SET status = 'REJECTED', reject_reason = %s, rejected_at = yb_now() WHERE id = %s",
-                (reason, w.id),
-            )
-            _release(tx, w)
-            _audit(tx, "WITHDRAWAL_CANCELLED", actor_user_id, w, reason)
-            return CancelResult(get(tx, w.id), released=True)
-        ob = obligations.find_for_withdrawal(tx, w.id)
-        if ob is None:  # APPROVED and SENT always have one (approval creates it)
-            raise InvalidState(f"withdrawal {w.id} has no obligation")
-        failpoints.hit("withdrawal.cancel.before_obligation_lock")
-        outcome = obligations.cancel(tx, ob.id, reason, actor_user_id)
-        failpoints.hit("withdrawal.cancel.after_obligation_lock")
-        if outcome is CancelOutcome.EXECUTED:
-            raise WithdrawalAlreadyFinal("the withdrawal executed; it is being finalised")
-        if outcome is CancelOutcome.CANCELLED:
-            tx.execute(
-                "UPDATE withdrawal SET status = 'REJECTED', reject_reason = %s, rejected_at = yb_now() WHERE id = %s",
-                (reason, w.id),
-            )
-            _release(tx, w)
-            released = True
-        else:
-            tx.execute(
-                """UPDATE withdrawal SET status = 'CANCEL_PENDING_PROOF', cancel_reason = %s,
-                          cancel_requested_at = yb_now() WHERE id = %s""",
-                (reason, w.id),
-            )
-            released = False
-        _audit(tx, "WITHDRAWAL_CANCELLED" if released else "WITHDRAWAL_CANCEL_REQUESTED", actor_user_id, w, reason)
-        return CancelResult(get(tx, w.id), released=released)
+        return cancel_tx(tx, withdrawal_id, reason=reason, actor_user_id=actor_user_id, receipts=receipts)

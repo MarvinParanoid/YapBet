@@ -1,0 +1,7 @@
+Subject: Confirm your new YapBet email address
+
+Enter this code in YapBet to confirm this address as your new sign-in address:
+
+    ${code_display}
+
+It works once, in the session that asked for it, and expires at ${expires_at} (UTC). If you did not ask for this, ignore this email.

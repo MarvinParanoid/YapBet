@@ -39,7 +39,7 @@ from yapbet.config import load_settings
 from yapbet.db.tx import transaction
 from yapbet.identity.sessions import AuthMethod, create_session, csrf_matches, csrf_token, resolve
 from yapbet.resolution.common import fmt
-from yapbet.transfers.deposits import codes
+from yapbet.transfers.deposits import codes, sealing
 from yapbet.worker.main import Worker, advance_context
 
 pytestmark = pytest.mark.db
@@ -239,7 +239,7 @@ def test_0007_deposit_code_times_follow_the_test_clock(db: TestDatabase, app_poo
     db.set_clock_offset(10 * 86_400)
     with transaction(app_pool, strict_lock_order=True) as tx:
         user = f.create_user(tx)
-        code = codes.ensure_code(tx, user)
+        code = codes.ensure_code(tx, user, sealer=sealing.from_settings(load_settings(db.env())))
         now = tx.now()
     assert abs((code.created_at - now).total_seconds()) < 5  # yb_now(), 10 days ahead of clock_timestamp()
     with db.owner() as owner:

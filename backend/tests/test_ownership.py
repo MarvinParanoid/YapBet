@@ -30,6 +30,10 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "staff_grant": ("identity/", "cli/e2e_driver.py"),
     "login_request": ("identity/",),
     "user_session": ("identity/",),
+    # M1.5 stream A (contracts §2.2 assigns these to identity/; added by change request CR-A1)
+    "passkey_credential": ("identity/",),
+    "webauthn_challenge": ("identity/",),
+    "ip_hash_key": ("identity/",),
     "rate_counter": ("platform/limits.py",),  # M1.5: the shared primitive (moved from identity/limits.py)
     # communities (M1.3, stream E)
     "community": ("communities/", "cli/e2e_driver.py"),

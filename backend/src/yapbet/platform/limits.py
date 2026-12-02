@@ -16,6 +16,9 @@ resolved by ``yapbet.api.client_ip`` (trusted proxies only); the monthly ``ip_ha
 SEC-RL3 (limits are configuration): :data:`CATALOG` names every application limit of auth §6.2 with its default;
 ``YAPBET_RATE_LIMITS`` overrides them (``yapbet.config``), validated by :func:`from_settings` at process start.
 Build a :class:`Limit` with ``rate_limits.limit("join.user_day", f"join:user:{user_id}")``.
+
+Retention (privacy §5; M1.5 integration CR-A4): :func:`purge_expired` deletes counters whose window can no longer
+count — older than the longest configured window plus 48 h (32 days with the defaults) — as the maintenance role.
 """
 
 from __future__ import annotations
@@ -26,6 +29,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+
+from psycopg import Connection
 
 from yapbet.config import ConfigError, Settings
 from yapbet.db.tx import LockLevel, Tx
@@ -185,3 +190,19 @@ def add(tx: Tx, keys: list[Limit]) -> None:
             (lim.key, _window_start(now, lim.window)),
             key=lim.key,
         )
+
+
+RETENTION_GRACE = timedelta(hours=48)
+
+
+def retention_period(rate_limits: RateLimits = DEFAULTS) -> timedelta:
+    """How long a counter row is kept: the longest window in force (at least the 30-day catalogue maximum) + 48 h."""
+    longest = max([rule.window for rule in rate_limits.rules.values()] + [30 * DAY])
+    return longest + RETENTION_GRACE
+
+
+def purge_expired(conn: Connection[Any], rate_limits: RateLimits = DEFAULTS) -> int:
+    """Retention (maintenance role ``yapbet_maintenance``, which holds ``DELETE`` on ``rate_counter``): delete the
+    counters whose window started before ``yb_now() − retention_period``; returns the count (idempotent)."""
+    cur = conn.execute("DELETE FROM rate_counter WHERE window_start < yb_now() - %s", (retention_period(rate_limits),))
+    return cur.rowcount

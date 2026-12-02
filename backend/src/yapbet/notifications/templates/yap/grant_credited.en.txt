@@ -1,0 +1,3 @@
+Subject: Your welcome grant was credited
+
+Your welcome grant of ${amount_display} YAP (testnet) was credited to your YapBet account.

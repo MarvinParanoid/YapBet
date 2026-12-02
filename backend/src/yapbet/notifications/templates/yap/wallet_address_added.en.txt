@@ -1,0 +1,5 @@
+Subject: A withdrawal address was added to your YapBet account
+
+A withdrawal address was added to your YapBet account: ${address_short}.
+Withdrawals to it wait 24 hours unless you verify it by a deposit from that address.
+Not you? Revoke the address in your wallet settings and contact the operator.

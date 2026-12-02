@@ -20,8 +20,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 from yapbet_canonical import record_hash
 
-from yapbet.api.auth import member_reader, not_found
-from yapbet.api.common import log_signer, read, reject_unknown_query
+from yapbet.api.auth import member_reader, not_found, require_active_account
+from yapbet.api.common import log_signer, paged, read, reject_unknown_query
 from yapbet.api.responses import envelope, json_response
 from yapbet.api.routes.markets import list_limit, path_id
 from yapbet.db.errors import translate_db_errors
@@ -86,6 +86,47 @@ async def get_latest_signed_head(
         return receipts.signed_head(tx, cid, int(head["record"]["index"]))
 
     return await read(request, handler)
+
+
+@router.get("/communities/{community_id}/log/heads")
+async def list_signed_heads(
+    request: Request,
+    community_id: str,
+    principal: Principal = Depends(member_reader),  # noqa: B008
+) -> Response:
+    """listSignedHeads (stream B, M1.5 contracts §2.4 granted edit): every signed head of the community log, newest
+    first (index descending, then signing time, then key); members only (SEC-P3); keyset-paged with signed cursors.
+    """
+    cid = path_id(community_id)
+
+    def before(tx: Tx) -> None:
+        visible_community(tx, cid, principal.user_id)
+        require_active_account(principal)
+
+    def page(tx: Tx, limit: int, after: list[str] | None, _now: Any) -> tuple[list[dict[str, Any]], list[str] | None]:
+        a_idx, a_key = (int(after[0]), after[1]) if after else (None, "")
+        rows = tx.execute(
+            """SELECT idx, entry_hash, key_id, signature, signed_at FROM signed_head
+                WHERE community_id = %s AND (%s::bigint IS NULL OR (idx, key_id) < (%s::bigint, %s))
+                ORDER BY idx DESC, key_id DESC LIMIT %s""",
+            (cid, a_idx, a_idx, a_key, limit + 1),
+        ).fetchall()
+        data = []
+        for idx, entry_hash, key_id, signature, signed_at in rows[:limit]:
+            record = {
+                "schema": "yapbet.head/1",
+                "community_id": str(cid),
+                "index": str(idx),
+                "entry_hash": bytes(entry_hash).hex(),
+                "signed_at": log.format_timestamp(signed_at),
+            }
+            data.append({"community_id": str(cid), "index": int(idx), "entry_hash": record["entry_hash"],
+                         "signed_at": record["signed_at"], "record": record, "key_id": str(key_id),
+                         "signature": bytes(signature).hex()})  # fmt: skip
+        nxt = [str(rows[limit - 1][0]), str(rows[limit - 1][2])] if len(rows) > limit else None
+        return data, nxt
+
+    return await paged(request, principal, f"listSignedHeads:{cid}", {}, page, before=before)
 
 
 @router.get("/verification/keys")
