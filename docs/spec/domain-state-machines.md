@@ -514,7 +514,17 @@ is created, so two transfers can never both execute by accident.
 
 `grant:{user}` posting `operator_equity:grant_budget → member` at the user's **first invitation join**, if the
 budget, the per-inviter cap and the daily cap allow, with a signed `yapbet.grant-receipt/1`; otherwise `REFUSED` with a reason shown to the member. Never
-more than one per user (`UNIQUE(user_id)`). **D56 (owner, 2026-12-02): retryable refusals.** A grant refused because grants are paused (`PAUSED`), the daily cap
+more than one per user (`UNIQUE(user_id)`). **G-3 (owner, 2026-12-02): membership and grant eligibility are separate.** If joining a community is permitted but
+grant-specific eligibility (SEC-GR3: inviter minimum account age, community minimum age, temporary inviter
+suspension) is not currently satisfied, no terminal grant decision is made; the grant stays claimable later once the
+condition clears. Membership and invitation authorization rules are unchanged (no joining through an otherwise
+invalid invitation). A later claim re-evaluates all eligibility conditions atomically, keeps the original
+invitation attribution, applies the D56 retry rules, keeps the per-inviter-cap refusal final, and cannot produce a
+duplicate grant or bypass the inviter cap by switching communities or using another invitation. Nothing is posted,
+reserved or promised before a successful claim. The member sees a stable machine-readable reason that discloses no
+private moderation details.
+
+**D56 (owner, 2026-12-02): retryable refusals.** A grant refused because grants are paused (`PAUSED`), the daily cap
 is reached (`DAILY_CAP`) or the budget is temporarily exhausted (`BUDGET_EXHAUSTED`) stays `REFUSED` and becomes
 `CREDITED` on a later claim once the reason has cleared; a claim that fails for a transient technical reason writes
 nothing and can simply be retried. An `INVITER_CAP` refusal is final. Every retry re-evaluates eligibility, caps,

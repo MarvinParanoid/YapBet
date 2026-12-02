@@ -53,6 +53,10 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
   moves YAP; a member's losses in one group reduce what they can stake in another.
 - **Blocks implementation:** yes (ledger). **Blocks alpha:** yes.
 
+### G-3 (D57) — Grant eligibility separate from membership
+- **Status: APPROVED** (owner, 2026-12-02).
+- **Decision:** If joining a community is permitted but grant-specific eligibility (SEC-GR3: inviter minimum account age, community minimum age, temporary inviter suspension) is not currently satisfied, no terminal grant decision is made; the grant stays claimable later once the condition clears. Membership and invitation authorization rules are unchanged (no joining through an otherwise invalid invitation). A later claim re-evaluates all eligibility conditions atomically, keeps the original invitation attribution, applies the D56 retry rules, keeps the per-inviter-cap refusal final, and cannot produce a duplicate grant or bypass the inviter cap by switching communities or using another invitation. Nothing is posted, reserved or promised before a successful claim. The member sees a stable machine-readable reason that discloses no private moderation details.
+
 ### D56 — Retryable welcome-grant refusals
 - **Status: APPROVED** (owner, 2026-12-02).
 - **Decision:** a grant refused because grants are paused, the daily cap is reached or the budget is temporarily
