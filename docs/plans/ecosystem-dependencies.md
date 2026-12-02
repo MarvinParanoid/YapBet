@@ -42,7 +42,7 @@ implements the gateway contract). **Real chain** — whether acceptance requires
 | Need | Satisfied by | Not required before the beta |
 |---|---|---|
 | Stable YapChain integration contracts | YapChain M2.8.4e acceptance + M2.8.5 read contract (or renewed owner acceptance of the pinned internal queries) | — |
-| A wallet users control | the existing **YapChain CLI wallet**, with YapBet's written instructions for creating a key, backing it up, depositing with the deposit code and withdrawing to an own address | YapWallet GUI (E12) — supersedes D49's "minimal YapWallet" **for the first closed beta** (owner to confirm) |
+| A wallet users control | the existing **YapChain CLI wallet**, with YapBet's written instructions for creating a key, backing it up, depositing with the deposit code and withdrawing to an own address | YapWallet GUI (E12) — not a prerequisite for the first closed beta (D49 amended at the M1.5 acceptance); deferred with YapScan until after it |
 | Testnet YAP for grants and users | a **minimal faucet** (owner-operated transfers from the faucet allocation are acceptable) | comprehensive YapLab tooling (E11 service) |
 | Transaction inspection | **CLI/RPC** (`yap network tx`, ABCI queries) with YapBet showing both identifiers | YapScan explorer (E13) |
 | A reachable network | closed testnet (E8, YapChain M5) with published chain id/genesis, wallet RPC and a reset policy | — |

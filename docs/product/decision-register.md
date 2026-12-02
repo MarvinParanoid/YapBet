@@ -7,6 +7,34 @@ given, awaiting decision) · **DEFERRED** (decided in a named later milestone) �
 Last updated: 2026-12-02 (**M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
+## M1.5 acceptance (owner, 2026-12-02)
+
+M1.5 accepted at `c2af864` (implementation `8817883`) as **PASS WITH MINOR FINDINGS**: account, authentication,
+community, grant, wallet, receipt and audit functionality, the eight defect fixes, cross-stream regression coverage and
+the integrated real-localnet acceptance. Publication is authorized after the publication corrections and the gate.
+
+- **D60 (deferred grants after closure, accepted):** closure alone does not invalidate an otherwise eligible welcome
+  grant deferred before closure. Preserved: original invitation attribution, every D56 and D57 rule, atomic
+  re-evaluation, inviter limits and suspension checks, budget, daily-cap and freeze restrictions, grant uniqueness, no
+  liability or reservation before successful issuance. New invitations and memberships in a closed community are
+  refused.
+- **API (accepted):** mandatory `case_id` on staff deposit attribution and return; `cancelEmailChange`;
+  `403 STAFF_ENROLMENT_CODE_INVALID`; the `notifications/templates/yap/` directory. **Changed:** staff invitation
+  revocation is an explicit `POST` action with a mandatory reason, not a `DELETE` with a required body.
+- **Staff action attribution:** a staff invitation revocation must be distinguishable from a member action in the
+  community log, with the smallest backward-compatible representation, historical records, hashes and verification
+  unchanged, and no private staff identity exposed to members; a substantial canonical-format redesign needs the
+  owner first.
+- **D49 (amended, see the table):** a full YapWallet GUI is not a prerequisite for the first experimental closed beta.
+- **Legal readiness:** F1–F4 are **not** accepted decisions; they stay separately identified proposals
+  ([legal readiness §5](legal-readiness.md)). The accepted proportionate closed-alpha policy is unchanged.
+- **Audit truncation:** deletion of a suffix of the audit log is not detectable without a separately trusted signed
+  checkpoint. Signed daily audit heads (SEC-AL4) with independent preservation or anchoring stay in **M1.9** and are a
+  **mandatory closed-beta readiness item**; complete audit-log tamper detection is not claimed before then.
+- **Localnet timing:** the M1.1 conformance test that expired after an idle heartbeat must be fixed for the pinned
+  consensus-time and hybrid block production semantics, without retries, removed assertions, unbounded TTLs, YapChain
+  changes or weaker non-execution proofs.
+
 ## M1.5 dependency verification (coordinator, 2026-12-02)
 
 `webauthn==3.0.1` (py_webauthn, PyPI wheel and sdist uploaded 2026-09-25, hashes in `backend/uv.lock`) and
@@ -15,7 +43,20 @@ clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`
 3.0.1 requires `cbor2>=6.1.2` at runtime, so `cbor2` 6.3.0 is in the production dependency closure and parses
 authenticator-supplied CBOR; it is kept (not downgraded for recency, per the owner) and declared as an explicit
 runtime pin. `pyOpenSSL`, `pyasn1` and `pyasn1-modules` also enter production through `webauthn`. The software WebAuthn
-authenticator lives under `backend/tests/` and is not packaged (the wheel contains `src/yapbet` only; tested). No
+authenticator lives under `backend/tests/` and is not packaged (the wheel contains `src/yapbet` only; tested).
+
+**Publication re-verification (2026-12-02).** Why `cbor2` moved from test-only to an explicit runtime pin: the gap
+analysis (DEC-4) assumed `cbor2` would be needed only by the test software authenticator; resolution showed that
+`webauthn` 3.0.1 itself declares `cbor2>=6.1.2` as a runtime requirement and uses it to decode authenticator data and
+attestation objects. It was therefore already in the production closure transitively; the explicit runtime pin at the
+same version only makes that visible and keeps it from drifting (the `uv.lock` change moves `cbor2` from the `dev` group
+to the runtime list; no version changed). The application never imports `cbor2` directly. Checks: `uv lock --check`
+passes; the production closure (`uv export --no-dev`) is 31 packages and OSV reports no known vulnerabilities for any
+of them; every `sha256` in `uv.lock` for `cbor2` 6.3.0, `webauthn` 3.0.1 and `cryptography` 50.0.2 matches PyPI (the lock
+omits only wheels for Python < 3.14 and PyPy, which `requires-python >= 3.14` excludes); PyPI provenance attestations
+exist for `cbor2` 6.3.0 and `cryptography` 50.0.2 but not for `webauthn` 3.0.1, whose provenance rests on the
+upstream PyPI project and the hash pins. The test-only WebAuthn authenticator (`backend/tests/support/`) and the
+other test facilities are not referenced from `backend/src/` and are not in the wheel. No
 deployment image exists yet; the image build must install from the lock without the `dev` group (deployment
 acceptance item).
 
@@ -219,7 +260,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D57 (G-3) | Grant eligibility separate from membership | **APPROVED** 2026-12-02: a permitted join with unmet grant eligibility (inviter account age, community age, temporary inviter suspension) makes no terminal grant decision; claimable later with atomic re-evaluation, original invitation attribution, D56 retry rules, final inviter cap, no duplicate or cap bypass, no liability before success; neutral machine-readable reason | — |
 | D58 | Origin/CSRF failure code | **APPROVED** 2026-12-02: `403 CSRF_FAILED` for failed Origin/CSRF validation (incl. public login operations), no private details; `FORBIDDEN` for ordinary authorization failures | — |
 | D59 | YapBet-first beta roadmap | **APPROVED** 2026-12-02: closed beta on native YAP on a real testnet first; full YapWallet, YapScan and YapLab after the first closed beta; minimum supporting infrastructure only ([roadmap](../plans/roadmap.md), [dependencies](../plans/ecosystem-dependencies.md)) | — |
-| D60 | Community closure in M1.5 | **APPROVED** 2026-12-02: closure refused while unresolved markets, challenges or other community obligations exist; no void cascade before M1.8; guard enforced transactionally against concurrent creation | — |
+| D60 | Community closure in M1.5 | **APPROVED** 2026-12-02: closure refused while unresolved markets, challenges or other community obligations exist; no void cascade before M1.8; guard enforced transactionally against concurrent creation. **Extended** 2026-12-02 (M1.5 acceptance): a welcome grant deferred before closure stays claimable after closure under every D56/D57 rule; new invitations and memberships in a closed community are refused | — |
 | D61 | Account deletion timing | **APPROVED** 2026-12-02: deletion stays in M1.9 — deferred from M1.5, still a closed-beta readiness requirement | — |
 | D62 (DEC-4) | Initial staff passkey enrolment | **APPROVED** 2026-12-02: one-time operator-issued CLI code — CSPRNG, bound to one staff account and the enrolment purpose, valid 10 min, stored only as a keyed hash, atomic single use (also under concurrency), rate-limited and replay-protected, never in logs/audit/evidence, WebAuthn user verification required, audited issuance/revocation/enrolment without secrets, never usable as ordinary staff authentication or step-up; enrolment kept distinct from credential recovery (no implicit recovery bypass); `webauthn==3.0.1` accepted subject to dependency verification; no custom WebAuthn cryptography | — |
 | D46 | Post-close metadata in names-hidden markets | **ACCEPTED** 2026-12-02: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
@@ -228,7 +269,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D26′ | Insolvency and shutdown (testnet) | **ACCEPTED** 2026-12-02: freeze + notice + owner remedy, no silent haircut; ≥ 30 days' shutdown notice | owner |
 | D47 | Zero-stake forecasts | **ACCEPTED** 2026-12-02: allowed and scored; no economic effect | owner |
 | D48 | Chain gateway implementation | **ACCEPTED** 2026-12-02: separate process; YapChain CLI bridge first, SDK service later | owner |
-| D49 | Alpha wallet | **ACCEPTED** 2026-12-02: minimal YapWallet for non-technical cohorts; CLI for E2E and technical testers | owner |
+| D49 | Alpha wallet | **ACCEPTED** 2026-12-02: minimal YapWallet for non-technical cohorts; CLI for E2E and technical testers. **AMENDED** 2026-12-02 (M1.5 acceptance, with D59): a full YapWallet GUI is **not** a prerequisite for the first experimental closed beta; the YapChain CLI wallet, independent wallet ownership, safe deposit and withdrawal instructions and the minimal supporting infrastructure remain mandatory; full YapWallet and YapScan are deferred until after the first closed beta | owner |
 | D50 | Alpha network | **ACCEPTED** 2026-12-02: a closed YapChain testnet (YapChain M5) with YapBet's own full node | owner |
 | D51 | Reserve topology and limits | **ACCEPTED** 2026-12-02: hot (cap 5 000 YAP) / cold / anchor addresses; 1 000 YAP per user per day; review above 100 YAP | owner |
 | D52 | Anchoring in the alpha | **ACCEPTED** 2026-12-02: daily periodic anchors; critical checkpoints deferred | owner |

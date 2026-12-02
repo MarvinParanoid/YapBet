@@ -60,7 +60,7 @@ YapChain commit). **Acceptance-blocked** — can be built now, but acceptance ne
 | **M1.9** | Reputation, verification, exports, anchors and reserve reports | P1 | **Unblocked** | — (anchors on localnet; on the testnet in M1.11) |
 | **M1.10** | Production frontend and wallet screens | P1 | **Unblocked** | — (explorer links fall back to tx ids and CLI commands while YapScan M2.9 does not exist) |
 | **M1.11** | Security, operations and testnet deployment | P1 | **Acceptance-blocked** | the same reachable testnet as M1.4 (deployment, node, rehearsals, measurements on the real network) |
-| **M1.12** | Closed-alpha readiness on YapChain testnet | P1 | **Blocked** | testnet (M1.4), faucet path for users or grants-only onboarding, wallet decision (YapWallet M2.10 minimal **or** CLI, D49), legal blockers |
+| **M1.12** | Closed-alpha readiness on YapChain testnet | P1 | **Blocked** | testnet (M1.4), faucet path for users or grants-only onboarding, wallet: YapChain CLI with safe deposit and withdrawal instructions (D49 amended; YapWallet GUI not required for the first closed beta), signed daily audit heads (M1.9), legal blockers |
 | **M1.13** | Closed alpha run (was M1.10 in M0.5) | P1 | after M1.12 | — |
 
 Order: M1.1 → M1.2 → M1.3, then **M1.5 → M1.10 continue without waiting for M1.4**. M1.4 is accepted as soon as its
@@ -229,7 +229,7 @@ be updated with this renaming (beta "depends on **M1.13** go"); decision D44 is 
 
 | Aspect | Content |
 |---|---|
-| Scope | Results (net YAP) and Forecasting boards, seasons, `season_finalise`, profiles with the stake-free count ([reputation](reputation.md)); receipt verification (inclusion proofs, log heads, community-log export, verification CLI); user data export including YAP history with transaction ids (REQ-V2); account deletion, retention, deletion journal (REQ-V3, V4); **daily community-log anchors** via the gateway (`Burn{1 yip}` + memo, [canonical formats](canonical-formats.md)); **signed reserve reports** and member balance statements with inclusion proofs (REQ-W8) |
+| Scope | Results (net YAP) and Forecasting boards, seasons, `season_finalise`, profiles with the stake-free count ([reputation](reputation.md)); receipt verification (inclusion proofs, log heads, community-log export, verification CLI); user data export including YAP history with transaction ids (REQ-V2); account deletion, retention, deletion journal (REQ-V3, V4); **daily community-log anchors** via the gateway (`Burn{1 yip}` + memo, [canonical formats](canonical-formats.md)); **signed reserve reports** and member balance statements with inclusion proofs (REQ-W8); **signed daily audit heads** (SEC-AL4) with independent preservation or anchoring, so that deletion of a suffix of the audit log becomes detectable — a **mandatory closed-beta readiness item** (until then audit-log tamper detection is not complete) |
 | Deliverables | API operations for boards, profiles, proofs, exports, deletion, reserve reports and statements; verification CLI (verifies anchors against CLI/RPC answers of any node the member chooses); M1.9 report |
 | Dependencies | M1.8; owner decisions D15 (seasons), D9 (retention), reputation R-1…R-8 |
 | Non-goals | ranking by vs group; scoring challenges; public verification portal; critical market checkpoints (P2) |
