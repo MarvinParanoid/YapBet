@@ -795,7 +795,7 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `COMMUNITY_CREATED` | `owner` cmid, `operator_id`, `key_id` (active signing key), `policy` (policy record) | REQ-C1; index 0 |
 | `POLICY_CHANGED` | `changed_by` cmid, `policy` | REQ-C7 |
 | `INVITATION_CREATED` | `invitation_id`, `created_by` cmid, `expires_at`, `max_uses` | SEC-I2 (the code itself is never logged) |
-| `INVITATION_REVOKED` | `invitation_id`, `revoked_by` cmid | SEC-I2; a staff revocation (`staffRevokeInvitation`, M1.5) carries the staff account's own community-scoped `cmid`, which names no member (staff are never members); the staff actor and reason are in the audit log (`STAFF_INVITATION_REVOKED`), not in the community log. Known limitation: a member's verifier cannot tell a staff revocation from one by an unknown `cmid` |
+| `INVITATION_REVOKED` | `invitation_id`, `revoked_by` cmid | SEC-I2; a revocation by a **member** (owner, admin or the creator, c3). A staff revocation (`staffRevokeInvitation`) is logged as `MODERATION_ACTION` with target `INVITATION` instead (M1.5 publication corrections); entries appended before that correction may carry a staff account's own community-scoped `cmid` here, which names no member, and stay valid unchanged |
 | `MEMBER_JOINED` | `member` cmid, `role`, `invitation_id`? (the invitation used; null for the creator) | REQ-C4, SEC-I2 (joining creates or moves no YAP) |
 | `MEMBER_LEFT` | `member` | REQ-C6 |
 | `MEMBER_REMOVED` | `member`, `removed_by` cmid | REQ-C6 (staff removals: `MODERATION_ACTION`) |
@@ -814,7 +814,7 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `DISPUTE_DECIDER_ASSIGNED` | `market_id`, `dispute_id`, `step` (`REVIEWER`, `ADMIN`, `VOTE`), `decider` cmid? (null for `VOTE`), `deadline` | §6.2 steps 1–3 (an admin's claim is logged here) |
 | `DISPUTE_DECIDED` | `market_id`, `dispute_id`, `decided_by` (`REVIEWER`, `ADMIN`, `VOTE`), `decider`?, `decision`, `outcome` (`YES`, `NO`, `INVALID`), `event_time`?, `votes` [`{voter, vote}`], `tally` `{yes, no, invalid}`?, `votes_root`?, `reason_hash`? | M14, M15; *N.H.:* `votes` = `[]`, only `tally` and `votes_root` |
 | `MARKET_SETTLED` | `resolution` (C4), `settlement` (C5), `checkpoint` (C3? — only if no `MARKET_CLOSED`), `lines` (payout lines; `[]` for N.H.) | M6–M8, M10, M12, M14–M16 |
-| `MODERATION_ACTION` | `case_id`, `target_type` (`MARKET`, `CHALLENGE`, `COMMENT`, `EVIDENCE`, `MEMBER`), `target_id` (uuid or cmid as text), `action` (`HIDE`, `REMOVE`, `RESTORE`, `APPROVE`, `REJECT`), `reason_code` (category code, [auth](auth-and-security.md)) | M8, SEC-ST5; never the reporter |
+| `MODERATION_ACTION` | `case_id`, `target_type` (`MARKET`, `CHALLENGE`, `COMMENT`, `EVIDENCE`, `MEMBER`, `INVITATION`), `target_id` (uuid or cmid as text), `action` (`HIDE`, `REMOVE`, `RESTORE`, `APPROVE`, `REJECT`), `reason_code` (category code, [auth](auth-and-security.md)) | M8, SEC-ST5; never the reporter and never the staff account. `INVITATION` (M1.5 publication corrections): a staff revocation, `target_id` = the invitation id, `action` = `REMOVE`, `reason_code` = `STAFF_REVOCATION`, `case_id` = a new moderation case uuid; for the invitation's state it is equivalent to `INVITATION_REVOKED` (the invitation is revoked from this entry on). Staff member removals use target `MEMBER` (by `cmid`), `REMOVE`, `STAFF_REMOVAL` |
 | `BALANCE_CORRECTED` | `correction_id`, `member` cmid, `amount` (yip credited from operator equity; never a debit, never issuance), `reason_hash`, `ref` `{index, entry_hash}`? (the entry being corrected) | REQ-R8, [accounting §8](accounting-invariants.md) |
 | `CHALLENGE_CREATED` | `challenge_id`, `terms_hash`, `proposer`, `opponent`, `arbiter`?, `proposer_side`, `a`, `c`, `accept_deadline`, `close_at` | H1 |
 | `CHALLENGE_ACCEPTED` | `challenge_id`, `accepted` (F), `matched` (A), `released` (a − A) | H2 |
@@ -1313,7 +1313,7 @@ What receipts, logs, proofs, exports, anchors, reserve reports and account recei
 | Artefact | Path |
 |---|---|
 | JSON Schemas (draft 2020-12), one per record type + `common.schema.json` | [`schemas/`](schemas/) (32 files; `$id` base `https://spec.yapbet.invalid/schemas/`) |
-| Test vectors (131 positive, 185 negative, 14 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
+| Test vectors (132 positive, 186 negative, 14 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
 | Generator + Python reference verifier | [`tools/gen_crypto_vectors.py`](tools/gen_crypto_vectors.py) |
 | Independent verifier (Node.js built-ins only) | [`tools/verify_crypto_vectors.mjs`](tools/verify_crypto_vectors.mjs) |
 | Schema validation of all vectors | [`tools/validate_schemas.py`](tools/validate_schemas.py) |
@@ -1403,6 +1403,12 @@ transaction) with placeholder TEST-ONLY `tx_id`s; the verifiers compare fields a
 | — | deposit, grant and withdrawal receipts (§5.11) | per-user YAP flows, never in community logs |
 | — | reserve report, balance line, balance statement (§5.13) | D56 |
 | — | address publication (§5.14) | verifiers need signed YapBet addresses |
+
+### 15.4 Changes in M1.5 (publication corrections)
+
+| Before | After | Compatibility |
+|---|---|---|
+| a staff invitation revocation logged as `INVITATION_REVOKED` with the staff account's own `cmid` (indistinguishable from an unknown member) | logged as `MODERATION_ACTION` with the new `target_type` value `INVITATION` (`target_id` = invitation id, `action` = `REMOVE`, `reason_code` = `STAFF_REVOCATION`); member revocations unchanged | additive enum value only: no framing, tag, hash, field or schema-version change; every existing entry, head and vector verifies unchanged (vectors `LOG-06`, `LOG-N17` added, no existing case changed). A verifier older than this change rejects a new `INVITATION` entry with `E_BAD_VALUE` (fails closed) until updated; earlier `INVITATION_REVOKED` entries naming a staff `cmid` stay valid |
 
 ## 16. References
 

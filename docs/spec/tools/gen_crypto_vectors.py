@@ -303,7 +303,7 @@ ENUMS = {
     "tree": "PREDICTION_SET,PAYOUT_LINES,VOTES", "proposer_role": "RESOLVER,ADMIN",
     "dstep": "REVIEWER,ADMIN,VOTE", "decided_by": "REVIEWER,ADMIN,VOTE",
     "hdecided_by": "PARTIES,ARBITER,DECIDER,NONE",
-    "modtarget": "MARKET,CHALLENGE,COMMENT,EVIDENCE,MEMBER", "modaction": "HIDE,REMOVE,RESTORE,APPROVE,REJECT",
+    "modtarget": "MARKET,CHALLENGE,COMMENT,EVIDENCE,MEMBER,INVITATION", "modaction": "HIDE,REMOVE,RESTORE,APPROVE,REJECT",
     "notice": "RESTORE_FROM_BACKUP,KEY_COMPROMISE,SETTLEMENT_FROZEN,SETTLEMENT_UNFROZEN,RESERVE_MISMATCH",
     "attribution": "DEPOSIT_CODE,VERIFIED_ADDRESS,STAFF", "grantkind": "WELCOME",
     "wstage": "REQUESTED,FINAL,REJECTED", "rrole": "HOT,COLD", "txtype": "TRANSFER,BURN", "arole": "HOT,COLD,ANCHOR",
@@ -2496,6 +2496,29 @@ def gen_log(w):
     tx = text(items).replace('"stake":"100000000"', '"stake":100000000', 1)
     c.append(case("LOG-N16", "integer encoded as JSON number in a payload", "verify_log",
                   {"community_id": COMMUNITY, "start": g, "entries_text": tx, "heads": hl}, "E_JSON_NUMBER"))
+    # M1.5 publication corrections: a staff invitation revocation is a MODERATION_ACTION with target INVITATION
+    # (target_id = the invitation id, action REMOVE); a segment continuing community X from its signed last head, so
+    # every earlier vector (and the hash of every existing entry) is unchanged
+    n = len(cx.items)
+    ext = Log(COMMUNITY_X)
+    ext.items, ext.hashes = copy.deepcopy(cx.items), list(cx.hashes)
+    ext.append("MODERATION_ACTION", {"case_id": U("ab02"), "target_type": "INVITATION", "target_id": U("1a02"),
+                                     "action": "REMOVE", "reason_code": "STAFF_REVOCATION"}, T("2027-01-09 12:00:00"))
+    seg = {"index": str(n), "prev_hash": cx.hashes[-1]}
+    c.append(case("LOG-06", "staff invitation revocation: MODERATION_ACTION with target_type INVITATION, appended to "
+                            "community X after its signed head", "verify_log",
+                  {"community_id": COMMUNITY_X, "start": seg, "entries": ext.items[n:],
+                   "heads": [ext.head(KA, n, T("2027-01-09 12:00:00.500000"))]},
+                  verified_to=str(n), last_entry_hash=ext.hashes[-1]))
+    bad_ext = Log(COMMUNITY_X)
+    bad_ext.items, bad_ext.hashes = copy.deepcopy(cx.items), list(cx.hashes)
+    bad_ext.append("MODERATION_ACTION", {"case_id": U("ab02"), "target_type": "INVITE", "target_id": U("1a02"),
+                                         "action": "REMOVE", "reason_code": "STAFF_REVOCATION"},
+                   T("2027-01-09 12:00:00"))
+    c.append(case("LOG-N17", "MODERATION_ACTION target_type outside the enum (re-hashed, so only the value is "
+                             "wrong)", "verify_log",
+                  {"community_id": COMMUNITY_X, "start": seg, "entries": bad_ext.items[n:], "heads": []},
+                  "E_BAD_VALUE"))
     return vfile("log", "Community log with signed heads (C6), a key rotation and negative cases.", c,
                  {"trust": trust, "community_id": COMMUNITY})
 

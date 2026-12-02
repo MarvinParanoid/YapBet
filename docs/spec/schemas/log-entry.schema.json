@@ -1634,7 +1634,8 @@
             "CHALLENGE",
             "COMMENT",
             "EVIDENCE",
-            "MEMBER"
+            "MEMBER",
+            "INVITATION"
           ]
         },
         "target_id": {

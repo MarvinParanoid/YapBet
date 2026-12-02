@@ -11770,6 +11770,92 @@
    "expected": {
     "result": "E_JSON_NUMBER"
    }
+  },
+  {
+   "id": "LOG-06",
+   "name": "staff invitation revocation: MODERATION_ACTION with target_type INVITATION, appended to community X after its signed head",
+   "op": "verify_log",
+   "input": {
+    "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+    "start": {
+     "index": "13",
+     "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9"
+    },
+    "entries": [
+     {
+      "entry": {
+       "schema": "yapbet.log-entry/1",
+       "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "index": "13",
+       "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9",
+       "type": "MODERATION_ACTION",
+       "logged_at": "2027-01-09T12:00:00.000000Z",
+       "payload_hash": "2a729417063cc03a69f5f6630363888e067de29ab22220618e106b8ac657a05c"
+      },
+      "payload": {
+       "case_id": "01942f6e-8a00-7000-8000-00000000ab02",
+       "target_type": "INVITATION",
+       "target_id": "01942f6e-8a00-7000-8000-000000001a02",
+       "action": "REMOVE",
+       "reason_code": "STAFF_REVOCATION"
+      }
+     }
+    ],
+    "heads": [
+     {
+      "record": {
+       "schema": "yapbet.head/1",
+       "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "index": "13",
+       "entry_hash": "c985afba6f0c8eba415fefb779cbc81f37f3faa4b522a9300fcb8b688db2ae57",
+       "signed_at": "2027-01-09T12:00:00.500000Z"
+      },
+      "key_id": "698e26361398534cb7c3c17d7294b3bb50f092322731aa6fe715f728a2b31d79",
+      "signature": "693ff77faff72a7c4775d3ba86dd78f851502a1ef04cec35f01e89dac7064e90a7e12b5808a2a2ad154e88819ff2270211c57a40c1dcbbca03b25ce60abdbb0a"
+     }
+    ]
+   },
+   "expected": {
+    "result": "OK",
+    "verified_to": "13",
+    "last_entry_hash": "c985afba6f0c8eba415fefb779cbc81f37f3faa4b522a9300fcb8b688db2ae57"
+   }
+  },
+  {
+   "id": "LOG-N17",
+   "name": "MODERATION_ACTION target_type outside the enum (re-hashed, so only the value is wrong)",
+   "op": "verify_log",
+   "input": {
+    "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+    "start": {
+     "index": "13",
+     "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9"
+    },
+    "entries": [
+     {
+      "entry": {
+       "schema": "yapbet.log-entry/1",
+       "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "index": "13",
+       "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9",
+       "type": "MODERATION_ACTION",
+       "logged_at": "2027-01-09T12:00:00.000000Z",
+       "payload_hash": "a4819b63310055c5e2c4485718753ea3f3a30d3d9bf760d7531f583fdab27da5"
+      },
+      "payload": {
+       "case_id": "01942f6e-8a00-7000-8000-00000000ab02",
+       "target_type": "INVITE",
+       "target_id": "01942f6e-8a00-7000-8000-000000001a02",
+       "action": "REMOVE",
+       "reason_code": "STAFF_REVOCATION"
+      }
+     }
+    ],
+    "heads": []
+   },
+   "expected": {
+    "result": "E_BAD_VALUE"
+   }
   }
  ]
 }

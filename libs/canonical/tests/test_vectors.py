@@ -18,7 +18,7 @@ EXPECTED_FILES = {
     "encoding.json": (19, 12),
     "records.json": (22, 11),
     "receipts.json": (12, 17),
-    "log.json": (5, 16),
+    "log.json": (6, 17),
     "merkle.json": (18, 10),
     "padding.json": (13, 9),
     "settlement.json": (5, 10),
@@ -30,7 +30,7 @@ EXPECTED_FILES = {
     "account.json": (6, 17),
     "addresses.json": (2, 10),
 }
-TOTAL_POSITIVE, TOTAL_NEGATIVE = 131, 185
+TOTAL_POSITIVE, TOTAL_NEGATIVE = 132, 186
 
 _FILES = load_vector_files()
 _CASES = [
@@ -47,7 +47,7 @@ def test_vector_case(file_name: str, case: dict[str, Any]) -> None:
 
 
 def test_vector_inventory_and_totals(capsys: pytest.CaptureFixture[str]) -> None:
-    """All 14 files are present and the totals match the README (131 positive, 185 negative)."""
+    """All 14 files are present and the totals match the README (132 positive, 186 negative)."""
     assert sorted(_FILES) == sorted(EXPECTED_FILES), f"vector files in {VECTORS_DIR} changed"
     counts: Counter[tuple[str, bool]] = Counter()
     failures: list[str] = []

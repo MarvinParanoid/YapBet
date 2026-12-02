@@ -190,7 +190,7 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
           uv run mypy
-      - name: Tests, including every crypto vector (131 positive, 185 negative)
+      - name: Tests, including every crypto vector (132 positive, 186 negative)
         run: uv run pytest -q
 
   backend:
