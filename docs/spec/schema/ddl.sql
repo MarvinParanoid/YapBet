@@ -194,8 +194,19 @@ CREATE TABLE login_request (                     -- SEC-L1..L8; deleted 24 h aft
   created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at        timestamptz NOT NULL,
   consumed_at       timestamptz,
-  CHECK (expires_at > created_at)
+  -- revision 0006 (M1.3): a SIGNUP request keeps the address it was sent to (only the hash identifies other
+  -- requests) and, once its link or code is verified, the hash of the single-use signup ticket (SEC-S1)
+  signup_email              text CHECK (length(signup_email) BETWEEN 3 AND 254),
+  signup_ticket_hash        sha256 UNIQUE,
+  signup_ticket_expires_at  timestamptz,
+  signup_completed_at       timestamptz,
+  CHECK (expires_at > created_at),
+  CONSTRAINT login_request_signup_purpose_check CHECK ((purpose = 'SIGNUP') = (signup_email IS NOT NULL)),
+  CONSTRAINT login_request_signup_ticket_check CHECK ((signup_ticket_hash IS NULL) = (signup_ticket_expires_at IS NULL)
+    AND (signup_ticket_hash IS NULL OR (purpose = 'SIGNUP' AND consumed_at IS NOT NULL))
+    AND (signup_completed_at IS NULL OR signup_ticket_hash IS NOT NULL))
 );
+COMMENT ON COLUMN login_request.signup_email IS 'PD: row deleted 24 h after expiry (SEC-L6)';
 CREATE INDEX login_request_email_idx ON login_request (email_hash) WHERE consumed_at IS NULL;
 CREATE INDEX login_request_expires_idx ON login_request (expires_at);
 
@@ -2255,7 +2266,9 @@ CREATE TABLE outbox_message (
   id               uuid PRIMARY KEY,
   dedupe_key       text NOT NULL UNIQUE,
   channel          text NOT NULL CHECK (channel IN ('EMAIL','IN_APP')),
-  user_id          uuid NOT NULL REFERENCES app_user(id),
+  -- revision 0006 (M1.3): NULL only for an email to an address without an account (the sign-up email, SEC-L2);
+  -- the address is then the payload's "to" member
+  user_id          uuid REFERENCES app_user(id),
   template         text NOT NULL,
   payload          jsonb NOT NULL,
   created_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -2264,7 +2277,8 @@ CREATE TABLE outbox_message (
   last_error       text,
   sent_at          timestamptz,
   dead_at          timestamptz,
-  CHECK (sent_at IS NULL OR dead_at IS NULL)
+  CHECK (sent_at IS NULL OR dead_at IS NULL),
+  CONSTRAINT outbox_message_recipient_check CHECK (user_id IS NOT NULL OR (channel = 'EMAIL' AND payload ? 'to'))
 );
 CREATE INDEX outbox_pending_idx ON outbox_message (available_at) WHERE sent_at IS NULL AND dead_at IS NULL;
 COMMENT ON COLUMN outbox_message.payload IS 'PD: may contain names/email; row deleted by retention after send';

@@ -1218,6 +1218,38 @@ DO $$ BEGIN RAISE NOTICE 'ok   confirmed funding deposit SEEN -> CREDITED with i
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------
+-- 13a. Revision 0006 (M1.3): signup address and single-use ticket; sign-up email without an account
+-- ---------------------------------------------------------------------------------------------------
+BEGIN;
+INSERT INTO login_request (id, email_hash, purpose, token_hash, code_hmac, handle_hash, expires_at, signup_email)
+  VALUES ('00000000-0000-7000-8000-00000000a601', pg_temp.h('su-email'), 'SIGNUP', pg_temp.h('su-token'),
+          pg_temp.h('su-code'), pg_temp.h('su-handle'), now() + interval '15 minutes', 'new@example.org');
+UPDATE login_request SET consumed_at = now(), signup_ticket_hash = pg_temp.h('su-ticket'),
+       signup_ticket_expires_at = now() + interval '15 minutes'
+ WHERE id = '00000000-0000-7000-8000-00000000a601';
+UPDATE login_request SET signup_completed_at = now() WHERE id = '00000000-0000-7000-8000-00000000a601';
+SELECT pg_temp.expect_error('a SIGNUP request without its address (revision 0006)', $q$
+  INSERT INTO login_request (id, email_hash, purpose, token_hash, code_hmac, handle_hash, expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('su2'), 'SIGNUP', pg_temp.h('su2-t'), pg_temp.h('su2-c'), pg_temp.h('su2-h'),
+          now() + interval '15 minutes') $q$, '23514');
+SELECT pg_temp.expect_error('a LOGIN request carrying a signup address (revision 0006)', $q$
+  INSERT INTO login_request (id, email_hash, purpose, token_hash, code_hmac, handle_hash, expires_at, signup_email)
+  VALUES (gen_random_uuid(), pg_temp.h('li2'), 'LOGIN', pg_temp.h('li2-t'), pg_temp.h('li2-c'), pg_temp.h('li2-h'),
+          now() + interval '15 minutes', 'x@example.org') $q$, '23514');
+SELECT pg_temp.expect_error('a signup ticket before the request was verified (revision 0006)', $q$
+  INSERT INTO login_request (id, email_hash, purpose, token_hash, code_hmac, handle_hash, expires_at, signup_email,
+                             signup_ticket_hash, signup_ticket_expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('su3'), 'SIGNUP', pg_temp.h('su3-t'), pg_temp.h('su3-c'), pg_temp.h('su3-h'),
+          now() + interval '15 minutes', 'y@example.org', pg_temp.h('su3-k'), now() + interval '15 minutes') $q$, '23514');
+INSERT INTO outbox_message (id, dedupe_key, channel, user_id, template, payload)
+  VALUES (gen_random_uuid(), 'smoke:signup-email', 'EMAIL', NULL, 'signup_code', '{"to": "new@example.org"}');
+SELECT pg_temp.expect_error('an outbox message without a user and without an address (revision 0006)', $q$
+  INSERT INTO outbox_message (id, dedupe_key, channel, user_id, template, payload)
+  VALUES (gen_random_uuid(), 'smoke:no-recipient', 'IN_APP', NULL, 't', '{"to": "a@example.org"}') $q$, '23514');
+DO $$ BEGIN RAISE NOTICE 'ok   revision 0006 signup ticket and sign-up email rules'; END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------------------------------
 -- 14. Invariant queries from accounting-invariants.md §7 return no violations; the reserve identity holds
 -- ---------------------------------------------------------------------------------------------------
 DO $$
