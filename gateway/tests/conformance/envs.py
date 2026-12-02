@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -137,6 +138,13 @@ class ChainEnv(ABC):
         """A new final block on the own node with a later consensus time; returns the own node's identity after it."""
 
     @abstractmethod
+    def fresh_identity(self, tmp: Path) -> NetworkIdentity:
+        """The own node's identity at a block whose consensus time is close to the NEXT block's time, to derive an
+        expiry from. After an idle period the latest block time can lag the next block's time by up to one heartbeat
+        (BFT time: a block carries its predecessor's commit time; pinned interface F3), so ``last_block_time_ms`` of
+        an arbitrary moment is not a safe base for a short window."""
+
+    @abstractmethod
     def settle(self, lc: TransferLifecycle, a: Attempt, timeout_s: float = 30.0) -> IntentState:
         """Let the chain include what is pending, then confirm by identifiers."""
 
@@ -208,6 +216,9 @@ class FakeEnv(ChainEnv):
     def tick(self, tmp: Path) -> NetworkIdentity:
         self.chain.produce_block(advance_ms=1000)
         return self.chain.network_identity()
+
+    def fresh_identity(self, tmp: Path) -> NetworkIdentity:
+        return self.tick(tmp)  # the fake's next block time is whatever the test produces; one tick is fresh
 
     def include(self, tx_bytes: bytes, timeout_s: float = 30.0) -> None:
         self.chain.produce_block(advance_ms=1000)
@@ -430,6 +441,19 @@ class LocalnetEnv(ChainEnv):
         h = self._tick_via(tmp, self.adapter)
         return self.wait_own_height(h)
 
+    def fresh_identity(self, tmp: Path) -> NetworkIdentity:
+        """A tick at height h changes the application state, so CometBFT proposes h + 1 at once (``needProofBlock``,
+        no wait for the heartbeat); h + 1 carries the commit time of h, which is "now". Its time is therefore at
+        most a commit round behind the next block's time, whatever the chain did before (an idle chain's latest
+        block, and the tick's own block, may carry a time up to one heartbeat old)."""
+        h = self._tick_via(tmp, self.adapter)
+        return self.wait_own_height(h + 1)
+
+    @property
+    def heartbeat_ms(self) -> int:
+        """``create_empty_blocks_interval`` of this localnet (a Go duration in the localnet config, e.g. ``5m``)."""
+        return go_duration_ms(str(self.cfg["heartbeat"]))
+
     def include(self, tx_bytes: bytes, timeout_s: float = 30.0) -> None:
         txid = TxIdentifiers.of(tx_bytes).yap_tx_id
         deadline = time.monotonic() + timeout_s
@@ -534,3 +558,12 @@ def localnet_config() -> Path | None:
         return None
     p = os.environ.get("YAPBET_LOCALNET_CONFIG")
     return Path(p) if p else None
+
+
+def go_duration_ms(text: str) -> int:
+    """A Go duration as CometBFT writes ``create_empty_blocks_interval`` (``5m``, ``30s``, ``1m30s``) in ms."""
+    parts = re.findall(r"(\d+)(ms|h|m|s)", text)
+    if not parts or "".join(n + u for n, u in parts) != text:
+        raise ValueError(f"not a Go duration: {text!r}")
+    unit = {"h": 3_600_000, "m": 60_000, "s": 1000, "ms": 1}
+    return sum(int(n) * unit[u] for n, u in parts)

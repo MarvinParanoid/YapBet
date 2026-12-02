@@ -82,13 +82,17 @@ def test_bytes_for_another_network_are_not_accepted(env: ChainEnv, tmp_path: Pat
 
 
 def test_offline_signing_send_and_execution(env: ChainEnv, tmp_path: Path) -> None:
-    """Explicit nonce/fee/expiry; bytes journaled (fsync) before the first broadcast; executed and verified."""
+    """Explicit nonce/fee/expiry; bytes journaled (fsync) before the first broadcast; executed and verified.
+
+    The 300 s window is derived from a FRESH block (``fresh_identity``), not from whatever the latest block is: after
+    an idle period the latest block time can be about one heartbeat (5 min) older than the next block's consensus
+    time, and ``latest + 300 s`` would then already be in the past at inclusion (pinned interface F3)."""
     a_addr, b_addr = env.accounts["alice"], env.accounts["bob"]
+    ident = env.fresh_identity(tmp_path)  # before the balances: the localnet tick moves 1 yip carol → bob
     before_a, before_b = env.adapter.account(a_addr), env.adapter.account(b_addr)
     lc = env.lifecycle(tmp_path)
     rec = RecordingBroadcaster(env.broadcaster(), lc.journal)
     lc.broadcaster = rec
-    ident = env.adapter.network_identity()
     nonce = before_a.nonce
     expires = ident.last_block_time_ms + 300_000
     a = lc.prepare(ob(env, "alice", b_addr, 12_345, b"yapbet conformance"), nonce=nonce, fee=env.pin.params.min_fee,

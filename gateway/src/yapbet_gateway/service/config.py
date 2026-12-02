@@ -3,7 +3,7 @@ sections are read by :mod:`yapbet_gateway.config`).
 
     [service]
     poll_seconds = 2.0            # one tick per interval
-    ttl_ms = 600000               # expiry window of a new attempt (consensus time, ≤ max_tx_ttl_ms)
+    ttl_ms = 600000               # expiry window of a new attempt (consensus time, ≤ max_tx_ttl_ms; ≥ 360000)
     rebroadcast_seconds = 30.0    # identical-byte resubmission of BROADCAST/UNKNOWN attempts
     workdir = "signing-tmp"       # temporary signed files (emptied at start); default next to the journal
     worker_id = "yapbet-gateway"  # worker_heartbeat row
@@ -19,15 +19,27 @@ sections are read by :mod:`yapbet_gateway.config`).
 
 Without ``[restore]`` a journal ahead of the database stops the service (``JournalAhead``) until the restore tool
 (``yapbet-gateway reimport-journal``) has run.
+
+``ttl_ms`` floor: an attempt's expiry is ``last_block_time_ms + ttl_ms`` of the own node (consensus time). On an idle
+chain the latest block is a heartbeat block carrying its predecessor's commit time (BFT time, pinned interface F3), so
+the NEXT block's time can be one heartbeat (≈ 5 min, plus a commit round) later. A window shorter than that could be
+admitted by CheckTx and still be past at inclusion — an attempt that is expired on arrival. ``ttl_ms`` below
+:data:`MIN_TTL_MS` (heartbeat + 60 s) is therefore refused, except with ``YAPBET_GATEWAY_ENVIRONMENT=test`` (fault
+tests that need an attempt to expire on purpose). The non-execution proof itself is unchanged.
 """
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from yapbet_gateway.errors import ConfigError
+
+IDLE_BLOCK_TIME_LAG_MS = 300_000  # one heartbeat of the pinned network (create_empty_blocks_interval = 5m; F3)
+MIN_TTL_MS = IDLE_BLOCK_TIME_LAG_MS + 60_000  # + a margin for commit rounds, signing and gossip
+TEST_ENV_GATE = "YAPBET_GATEWAY_ENVIRONMENT"  # the failpoint gate (service/failpoints.py)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +85,11 @@ def load_service_config(path: Path, journal_path: Path, default_key: str | None)
     )
     if cfg.poll_seconds <= 0 or cfg.ttl_ms <= 0 or cfg.rebroadcast_seconds < 0:
         raise ConfigError("[service] intervals must be positive")
+    if cfg.ttl_ms < MIN_TTL_MS and os.environ.get(TEST_ENV_GATE) != "test":
+        raise ConfigError(
+            f"[service] ttl_ms {cfg.ttl_ms} is below {MIN_TTL_MS}: after an idle heartbeat the next block's time can "
+            f"be {IDLE_BLOCK_TIME_LAG_MS} ms past the latest block's, so the attempt could expire before inclusion"
+        )
     if not 0 < cfg.startup_backoff_initial_s <= cfg.startup_backoff_max_s or cfg.startup_timeout_s < 0:
         raise ConfigError("[service] startup backoff must satisfy 0 < initial <= max and timeout >= 0")
     return cfg

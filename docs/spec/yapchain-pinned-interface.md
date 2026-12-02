@@ -40,7 +40,7 @@ read-only and built with its own `docker/Dockerfile`.
 | No fee limit on offline signing or `send` | a gateway bug could sign an excessive fee | gateway-side ceiling (F10), tested | optional `--max-fee` on `yap tx transfer` |
 | `network tx`/`wait` key on the CometBFT hash | two identifiers to store | store both (F7) | document in the contract |
 | No historical state queries | consistent multi-address cuts by retry | same-height rule (F14) | X9 |
-| Idle chain produces a block only every ≈ 5 min | expiry proofs and deposit confirmation can wait up to the heartbeat; a proof up to about two heartbeats (F3: the first block after idling carries its predecessor's commit time) | UI says "waiting for the network"; no correctness impact | — |
+| Idle chain produces a block only every ≈ 5 min | expiry proofs and deposit confirmation can wait up to the heartbeat; a proof up to about two heartbeats (F3: the first block after idling carries its predecessor's commit time). For the same reason the **next** block's time can be about one heartbeat later than `last_block_time_ms` (CheckTx judges at the latest block's time, inclusion at the new block's, YapChain `Engine::check_tx` / `prepare_proposal`): an expiry `last_block_time_ms + w` with `w` ≤ one heartbeat can be admitted and still never execute | UI says "waiting for the network"; no correctness impact; the gateway refuses `ttl_ms` < 360 s outside fault tests, and short test windows are derived from a fresh block (M1.5 publication corrections) | — |
 | No reachable public testnet | real-network acceptance impossible today | localnet for M1.1–M1.3; M1.4 blocked | X3 |
 
 No capability required by M1.1 is missing at the pin.

@@ -354,6 +354,8 @@ class GatewayService:
         fee = self.fee_policy.select(creates)
         if fee > ob.max_fee:
             raise FeeRejected(f"fee {fee} above the obligation's max_fee {ob.max_fee} (FEE_INCREASED)")
+        # consensus time of the own node's latest block + ttl; the config refuses a ttl below one idle heartbeat of
+        # block-time lag (service/config.py MIN_TTL_MS), so the window is still open at the next block's time
         return Preflight(ident, fee, ident.last_block_time_ms + self.ttl_ms)
 
     def _sign_and_verify(self, ob: ObligationRow, nonce: int, pf: Preflight) -> tuple[bytes, DecodedFields, Path]:
