@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="promo.css">
+<style>
+  body { display: grid; grid-template-rows: auto 1fr auto; padding: 72px; }
+  .slogan { font-size: 84px; align-self: center; }
+  .bottom { display: grid; justify-items: start; gap: 18px; }
+  .market { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 22px; display: grid; gap: 10px; width: 520px; box-shadow: 0 2px 6px rgb(20 20 23 / .06); }
+  .market .q { font: 700 24px/1.2 'IBM Plex Serif', serif; }
+  .bar { height: 10px; border-radius: 99px; background: linear-gradient(90deg, var(--yes) var(--y), var(--no) var(--y)); }
+  .meta { font: 600 15px 'IBM Plex Mono', monospace; color: var(--muted); }
+</style></head><body>
+<div class="brand"><span data-logo="48"></span>YapBet</div>
+<div class="slogan" data-q="slogan">Slogan</div>
+<div class="bottom">
+  <div class="market" id="mk"><div class="q" data-q="q">Оподливимся ли в спринте №42?</div><div class="bar"></div><div class="meta" data-q="meta">63% Да · 37% Нет пула · 80 YAP</div></div>
+  <span class="chip"><span data-coin="16"></span><span data-q="fine">Прототип · YAP тестовой сети · денег не стоят</span></span>
+</div>
+<script src="logo.js"></script><script>const y = new URLSearchParams(location.search).get("meta")?.match(/^(\d+)%/)?.[1] ?? "63"; document.getElementById("mk").style.setProperty("--y", y + "%");</script></body></html>

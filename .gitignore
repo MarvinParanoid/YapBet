@@ -19,3 +19,5 @@ Thumbs.db
 /dist/
 node_modules/
 __pycache__/
+/.teaser-rec/
+/docs/media/teaser/originals/
