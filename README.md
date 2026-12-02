@@ -110,6 +110,9 @@ Today's code:
 | [prototype/](prototype/README.md) | M0.4 interactive UX prototype (React 19, TypeScript, Vite); mocked data in `localStorage`; settlement port tested against the M0.2 reference |
 | [research/economics/](research/economics/README.md) | M0.2 market-economics simulator and reference settlement rules (Python, standard library) |
 | [research/feasibility/](research/feasibility/) | Small feasibility checks (Web Crypto Ed25519) |
+| [backend/](backend/README.md) | M1.1 backend foundation (FastAPI, worker, PostgreSQL migrations, idempotency, outbox, jobs); no domain features yet |
+| [libs/canonical/](libs/canonical/) | Canonical receipt and log formats (verified against all spec vectors) |
+| [gateway/](gateway/) | Chain integration harness: fake chain, YapChain localnet adapter, read-only transaction decoder, CLI bridge for tests; pin in [ops/yapchain.lock](ops/yapchain.lock) |
 | [tools/](tools/check_links.py) | Repository checks |
 
 ## Relationship to YapChain
@@ -132,7 +135,7 @@ ecosystem that are still planned (a reachable testnet, wallet, explorer, faucet)
 | M0.4 Interactive UX prototype + M0.4.1 refinement | accepted 2026-12-02 (`b09b8c5`) |
 | M0.5 MVP specification (points-first) | reviewed; direction rejected by the owner |
 | M0.5.1 YapChain-first realignment | accepted 2026-12-02, with corrections ([report](docs/research/m0.5.1-yapchain-first-report.md), [docs/spec](docs/spec/README.md)) |
-| M1 YapChain-first MVP implementation | M1.1 (foundation, CI, chain test harness) in progress |
+| M1 YapChain-first MVP implementation | M1.1 (foundation, CI, chain test harness) complete, awaiting acceptance ([report](docs/research/m1.1-foundation-report.md)) |
 
 Details: [roadmap](docs/plans/roadmap.md), [decision register](docs/product/decision-register.md).
 
