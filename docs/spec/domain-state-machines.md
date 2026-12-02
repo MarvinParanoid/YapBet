@@ -1,6 +1,6 @@
 # Domain State Machines, Time and Concurrency
 
-Status: **DRAFT (M0.5)**. Normative for the MVP. Builds on the M0.2 lifecycle (P-2), the M0.3
+Status: **REVISED (M0.5.1, YapChain-first)**. Normative for the MVP. Builds on the M0.2 lifecycle (P-2), the M0.3
 [domain model](../architecture/domain-model.md) and [resolution procedure](../architecture/resolution-and-disputes.md).
 Changes from M0.3 are listed in §11. Names of enums: [spec conventions](README.md#enumerations-single-source-of-truth).
 
@@ -108,8 +108,15 @@ predictions (one side only, REQ-P1).
 
 | # | Event | Guards (all under the market lock, after `advance`) | Effects |
 |---|---|---|---|
-| P1 | place | status `OPEN` and `t < close_at`; active member; not subject unless allowed; not resolver unless allowed; not the named reviewer of a names-hidden market; same side as the existing position; `stake ≥ min_stake`; position + stake ≤ `stake_cap`; available balance ≥ stake; idempotency key unused (§9) | `seq := seq + 1`; insert prediction (`seq`, `t`, side, stake, optional probability); posting `member → market` (stake lock); if probability given, insert forecast revision with the same `seq`; log `PREDICTION_ACCEPTED` (Open markets) or record a private leaf (names-hidden, §8.4); receipt |
-| P2 | revise forecast | status `OPEN` and `t < close_at`; member has a position; probability in 1…99 or `null` (withdraws the forecast) | `seq := seq + 1`; insert forecast revision; log `FORECAST_REVISED` (Open) or private leaf; receipt |
+| P1 | place | status `OPEN` and `t < close_at`; active member; not subject unless allowed; not resolver unless allowed; not the named reviewer of a names-hidden market; same side as the existing position; `stake ≥ min_stake`; position + stake ≤ `stake_cap`; available YAP balance (the member's single balance, REQ-C4) ≥ stake; idempotency key unused (§9) | `seq := seq + 1`; insert prediction (`seq`, `t`, side, stake, optional probability); posting `member → market` (stake lock); if probability given, insert forecast revision with the same `seq`; log `PREDICTION_ACCEPTED` (Open markets) or record a private leaf (names-hidden, §8.4); receipt |
+| P2 | revise forecast | status `OPEN` and `t < close_at`; member has a position **or** a zero-stake forecast; probability in 1…99 or `null` (withdraws the forecast) | `seq := seq + 1`; insert forecast revision; log `FORECAST_REVISED` (Open) or private leaf; receipt |
+
+| P3 | zero-stake forecast (REQ-W9, D47) | status `OPEN` and `t < close_at`; active member; same eligibility as P1 except stake, cap and balance; no position and no earlier zero-stake forecast in this market | `seq := seq + 1`; insert forecast revision with `stake_free = true`; no posting; log `FORECAST_REVISED` (Open) or private leaf; receipt. A later P1 by the same member turns it into an ordinary position; the forecast continues |
+
+A zero-stake forecaster is **not** a participant (cannot dispute; no results item), but they **are** excluded from
+reviewing or voting in that market like anyone with a position (their Brier score depends on the outcome); they
+are a forecaster for scoring; in names-hidden markets they count toward the ≥ 3 threshold only if PRV rules say so
+([privacy requirements](privacy-requirements.md)).
 
 Prediction outcome after settlement (derived from the settlement lines, never stored as mutable state):
 
@@ -148,7 +155,7 @@ stateDiagram-v2
 ```
 
 `DECLINED`, `WITHDRAWN`, `EXPIRED`, `CANCELLED_MUTUAL` and `SETTLED` are terminal; the first four release or refund
-all locked points in the same transaction, so a challenge never remains holding points in a terminal state.
+all locked YAP in the same transaction, so a challenge never remains holding YAP in a terminal state.
 
 ### 5.2 Transition table
 
@@ -181,7 +188,7 @@ Challenge settlement: winner receives `A + F`; event void refunds `A` to the pro
 |---|---|
 | Resolver proposing | named resolver, active member, not the subject; holds no position unless `resolver_may_predict` |
 | Fallback proposer (after resolve-by + 72 h) | active admin/owner with no position, not the subject |
-| Reviewer | active member; no position; not the resolver or the proposer; not the subject; not a dispute claimant. In names-hidden markets the named reviewer is barred from predicting at all (P1, PRV-R2), so skipping them never reveals a position |
+| Reviewer | active member; no position and no forecast revision (including zero-stake) in the market; not the resolver or the proposer; not the subject; not a dispute claimant. In names-hidden markets the named reviewer is barred from predicting at all (P1, PRV-R2), so skipping them never reveals a position |
 | Voter | same as reviewer, and active member when the vote opened |
 
 ### 6.2 Selecting the decider (M11)
@@ -203,7 +210,7 @@ Steps are tried in order; the transition from one step to the next is a time tra
 
 Settlement is a **single transaction** performed by the transition that finalises an outcome (M6–M8, M10, M12,
 M14–M16 for markets; H9–H11, H14, H15 and moderation removal for challenges). Challenge terminal states `DECLINED`,
-`WITHDRAWN`, `EXPIRED` and `CANCELLED_MUTUAL` (H3–H6) release or refund the locked points in their own transaction
+`WITHDRAWN`, `EXPIRED` and `CANCELLED_MUTUAL` (H3–H6) release or refund the locked YAP in their own transaction
 with the same atomicity, but create **no** `settlement` row; only `SETTLED` items have one:
 
 1. Lock the market (or challenge) row, then the affected ledger accounts in ascending id order.
@@ -250,7 +257,7 @@ is not allowed.
 | Prediction vs close (`t` near `close_at`) | market lock; `t` read after lock | accepted iff `t < close_at`; otherwise `MARKET_CLOSED`. The close worker and the prediction cannot both see `OPEN` with `t ≥ close_at` because `advance` runs first in both |
 | Two predictions by the same member in different tabs | market lock + idempotency key | both accepted if keys differ and cap/balance allow; the second sees the first's effect on cap and balance |
 | Same request retried | idempotency key (§9) | the stored response is returned; nothing is applied twice |
-| Prediction in market A vs prediction in market B by one member, both using the last points | account lock | the second fails `INSUFFICIENT_BALANCE`; no negative balance |
+| Prediction in market A vs prediction in market B by one member, both using the last YAP | account lock | the second fails `INSUFFICIENT_BALANCE`; no negative balance |
 | Forecast revision vs close | market lock | accepted iff `t < close_at` |
 | Proposal vs fallback proposal by admin | market lock | first wins; second gets `INVALID_STATE` |
 | Dispute vs window end | market lock | dispute accepted iff `t < window_ends_at`; otherwise the request triggers `advance`, which settles, and the dispute gets `DISPUTE_WINDOW_CLOSED` |
@@ -265,7 +272,7 @@ is not allowed.
 ### 8.3 Throughput consequence
 
 Per-community log appends serialise all accepted actions inside a community. At closed-alpha sizes (2–30 members)
-this is irrelevant; it is a known limit to measure in M1.8, not a guarantee.
+this is irrelevant; it is a known limit to measure in M1.11, not a guarantee.
 
 ### 8.4 Names-hidden markets and the log
 
@@ -288,7 +295,10 @@ Details: [API §5](api.md).
 
 | Effect | Unique key |
 |---|---|
-| Allowance posting | `allowance:{community}:{user}` |
+| Welcome grant | `grant:{user_id}` (one per user) |
+| Deposit credit | `deposit:{tx_id}` and `UNIQUE(deposit.tx_id)` |
+| Withdrawal (request, fulfilment) | `withdrawal:{id}:request`, `withdrawal:{id}:final` |
+| Chain obligation / intent | `obligation:{kind}:{ref}`; `UNIQUE(intent.sender, intent.nonce)` |
 | Stake posting | `stake:{prediction_id}` |
 | Challenge lock / accept / release / settle | `challenge:{id}:lock`, `challenge:{id}:accept`, `challenge:{id}:release` (either `a − A` at acceptance, or `a` at decline, withdrawal or expiry — at most one of the two), `challenge:{id}:settle` (winner payout, event void or mutual-cancel refund) |
 | Market settlement | `settle:{market_id}` and `UNIQUE(settlement.market_id)` |
@@ -316,11 +326,120 @@ mismatch instead of silently applying different terms:
 | `outbox_dispatch` | continuous | send emails and in-app notifications from the outbox | per-message key; at-least-once delivery, duplicates suppressed by key |
 | `invariant_check` | hourly and on startup | ledger and log invariants ([accounting §7](accounting-invariants.md)) | read-only; failure → settlement freeze + alert |
 | `retention` | daily | deletions per [privacy §5](privacy-requirements.md) | idempotent by design |
+| `chain_watcher` (gateway role) | every new final block on the own full node | **record observations only**: transactions to/from YapBet addresses from a persisted cursor, intent execution results | `UNIQUE(tx_id)`; cursor advanced in the same transaction |
+| `chain_ingest` (application role) | after new observations | credit deposits (§11.1), post grant-budget funding, post withdrawal finalisation from `FINAL` intents — postings that cross the reserve boundary must match gateway facts | posting keys (§9.2) |
+| `gateway_outbox` (gateway) | continuous | process obligations → intents → sign → persist → broadcast → confirm (§11.3) | one nonce per intent; identical-byte resubmission only |
+| `reserve_reconcile` | every 10 min and after each deposit/withdrawal | reserve identity (accounting invariants) at a consistent cut; a cut taken between execution and ingestion is `INCONCLUSIVE`, not failed; on a real mismatch set `withdrawals_frozen` (and freeze settlement), alert | read-only except the freeze flag; the gateway may raise a freeze, never lift it; only an operator lifts it after a passing reconciliation |
+| `anchor` | per UTC day | for each community take the latest signed head with `signed_at < as_of`; build and sign the `yapbet.anchor/1` record; then create the `Burn{1 yip}` + memo obligation ([canonical formats §5](canonical-formats.md)) | one signed anchor and one obligation per period |
+| `reserve_report` | daily, only at a reconciliation point (the ledger snapshot matches the chain height used) | signed reserve report and padded per-user balance commitment | one per period |
 
 Every item row has `next_due_at` (the earliest pending deadline) maintained by each transition, indexed partially
 for non-terminal items. Job semantics, retries and crash recovery: [database design §8](database-design.md).
 
-## 11. Changes from M0.3
+## 11. YAP flows: deposits, withdrawals, chain intents, grants
+
+All chain-facing transitions are executed by the **chain gateway** ([YapChain-first §5](../architecture/yapchain-first.md#5-chain-gateway-and-transaction-lifecycle));
+the application only writes requests and reads results. Consensus time (block time) is recorded but never compared
+with market deadlines (TIME-1); a deposit funds a balance, not a stake.
+
+### 11.1 Deposit
+
+```mermaid
+stateDiagram-v2
+  [*] --> SEEN: tx to reserve in a final block, code 0 (own node)
+  SEEN --> CREDITED: memo = valid deposit code (or sender = member's verified address, unique)
+  SEEN --> SUSPENSE: no valid attribution
+  SUSPENSE --> CREDITED: staff attribution after proof of control of the sender address
+  SUSPENSE --> RETURNED: return obligation to the sender address final
+```
+
+| Rule | Statement |
+|---|---|
+| DEP-1 | Only a transaction in a committed block with result code 0, observed on YapBet's own full node, creates a `deposit` row. Mempool sightings, explorer answers and user claims create nothing. |
+| DEP-2 | `UNIQUE(tx_id)`: a transaction observed twice is one deposit. Two transactions are two deposits. |
+| DEP-3 | Credit posting `chain_reserve → member` (amount as received) and a signed `yapbet.deposit-receipt/1` for the member in the same transaction as `CREDITED`. Amounts below `min_deposit` (0.01 YAP) are credited too (the chain already moved them) but shown with a warning. |
+| DEP-4 | Above a configured amount, a second independent node must confirm the transaction before `CREDITED`. |
+| DEP-5 | A deposit code may be rotated; deposits with a revoked code within 30 days are still attributed to the same member. |
+
+### 11.2 Withdrawal
+
+```mermaid
+stateDiagram-v2
+  [*] --> REQUESTED: member, step-up, amount ≤ available, limits ok, fee quote echoed
+  REQUESTED --> COOLING_OFF: address unverified, or account security hold (email change, SEC-W8)
+  REQUESTED --> APPROVED: no hold, no review needed
+  REQUESTED --> REJECTED: member cancels / address revoked / staff rejects / fee increased (FEE_INCREASED)
+  COOLING_OFF --> REJECTED: member cancels / address revoked / staff rejects
+  COOLING_OFF --> APPROVED: t ≥ cooling_off_until AND (no review needed OR review approved)
+  REQUESTED --> APPROVED: review approved (when review is the only condition)
+  APPROVED --> SENT: gateway obligation has a broadcast intent
+  SENT --> FINAL: intent FINAL
+  SENT --> SENT: intent NOT_EXECUTED → re-signed with the same nonce
+```
+
+Staff review (SEC-W7) is a flag `review_required` with `review_decision`, not a separate state: approval requires
+every applicable condition — elapsed cooling-off, security hold over, review approved. `REJECTED` carries an
+`end_reason` (`MEMBER_CANCELLED`, `ADDRESS_REVOKED`, `STAFF_REJECTED`, `FEE_INCREASED`). Address verification by a
+deposit does **not** protect against a full account takeover (the attacker sees the deposit code and can deposit
+from their own address); the security hold after email changes, step-up, limits and staff review are the controls
+for that residual.
+
+| Rule | Statement |
+|---|---|
+| WD-1 | At `REQUESTED` the gross amount moves `member → pending_withdrawal:{id}` (posting `withdrawal:{id}:request`); the member's available balance drops at once. Signed `yapbet.withdrawal-receipt/1` records are issued at `REQUESTED`, `FINAL` and `REJECTED`. |
+| WD-2 | Fee = `min_fee` + (`account_creation_fee` if the address does not exist at signing). Net = gross − fee ≥ 1 yip, else rejected at request (the preview checks existence; if the address is created meanwhile, the member pays only `min_fee` and the difference stays in their balance — the fee actually signed is what is posted). |
+| WD-3 | At `FINAL`: posting `pending_withdrawal:{id} → chain_reserve` (net) and `→ network_fees` (fee signed); keyed `withdrawal:{id}:final`. |
+| WD-4 | A member may cancel only in `REQUESTED`/`COOLING_OFF`; never after `APPROVED` (an intent may already exist). `REJECTED` (any `end_reason`) releases `pending → member`. |
+| WD-5 | Withdrawals are paused while reconciliation is failed, while the chain is stalled for > 15 min (queued, not rejected), or when the hot reserve cap is reached (queued until a cold → hot top-up). |
+
+### 11.3 Chain obligation and intent (gateway)
+
+```mermaid
+stateDiagram-v2
+  [*] --> PLANNED: obligation row (withdrawal, deposit return, anchor, hot→anchor top-up, hot→cold sweep, key-rotation migration)
+  PLANNED --> SIGNED: nonce allocated and persisted; signed bytes persisted
+  SIGNED --> BROADCAST: identical bytes sent (repeatable)
+  BROADCAST --> FINAL: executed(sender, nonce) = our tx_id, code 0
+  BROADCAST --> UNKNOWN: timeout / lost response / not in index
+  UNKNOWN --> FINAL: found executed
+  UNKNOWN --> NOT_EXECUTED: final block with T > expires_at_ms and trusted nonce(sender) ≤ n
+  BROADCAST --> NOT_EXECUTED: same proof
+  NOT_EXECUTED --> SIGNED: re-sign the SAME obligation with the SAME nonce and a fresh window
+  UNKNOWN --> HALTED: nonce(sender) > n and our tx_id not executed (foreign transaction)
+```
+
+Cold → hot top-ups are signed offline with the cold key and **imported** as an obligation with pre-signed bytes
+(the gateway never holds the cold key); they follow the same confirmation rules.
+
+Also allowed (crash and race paths): `SIGNED → FINAL` (a crash after broadcast before the state was recorded),
+`UNKNOWN → BROADCAST` (identical-byte resubmission), and any non-terminal state → `HALTED`.
+
+`HALTED` stops all signing by that sender and pages the operator (key compromise or out-of-band use). A block
+result with a non-zero code is not final while the admission window is open. Nothing is ever re-signed with a new
+nonce for the same obligation.
+
+### 11.4 Welcome grant
+
+`grant:{user}` posting `operator_equity:grant_budget → member` at the user's **first invitation join**, if the
+budget, the per-inviter cap and the daily cap allow, with a signed `yapbet.grant-receipt/1`; otherwise `REFUSED` with a reason shown to the member. Never
+more than one per user (`UNIQUE(user_id)`). A `REFUSED` grant (budget or daily cap) may become `CREDITED` on a
+later claim when the reason has cleared; a refusal for the per-inviter cap or a permanent exclusion is final.
+
+**Grant-budget funding.** A transfer to the reserve from the configured faucet address with the configured memo is
+posted `GRANT_BUDGET_FUNDING` into `operator_equity:grant_budget`; anything else from that address goes to suspense.
+
+### 11.5 Races added by YAP flows
+
+| Race | Serialised by | Outcome |
+|---|---|---|
+| Withdrawal vs prediction using the same last YAP | member account lock | the second fails `INSUFFICIENT_BALANCE`; no negative balance |
+| Two withdrawal requests | member account lock + idempotency key | both succeed only if the balance and the daily limit allow |
+| Deposit credited twice by two watcher instances | `UNIQUE(deposit.tx_id)` and the cursor row lock | one credit |
+| Grant on two parallel sign-up completions | `UNIQUE(grant.user_id)` | one grant |
+| Reconciliation fails while a withdrawal is being approved | freeze flag read under the member lock | approval waits; nothing is signed |
+| Gateway crash after broadcast, before recording | intent row (bytes persisted before broadcast) | on restart: confirm by `tx_id`; never re-sign |
+
+## 12. Changes from M0.3 and M0.5
 
 | M0.3 | M0.5 | Why |
 |---|---|---|
@@ -332,4 +451,6 @@ for non-terminal items. Job semantics, retries and crash recovery: [database des
 | Challenge with no proposal after close | event void after 14 days | M0.3 left it open |
 | Admin fallback grace periods 72 h + 72 h | kept (resolve-by + 72 h, + 144 h) | — |
 | Names-hidden predictions in the log | private leaves committed at close | privacy rule PRV-T |
+| Points allowance per community (M0.5) | YAP balance per user; welcome grant from the faucet-funded budget; deposits and withdrawals (M0.5.1) | YapChain-first owner decision |
+| Forecasts only with a position | zero-stake forecasts allowed (P3) | non-economic participation (D47) |
 | Votes listed by name | tallies only in names-hidden markets; named reviewer of a names-hidden market cannot predict | PRV-R2, PRV-R4 |

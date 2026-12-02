@@ -1,16 +1,23 @@
-# YapBet MVP Specification (M0.5)
+# YapBet MVP Specification (M0.5, realigned in M0.5.1)
 
-Status: **COMPLETE (M0.5), awaiting owner acceptance**. Implementation-ready specification of the points-based YapBet MVP
-(stage S0). It supersedes the conceptual M0.3 documents where they differ; every difference is listed in the
-[M0.5 report](../research/m0.5-specification-report.md). The accepted M0.2 economic rules are **not** changed.
+Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Implementation-ready specification of the
+YapBet MVP on **native YapChain testnet YAP**, following the [YapChain-first architecture](../architecture/yapchain-first.md)
+(Model A: reserve-backed YAP ledger with a self-custody exit). M0.5 described a points-based MVP; the owner rejected
+that direction on 2026-12-02. What changed and why: [M0.5.1 report](../research/m0.5.1-yapchain-first-report.md);
+the original M0.5 report is kept for history ([M0.5 report](../research/m0.5-specification-report.md)). The
+accepted M0.2 economic mechanisms are **not** changed.
 
 Scope in one line: adult members of private, invitation-only communities predict on binary questions and challenge
-each other with non-convertible play-money points; outcomes are resolved by members with evidence, disputes and
-review; every accepted action is recorded in an operator-signed, hash-chained community log.
+each other with testnet YAP held in a reserve-backed YapBet balance (deposited from their own wallets or granted
+from the testnet faucet allocation, withdrawable to their own wallets at any time); outcomes are resolved by members
+with evidence, disputes and review; every accepted action is recorded in an operator-signed, hash-chained community
+log anchored on YapChain.
 
-Out of scope for the MVP: real money, purchasable or redeemable points, YAP, wallets, any blockchain dependency,
-public market discovery, cryptographic anonymity, native apps, mandatory Telegram, Yapped, AMMs, order books and
-position trading.
+Out of scope for the MVP: fiat conversion, purchases, redemption for money, real-value prizes, a YapBet token,
+community currencies, a production points economy, points-to-YAP migration, YapBet-held user signing keys, browser
+transaction signing, smart contracts, public market discovery, cryptographic anonymity, native apps, mandatory
+Telegram, Yapped, AMMs, order books and position trading. Mock points exist only in demos, isolated development and
+automated tests.
 
 ## Documents
 
@@ -28,7 +35,7 @@ position trading.
 | 10 | [Frontend integration plan](frontend-integration.md) | Screen → API mapping, reusable vs mock-only code, states, session, concurrency, a11y, i18n |
 | 11 | [Test and acceptance strategy](test-strategy.md) | Test layers, acceptance suites, concurrency and crash cases, CI |
 | 12 | [Deployment and operations](deployment-and-operations.md) | Closed-alpha profile, TLS, health, logs, monitoring, backups, restore, upgrade, rollback |
-| 13 | [M1 implementation roadmap](m1-roadmap.md) | M1.1–M1.9 with scope, deliverables, dependencies, non-goals, acceptance, tests, stop conditions |
+| 13 | [M1 implementation roadmap](m1-roadmap.md) | YapChain-first M1.1–M1.13 with scope, deliverables, dependencies, non-goals, acceptance, tests, stop conditions |
 | — | [Decisions](decisions.md) | Decision table for the MVP: recommended defaults, alternatives, consequences, owner approval needed |
 
 Machine-readable artefacts: [`openapi/`](openapi/), [`schemas/`](schemas/), [`schema/ddl.sql`](schema/ddl.sql),
@@ -45,12 +52,16 @@ across documents.
 
 ### Units and number types
 
+Native YapChain facts used throughout (protocol v2, `yapchain-testnet-2`, read at YapChain `d56e2d7`):
+`min_fee` 1 000 yip, `account_creation_fee` 1 000 000 yip (burned, paid by the sender of the creating transfer),
+`max_memo_bytes` 128, `max_tx_ttl_ms` 3 600 000; details in [YapChain-first §1](../architecture/yapchain-first.md#1-yapchain-capabilities-inspected-read-only).
+
 | Quantity | Representation | Notes |
 |---|---|---|
-| Points | `BIGINT`, whole points, `≥ 0` except the issuance account | 1 point is the smallest unit (scale 0). The ledger keeps an `asset` column fixed to `POINTS` so the M0.3 single-asset rule stays enforceable; YAP is not in the MVP |
+| YAP amounts | `BIGINT` **yip** (1 YAP = 1 000 000 yip), `≥ 0` for every account except the contra account `chain_reserve` | the protocol unit; no other unit is stored. The ledger keeps `asset = 'YAP'` (single asset). In the API amounts are **decimal strings of yip** (`"25000000"`), because protocol amounts are `u64` and can exceed 2^53; the UI shows YAP with up to 6 decimals |
 | Intermediate products in settlement | arbitrary-precision integers (Python `int`) | `D · S_i` never overflows; no floating point anywhere in money paths |
 | Probability | integer percent `1…99` for YES | 0 and 100 are not accepted (infinite confidence is not a forecast); `null` = no forecast |
-| Brier score | integer `brier_e4 = (p − 100·o)²` with `o ∈ {0,1}`, range `0…10 000` | Mean = exact rational `Σ brier_e4 / (10 000 · n)`; displayed rounded to 3 decimals; ordering compares rationals exactly ([reputation](reputation.md)) |
+| Brier score | integer `brier_e4 = (p − 100·o)²` with `o ∈ {0,1}`; with `p ∈ 1…99` the range is `1…9 801` | Mean = exact rational `Σ brier_e4 / (10 000 · n)`; displayed rounded to 3 decimals; ordering compares rationals exactly ([reputation](reputation.md)) |
 | Payout multiplier (display) | exact rational, rendered with 2 decimals | display only, never stored as money |
 | Time | `timestamptz` (UTC), microsecond precision | authoritative clock = the PostgreSQL server ([state machines §2](domain-state-machines.md#2-authoritative-time)) |
 | Durations | integer seconds in storage; ISO 8601 in the API (`PT48H`) | |
@@ -86,11 +97,23 @@ Exact encodings: [canonical formats §3](canonical-formats.md#3-identifiers-and-
 | `staff_role` | `OPERATOR`, `MODERATOR` (YapBet staff; not community members) |
 | `membership_status` | `ACTIVE`, `LEFT`, `REMOVED` |
 | `user_status` | `ACTIVE`, `SUSPENDED`, `DELETION_PENDING`, `DELETED` |
+| `deposit_status` | `SEEN` (final block, code 0, not yet attributed), `CREDITED`, `SUSPENSE`, `RETURNED` |
+| `withdrawal_status` | `REQUESTED`, `COOLING_OFF`, `APPROVED`, `SENT`, `FINAL`, `REJECTED` |
+| `intent_status` (chain gateway) | `PLANNED`, `SIGNED`, `BROADCAST`, `UNKNOWN`, `FINAL`, `NOT_EXECUTED`, `HALTED` |
+| `address_status` | `UNVERIFIED`, `VERIFIED` (a deposit from it arrived), `REVOKED` |
+| `grant_status` | `CREDITED`, `REFUSED` (budget or limits) |
 | `prediction_result` (derived) | `WON`, `LOST`, `REFUNDED`, `LATE_REFUNDED`; the API adds `PENDING` before settlement |
 | `ambiguity_rule` | `RESOLVER_DECIDES`, `INVALID` |
 | `community_status` (API view, derived from `closed_at`) | `ACTIVE`, `CLOSED` |
 
-Storage-level enums (`asset`, `account_kind`, `posting_kind`, `evidence_kind`, `decider_step`, …) are defined in the
+Ledger enums (exact lists in [accounting invariants](accounting-invariants.md)):
+
+| Enum | Values |
+|---|---|
+| `account_kind` | `MEMBER`, `MARKET_ESCROW`, `CHALLENGE_ESCROW`, `PENDING_WITHDRAWAL`, `SUSPENSE_DEPOSIT`, `OPERATOR_EQUITY`, `GRANT_BUDGET`, `UNCLAIMED`, `OPERATOR_FEES`, `NETWORK_FEES`, `CHAIN_RESERVE` |
+| `posting_kind` | `DEPOSIT_CREDIT`, `DEPOSIT_SUSPENSE`, `DEPOSIT_RETURN`, `GRANT`, `GRANT_BUDGET_FUNDING`, `OPERATOR_FUNDING`, `OPERATOR_TRANSFER`, `STAKE`, `CHALLENGE_LOCK`, `CHALLENGE_ACCEPT`, `CHALLENGE_RELEASE`, `SETTLEMENT`, `REFUND`, `WITHDRAWAL_REQUEST`, `WITHDRAWAL_FINAL`, `WITHDRAWAL_REJECT`, `ANCHOR_FEE`, `RESERVE_TRANSFER_FEE`, `RESERVE_LOSS`, `CORRECTION`, `UNCLAIMED_SWEEP`, `UNCLAIMED_CLAIM` |
+
+Other storage-level enums (`asset` = `YAP`, `evidence_kind`, `decider_step`, …) are defined in the
 [DDL](schema/ddl.sql) and [accounting invariants](accounting-invariants.md); a community's closure is the
 `closed_at` timestamp, not a status enum.
 
