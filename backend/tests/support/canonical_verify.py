@@ -1,0 +1,167 @@
+"""Independent verification of what the API served, with ``libs/canonical`` only (canonical formats §10).
+
+Used by the M1.3 integrated real-chain scenario (``gateway/tests/integration/test_m13_api_e2e.py``), which runs in
+the gateway's environment (no ``yapbet_canonical``) and therefore runs this file as a script with the backend's
+interpreter: ``python canonical_verify.py IN.json OUT.json``. It imports nothing from ``yapbet`` (the application):
+a member's verifier needs only the published key set, the log, the heads and the records the member holds.
+
+Input (JSON): ``operator_id``, ``community_id``, ``key_set`` (``getVerificationKeys`` data), ``items`` (every log
+item of ``listLogEntries``), ``heads`` (signed heads: ``getLatestSignedHead`` and every receipt's head),
+``receipts`` (``[{envelope, item_id, recipient}]``), ``rules`` (``{market_id: fields of yapbet.rules/1}`` re-presented
+from the stored record and its salt) and ``settlement_rows`` (``{item id: {input_commitment, output_commitment}}``,
+the database row, to compare with the recomputed commitments).
+
+Checks: (1) the key set against its root (trust on first use); (2) every receipt — signature, key validity, its leaf
+equal to the logged leaf at its index, its head; (3) the whole log against every head (chain, payload hashes,
+signatures); (4) per settled market: the rules record hashes to the logged ``rules_hash`` (C1), every leaf names
+it, every leaf's inclusion in the checkpoint C3 (RFC 9162 path), the C5 recomputation (``verify_settlement``), and
+the settlement row's commitments (§5.6a); (5) per settled challenge: the settlement row's commitments (§5.8a).
+Every check that fails raises; the output lists what was verified.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from yapbet_canonical import (
+    KeyTimeline,
+    build_record,
+    challenge_settlement_input_commitment,
+    inclusion_path,
+    payload_hash,
+    record_hash,
+    settlement_input_commitment,
+)
+from yapbet_canonical.verify import (
+    InclusionContext,
+    verify_inclusion,
+    verify_key_set,
+    verify_log,
+    verify_receipt,
+    verify_settlement,
+)
+
+
+def _by_type(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for it in items:
+        out.setdefault(it["entry"]["type"], []).append(it)
+    return out
+
+
+def _markets(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    cid = inp["community_id"]
+    out = []
+    for settled in types.get("MARKET_SETTLED", []):
+        p = settled["payload"]
+        mid = p["settlement"]["market_id"]
+        leaves = [
+            it["payload"]["leaf"]
+            for it in types.get("PREDICTION_ACCEPTED", [])
+            if it["payload"]["leaf"]["market_id"] == mid
+        ]
+        closed = [
+            it["payload"]["checkpoint"]
+            for it in types["MARKET_CLOSED"]
+            if it["payload"]["checkpoint"]["market_id"] == mid
+        ]
+        assert len(closed) == 1, mid
+        checkpoint = closed[0]
+        opened = [it["payload"] for it in types["MARKET_OPENED"] if it["payload"]["market_id"] == mid]
+        rules = build_record("yapbet.rules/1", **inp["rules"][mid])
+        rules_hash = record_hash(rules).hex()
+        assert opened[0]["rules_hash"] == rules_hash == checkpoint["rules_hash"], f"C1 of {mid}"
+        assert all(lf["rules_hash"] == rules_hash for lf in leaves), f"leaves of {mid} name another rules hash"
+        hashes = [record_hash(lf) for lf in leaves]
+        ctx = InclusionContext("PREDICTION_SET", cid, mid, tree_size=len(leaves), visibility="OPEN")
+        for i, leaf in enumerate(leaves):
+            proof = {
+                "schema": "yapbet.inclusion-proof/1", "tree": "PREDICTION_SET", "community_id": cid,
+                "market_id": mid, "leaf_index": str(i), "tree_size": str(len(leaves)),
+                "path": [x.hex() for x in inclusion_path(i, hashes)], "item": leaf,
+            }  # fmt: skip
+            verify_inclusion(proof, checkpoint["root"], ctx)
+        result = verify_settlement(rules=rules, leaves=leaves, checkpoint=checkpoint, resolution=p["resolution"],
+                                   settlement=p["settlement"], lines=p["lines"])  # fmt: skip
+        row = inp["settlement_rows"][mid]
+        expected_in = settlement_input_commitment(
+            bytes.fromhex(p["settlement"]["checkpoint_hash"]), bytes.fromhex(p["settlement"]["resolution_hash"])
+        ).hex()
+        assert row["input_commitment"] == expected_in, f"input commitment of {mid}"
+        assert row["output_commitment"] == p["settlement"]["output_root"], f"output commitment of {mid}"
+        out.append({
+            "market_id": mid, "rules_hash": rules_hash, "leaves": len(leaves), "inclusion_proofs_verified": len(leaves),
+            "checkpoint_root": checkpoint["root"], "kind": result.kind, "outcome": p["resolution"]["outcome"],
+            "lines": [{k: ln[k] for k in ("participant", "side", "stake_total", "payout", "residual_share", "amount")}
+                      for ln in p["lines"]],
+            "output_root": p["settlement"]["output_root"], "input_commitment": expected_in,
+        })  # fmt: skip
+    return out
+
+
+def _challenges(inp: dict[str, Any], items: list[dict[str, Any]], hashes: dict[int, str]) -> list[dict[str, Any]]:
+    out = []
+    types = _by_type(items)
+    for settled in types.get("CHALLENGE_SETTLED", []):
+        chid = settled["payload"]["challenge_id"]
+        created = next(it for it in types["CHALLENGE_CREATED"] if it["payload"]["challenge_id"] == chid)
+        proposed = [it for it in types["CHALLENGE_OUTCOME_PROPOSED"] if it["payload"]["challenge_id"] == chid][-1]
+        entry_hash = hashes[int(proposed["entry"]["index"])]
+        expected_in = challenge_settlement_input_commitment(
+            bytes.fromhex(created["payload"]["terms_hash"]), bytes.fromhex(entry_hash)
+        ).hex()
+        expected_out = payload_hash(settled["payload"]).hex()
+        row = inp["settlement_rows"][chid]
+        assert row["input_commitment"] == expected_in, f"input commitment of {chid}"
+        assert row["output_commitment"] == expected_out, f"output commitment of {chid}"
+        out.append({"challenge_id": chid, "terms_hash": created["payload"]["terms_hash"],
+                    "outcome_entry_hash": entry_hash, "input_commitment": expected_in,
+                    "output_commitment": expected_out, "payload": settled["payload"]})  # fmt: skip
+    return out
+
+
+def verify(inp: dict[str, Any]) -> dict[str, Any]:
+    cid, op = inp["community_id"], inp["operator_id"]
+    root = inp["key_set"]["record"]["keys"][0]
+    tl = KeyTimeline(root["key_id"], root["public_key"], root["activated_at"])
+    verify_key_set(inp["key_set"], tl, operator_id=op)
+    items: list[dict[str, Any]] = inp["items"]
+    receipts = []
+    for r in inp["receipts"]:
+        checked = verify_receipt(r["envelope"], tl, community_id=cid, item_id=r["item_id"], recipient=r["recipient"])
+        idx = int(checked.record["log_entry"]["index"])
+        assert items[idx]["payload"]["leaf"] == checked.record["leaf"], f"receipt leaf at {idx}"
+        receipts.append({"kind": checked.record["kind"], "item_id": r["item_id"], "index": idx,
+                         "entry_hash": checked.record["log_entry"]["entry_hash"]})  # fmt: skip
+    log = verify_log(items, inp["heads"], tl, community_id=cid, operator_id=op)
+    assert log.verified_to == len(items) - 1, (log.verified_to, len(items))
+    for r in receipts:
+        assert log.entry_hashes[r["index"]] == r["entry_hash"], f"receipt position {r['index']}"
+    return {
+        "key_id": root["key_id"],
+        "log": {
+            "entries": len(items),
+            "verified_to": log.verified_to,
+            "heads_checked": len(inp["heads"]),
+            "last_entry_hash": log.last_entry_hash,
+        },
+        "receipts": receipts,
+        "markets": _markets(inp, _by_type(items)),
+        "challenges": _challenges(inp, items, log.entry_hashes),
+    }
+
+
+def main(argv: list[str]) -> int:
+    inp = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    out = verify(inp)
+    Path(argv[2]).write_text(json.dumps(out, indent=2), encoding="utf-8")
+    print(json.dumps({"ok": True, "receipts": len(out["receipts"]), "markets": len(out["markets"]),
+                      "challenges": len(out["challenges"]), "log_entries": out["log"]["entries"]}))  # fmt: skip
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

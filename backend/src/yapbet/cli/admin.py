@@ -16,6 +16,16 @@ Operator steps:
 yapbet-admin invariant-check             one ``invariant_check`` run now (``run_trigger = MANUAL``; app role)
 yapbet-admin lift-freeze --flag F --operator UUID --reason TEXT
                                          operator lift after a passing run (``freeze.lift`` + audit event; app role)
+yapbet-admin raise-freeze --flag F --operator UUID --reason TEXT
+                                         an operator freeze (cause ``MANUAL``; ``freeze.raise_freeze`` + audit event
+                                         ``FREEZE_RAISED``; app role); lifted with ``lift-freeze``
+yapbet-admin publish-grant-policy --operator UUID [--grant-amount YIP] [--daily-cap N] [--per-inviter-cap N] [--paused]
+                                         the next welcome-grant policy version (GR-1: pausing or a cap change is a new
+                                         version; ``ledger.grants.publish_grant_policy`` + audit
+                                         ``GRANT_POLICY_PUBLISHED``; app role)
+yapbet-admin create-staff --email ADDR --display-name NAME --role OPERATOR|MODERATOR [--granted-by UUID]
+                                         a dedicated staff account (SEC-ST1/ST2; app role; audit ``STAFF_GRANTED``);
+                                         ``--granted-by`` = an active OPERATOR, omitted only for the first operator
 yapbet-admin restore-obligations --input FILE
                                          restore step 2 of 3 (accounting §9.6): re-create the application rows of a
                                          ``yapbet-gateway restore-export`` file (app role)
@@ -41,7 +51,9 @@ from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
 from yapbet.evidence import log_signing
 from yapbet.freeze import flags as freeze
-from yapbet.ledger import accounts, invariants
+from yapbet.identity import staff
+from yapbet.ledger import accounts, grants, invariants
+from yapbet.ledger._support import require_operator
 from yapbet.transfers import chain_setup
 from yapbet.transfers.withdrawals import restore
 
@@ -142,6 +154,57 @@ def _lift_freeze(settings: Any, args: argparse.Namespace) -> int:
     return _out({"flag": state.name.value, "active": state.active, "set_by": state.set_by})
 
 
+def _raise_freeze(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    operator = UUID(args.operator)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            require_operator(tx, operator)
+            flag = freeze.FreezeFlag(args.flag)
+            state = freeze.raise_freeze(tx, {flag}, cause=freeze.FreezeCause.MANUAL, reason=args.reason,
+                                        set_by=str(operator))[flag]  # fmt: skip
+            audit.append(tx, actor_kind="STAFF", actor_id=operator, action="FREEZE_RAISED", target_type="system_flag",
+                         reason=args.reason, details={"flag": flag.value})  # fmt: skip
+    finally:
+        pool.close()
+    return _out({"flag": state.name.value, "active": state.active, "cause": state.cause.value})
+
+
+def _publish_grant_policy(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    operator = UUID(args.operator)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            require_operator(tx, operator)
+            policy = grants.publish_grant_policy(
+                tx, created_by_user_id=operator, grant_amount=args.grant_amount, daily_cap=args.daily_cap,
+                per_inviter_cap=args.per_inviter_cap, paused=args.paused,
+            )  # fmt: skip
+            details = {
+                "version": str(policy.version),
+                "grant_amount": str(policy.grant_amount),
+                "daily_cap": str(policy.daily_cap),
+                "per_inviter_cap": str(policy.per_inviter_cap),
+                "paused": policy.paused,
+            }  # fmt: skip (the audit profile has no JSON numbers)
+            audit.append(tx, actor_kind="STAFF", actor_id=operator, action="GRANT_POLICY_PUBLISHED",
+                         target_type="grant_policy", details=details)  # fmt: skip
+    finally:
+        pool.close()
+    return _out(details)
+
+
+def _create_staff(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            account = staff.create_staff(tx, email=args.email, display_name=args.display_name, role=args.role,
+                                         granted_by=UUID(args.granted_by) if args.granted_by else None)  # fmt: skip
+    finally:
+        pool.close()
+    return _out({"user_id": str(account.user_id), "role": account.role, "created": account.created})
+
+
 def _restore_obligations(settings: Any, args: argparse.Namespace) -> int:
     export = json.loads(Path(args.input).read_text(encoding="utf-8"))
     pool = _app_pool(settings)
@@ -167,6 +230,9 @@ COMMANDS = {
     "register-log-key": (_register_log_key, ("migrate",)),
     "invariant-check": (_invariant_check, ("app",)),
     "lift-freeze": (_lift_freeze, ("app",)),
+    "raise-freeze": (_raise_freeze, ("app",)),
+    "publish-grant-policy": (_publish_grant_policy, ("app",)),
+    "create-staff": (_create_staff, ("app",)),
     "restore-obligations": (_restore_obligations, ("app",)),
 }
 
@@ -202,6 +268,21 @@ def parser() -> argparse.ArgumentParser:
     f.add_argument("--flag", required=True, choices=[x.value for x in freeze.FreezeFlag])
     f.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
     f.add_argument("--reason", required=True)
+    rf = sub.add_parser("raise-freeze")
+    rf.add_argument("--flag", required=True, choices=[x.value for x in freeze.FreezeFlag])
+    rf.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    rf.add_argument("--reason", required=True)
+    gp = sub.add_parser("publish-grant-policy")
+    gp.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    gp.add_argument("--grant-amount", type=int, default=grants.DEFAULT_GRANT_AMOUNT, help="yip")
+    gp.add_argument("--daily-cap", type=int, default=grants.DEFAULT_DAILY_CAP)
+    gp.add_argument("--per-inviter-cap", type=int, default=grants.DEFAULT_PER_INVITER_CAP)
+    gp.add_argument("--paused", action="store_true")
+    s = sub.add_parser("create-staff")
+    s.add_argument("--email", required=True)
+    s.add_argument("--display-name", required=True)
+    s.add_argument("--role", required=True, choices=staff.ROLES)
+    s.add_argument("--granted-by", help="user id of an active OPERATOR (omit only for the first operator)")
     o = sub.add_parser("restore-obligations")
     o.add_argument("--input", required=True, help="the JSON file written by yapbet-gateway restore-export")
     return p

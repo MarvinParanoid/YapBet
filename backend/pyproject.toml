@@ -26,8 +26,11 @@ yapbet-admin = "yapbet.cli.admin:main"
 dev = [
   "httpx==0.29.0",
   "import-linter==2.17",
+  "jsonschema==4.25.1",
   "mypy==2.4.1",
   "pytest==9.2.0",
+  "pyyaml==6.0.3",
+  "referencing==0.37.0",
   "ruff==0.17.6",
 ]
 

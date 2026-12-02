@@ -11,6 +11,12 @@ retention.
   cancellations) and then the withdrawal steps (stream B: approve due, ``SENT``, ``WITHDRAWAL_FINAL``, cancellation
   completion, reserve-transfer fees): at start and every ``chain_poll_seconds``; both are idempotent scans, one
   transaction per item, safe with several workers (unique keys and item locks);
+* ``advance_due`` (M1.3, stream F's ``markets.jobs.run_once`` then ``challenges.jobs.run_once``): time transitions
+  of markets and challenges whose ``next_due_at ≤ yb_now()`` (closure, window end and settlement, challenge expiry,
+  closure and settlement on silence), at start and every ``worker_poll_seconds``. They write signed community-log
+  entries, so the worker loads the **application** log-signing key (``YAPBET_LOG_SIGNING_KEY_FILE``; never a YapChain
+  key) and ``k_member`` (``YAPBET_MEMBER_ID_KEY_FILE``); without them (development only — production refuses to start,
+  ``require_app_secrets``) the step is skipped with a warning;
 * ``invariant_check`` (stream A, accounting §7): at start and every ``invariant_interval_seconds`` (hourly), under the
   session advisory lock ``yapbet:job:invariant_check`` so only one worker runs it (``run_trigger = SCHEDULED``).
 
@@ -33,13 +39,17 @@ from types import FrameType
 import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
+from yapbet.challenges import jobs as challenge_jobs
 from yapbet.config import Settings
 from yapbet.db.pool import open_pool
+from yapbet.evidence.log_signing import load_signer
 from yapbet.ledger import invariants
 from yapbet.logging import log_event
+from yapbet.markets import jobs as market_jobs
 from yapbet.notifications import outbox
 from yapbet.notifications.sinks import make_sink
 from yapbet.platform import heartbeat, idempotency, jobs
+from yapbet.resolution.common import Ctx
 from yapbet.transfers.deposits import ingest
 from yapbet.transfers.deposits.attribution import FundingConfig
 from yapbet.transfers.withdrawals import worker as withdrawals
@@ -57,6 +67,15 @@ def job_handlers(settings: Settings) -> dict[str, jobs.JobHandler]:
 
         handlers.update(TEST_HANDLERS)
     return handlers
+
+
+def advance_context(settings: Settings) -> Ctx | None:
+    """The application log-signing key and ``k_member`` for ``advance_due`` (``None``: not configured, skip)."""
+    if settings.log_signing_key_file is None or settings.member_id_key is None:
+        log_event(logger, logging.WARNING, "advance_due.disabled", reason="log-signing key or k_member not configured")
+        return None
+    signer = load_signer(settings.log_signing_key_file, strict=settings.is_production)
+    return Ctx(signer=signer, k_member=settings.member_id_key)
 
 
 class Worker:
@@ -78,6 +97,7 @@ class Worker:
             base_seconds=float(settings.job_backoff_base_seconds), max_attempts=settings.job_max_attempts
         )
         self.funding = FundingConfig.from_settings(settings)
+        self.ctx = advance_context(settings)
         self.next_heartbeat = 0.0
 
     def run_due_jobs(self) -> int:
@@ -125,6 +145,17 @@ class Worker:
         return withdrawals.run_once(
             self.pool, strict=not self.settings.is_production, auto_approve=self.settings.withdrawal_auto_approve
         )
+
+    def run_advance_due(self) -> int:
+        """Markets, then challenges (independent items; each in its own transactions)."""
+        if self.ctx is None:
+            return 0
+        strict = not self.settings.is_production
+        changed = market_jobs.run_once(self.pool, self.ctx, strict_lock_order=strict)
+        changed += challenge_jobs.run_once(self.pool, self.ctx, strict_lock_order=strict)
+        if changed:
+            log_event(logger, logging.INFO, "advance_due.pass", count=changed)
+        return changed
 
     def run_invariant_check(self) -> invariants.RunReport | None:
         """One ``invariant_check`` run unless another worker holds the session advisory lock (it runs it then)."""
@@ -188,6 +219,7 @@ class Worker:
                 self._step("withdrawals", self.run_withdrawals)
                 next_chain = time.monotonic() + s.chain_poll_seconds
             if now >= next_jobs:
+                self._step("advance_due", self.run_advance_due)
                 claimed = self._guard("jobs", self.run_due_jobs) or 0
                 next_jobs = now if claimed >= JOB_BATCH else now + s.worker_poll_seconds
             if now >= next_outbox and not self.stop.is_set():

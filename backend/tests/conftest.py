@@ -5,10 +5,12 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from psycopg_pool import ConnectionPool
 
+from tests.support import contract
 from tests.support.testdb import Cluster, TestDatabase, fresh_database, make_cluster, unique_name
 from yapbet.db.pool import open_pool
 
@@ -69,3 +71,31 @@ def logdir(tmp_path: Path) -> Path:
     path = tmp_path / "logs"
     path.mkdir()
     return path
+
+
+# --- contract check: every TestClient response against the OpenAPI document (tests/support/contract.py) -------------
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    contract.install()
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    contract.uninstall()
+
+
+@pytest.fixture(autouse=True)
+def _contract_check() -> Iterator[None]:
+    """Fails the test (at teardown) if a response it produced does not match the OpenAPI document."""
+    contract.MISMATCHES.clear()
+    yield
+    if contract.MISMATCHES:
+        found = list(contract.MISMATCHES)
+        contract.MISMATCHES.clear()
+        pytest.fail("responses that do not match docs/spec/openapi/yapbet-api.yaml:\n  " + "\n  ".join(found),
+                    pytrace=False)  # fmt: skip
+
+
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    if line := contract.summary():
+        terminalreporter.write_line(line)

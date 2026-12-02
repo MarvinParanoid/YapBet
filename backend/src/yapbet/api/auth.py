@@ -10,6 +10,9 @@ Dependencies (FastAPI ``Depends``) in the precedence order of api.md §3.2 — t
 ``member_writer``           ``member_reader`` + Origin (SEC-CS2) + ``X-CSRF-Token`` (``403 CSRF_FAILED``)
 ``staff_reader(*roles)``    a staff session with one of ``roles``; anyone else → ``404 NOT_FOUND`` (api.md §8.2)
 ``staff_writer(*roles)``    ``staff_reader`` + Origin + CSRF
+``any_reader``              a session of a member **or** a staff account (``401`` otherwise): ``getSession``,
+                            ``getMe``, ``logout``, the step-up operations
+``any_writer``              ``any_reader`` + Origin + CSRF
 ``public_writer``           no session; Origin check only (login operations, SEC-L11)
 ==========================  ==========================================================================================
 
@@ -127,6 +130,20 @@ def staff_writer(*roles: str) -> Callable[[Request], Coroutine[Any, Any, Princip
         return principal
 
     return dependency
+
+
+async def any_reader(request: Request) -> Principal:
+    """Any live session, member or staff (``401 NOT_AUTHENTICATED`` otherwise)."""
+    principal = await _principal(request)
+    if principal is None:
+        raise not_authenticated()
+    return principal
+
+
+async def any_writer(request: Request) -> Principal:
+    principal = await any_reader(request)
+    _write_checks(request, principal)
+    return principal
 
 
 async def public_writer(request: Request) -> None:
