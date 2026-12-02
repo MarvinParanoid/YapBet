@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/MarvinParanoid/YapChain.git",
+  "commit": "093927a40d64a2b3f3a22d7591e495cd203cdcec",
+  "path": "test-vectors/",
+  "copied_unchanged": true,
+  "sha256": {
+    "address.json": "adae87dd6f64f0b995adcacc2b09f99586ee28abc49373f0ea30cd1d1c85854a",
+    "bech32m.json": "12de79cbf68d0d379da0b8a5ac1fc054af44c9c23dc65e5f19b2ed2a200fda5f",
+    "tagged_hash.json": "9fcac6aa7104061a54852a6a3f93ce3401a5d36733dd449c9d73c09a931f0e26",
+    "tx.json": "80a88bda970fc49702395a6aa384611c30cf068dceba42aae098a83f3f9a8d82"
+  }
+}

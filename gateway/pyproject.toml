@@ -1,0 +1,57 @@
+[project]
+name = "yapbet-gateway"
+version = "0.1.0"
+description = "YapBet chain gateway: YapChain adapter port, fake chain, CLI bridge and conformance harness (M1.1)"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+yapbet-gateway = "yapbet_gateway.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+required-version = ">=0.9"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PL", "N", "C4", "PT", "TID"]
+ignore = [
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "PLR0917",
+    "S603", "S607",  # subprocess with fixed argv lists is the CLI bridge's job
+    "N818",  # exception names state the decision (NetworkMismatch, FeeRejected), not "Error"
+    "RUF001", "RUF002", "RUF003",  # typographic characters in prose
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "S311", "PLC0415", "PT018", "T201", "PLW0108"]
+"localnet/**" = ["S310", "T201", "RUF005"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"yapbet".msg = "the gateway must never import the YapBet application package"
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "localnet: needs the pinned YapChain localnet (YAPBET_LOCALNET=1, YAPBET_LOCALNET_CONFIG)",
+    "internal_interface: depends on YapChain's internal ABCI queries /tx, /executed, /chain (re-run on every pin change)",
+    "slow_localnet: restarts or pauses localnet nodes",
+]
+addopts = "-ra --strict-markers"

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "comment": "YapChain pin for YapBet (M1.1). Single source for the chain gateway, the fake chain (C1) and the localnet (C2). See docs/spec/yapchain-pinned-interface.md.",
+  "repository": "https://github.com/MarvinParanoid/YapChain.git",
+  "commit": "093927a40d64a2b3f3a22d7591e495cd203cdcec",
+  "protocol_version": 2,
+  "build": {
+    "dockerfile": "docker/Dockerfile",
+    "context": ".",
+    "targets": {
+      "yapchain": {
+        "target": "yapchain",
+        "image": "yapbet-pin/yapchain:093927a",
+        "image_id": "sha256:c43936a28be472927363976e9b9e6420e867e14fded602ac9ab66ca4c5f54fe6",
+        "binaries_sha256": {
+          "/usr/local/bin/yap": "482526a8899b2c82f456116fd41c7526418d04db51a707a1c1c9e62d8afbbcb0",
+          "/usr/local/bin/yapd": "5d755779fa08c321791b5f0195f94159110d7038b565a7aa8295b90d57cd0344"
+        }
+      },
+      "cometbft": {
+        "target": "cometbft",
+        "image": "yapbet-pin/yapchain-cometbft:093927a",
+        "image_id": "sha256:b072ed28f5ef423dae08a19c8bcc466723ca62e53e62ac14110e35b02551efeb",
+        "binaries_sha256": {
+          "/usr/local/bin/cometbft": "f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71",
+          "/usr/local/bin/cometbft-entrypoint": "cbdd448fe48ef1e17d22b46c58647087d919635b2c641f868b9fda65f5378323"
+        }
+      }
+    },
+    "forbidden_tags": [
+      "yapchain:local",
+      "yapchain-cometbft:local"
+    ],
+    "image_ids_recorded": "ids of the local build on linux/amd64, docker 29.10 buildkit, --provenance=false (2026-12-02); stable across cached rebuilds; a rebuild on another host may differ: the binaries' sha256 are the authoritative start-up check, the ids are a record",
+    "build_flags": [
+      "--provenance=false"
+    ]
+  },
+  "localnet": {
+    "tool": "scripts/ops/yapnode.py",
+    "compose_files": [
+      "deploy/compose/localnet.yml",
+      "deploy/compose/fullnode.yml"
+    ],
+    "validators": 4,
+    "full_nodes": 1,
+    "own_node": "fullnode0",
+    "heartbeat": "5m"
+  },
+  "chain_params": {
+    "min_fee": 1000,
+    "account_creation_fee": 1000000,
+    "max_memo_bytes": 128,
+    "max_tx_ttl_ms": 3600000,
+    "max_tx_bytes": 4096
+  },
+  "address_hrp": "tyap",
+  "tx_signing": {
+    "body_version": 2,
+    "sign_prefix": "YAPCHAIN/TX/V2\u0000",
+    "txid_tag": "YAP/txid/v1",
+    "address_tag": "YAP/addr/v1"
+  },
+  "chain_params_source": "ABCI /params on the pinned localnet (2026-12-02); the fake chain (C1) models these values and T-CHAIN-CONF fails if the localnet (C2) reports others"
+}
