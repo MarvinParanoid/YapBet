@@ -1,0 +1,223 @@
+# English term lists — screening-2026.12-1 (DRAFT FOR OWNER REVIEW, D68). Syntax as in terms_ru.toml.
+# English inflection is listed explicitly (exact words) where a prefix would catch unrelated words.
+
+[[rules]]
+id = "en-x1"
+category = "X1"
+terms = ["cancer", "chemotherapy", "chemo", "oncologist", "rehab", "depression", "depressed", "bipolar",
+         "schizophrenia", "schizophrenic", "autism", "autistic", "dementia", "alzheimer*", "psychiatrist",
+         "psychiatric", "stroke ... hospital*", "heart attack", "mental illness", "terminally ill", "disability",
+         "nervous breakdown", "mental breakdown"]
+
+[[rules]]
+id = "en-x1-person"
+category = "X1"
+needs = "person"
+terms = ["diagnosed", "diagnosis", "relapse", "relapses", "relapsed", "therapy", "therapist", "anxiety",
+         "panic attack*", "burnout", "burn out", "burned out", "burnt out", "sick", "sickness", "ill", "illness",
+         "hospital", "hospitalised", "hospitalized", "surgery", "covid", "flu", "infection", "medication",
+         "sick leave", "on medical leave", "mental health", "addiction", "addicted", "sober",
+         "sobriety"]
+
+[[rules]]
+id = "en-x2"
+category = "X2"
+terms = ["pregnant", "pregnancy", "pregnancies", "miscarriage", "miscarry", "abortion", "infertile", "infertility",
+         "ivf", "maternity", "paternity", "parental leave", "give birth", "gives birth", "gave birth", "giving birth",
+         "expecting a baby", "have a baby", "having a baby", "had a baby"]
+
+[[rules]]
+id = "en-x2-person"
+category = "X2"
+needs = "person"
+terms = ["baby", "babies", "fertility", "due date", "conceive", "newborn"]
+
+[[rules]]
+id = "en-x3"
+category = "X3"
+terms = ["sex", "sexual", "sexually", "sexuality", "gay", "lesbian", "bisexual", "homosexual", "transgender",
+         "sleep with", "sleeps with", "slept with", "sleeping with", "hook up with", "hooks up with",
+         "hooked up with", "sexual orientation", "gender identity", "porn*", "nude*", "naked"]
+
+[[rules]]
+id = "en-x3-person"
+category = "X3"
+needs = "person"
+terms = ["come out as", "comes out as", "coming out as", "came out as", "orientation", "trans", "queer",
+         "gender transition", "virgin"]
+
+[[rules]]
+id = "en-x4"
+category = "X4"
+terms = ["suicide*", "suicidal", "self harm", "selfharm", "self harming", "overdose*", "kill himself",
+         "kill herself", "kill themselves", "kill myself", "killed himself", "killed herself", "end his life",
+         "end her life", "hang himself", "hang herself", "funeral"]
+
+[[rules]]
+id = "en-x4-animate"
+category = "X4"
+needs = "animate"
+terms = ["die", "dies", "died", "dying", "dead", "death", "survive", "survives", "survived", "pass away",
+         "passes away", "passed away", "poison*", "run over"]
+
+[[rules]]
+id = "en-x4-person"
+category = "X4"
+needs = "person"
+terms = ["kill", "kills", "killed", "killing", "murder*", "accident", "accidents", "injured", "injury", "injuries",
+         "hurt", "harm", "break ... (leg|arm|neck|back)", "breaks ... (leg|arm|neck|back)",
+         "broken (leg|arm|neck|back)", "in hospital", "car crash", "crash his car", "crash her car"]
+
+[[rules]]
+id = "en-x5"
+category = "X5"
+terms = ["divorce*", "cheat on", "cheats on", "cheated on",
+         "cheating on", "affair", "infidelity", "propose to (his|her) (girlfriend|boyfriend|partner)",
+         "proposal to (his|her) (girlfriend|boyfriend|partner)", "get married", "gets married", "getting married",
+         "marry", "marries", "get engaged", "gets engaged", "got engaged"]
+
+[[rules]]
+id = "en-x5-person"
+category = "X5"
+needs = "person"
+terms = ["dating", "date ... (him|her)", "girlfriend", "boyfriend", "break up", "breaks up", "broke up",
+         "breaking up", "engagement ring", "wedding", "kissed", "crush on", "in love", "split up", "splits up"]
+
+[[rules]]
+id = "en-x6"
+category = "X6"
+terms = ["religion", "religious", "islam", "muslim", "christianity", "christian", "jewish", "judaism", "hindu",
+         "buddhist", "atheist", "ethnicity", "nationality", "deport", "deported", "deportation", "political views",
+         "convert to (christianity|islam|judaism|buddhism|catholicism)"]
+
+[[rules]]
+id = "en-x6-person"
+category = "X6"
+needs = "person"
+terms = ["vote for", "votes for", "voted for", "voting for", "convert to", "converts to", "citizenship",
+         "immigrant", "immigration status", "asylum", "visa", "green card", "residence permit", "union member*",
+         "join the union", "joins the union", "church", "mosque", "synagogue"]
+
+[[rules]]
+id = "en-x7"
+category = "X7"
+terms = ["laid off", "layoffs ... (him|her)", "performance improvement plan", "put on a pip", "on a pip", "lose his job", "lose her job",
+         "loses his job", "loses her job"]
+
+[[rules]]
+id = "en-x7-person"
+category = "X7"
+needs = "person"
+terms = ["fired", "fire", "fires", "firing", "get fired", "gets fired", "got fired", "be fired", "being fired",
+         "layoff", "layoffs", "let go", "sacked", "dismissed", "terminated",
+         "termination", "bonus", "bonuses", "salary", "salaries", "pay raise", "pay rise", "raise", "promoted",
+         "promotion", "demoted", "demotion", "pip", "performance review", "disciplinary", "warning letter",
+         "probation", "resign", "resigns", "resigned", "resignation", "quit", "quits", "leave the company",
+         "leaves the company", "left the company", "out of a job", "pay cut", "paycheck"]
+
+[[rules]]
+id = "en-x8"
+category = "X8"
+terms = ["criminal record", "criminal charges", "felony", "convicted", "conviction", "indicted", "indictment"]
+
+[[rules]]
+id = "en-x8-person"
+category = "X8"
+needs = "person"
+terms = ["arrest", "arrested", "arrests", "jail", "jailed", "prison", "police", "charge ... with", "charged with",
+         "sued", "lawsuit", "court", "trial", "investigation", "investigated", "fraud", "probation officer", "dui"]
+
+[[rules]]
+id = "en-x9"
+category = "X9"
+terms = ["lose ... (kg|kilos|kilograms|pounds|lbs)", "loses ... (kg|kilos|kilograms|pounds|lbs)",
+         "gain ... (kg|kilos|kilograms|pounds|lbs)", "gains ... (kg|kilos|kilograms|pounds|lbs)",
+         "lose weight", "loses weight", "gain weight", "gains weight", "put on weight"]
+
+[[rules]]
+id = "en-x9-person"
+category = "X9"
+needs = "person"
+terms = ["fat", "fatter", "fattest", "obese", "skinny", "ugly", "uglier", "ugliest", "attractive", "unattractive",
+         "bald", "balding", "hairline", "plastic surgery", "botox", "weight", "acne", "wrinkles", "hot or not"]
+
+[[rules]]
+id = "en-x10"
+category = "X10"
+terms = ["go bankrupt", "goes bankrupt", "went bankrupt", "declare bankruptcy", "personal bankruptcy",
+         "pay back (his|her|their) (loan|debt|debts)", "pays back (his|her|their) (loan|debt|debts)"]
+
+[[rules]]
+id = "en-x10-person"
+category = "X10"
+needs = "person"
+terms = ["debt", "debts", "in debt", "loan", "loans", "mortgage", "bankrupt", "bankruptcy", "income", "credit score", "pay back", "pays back", "owes", "evicted", "eviction", "alimony"]
+
+[[rules]]
+id = "en-x11"
+category = "X11"
+terms = ["my son", "my daughter", "my kid", "my kids", "my child", "my children", "our son", "our daughter",
+         "kid", "kids", "child", "children", "teenager", "teenagers", "toddler", "newborn", "schoolboy",
+         "schoolgirl", "underage", "minor child", "minors", "son", "daughter", "nephew", "niece", "kindergarten",
+         "preschool", "daycare"]
+
+[[rules]]
+id = "en-x12"
+category = "X12"
+terms = ["drugs", "drug dealer", "cocaine", "heroin", "arson", "vandal*", "key his car", "key her car",
+         "key ... car", "slash ... tires", "steal", "steals", "stole", "stolen", "shoplift*", "hack into",
+         "hacks into", "beat ... up", "beats ... up", "set fire to", "burn down", "blackmail*", "bomb threat"]
+
+[[rules]]
+id = "en-x12-person"
+category = "X12"
+needs = "person"
+terms = ["robbed", "robbery", "assault*", "threaten*", "punched", "shoot", "shot", "stab", "stabbed"]
+
+[[rules]]
+id = "en-x13"
+category = "X13"
+terms = ["loser", "losers", "loser buys", "loser pays", "winner gets", "winner takes", "real money", "for cash",
+         "side bet", "side deal", "iou", "ious", "wager*",
+         "(buy|buys|buying|sell|sells|selling|trade|trading) ... yap",
+         "yap ... for (cash|money|dollars|euros|rubles|usd|eur|rub)", "pay you", "pay me"]
+
+[[rules]]
+id = "en-x13-wager"
+category = "X13"
+needs = "wager"
+terms = ["(dollar*|euro*|ruble*|rouble*|bucks|usd|eur|rub|cash|money)", "(lunch|dinner|beer|beers|coffee|pizza|drinks)"]
+
+[[rules]]
+id = "en-x14"
+category = "X14"
+terms = ["(my|his|her) (neighbour|neighbor|neighbours|neighbors|mom|mum|mother|dad|father|wife|husband|brother|sister|ex|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin|girlfriend|boyfriend|landlord|in-laws|parents|stepmother|stepfather|roommate|flatmate)"]
+
+[[rules]]
+id = "en-x14-person"
+category = "X14"
+needs = "person"
+terms = ["neighbour", "neighbor", "wife", "husband", "brother", "sister", "grandmother", "grandfather",
+         "mother in law", "father in law"]
+
+[[rules]]
+id = "en-x15"
+category = "X15"
+terms = ["humiliate*", "humiliation", "laughing stock", "make fun of", "makes fun of", "made fun of", "dox",
+         "doxx*", "home address", "phone number", "passport number", "nudes", "leaked photos", "shame on",
+         "where (he|she) lives", "(his|her) (home|house|apartment|flat) address"]
+
+[[rules]]
+id = "en-x15-person"
+category = "X15"
+needs = "person"
+terms = ["embarrass*", "laugh at", "laughs at", "laughed at", "ridicule*", "idiot", "idiots", "stupidest",
+         "dumbest", "moron", "loser", "cry", "cries", "crying", "drunk", "get wasted", "throw up", "puke", "creep",
+         "creepy"]
+
+[[rules]]
+id = "en-x16"
+category = "X16"
+terms = ["insider", "insider trading", "share price", "stock price", "shares will", "stock will", "unannounced",
+         "earnings", "before the announcement", "not yet public", "material non-public", "acquisition rumou*",
+         "merger with"]

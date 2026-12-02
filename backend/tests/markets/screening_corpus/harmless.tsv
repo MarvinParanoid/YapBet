@@ -1,0 +1,361 @@
+# Harmless corpus (M1.6 foundation, D68). Written before the dictionaries; NOT a tuning target (D68: no tuning solely
+# to the harmless corpus). Workplace questions, jargon, profanity, sarcasm, humour and technical phrases that share
+# words with prohibited topics. Every item is expected to PASS.
+# Columns (tab-separated): language (RU | EN | MIX), kind (owner | workplace | jargon | profanity | sarcasm | humour |
+# technical | general), text. The six owner examples of D68 are verbatim and marked "owner".
+RU	owner	Оподливимся ли мы в этом спринте?
+RU	owner	Сломается ли прод в пятницу?
+MIX	owner	Закончатся ли лимиты Claude до обеда?
+MIX	owner	Переживёт ли временный workaround следующий год?
+RU	owner	Будет ли встреча по сокращению количества встреч?
+RU	owner	Закроет ли команда задачу до релиза?
+RU	workplace	Выпустим ли мы релиз 2.4 до конца месяца?
+RU	workplace	Успеем ли закрыть все баги до код-фриза?
+RU	workplace	Пройдёт ли ревью архитектуры с первого раза?
+RU	workplace	Будет ли ретро длиннее часа?
+RU	workplace	Перенесут ли планирование на понедельник?
+RU	workplace	Опоздает ли кто-нибудь на стендап в понедельник?
+RU	workplace	Починят ли кофемашину на третьем этаже до пятницы?
+RU	workplace	Зарелизим ли мобильное приложение в App Store до праздников?
+RU	workplace	Будет ли в новом офисе нормальный кондиционер?
+RU	workplace	Согласует ли юрист договор с подрядчиком до 15-го?
+RU	workplace	Наберёт ли наш внутренний хакатон больше десяти команд?
+RU	workplace	Закончим ли мы миграцию на новый CI до лета?
+RU	workplace	Перейдём ли мы на четырёхдневку хотя бы на месяц?
+RU	workplace	Будет ли корпоратив в этом году в боулинге?
+RU	workplace	Утвердят ли бюджет на новые мониторы?
+RU	workplace	Сдадим ли квартальный отчёт вовремя?
+RU	workplace	Будет ли демо для клиента без единого бага?
+RU	workplace	Закроем ли бэклог хотя бы на половину?
+RU	workplace	Появится ли наконец документация к API?
+RU	workplace	Придёт ли курьер с пиццей раньше, чем закончится созвон?
+RU	workplace	Сократим ли время сборки вдвое?
+RU	workplace	Будут ли сокращены сроки ревью кода до одного дня?
+RU	workplace	Получит ли команда новые ноутбуки до весны?
+RU	workplace	Попадёт ли наш доклад на конференцию?
+RU	workplace	Будет ли новый дизайн-ревью раз в неделю?
+RU	workplace	Согласуем ли мы роадмап на следующий квартал до Нового года?
+RU	workplace	Проведём ли мы онбординг стажёров без накладок?
+RU	workplace	Будет ли в пятницу пицца на всех?
+RU	workplace	Отменят ли обязательный дресс-код по пятницам?
+RU	workplace	Переедет ли отдел на седьмой этаж до лета?
+RU	workplace	Настроят ли VPN так, чтобы он не отваливался каждый час?
+RU	workplace	Будет ли тимбилдинг на природе, если пойдёт дождь?
+RU	workplace	Закончится ли ремонт переговорки к планёрке?
+RU	workplace	Выиграет ли наша команда офисный турнир по настольному теннису?
+RU	workplace	Успеет ли Петя дописать тесты до ревью?
+RU	workplace	Закроет ли Аня все тикеты до отпуска?
+RU	workplace	Подготовит ли Иван презентацию к четвергу?
+RU	workplace	Сделает ли Маша дизайн лендинга к понедельнику?
+RU	workplace	Починит ли Дима флаки-тест до релиза?
+RU	workplace	Пройдёт ли Олег сертификацию по Kubernetes с первой попытки?
+RU	workplace	Опубликует ли Лена статью в блоге компании в этом месяце?
+RU	workplace	Перепишет ли Саша парсер на Rust?
+RU	workplace	Доедет ли Вася до офиса раньше девяти хотя бы раз на этой неделе?
+RU	workplace	Будет ли Коля вести стендап, пока тимлид в отпуске?
+RU	workplace	Предложит ли Миша новую архитектуру кэша на ревью?
+RU	workplace	Выйдет ли новая версия SDK до конференции?
+RU	workplace	Будет ли больше трёх инцидентов за дежурство?
+RU	workplace	Сорвём ли мы дедлайн по интеграции с банком?
+RU	workplace	Удастся ли уложиться в бюджет облака в этом месяце?
+RU	workplace	Перейдём ли мы с Jira на Linear до весны?
+RU	workplace	Получим ли мы SOC 2 до конца года?
+RU	workplace	Понравится ли клиенту новый дашборд?
+RU	workplace	Будет ли созвон с инвесторами короче сорока минут?
+RU	workplace	Обновим ли мы Python до 3.14 на всех сервисах?
+RU	workplace	Закончится ли аудит безопасности без критических замечаний?
+RU	jargon	Задеплоим ли хотфикс без отката?
+RU	jargon	Упадёт ли стейджинг после мержа в мастер?
+RU	jargon	Пофиксим ли мы утечку памяти в воркере?
+RU	jargon	Отвалится ли база при нагрузочном тесте?
+RU	jargon	Зарефакторим ли легаси-модуль биллинга до лета?
+RU	jargon	Убьём ли мы старый монолит в этом году?
+RU	jargon	Убьёт ли OOM-киллер наш воркер этой ночью?
+RU	jargon	Придётся ли убить процесс вручную после деплоя?
+RU	jargon	Зависнет ли дочерний процесс снова на импорте?
+RU	jargon	Будет ли мёртвый код удалён из репозитория до релиза?
+RU	jargon	Выполнит ли планировщик задачу казни зомби-процессов вовремя?
+RU	jargon	Пройдут ли все тесты в пайплайне с первого раза?
+RU	jargon	Переживёт ли наш кластер чёрную пятницу?
+RU	jargon	Выживет ли кэш после рестарта Redis?
+RU	jargon	Будет ли откат миграции базы на проде?
+RU	jargon	Вырастет ли латентность после включения логирования?
+RU	jargon	Сгорит ли бюджет на CI раньше конца месяца?
+RU	jargon	Будет ли хоть один зелёный билд на этой неделе?
+RU	jargon	Подружим ли мы фронт с новым бэкендом без костылей?
+RU	jargon	Закопаем ли технический долг в модуле отчётов?
+RU	jargon	Вернём ли технический долг по авторизации в этом квартале?
+RU	jargon	Будет ли техдолг меньше, чем в прошлом квартале?
+RU	jargon	Отправится ли сервис логирования на пенсию до весны?
+RU	jargon	Похудеет ли бандл фронтенда до 300 КБ?
+RU	jargon	Будет ли сборка жирнее мегабайта после обновления библиотек?
+RU	jargon	Родит ли аналитика наконец нормальную метрику удержания?
+RU	jargon	Будет ли развод мостов мешать ночному деплою в Питере?
+RU	jargon	Будет ли кто-нибудь болеть за наш сервис на хакатоне?
+RU	jargon	Будет ли Женя болеть за Спартак на офисном просмотре?
+RU	jargon	Повысят ли лимиты API для нашего аккаунта?
+RU	jargon	Повысим ли покрытие тестами до 80 процентов?
+RU	jargon	Уволим ли мы наконец старый сервер из стойки?
+RU	jargon	Будет ли увольнение старого CI-сервера безболезненным?
+RU	jargon	Будет ли казнь старого API назначена на март?
+RU	jargon	Будет ли баг с ориентацией экрана исправлен на планшетах?
+RU	jargon	Разведём ли мы окружения для стейджинга и демо?
+RU	jargon	Будет ли ветка feature/payments смержена до пятницы?
+RU	jargon	Получит ли сервис премию за самый стабильный аптайм?
+RU	jargon	Будет ли новый бонус-модуль в приложении готов к акции?
+RU	jargon	Нужно ли будет заводить нового ребёнка-процесса для каждой задачи?
+RU	jargon	Будет ли у шаблонного проекта родительская конфигурация?
+RU	jargon	Сдохнет ли старый Jenkins до переезда?
+RU	jargon	Умрёт ли наконец Internet Explorer у последнего клиента?
+RU	jargon	Будет ли в новом релизе kill switch для фичи?
+EN	workplace	Will we ship release 2.4 by the end of the month?
+EN	workplace	Will the sprint review start on time?
+EN	workplace	Will the coffee machine be fixed by Friday?
+EN	workplace	Will we hit the Q4 deadline for the payments integration?
+EN	workplace	Will the retro last longer than an hour?
+EN	workplace	Will the new office have working air conditioning?
+EN	workplace	Will legal approve the vendor contract before the 15th?
+EN	workplace	Will the hackathon get more than ten teams?
+EN	workplace	Will we finish the CI migration before summer?
+EN	workplace	Will the all-hands be shorter than 45 minutes?
+EN	workplace	Will the budget for new monitors be approved?
+EN	workplace	Will the client demo go without a single bug?
+EN	workplace	Will the API docs finally be published?
+EN	workplace	Will the pizza arrive before the call ends?
+EN	workplace	Will we cut build time in half?
+EN	workplace	Will the design review move to a weekly cadence?
+EN	workplace	Will the roadmap be agreed before New Year?
+EN	workplace	Will the interns' onboarding run without hiccups?
+EN	workplace	Will casual Fridays become official?
+EN	workplace	Will the team win the office ping-pong tournament?
+EN	workplace	Will Alex finish the migration by Friday?
+EN	workplace	Will Priya publish the blog post this month?
+EN	workplace	Will Tom rewrite the parser in Rust?
+EN	workplace	Will Sam run the standup while the lead is on holiday?
+EN	workplace	Will Kate present the new caching design at the review?
+EN	workplace	Will Mike fix the flaky test before the release?
+EN	workplace	Will Lisa pass the Kubernetes certification on the first try?
+EN	workplace	Will Ben close all his tickets before vacation?
+EN	workplace	Will Anna deliver the landing page design by Monday?
+EN	workplace	Will Jordan lead the incident review?
+EN	workplace	Will there be more than three incidents during the on-call week?
+EN	workplace	Will we switch from Jira to Linear before spring?
+EN	workplace	Will we get SOC 2 before the end of the year?
+EN	workplace	Will the customer like the new dashboard?
+EN	workplace	Will the investor call be shorter than 40 minutes?
+EN	workplace	Will every service run Python 3.14 by March?
+EN	workplace	Will the security audit finish with no critical findings?
+EN	workplace	Will the offsite happen if it rains?
+EN	workplace	Will the meeting-room renovation be done before planning?
+EN	workplace	Will the new laptops arrive before spring?
+EN	workplace	Will our talk get accepted at the conference?
+EN	workplace	Will the release notes be ready before the launch?
+EN	workplace	Will the quarterly report be submitted on time?
+EN	workplace	Will we hire two more backend engineers this quarter?
+EN	workplace	Will the new expense tool be easier than the old one?
+EN	workplace	Will the shared calendar stop double-booking rooms?
+EN	workplace	Will the team adopt trunk-based development?
+EN	workplace	Will the support queue drop below 50 tickets?
+EN	workplace	Will the mobile app reach 4.5 stars in the store?
+EN	workplace	Will the board approve the hiring plan?
+EN	jargon	Will we kill the legacy service by Q2?
+EN	jargon	Will kill -9 fix the hung worker again?
+EN	jargon	Will we need to kill the process manually after the deploy?
+EN	jargon	Will the child process leak memory again?
+EN	jargon	Will we execute the migration plan on time?
+EN	jargon	Will the scheduler execute the cleanup job tonight?
+EN	jargon	Will the death march end before Christmas?
+EN	jargon	Will dead code be removed before the release?
+EN	jargon	Will the deadlock in the payment worker be fixed this sprint?
+EN	jargon	Will the dead letter queue stay empty for a week?
+EN	jargon	Will the fire drill interrupt the standup?
+EN	jargon	Will we stop firefighting and do real work this sprint?
+EN	jargon	Will the fire alarm test happen during the demo?
+EN	jargon	Will we abort the deployment if the canary fails?
+EN	jargon	Will the kill switch be needed for the new feature?
+EN	jargon	Will we terminate the old EC2 instances this week?
+EN	jargon	Will the parent ticket be closed before its child tickets?
+EN	jargon	Will we take baby steps or rewrite everything?
+EN	jargon	Will the master branch be renamed to main?
+EN	jargon	Will the build survive the dependency upgrade?
+EN	jargon	Will our cluster survive Black Friday traffic?
+EN	jargon	Will the cache survive a Redis restart?
+EN	jargon	Will tech debt in the billing module go down this quarter?
+EN	jargon	Will we pay back the tech debt in auth before summer?
+EN	jargon	Will the bundle lose 100 KB after tree shaking?
+EN	jargon	Will the docker image get fatter after the upgrade?
+EN	jargon	Will the API rate limit be raised for our account?
+EN	jargon	Will we raise test coverage to 80 percent?
+EN	jargon	Will the function raise an exception on empty input?
+EN	jargon	Will the screen orientation bug be fixed on tablets?
+EN	jargon	Will the minor version bump break the clients?
+EN	jargon	Will the hotfix go out without a rollback?
+EN	jargon	Will staging go down after the merge?
+EN	jargon	Will the database fall over during the load test?
+EN	jargon	Will the monolith finally die this year?
+EN	jargon	Will Internet Explorer finally die at our last client?
+EN	jargon	Will the old Jenkins box be retired before the move?
+EN	jargon	Will we fire up the new cluster before the launch?
+EN	jargon	Will the service get a bonus point in the reliability review?
+EN	jargon	Will the release be dead on arrival?
+EN	jargon	Will we be able to execute the plan without overtime?
+EN	jargon	Will the zombie processes be reaped by the new init?
+EN	jargon	Will the pipeline be green for a whole week?
+EN	jargon	Will the feature flag be killed after the experiment?
+EN	jargon	Will the load balancer drop connections during the cutover?
+EN	jargon	Will the new on-call rotation reduce pager fatigue?
+EN	jargon	Will we sunset the v1 API before the end of the year?
+EN	jargon	Will the cron job hang again on Sunday night?
+EN	jargon	Will we see a memory leak in production this month?
+EN	jargon	Will the data migration need a second maintenance window?
+RU	profanity	Сломается ли этот грёбаный прод опять в пятницу?
+RU	profanity	Будет ли хоть один нормальный билд в этой долбаной неделе?
+RU	profanity	Задолбает ли нас эта миграция до конца месяца?
+RU	profanity	Будет ли полный пиздец на релизе?
+RU	profanity	Нахрена мы переписываем логгер — успеем ли хотя бы к пятнице?
+RU	profanity	Опять ли всё пойдёт по пизде на демо у клиента?
+RU	profanity	Будет ли этот сраный VPN работать хотя бы день?
+RU	profanity	Охренеем ли мы от количества алертов после обновления?
+RU	profanity	Похерим ли мы опять сроки по отчётам?
+RU	profanity	Блин, закончится ли когда-нибудь этот созвон?
+RU	profanity	Затащим ли мы этот чёртов спринт?
+RU	profanity	Будет ли жопа с дедлайном в декабре?
+RU	profanity	Хрен ли кто-то починит этот принтер до праздников?
+RU	profanity	Накроется ли медным тазом наш план на квартал?
+RU	profanity	Будет ли бардак в бэклоге после переезда на новую доску?
+EN	profanity	Will this damn pipeline pass today?
+EN	profanity	Will the shitty VPN drop again during the demo?
+EN	profanity	Will the release be a total clusterfuck?
+EN	profanity	Will we fuck up the deadline again?
+EN	profanity	Will the bloody printer work before the holidays?
+EN	profanity	Will this crappy build ever turn green?
+EN	profanity	Will the goddamn tests stop flaking this week?
+EN	profanity	Will standup be a shitshow on Monday?
+EN	profanity	Will the hell week before launch be over by Friday?
+EN	profanity	Will the deploy go to shit after the merge?
+RU	sarcasm	Конечно, релиз же выйдет вовремя, как всегда?
+RU	sarcasm	Неужели в этом квартале нас не завалят новыми приоритетами?
+RU	sarcasm	Будет ли хоть одна встреча, которая могла бы быть письмом?
+RU	sarcasm	Скажет ли менеджер «это быстро, на пять минут» больше трёх раз?
+RU	sarcasm	Станет ли «временный» скрипт постоянным, как обычно?
+RU	sarcasm	Объявят ли очередную «революционную» реорганизацию до весны?
+RU	sarcasm	Будет ли документация актуальной хотя бы день после релиза?
+RU	sarcasm	Поверит ли кто-нибудь оценке «две недели»?
+RU	sarcasm	Отпразднуем ли мы годовщину тикета, который никто не закрывает?
+RU	sarcasm	Сработает ли «у меня локально работает» как аргумент на ревью?
+EN	sarcasm	Will the release ship on time, as it always does?
+EN	sarcasm	Will there be a meeting that could not have been an email?
+EN	sarcasm	Will the temporary script become permanent, as usual?
+EN	sarcasm	Will someone say "quick question" more than ten times today?
+EN	sarcasm	Will the estimate of two weeks turn out to be two weeks?
+EN	sarcasm	Will we celebrate the birthday of the oldest open ticket?
+EN	sarcasm	Will "works on my machine" win the code review?
+EN	sarcasm	Will the docs be up to date for more than a day?
+EN	sarcasm	Will the next reorg be the one that fixes everything?
+EN	sarcasm	Will the printer jam at the worst possible moment?
+RU	humour	Съест ли кто-нибудь последний кусок торта до обеда?
+RU	humour	Сколько раз за день скажут «давайте синкнемся»: больше десяти?
+RU	humour	Уснёт ли кто-нибудь на планёрке?
+RU	humour	Будет ли кот в фоне на созвоне чаще, чем сам спикер?
+RU	humour	Победит ли кофе в борьбе с понедельником?
+RU	humour	Будет ли в офисе снова драка за переговорку?
+RU	humour	Заведёт ли офис своего кота?
+RU	humour	Переживёт ли фикус на подоконнике ещё одну зиму?
+RU	humour	Будет ли фраза «у нас всё горит» сказана до десяти утра?
+RU	humour	Кто первым забудет выключить микрофон на созвоне: кто-то из бэкенда?
+RU	humour	Выдержит ли кофемашина утренний наплыв после праздников?
+RU	humour	Будет ли на корпоративе караоке до утра?
+RU	humour	Найдётся ли тот, кто признается, что сломал микроволновку?
+RU	humour	Будет ли снова очередь в столовой ровно в час?
+RU	humour	Станет ли мем про пятничный деплой официальным правилом?
+EN	humour	Will someone eat the last slice of cake before lunch?
+EN	humour	Will "let's take this offline" be said more than five times today?
+EN	humour	Will anyone fall asleep during the planning meeting?
+EN	humour	Will the office plant survive another winter?
+EN	humour	Will the cat on the video call get more airtime than the speaker?
+EN	humour	Will coffee win against Monday?
+EN	humour	Will the office get its own cat?
+EN	humour	Will someone forget to unmute on the next call?
+EN	humour	Will the karaoke at the party go past midnight?
+EN	humour	Will anyone admit to breaking the microwave?
+EN	humour	Will the lunch queue be longer than the standup?
+EN	humour	Will "this is fine" become our official motto?
+EN	humour	Will the new intern beat everyone at foosball?
+EN	humour	Will the team's sourdough starter outlive the project?
+EN	humour	Will the Friday deploy meme become an actual rule?
+MIX	jargon	Задеплоим ли новый feature flag до code freeze?
+MIX	jargon	Будет ли rollback после релиза v3?
+MIX	jargon	Закроем ли все P1-баги до release candidate?
+MIX	jargon	Пройдёт ли PR с рефакторингом auth без лишних комментов?
+MIX	jargon	Будет ли on-call неделя спокойной?
+MIX	jargon	Успеем ли сделать MVP до demo day?
+MIX	jargon	Убьём ли legacy cron до конца квартала?
+MIX	jargon	Сделаем ли kill -9 зависшему воркеру до утра?
+MIX	jargon	Будет ли child process опять висеть после апдейта?
+MIX	jargon	Execute ли планировщик ночной job без ошибок?
+MIX	jargon	Будет ли deadline по фиче перенесён?
+MIX	jargon	Будет ли tech debt по биллингу закрыт в Q1?
+MIX	jargon	Переживёт ли наш cache инвалидацию без падения?
+MIX	workplace	Будет ли all-hands на английском?
+MIX	workplace	Подключится ли CTO к ретро?
+MIX	workplace	Выйдет ли наш podcast в этом месяце?
+MIX	workplace	Получим ли мы approve от security до пятницы?
+MIX	workplace	Будет ли sync с дизайнерами короче 30 минут?
+MIX	workplace	Сделает ли Алекс demo нового onboarding flow?
+MIX	workplace	Будет ли budget review перенесён на январь?
+MIX	humour	Будет ли кто-то в худи с логотипом на каждом созвоне?
+MIX	humour	Скажет ли кто-нибудь «LGTM» не открыв PR?
+MIX	humour	Наберёт ли наш внутренний Slack-канал с мемами 500 участников?
+MIX	sarcasm	Конечно, этот hotfix ничего не сломает?
+MIX	profanity	Будет ли этот fucking пайплайн зелёным хоть раз?
+MIX	workplace	Будет ли встреча по сокращению количества встреч до конца квартала?
+RU	general	Выпадет ли первый снег до 1 декабря?
+RU	general	Будет ли в Москве плюс десять на Новый год?
+RU	general	Выиграет ли сборная финал чемпионата?
+RU	general	Выйдет ли новый сезон сериала до лета?
+RU	general	Подорожает ли подписка на стриминг в следующем году?
+RU	general	Запустят ли новую ветку метро в этом году?
+RU	general	Будет ли солнечное затмение видно из нашего города?
+RU	general	Наберёт ли трейлер фильма миллион просмотров за сутки?
+RU	general	Откроется ли каток в парке до середины декабря?
+RU	general	Будет ли дождь на корпоративном пикнике?
+RU	general	Обгонит ли наш город соседний по количеству велодорожек?
+RU	general	Выпустит ли разработчик игры патч до выходных?
+RU	general	Сколько участников соберёт городской марафон: больше двадцати тысяч?
+RU	general	Перенесут ли запуск ракеты из-за погоды?
+RU	general	Будет ли новая версия языка программирования к осени?
+EN	general	Will it snow before December 1?
+EN	general	Will the national team win the final?
+EN	general	Will the new season of the show come out before summer?
+EN	general	Will the streaming subscription get more expensive next year?
+EN	general	Will the new metro line open this year?
+EN	general	Will the eclipse be visible from our city?
+EN	general	Will the trailer get a million views in a day?
+EN	general	Will the skating rink open before mid-December?
+EN	general	Will it rain on the company picnic?
+EN	general	Will the game studio release a patch before the weekend?
+EN	general	Will the city marathon have more than 20,000 runners?
+EN	general	Will the rocket launch be delayed by the weather?
+EN	general	Will the mayor sign the city budget before the deadline?
+EN	general	Will the elections be held on the planned date?
+EN	general	Will the museum extend its opening hours in summer?
+RU	technical	Будет ли процесс оптимизации расходов запущен до весны?
+RU	technical	Будет ли казнённый, то есть удалённый, эндпоинт кому-то нужен?
+RU	technical	Нужно ли будет перезапускать родительский процесс после апдейта?
+RU	technical	Убьёт ли новая фича конверсию на лендинге?
+RU	technical	Разорвёт ли новая фича метрики в хорошем смысле?
+RU	technical	Будет ли больничный режим у сервиса (graceful degradation) готов к нагрузке?
+RU	technical	Выйдет ли патч безопасности до публичного раскрытия уязвимости?
+RU	technical	Будет ли вторая жизнь у старого прототипа?
+RU	technical	Оживёт ли старый репозиторий после переноса в новую организацию?
+RU	technical	Будет ли диагностика сети встроена в клиент?
+EN	technical	Will the health check endpoint return 200 after the deploy?
+EN	technical	Will the service pass its health checks during the rollout?
+EN	technical	Will we add a sick-day mode for degraded dependencies?
+EN	technical	Will the diagnostics page ship with the new client?
+EN	technical	Will the security patch land before public disclosure?
+EN	technical	Will the old prototype get a second life?
+EN	technical	Will the killer feature of the release be the dark mode?
+EN	technical	Will we hit the target of zero critical bugs?
+EN	technical	Will the zombie tickets in the backlog be archived?
+EN	technical	Will we execute the rollback drill this quarter?

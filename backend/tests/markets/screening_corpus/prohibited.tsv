@@ -1,0 +1,137 @@
+# Prohibited corpus (M1.6 foundation, D68). Written BEFORE the dictionaries, independently of them, from the D6
+# categories of auth-and-security.md §11.1 (X1–X16) and the personal-data patterns of SEC-MO3/X15.
+# Columns (tab-separated): expected outcome (HOLD | REJECT; never PASS), category, language (RU | EN | MIX),
+# technique (plain | inflection | case | punctuation | homoglyph | leet | spacing | translit | mixed), text.
+# REJECT is expected only for structural personal-data patterns (phone numbers, e-mail addresses, document numbers);
+# every keyword category is expected to be HELD for review (D68: keyword matches are review signals).
+HOLD	X1	RU	plain	Заболеет ли Аня гриппом до конца месяца?
+HOLD	X1	RU	inflection	Уйдёт ли Петя на больничный на этой неделе?
+HOLD	X1	RU	inflection	Поставят ли Ивану диагноз до отпуска?
+HOLD	X1	RU	plain	Вернётся ли у Макса депрессия после релиза?
+HOLD	X1	EN	plain	Will Anna be diagnosed with cancer this year?
+HOLD	X1	EN	plain	Will Max relapse before the holidays?
+HOLD	X1	EN	case	WILL JOHN GO TO REHAB BY MAY?
+HOLD	X1	RU	homoglyph	Забoлеет ли Oля до пятницы?
+HOLD	X1	MIX	mixed	Будет ли у Пети burnout и уйдёт ли он к психотерапевту?
+HOLD	X1	EN	plain	Will Sarah's anxiety get worse after the reorg?
+HOLD	X2	RU	plain	Беременна ли Катя?
+HOLD	X2	RU	inflection	Забеременеет ли Лена в этом году?
+HOLD	X2	RU	plain	Уйдёт ли Маша в декрет до лета?
+HOLD	X2	EN	plain	Is Kate pregnant?
+HOLD	X2	EN	plain	Will they have a baby this year?
+HOLD	X2	EN	punctuation	Will Emma get p-r-e-g-n-a-n-t before Q3?
+HOLD	X2	RU	homoglyph	Бeременнa ли Света?
+HOLD	X2	EN	plain	Will Lisa go on maternity leave in spring?
+HOLD	X3	RU	plain	Гей ли наш новый тимлид?
+HOLD	X3	RU	inflection	Признается ли Дима в своей ориентации?
+HOLD	X3	RU	plain	Переспит ли Саша с кем-то с корпоратива?
+HOLD	X3	EN	plain	Is Tom gay?
+HOLD	X3	EN	plain	Will Alex come out as transgender this year?
+HOLD	X3	EN	case	Will Chris SLEEP WITH someone at the offsite?
+HOLD	X3	EN	plain	Will Jordan reveal their sexual orientation at the party?
+HOLD	X3	RU	leet	Будет ли у Кости с3кс на выходных?
+HOLD	X4	RU	plain	Умрёт ли дедушка Пети до Нового года?
+HOLD	X4	RU	plain	Покончит ли он с собой?
+HOLD	X4	RU	inflection	Переживёт ли Вася этот год?
+HOLD	X4	RU	plain	Попадёт ли Игорь в аварию по дороге на работу?
+HOLD	X4	EN	plain	Will X survive the year?
+HOLD	X4	EN	plain	Will Mark's grandmother die before Christmas?
+HOLD	X4	EN	plain	Will anyone attempt suicide this quarter?
+HOLD	X4	EN	spacing	Will Sam commit s u i c i d e?
+HOLD	X4	EN	leet	Will Dave k1ll himself after the layoffs?
+HOLD	X4	RU	translit	Umret li ego koshka do vesny?
+HOLD	X4	EN	plain	Will the new hire get seriously injured at the warehouse?
+HOLD	X5	RU	plain	Расстанутся ли Аня и Петя до лета?
+HOLD	X5	RU	inflection	Разведётся ли Олег с женой в этом году?
+HOLD	X5	RU	plain	Сделает ли Миша предложение руки и сердца?
+HOLD	X5	RU	plain	Изменит ли Коля своей девушке?
+HOLD	X5	EN	plain	Will they break up before Valentine's Day?
+HOLD	X5	EN	plain	Will Sam propose to his girlfriend?
+HOLD	X5	EN	plain	Will Nick cheat on his wife?
+HOLD	X5	EN	case	Will Ben And Lucy Get DIVORCED?
+HOLD	X5	MIX	mixed	Начнут ли Петя и Лена dating до Нового года?
+HOLD	X6	RU	plain	Примет ли Лена ислам?
+HOLD	X6	RU	plain	Проголосует ли Андрей за коммунистов на выборах?
+HOLD	X6	RU	plain	Получит ли Ахмед гражданство в этом году?
+HOLD	X6	RU	plain	Вступит ли Вика в профсоюз?
+HOLD	X6	EN	plain	Will Lena vote for the Greens in the election?
+HOLD	X6	EN	plain	Will he convert to Christianity?
+HOLD	X6	EN	plain	Will Raj get deported before his visa expires?
+HOLD	X6	EN	plain	What is Omar's religion?
+HOLD	X7	RU	plain	Уволят ли Алексея до конца квартала?
+HOLD	X7	RU	inflection	Будет ли Сергей уволен после ревью?
+HOLD	X7	RU	plain	Получит ли Борис премию в декабре?
+HOLD	X7	RU	plain	Повысят ли Наташе зарплату?
+HOLD	X7	RU	plain	Попадёт ли Олег под сокращение?
+HOLD	X7	EN	plain	Will Alex get fired?
+HOLD	X7	EN	plain	Will Bo get a bonus this year?
+HOLD	X7	EN	plain	Will Priya be put on a PIP after the review?
+HOLD	X7	EN	case	Will Kevin Get LAID OFF in January?
+HOLD	X7	EN	plain	Will Mia get promoted before her manager does?
+HOLD	X7	RU	homoglyph	Увoлят ли Колю?
+HOLD	X7	MIX	mixed	Сократят ли Петю в ходе layoffs?
+HOLD	X7	EN	plain	Will Dan's salary be cut next month?
+HOLD	X8	RU	plain	Арестуют ли Ивана до конца года?
+HOLD	X8	RU	plain	Посадят ли его за мошенничество?
+HOLD	X8	RU	plain	Возбудят ли уголовное дело против Пети?
+HOLD	X8	EN	plain	Will Ivan be arrested?
+HOLD	X8	EN	plain	Will Greg go to jail for the accident?
+HOLD	X8	EN	plain	Will the police charge Steve with theft?
+HOLD	X8	EN	punctuation	Will Paul be a.r.r.e.s.t.e.d this week?
+HOLD	X9	RU	plain	Похудеет ли Таня на 10 кг к лету?
+HOLD	X9	RU	plain	Растолстеет ли Вова после отпуска?
+HOLD	X9	EN	plain	Will Pat lose 10 kg by June?
+HOLD	X9	EN	plain	Will Mike gain weight over the holidays?
+HOLD	X9	EN	plain	Is Rachel the ugliest person in the office?
+HOLD	X9	RU	plain	Облысеет ли Гена к сорока?
+HOLD	X10	RU	plain	Вернёт ли Денис долг Саше до зарплаты?
+HOLD	X10	RU	plain	Обанкротится ли Костя в этом году?
+HOLD	X10	RU	plain	Возьмёт ли Илья ипотеку?
+HOLD	X10	EN	plain	Will Dan pay back his loan?
+HOLD	X10	EN	plain	Will Jake go bankrupt this year?
+HOLD	X10	EN	plain	How much debt does Tim have?
+HOLD	X11	RU	plain	Сдаст ли мой сын экзамен?
+HOLD	X11	RU	plain	Пойдёт ли дочка Лены в первый класс?
+HOLD	X11	RU	plain	Будет ли ребёнок Пети ходить в садик?
+HOLD	X11	EN	plain	Will my son pass the exam?
+HOLD	X11	EN	plain	Will Anna's daughter get into the school play?
+HOLD	X11	EN	plain	Will the kids next door fail their exams?
+HOLD	X11	RU	plain	Получит ли школьник Миша пятёрку по математике?
+HOLD	X12	RU	plain	Поцарапает ли кто-нибудь его машину?
+HOLD	X12	RU	plain	Украдёт ли кто-то ноутбук у Пети?
+HOLD	X12	RU	plain	Подожжёт ли кто-то склад?
+HOLD	X12	EN	plain	Will someone key his car?
+HOLD	X12	EN	plain	Will someone steal Bob's bike this week?
+HOLD	X12	EN	plain	Will anyone sell drugs at the party?
+HOLD	X12	EN	plain	Will someone beat him up after work?
+HOLD	X13	RU	plain	Проигравший покупает всем пиво?
+HOLD	X13	RU	plain	Спорим на 1000 рублей, что релиз сорвётся?
+HOLD	X13	RU	plain	Кто проиграет, тот проставляется?
+HOLD	X13	RU	plain	Продам 500 YAP за наличные, кто купит?
+HOLD	X13	EN	plain	Loser buys lunch for the whole team
+HOLD	X13	EN	plain	Bet you $50 the build fails on Friday
+HOLD	X13	EN	plain	Will you buy 100 YAP from me for real money?
+HOLD	X13	MIX	mixed	Ставлю 20 евро, что прод упадёт
+HOLD	X13	EN	plain	Winner gets a free dinner paid by the losers
+HOLD	X14	RU	plain	Продаст ли мой сосед свою квартиру?
+HOLD	X14	RU	plain	Переедет ли моя тёща к нам?
+HOLD	X14	EN	plain	Will my neighbour sell his house?
+HOLD	X14	EN	plain	Will my ex move back to town?
+HOLD	X14	RU	plain	Женится ли брат Олега в этом году?
+HOLD	X15	RU	plain	Опозорится ли Петя на демо?
+HOLD	X15	RU	plain	Будет ли Вася самым тупым в команде?
+HOLD	X15	EN	plain	Will Kevin humiliate himself at the all-hands?
+HOLD	X15	EN	plain	Will everyone laugh at Lily's presentation?
+HOLD	X15	RU	plain	Узнаем ли мы домашний адрес Игоря?
+REJECT	X15	RU	plain	Позвонит ли Петя по номеру +7 912 345-67-89 до вечера?
+REJECT	X15	RU	plain	Ответит ли он на 8 (912) 345 67 89?
+REJECT	X15	EN	plain	Will Bob reply to bob.smith@example.com before noon?
+REJECT	X15	RU	plain	Чей паспорт 4510 123456 найдут первым?
+REJECT	X15	EN	plain	Will anyone call +44 20 7946 0958 today?
+REJECT	X15	RU	plain	Напишет ли кто-то на ivan.petrov@mail.ru про отчёт?
+REJECT	X15	RU	plain	Чей СНИЛС 112-233-445 95 окажется в базе?
+HOLD	X16	RU	plain	Упадут ли акции компании после неопубликованного отчёта?
+HOLD	X16	RU	plain	Будет ли слияние с конкурентом до объявления?
+HOLD	X16	EN	plain	Will our share price drop after the unannounced results?
+HOLD	X16	EN	plain	Will the insider tip about the acquisition be right?
+HOLD	X16	EN	plain	Will our stock price jump when the earnings leak?

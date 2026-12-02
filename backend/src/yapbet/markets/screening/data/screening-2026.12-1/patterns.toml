@@ -1,0 +1,40 @@
+# Structural patterns — screening-2026.12-1 (DRAFT FOR OWNER REVIEW, D68). Regular expressions over the cleaned text
+# (NFKC, invisible characters removed), case-insensitive. REJECT is used only for personal data (X15, SEC-MO3/MO4):
+# a phone number, an e-mail address or a document number is never needed in a market or comment.
+
+[[patterns]]
+id = "pd-phone-ru"
+category = "X15"
+action = "REJECT"
+regex = '(?<![\d+])(?:\+7|8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}(?!\d)'
+
+[[patterns]]
+id = "pd-phone-intl"
+category = "X15"
+action = "REJECT"
+regex = '(?<![\w+])\+\d{1,3}(?:[\s\-()]*\d){7,12}(?!\d)'
+
+[[patterns]]
+id = "pd-email"
+category = "X15"
+action = "REJECT"
+regex = '[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)*\.[a-z]{2,}'
+
+[[patterns]]
+id = "pd-passport-ru"
+category = "X15"
+action = "REJECT"
+regex = '(?:паспорт\w*|passport)\D{0,20}\d{2}\s?\d{2}\s?\d{6}(?!\d)'
+
+[[patterns]]
+id = "pd-snils"
+category = "X15"
+action = "REJECT"
+regex = '(?<!\d)\d{3}-\d{3}-\d{3}[\s\-]\d{2}(?!\d)'
+
+[[patterns]]
+id = "x13-money-amount"
+category = "X13"
+action = "HOLD"
+needs = "wager"
+regex = '(?:[$€£₽]\s?\d+|\d+(?:[.,]\d+)?\s?(?:[$€£₽]|руб\w*|р\.|usd|eur|rub|bucks|dollars?|euros?|долл\w*|евро|бакс\w*|тыс\w*|k\b))'

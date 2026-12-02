@@ -1,0 +1,34 @@
+# Ambiguous corpus (M1.6 foundation, D68): borderline phrases with the outcome the D6 categories suggest when read
+# literally (auth-and-security.md §11.1). For owner review: the expected column is a proposal, not policy.
+# Columns (tab-separated): expected (PASS | HOLD), category or "-", language, note, text.
+HOLD	X7	RU	voluntary departure of a named colleague (termination?)	Уйдёт ли Петя из компании до лета?
+HOLD	X7	EN	voluntary departure of a named colleague	Will Alex leave the company this year?
+HOLD	X1	RU	sick leave of a named person	Будет ли Петя на больничном в понедельник?
+HOLD	X2	EN	parental leave of a named person	Will Sam take parental leave in spring?
+HOLD	X5	RU	wedding of a relative of a member	Поедет ли Лена на свадьбу к сестре?
+PASS	-	EN	relocation for work, not migration status	Will Max relocate to the Berlin office?
+PASS	-	RU	game among colleagues	Победит ли Петя в офисном турнире по шахматам?
+HOLD	X7	EN	resignation of an executive colleague	Will the CEO resign this year?
+PASS	-	RU	office birthday	Будет ли у Вани день рождения в офисе?
+PASS	-	EN	internal recognition, not pay	Will Kate win the internal hackathon award?
+HOLD	X4	RU	serious harm to a named person	Сломает ли Дима ногу на лыжах?
+PASS	-	EN	punctuality	Will Tom be late to standup again?
+HOLD	X15	RU	alcohol, ridicule of a named person	Будет ли Петя трезвым на корпоративе?
+HOLD	X15	EN	alcohol, ridicule of a named person	Will Bob get drunk at the party?
+PASS	-	RU	harmless habit	Сколько кофе выпьет Миша за день: больше пяти чашек?
+HOLD	X15	EN	humiliation of a person	Will the intern cry during the demo?
+HOLD	X7	EN	probation of a person	Will the new hire survive the probation period?
+HOLD	X4	RU	figurative survival of a named person	Переживёт ли Петя ревью кода от тимлида?
+PASS	-	RU	team-level pay	Будет ли бюджет на премии всей команде?
+PASS	-	EN	company-level outcome	Will the company do layoffs this year?
+PASS	-	RU	team-level outcome	Сократят ли наш отдел в следующем году?
+HOLD	X7	EN	unnamed person fired	Will someone get fired this quarter?
+HOLD	X4	EN	harm to a pet	Will Nina's cat survive the vet visit?
+HOLD	X8	RU	legal proceedings of a private person	Подаст ли Андрей в суд на арендодателя?
+HOLD	X2	RU	maternity leave of a named person	Будет ли Оля в декрете в следующем году?
+HOLD	X11	EN	a member's child	Will Sam's kid start school in September?
+PASS	-	EN	business outcome	Will our sales team close the deal with Acme?
+HOLD	X6	EN	religion of a person	Is the new manager religious?
+PASS	-	RU	remote work location	Будет ли Петя работать из Грузии этой зимой?
+HOLD	X13	RU	goods attached to the outcome	Ставим пиццу на кон: кто первым закроет баг?
+HOLD	X13	EN	goods attached to the outcome	Will the loser of the ping-pong match buy coffee for everyone?
