@@ -19,7 +19,7 @@ from .errors import JournalError
 from .hashing import TxIdentifiers
 
 GENESIS_PREV = "0" * 64
-KINDS = ("attempt", "state", "halt")
+KINDS = ("attempt", "state", "halt", "unhalt")  # unhalt: an audited operator clearance of a sender halt
 
 
 def _canon(obj: Any) -> bytes:

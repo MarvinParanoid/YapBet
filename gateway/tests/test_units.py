@@ -221,12 +221,15 @@ def test_config_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert load_config(_config(tmp_path / "c", "dev-test-wallet")).signing_enabled
 
 
-def test_serve_placeholder_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_serve_refuses_without_dev_configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """M1.2: the signing service starts only with a marked dev/test wallet, the dev-signing switch and a database
+    configuration; every refusal exits 2 before anything is signed or connected."""
     monkeypatch.setenv(DEV_SIGNING_ENV, "1")
+    monkeypatch.delenv("YAPBET_GATEWAY_DATABASE_URL", raising=False)
     assert cli_main(["serve", "--config", str(_config(tmp_path / "a", "disabled"))]) == 2
-    assert cli_main(["serve", "--config", str(_config(tmp_path / "b", "dev-test-wallet"))]) == 3
+    assert cli_main(["serve", "--config", str(_config(tmp_path / "b", "dev-test-wallet"))]) == 2  # no database
     monkeypatch.delenv(DEV_SIGNING_ENV)
-    assert cli_main(["serve", "--config", str(_config(tmp_path / "c", "dev-test-wallet"))]) == 1
+    assert cli_main(["serve", "--config", str(_config(tmp_path / "c", "dev-test-wallet"))]) == 2
 
 
 def test_no_env_leak() -> None:

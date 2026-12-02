@@ -177,7 +177,10 @@ class LocalnetAdapter:
             BlockTx(tx_bytes=t, ids=TxIdentifiers.of(t), index=i, code=c)
             for i, (t, c) in enumerate(zip(raw, codes, strict=True))
         )
-        return Block(height=int(b["header"]["height"]), time_ms=rfc3339_to_ms(b["header"]["time"]), txs=txs)
+        block_hash = str(out["result"]["block_id"]["hash"]).lower()
+        return Block(
+            height=int(b["header"]["height"]), time_ms=rfc3339_to_ms(b["header"]["time"]), txs=txs, hash=block_hash
+        )
 
     def executed(self, sender: str, nonce: int) -> Execution:
         h, j = self.abci(f"/executed/{sender}/{int(nonce)}")

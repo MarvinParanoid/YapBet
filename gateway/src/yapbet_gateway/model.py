@@ -73,9 +73,13 @@ class BlockTx:
 
 @dataclass(frozen=True, slots=True)
 class Block:
+    """A final block of the own node. ``hash`` is the CometBFT block id (64 lower-case hex): the watcher stores it as
+    ``chain_network.cursor_block_hash`` with the cursor, so a later run can tell the block it continues from."""
+
     height: int
     time_ms: int
     txs: tuple[BlockTx, ...]
+    hash: str
 
 
 @dataclass(frozen=True, slots=True)

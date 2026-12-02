@@ -1,29 +1,60 @@
 """``yapbet-gateway`` console script (M1.1).
 
-check        --config FILE                     start-up check of the own node against the pin
-conformance  --localnet-config FILE [--journal F]  CLI-bridge smoke on the pinned localnet (dev wallet only)
-serve        --config FILE                     placeholder: there is no production signing service in M1.1
+check            --config FILE                     start-up check of the own node against the pin
+conformance      --localnet-config FILE [--journal F]  CLI-bridge smoke on the pinned localnet (dev wallet only)
+serve            --config FILE [--once] [--max-ticks N]  the gateway: watcher, second node, service, reconciliation
+                                                    (M1.2; dev/test wallet only)
+restore-export   --config FILE --out F             restore step 1 of 3: the application records of journaled
+                                                    attempts the database lacks (gateway role, read-only)
+reimport-journal --config FILE                     restore step 3 of 3: re-import journaled attempts newer than the
+                                                    database (owner role, ``[restore]``)
+import-signed    --config FILE --obligation ID --tx-file F   import an offline-signed (cold) transaction
+clear-halt       --config FILE --sender ADDR --operator NAME --reason TEXT
+                                                    clear a journal HALT of a sender after its cause is resolved
+                                                    (verification probe; audited in the journal)
+
+``serve``, ``reimport-journal``, ``import-signed`` and ``clear-halt`` hold an exclusive lock on ``<journal>.lock``:
+one process per journal.
+
+The database connection comes from ``YAPBET_GATEWAY_DATABASE_URL`` / ``YAPBET_GATEWAY_DATABASE_PASSWORD_FILE``.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
+import logging
+import os
+import signal
 import sys
 import tempfile
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
+from uuid import UUID
 
+import psycopg
+
+from . import db as gwdb
 from .cli_bridge import CliBridge, CliBridgeConfig
 from .config import DEV_SIGNING_ENV, SigningConfig, check_dev_signing, load_config
-from .errors import GatewayError
+from .db import read_password
+from .decoder import parse_tx_hex
+from .errors import ConfigError, GatewayError
 from .fees import FeePolicy
 from .journal import Journal
 from .lifecycle import ExpectedNetwork, IntentState, TransferLifecycle, TransferObligation
 from .localnet import LocalnetAdapter
 from .pin import load_pin
+from .reconcile import Reconciler, ReconcileSettings
+from .service import failpoints as fpts
+from .service.config import ServiceConfig, load_service_config
+from .service.engine import GatewayService
+from .service.restore import export_missing, reimport_journal
+from .service.runner import GatewayRunner
 from .startup import startup_check
+from .watcher import Watcher
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -94,15 +125,155 @@ def _conformance(args: argparse.Namespace) -> int:
     return 0 if a.state is IntentState.FINAL else 1
 
 
-def _serve(args: argparse.Namespace) -> int:
+def _single_instance(journal_path: Path) -> int:
+    """An exclusive, non-blocking lock on ``<journal>.lock`` held until the process exits (one writer per journal)."""
+    lock = journal_path.with_name(journal_path.name + ".lock")
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        raise ConfigError(f"another gateway process holds {lock}: stop it first") from None
+    return fd
+
+
+def _service(args: argparse.Namespace, *, signing: bool = True) -> tuple[GatewayService, ServiceConfig]:
     cfg = load_config(Path(args.config))  # refuses non-test key paths
-    if not cfg.signing_enabled:
-        print("yapbet-gateway: refusing to start a signing service without explicit dev configuration "
-              f'(signing.mode = "dev-test-wallet" and {DEV_SIGNING_ENV}=1)', file=sys.stderr)  # fmt: skip
-        return 2
-    print("yapbet-gateway: M1.1 has no signing service (the gateway service arrives in M1.2); "
-          "use `check` or `conformance`", file=sys.stderr)  # fmt: skip
-    return 3
+    if signing and not cfg.signing_enabled:
+        raise ConfigError(
+            "refusing to start a signing service without explicit dev configuration "
+            f'(signing.mode = "dev-test-wallet" and {DEV_SIGNING_ENV}=1)'
+        )
+    scfg = load_service_config(Path(args.config), cfg.journal_path, cfg.signing.key_name)
+    _single_instance(cfg.journal_path)
+    pin = load_pin(cfg.lock_path)
+    adapter = LocalnetAdapter(cfg.rpc_url)
+    policy = FeePolicy.from_params(pin.params, cfg.fee_ceiling)
+    bridge = CliBridge(
+        CliBridgeConfig(cfg.image or pin.yapchain_image.image, cfg.rpc_url, cfg.chain_id, cfg.signing.wallet_dir,
+                        cfg.signing.password_file),
+        fee_policy=policy,
+    )  # fmt: skip
+    reimporter = None
+    if scfg.owner_url:
+        owner_url, owner_pw = scfg.owner_url, scfg.owner_password_file
+
+        def reimporter(journal: Journal) -> int:
+            pw = read_password(owner_pw) if owner_pw else None
+            with psycopg.connect(owner_url, password=pw, autocommit=True) as owner:
+                return reimport_journal(owner, journal)
+
+    fpts.configure_from_env()
+    svc = GatewayService(
+        conn=gwdb.connect(gwdb.load_database_config()),
+        adapter=adapter,
+        signer=bridge,
+        broadcaster=bridge,
+        journal=Journal(cfg.journal_path, cut_torn_tail=True),
+        pin_params=pin.params,
+        expected=ExpectedNetwork(cfg.chain_id, cfg.genesis_hash),
+        fee_policy=policy,
+        hrp=pin.address_hrp,
+        workdir=scfg.workdir,
+        hot_key_name=scfg.hot_key_name,
+        ttl_ms=scfg.ttl_ms,
+        rebroadcast_s=scfg.rebroadcast_seconds,
+        worker_id=scfg.worker_id,
+        reimporter=reimporter,
+    )
+    return svc, scfg
+
+
+def _runner(args: argparse.Namespace, svc: GatewayService) -> GatewayRunner:
+    """The chain-facing loops around the service (``[watcher]``, ``[reconcile]``, ``[funding]``)."""
+    cfg = load_config(Path(args.config), validate_signing=False)
+    loops = cfg.loops
+    dbcfg = gwdb.load_database_config()
+    watcher = second = second_conn = scheduled = event = None
+    if loops.watcher_enabled:
+        watcher = Watcher(
+            gwdb.connect(dbcfg, application_name="yapbet-gateway-watcher"),
+            svc.adapter,
+            funding_addresses=loops.funding_addresses,
+            max_blocks_per_run=loops.max_blocks_per_run,
+        )
+        if loops.second_node_rpc_url:
+            second = LocalnetAdapter(loops.second_node_rpc_url)
+            second_conn = watcher.conn
+    if loops.reconcile_enabled:
+        rconn = gwdb.connect(dbcfg, application_name="yapbet-gateway-reconcile")
+        base = ReconcileSettings(ingest_wait_s=loops.ingest_wait_s, stale_after_ms=loops.stale_after_ms)
+        scheduled = Reconciler(rconn, svc.adapter, base)
+        if loops.reconcile_event_runs:
+            event = Reconciler(rconn, svc.adapter, replace(base, ingest_wait_s=loops.event_ingest_wait_s))
+    return GatewayRunner(svc, watcher=watcher, second_node=second, second_conn=second_conn, scheduled=scheduled,
+                         event=event, interval_s=loops.reconcile_interval_s)  # fmt: skip
+
+
+def _serve(args: argparse.Namespace) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    svc, scfg = _service(args)
+    runner = _runner(args, svc)
+    stop = {"now": False}
+
+    def _term(signum: int, frame: object) -> None:
+        stop["now"] = True
+
+    signal.signal(signal.SIGTERM, _term)
+    signal.signal(signal.SIGINT, _term)
+    svc.startup()
+    ticks = 0
+    while not stop["now"]:
+        rep = runner.step()
+        ticks += 1
+        print(json.dumps({"tick": ticks, **rep.as_json()}, default=str), flush=True)
+        if args.once or (args.max_ticks and ticks >= args.max_ticks):
+            break
+        time.sleep(scfg.poll_seconds)
+    svc.conn.close()
+    return 0
+
+
+def _restore_export(args: argparse.Namespace) -> int:
+    cfg = load_config(Path(args.config), validate_signing=False)
+    journal = Journal(cfg.journal_path, cut_torn_tail=True)
+    with gwdb.connect(gwdb.load_database_config()) as conn:
+        export = export_missing(conn, journal)
+    Path(args.out).write_text(json.dumps(export, indent=2, sort_keys=True), encoding="utf-8")
+    print(json.dumps({"missing_attempts": len(export["missing_attempts"]), "records": len(export["records"]),
+                      "out": args.out}))  # fmt: skip
+    return 0
+
+
+def _clear_halt(args: argparse.Namespace) -> int:
+    svc, _ = _service(args)
+    try:
+        entry = svc.clear_halt(args.sender, operator=args.operator, reason=args.reason)
+    finally:
+        svc.conn.close()
+    print(json.dumps({"cleared": entry}))
+    return 0
+
+
+def _reimport(args: argparse.Namespace) -> int:
+    cfg = load_config(Path(args.config), validate_signing=False)
+    scfg = load_service_config(Path(args.config), cfg.journal_path, cfg.signing.key_name)
+    if not scfg.owner_url:
+        raise ConfigError("[restore] owner_url is required (the restore tool runs as the owner role)")
+    _single_instance(cfg.journal_path)
+    pw = read_password(scfg.owner_password_file) if scfg.owner_password_file else None
+    with psycopg.connect(scfg.owner_url, password=pw, autocommit=True) as owner:
+        n = reimport_journal(owner, Journal(cfg.journal_path, cut_torn_tail=True))
+    print(json.dumps({"reimported": n}))
+    return 0
+
+
+def _import_signed(args: argparse.Namespace) -> int:
+    svc, _ = _service(args, signing=False)
+    svc.startup()
+    txid = svc.import_presigned(UUID(args.obligation), parse_tx_hex(Path(args.tx_file).read_text(encoding="ascii")))
+    print(json.dumps({"yap_tx_id": txid}))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -117,13 +288,40 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--lock")
     s = sub.add_parser("serve")
     s.add_argument("--config", required=True)
+    s.add_argument("--once", action="store_true", help="start up, run one tick and exit")
+    s.add_argument("--max-ticks", type=int, default=0)
+    r = sub.add_parser("reimport-journal")
+    r.add_argument("--config", required=True)
+    m = sub.add_parser("import-signed")
+    m.add_argument("--config", required=True)
+    m.add_argument("--obligation", required=True)
+    m.add_argument("--tx-file", required=True)
+    e = sub.add_parser("restore-export")
+    e.add_argument("--config", required=True)
+    e.add_argument("--out", required=True)
+    h = sub.add_parser("clear-halt")
+    h.add_argument("--config", required=True)
+    h.add_argument("--sender", required=True)
+    h.add_argument("--operator", required=True)
+    h.add_argument("--reason", required=True)
     args = p.parse_args(argv)
     try:
         if args.cmd == "check":
             return _check(args)
         if args.cmd == "conformance":
             return _conformance(args)
+        if args.cmd == "reimport-journal":
+            return _reimport(args)
+        if args.cmd == "import-signed":
+            return _import_signed(args)
+        if args.cmd == "restore-export":
+            return _restore_export(args)
+        if args.cmd == "clear-halt":
+            return _clear_halt(args)
         return _serve(args)
+    except ConfigError as e:  # refused to start: configuration missing, unsafe or not a dev/test wallet
+        print(f"yapbet-gateway: {type(e).__name__}: {e}", file=sys.stderr)
+        return 2
     except GatewayError as e:
         print(f"yapbet-gateway: {type(e).__name__}: {e}", file=sys.stderr)
         return 1

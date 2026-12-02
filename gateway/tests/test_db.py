@@ -122,8 +122,8 @@ def test_gateway_writes_chain_observations_cursor_nonces_runs_and_raises(gateway
         conn.execute("UPDATE chain_network SET cursor_height = 1, cursor_updated_at = now()")
         conn.execute("UPDATE reserve_address SET next_nonce = 1 WHERE address = %s", (hot,))
         conn.execute(
-            """INSERT INTO invariant_check_run (id, kind, started_at, finished_at, result)
-               VALUES (gen_random_uuid(), 'RESERVE', now(), now(), 'INCONCLUSIVE')"""
+            """INSERT INTO invariant_check_run (id, kind, started_at, finished_at, result, run_trigger)
+               VALUES (gen_random_uuid(), 'RESERVE', now(), now(), 'INCONCLUSIVE', 'SCHEDULED')"""
         )
         conn.execute(
             """INSERT INTO system_flag (name, active, reason, cause, set_by)
@@ -177,8 +177,8 @@ def test_gateway_cannot_write_ledger_wallet_or_obligations(gateway_db: GatewayTe
         # triggers: the gateway writes RESERVE runs only, and cannot lift a manual freeze
         _refused(
             conn,
-            "INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok) "
-            "VALUES (gen_random_uuid(), 'INVARIANT', now(), now(), true)",
+            "INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, run_trigger) "
+            "VALUES (gen_random_uuid(), 'INVARIANT', now(), now(), true, 'MANUAL')",
         )
         _refused(conn, "UPDATE system_flag SET active = false WHERE name = 'settlement_frozen'")
         assert conn.execute("SELECT count(*) FROM chain_tx WHERE yap_tx_id = %s", (tx_id,)).fetchone() == (1,)
@@ -210,8 +210,8 @@ def test_application_cannot_write_chain_facts_or_read_signed_bytes(gateway_db: G
             ("UPDATE reserve_address SET next_nonce = 5", ()),
             ("SELECT gateway_lock_obligation(gen_random_uuid())", ()),
             (
-                "INSERT INTO invariant_check_run (id, kind, started_at, finished_at, result) "
-                "VALUES (gen_random_uuid(), 'RESERVE', now(), now(), 'INCONCLUSIVE')",
+                "INSERT INTO invariant_check_run (id, kind, started_at, finished_at, result, run_trigger) "
+                "VALUES (gen_random_uuid(), 'RESERVE', now(), now(), 'INCONCLUSIVE', 'MANUAL')",
                 (),
             ),
         ):

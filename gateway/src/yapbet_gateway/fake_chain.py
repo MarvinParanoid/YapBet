@@ -43,6 +43,14 @@ from .testing.fake_signer import fake_signature
 U64_MAX = 2**64 - 1
 
 
+def _block_hash(prev: str, height: int, txs: list[BlockTx] | tuple[BlockTx, ...]) -> str:
+    """A deterministic stand-in for the CometBFT block id (chains the previous one; fake chain only)."""
+    h = hashlib.sha256(f"fake-block:{prev}:{height}:".encode())
+    for t in txs:
+        h.update(bytes.fromhex(t.ids.yap_tx_id))
+    return h.hexdigest()
+
+
 @dataclass(slots=True)
 class _Account:
     balance: int
@@ -94,7 +102,7 @@ class FakeChain:
         self.genesis_hash = hashlib.sha256(b"fake-genesis:" + g.encode()).hexdigest()
         for addr, bal in self.genesis_accounts.items():
             self._state[decode_address(addr, self.hrp)] = _Account(balance=bal, nonce=0)
-        self._blocks.append(Block(height=1, time_ms=self.genesis_time_ms, txs=()))
+        self._blocks.append(Block(height=1, time_ms=self.genesis_time_ms, txs=(), hash=_block_hash("", 1, ())))
 
     # ------------------------------------------------------------------ ChainAdapter
 
@@ -200,7 +208,7 @@ class FakeChain:
                 Inclusion(height=height, index=len(txs) - 1, code=code, code_name=code_name(code))
             )
             self._by_hash[ids.cometbft_tx_hash] = CometTxResult(ids.cometbft_tx_hash, height, len(txs) - 1, code)
-        block = Block(height=height, time_ms=t, txs=tuple(txs))
+        block = Block(height=height, time_ms=t, txs=tuple(txs), hash=_block_hash(self._blocks[-1].hash, height, txs))
         self._blocks.append(block)
         # CometBFT recheck: what no longer passes CheckTx at the new state is evicted.
         self._mempool = [raw for raw in remaining if self._check(raw) == 0]
