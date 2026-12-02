@@ -1,11 +1,15 @@
 # Database Design
 
-Status: **DRAFT (M0.5)**. Implementation-ready design of the PostgreSQL database of the points MVP (S0).
-The executable reference is [`schema/ddl.sql`](schema/ddl.sql); where this text and the DDL differ, the DDL is
-authoritative for names and types and this document must be fixed. Validation:
+Status: **REVISED (M0.5.1, YapChain-first)**, awaiting owner acceptance. Implementation-ready design of the
+PostgreSQL database of the MVP on native testnet YAP (Model A, [YapChain-first](../architecture/yapchain-first.md)).
+The executable reference is [`schema/ddl.sql`](schema/ddl.sql) (78 tables); where this text and the DDL differ, the
+DDL is authoritative for names and types and this document must be fixed. Validation:
 [`tools/validate_ddl.sh`](tools/validate_ddl.sh) applies the DDL to PostgreSQL 18.1 (also passes on 17.7) and runs
 [`schema/ddl-smoke-test.sql`](schema/ddl-smoke-test.sql). Ledger rules: [accounting invariants](accounting-invariants.md).
-States, time and races: [domain state machines](domain-state-machines.md).
+States, time and races: [domain state machines](domain-state-machines.md). Changes from M0.5: one global YAP balance
+per user instead of per-community points, no issuance account and no allowance, new wallet and chain tables, a
+separate database role for the chain gateway, zero-stake forecasts; table classes P0/P1/P2 and the scope review are
+in §14.
 
 ## 1. Scope and principles
 
@@ -15,9 +19,10 @@ States, time and races: [domain state machines](domain-state-machines.md).
 | 2 | Facts are inserted, never updated (state machines §1.3) | fact tables have no `UPDATE`/`DELETE` grant and a trigger that rejects both for every role (§5) |
 | 3 | State columns are caches of facts, guarded | `status` changes pass transition triggers that encode the transition tables M1–M16, H1–H15 |
 | 4 | Every money movement is a balanced, immutable posting | ledger triggers: balanced at commit, shape per kind, balance ≥ 0, entries only in the posting's transaction |
-| 5 | Community isolation in the schema | every community-scoped row carries `community_id`; references to members are composite foreign keys `(community_id, user_id) → membership`, so a row can never point at a member of another community |
+| 5 | Community isolation in the schema | every community-scoped row carries `community_id`; references to members are composite foreign keys `(community_id, user_id) → membership`, so a row can never point at a member of another community. The **ledger is global** (one balance per user, D24 revised); escrow accounts and escrow postings carry the `community_id` of their item through composite foreign keys (community attribution, [accounting §3.4](accounting-invariants.md#34-community-attribution)) |
 | 6 | Deadlines use the database clock only | `yb_now()` (= `clock_timestamp()` in production, replaceable in tests, [test strategy §2.1](test-strategy.md#21-test-clock)) |
-| 7 | Points are whole integers | `BIGINT`; no `real`, `double precision`, `numeric` or `money` column (ACC-12) |
+| 7 | YAP amounts are whole yip | `BIGINT` (domain `yip`, ≥ 0); no `real`, `double precision`, `numeric` or `money` column (ACC-12); amounts that do not fit are rejected, never truncated ([accounting §3.5](accounting-invariants.md#35-units-and-limits-fail-closed)) |
+| 8 | Chain facts are written only by the chain gateway | executed transactions, intents and attempts belong to role `yapbet_gateway`; ledger postings only to `yapbet_app`; a posting that crosses the reserve boundary must match a gateway-written fact (§5) |
 
 Not guaranteed: the schema prevents the structural errors listed in §5 and [accounting §4.1](accounting-invariants.md);
 it does not prove that application code applies the right transition at the right time. Those are covered by the
@@ -36,18 +41,23 @@ over the triggers of §5).
 | Module | Responsibility | Owns (writes) | Calls into |
 |---|---|---|---|
 | `identity` | users, login, sessions, passkeys, staff grants, rate limits | `app_user`, `staff_grant`, `login_request`, `user_session`, `passkey_credential`, `webauthn_challenge`, `rate_counter`, `ip_hash_key`, `challenge_block` | `audit`, `outbox` |
-| `communities` | communities, versioned policy, membership, invitations, closure | `community`, `community_policy`, `membership`, `membership_cmid`, `invitation`, `invitation_use` | `ledger` (allowance), `evidence_log`, `audit` |
+| `communities` | communities, versioned policy, membership, invitations, closure | `community`, `community_policy`, `membership`, `membership_cmid`, `invitation`, `invitation_use` | `wallet` (welcome grant at sign-up by invitation), `evidence_log`, `audit` |
 | `markets` | market lifecycle M1–M8, rules, predictions, forecast revisions, comments, names-hidden aggregates | `market`, `market_rules`, `market_position`, `prediction`, `forecast_revision`, `market_comment`, `market_published_aggregate` | `ledger`, `resolution`, `evidence_log`, `reputation`, `outbox` |
 | `challenges` | challenge lifecycle H1–H7 | `challenge`, `challenge_cancel_consent` | `ledger`, `resolution`, `evidence_log`, `outbox` |
 | `resolution` | proposals, evidence, disputes, reviewer claims, votes, verdicts (M9–M16, H8–H15) | `resolution`, `evidence_item`, `dispute`, `dispute_claim`, `dispute_reviewer_claim`, `challenge_decider_nomination`, `dispute_vote`, `dispute_verdict` | `ledger` (settle), `evidence_log`, `outbox` |
 | `ledger` | accounts, postings, settlement computation and rows, corrections | `ledger_account`, `posting`, `entry`, `settlement`, `settlement_line`, `correction` | `evidence_log` |
+| `wallet` | deposit codes, withdrawal addresses, deposit ingestion and attribution, withdrawals, welcome grants, chain obligations, anchors, reserve reports | `deposit_code`, `withdrawal_address`, `deposit`, `withdrawal`, `grant_policy`, `welcome_grant`, `chain_obligation`, `log_anchor`, `reserve_report`, `reserve_report_line` | `ledger`, `evidence_log`, `audit`, `outbox` |
+| `chain` (**separate process**, role `yapbet_gateway`) | chain gateway: watcher, nonce binding, signing via the CLI bridge, broadcast, non-execution proofs, reserve reconciliation ([YapChain-first §5](../architecture/yapchain-first.md#5-chain-gateway-and-transaction-lifecycle)) | `chain_tx`, `chain_intent`, `chain_intent_attempt`; columns `chain_network.cursor_*`, `reserve_address.next_nonce`; `invariant_check_run` rows of kind `RESERVE`; raising `system_flag` | — (reads `chain_obligation`, `withdrawal`, `deposit` and the ledger; never writes them) |
 | `reputation` | forecast scores ([reputation](reputation.md)) | `forecast_score` | — |
 | `evidence_log` | community log, private leaves, signed heads, receipts, signing keys ([canonical formats](canonical-formats.md)) | `log_head`, `log_entry`, `private_leaf`, `signed_head`, `receipt`, `signing_key` | — |
 | `moderation` | reports, held submissions, moderation actions, hidden content | `report`, `review_request`, `moderation_action`, `hidden_content` | `markets`/`challenges` (void), `evidence_log`, `audit` |
 | `audit` | security audit chain ([auth §8.3](auth-and-security.md)) | `audit_event`, `audit_checkpoint`, `csp_report` | — |
 | `notifications` | in-app inbox and outbox | `notification`, `outbox_message` | — |
-| `platform` | idempotency, jobs, flags, invariant runs, heartbeat | `idempotency_record`, `job_item_failure`, `system_flag`, `invariant_check_run`, `worker_heartbeat` | all (it drives them) |
+| `platform` | idempotency, jobs, flags, invariant runs, heartbeat, network identity | `idempotency_record`, `job_item_failure`, `system_flag`, `invariant_check_run`, `worker_heartbeat`, `chain_network`, `reserve_address` (rows created by the deployment bootstrap as owner) | all (it drives them) |
 | `privacy` | export, deletion, closure records, deletion journal ([privacy requirements](privacy-requirements.md)) | `data_export`, `deletion_request`, `deletion_journal`, `community_closure_record` | `identity`, `communities` (tombstoning through their services) |
+
+The module boundary between the application and the gateway **is** enforced by database roles (§5.1): the gateway is
+a separate process with its own credentials, and a compromise of either must not give the other's write rights.
 
 Settlement lives in `ledger` because its only purpose is the settlement posting; `resolution` decides *which*
 outcome, `ledger.settle()` decides *what it pays*, and `reputation.score()` is called by `ledger.settle()` in the
@@ -60,7 +70,8 @@ same transaction when `scored` is true.
 | Item | Rule |
 |---|---|
 | Primary keys | `uuid`, UUIDv7 generated by the application (time-ordered, good index locality). Composite natural keys where the pair *is* the identity (`membership`, `market_position`, `entry`, `log_entry`) |
-| Points | `bigint`; domain `points` (`≥ 0`) where negative is impossible; plain `bigint` for `entry.amount` (signed) and `ledger_account.balance` (issuance is negative) |
+| YAP amounts | `bigint` yip; domain `yip` (`≥ 0`) where negative is impossible; plain `bigint` for `entry.amount` (signed) and `ledger_account.balance` (`chain_reserve` is ≤ 0) |
+| Chain values | `tx_id`, genesis and block hashes: domain `sha256`; addresses: domain `tyap_address` (`tyap1q` + 58 Bech32 characters; checksum verified by the application and the gateway); heights, nonces and consensus times in ms: `bigint` |
 | Hashes | domain `sha256` (`bytea`, 32 bytes); `hash128` for `ip_hash` (SEC-AL3) |
 | Time | `timestamptz`; recorded action time column is `t` (state machines TIME-2); housekeeping times use `*_at` |
 | Durations | `integer` seconds (`dispute_window_s`) |
@@ -79,8 +90,10 @@ Every enum of the [README](README.md#enumerations-single-source-of-truth) is a `
 | Storage / speed | a few bytes more per row; irrelevant at alpha sizes | 4 bytes |
 | Driver mapping | plain strings in psycopg/SQLAlchemy | needs type registration |
 
-Schema-local enumerations used only in storage (proposed for the README table): `asset` (`POINTS`), `account_kind`,
-`posting_kind`, `ambiguity_rule`, `evidence_kind`, `decider_step`. Small status lists of supporting tables
+Schema-local enumerations used only in storage: `asset` (`YAP`), `account_kind`, `posting_kind` (both listed in
+[accounting §2 and §4.2](accounting-invariants.md#42-posting-kinds)), `ambiguity_rule`, `evidence_kind`,
+`decider_step`. The README enums `deposit_status`, `withdrawal_status`, `intent_status`, `address_status`,
+`grant_status` are domains with exactly the README values. Small status lists of supporting tables
 (`report.status`, `data_export.status`, …) are inline `CHECK`s.
 
 A table may not share a name with a domain (PostgreSQL creates a row type per table): the verdict table is therefore
@@ -111,7 +124,7 @@ constraints; constraint names are PostgreSQL defaults.
 | Table | Cl. | Columns | Keys and constraints | Indexes |
 |---|---|---|---|---|
 | `community` | S | `id`, `name 1–80`, `description ≤ 2000`, `house_rules ≤ 10000`, `language`, `created_by_user_id`, `created_at`, `current_policy_version`, `version` (If-Match), `closed_at` | PK `id`; immutable `id`, `created_by_user_id`, `created_at` (trigger) | — |
-| `community_policy` | F | `community_id`, `version`, `allowance 100–10000`, `min_stake 1–100`, `stake_cap 1–10000`, `dispute_window_s 86400–259200`, six booleans, `default_visibility`, `created_by_user_id`, `created_at` | PK `(community_id, version)`; `min_stake ≤ stake_cap`; trigger: `allowance` equals version 1 | — |
+| `community_policy` | F | `community_id`, `version`, `min_stake 10 000–10 000 000 yip`, `stake_cap 10 000–10 000 000 000 yip`, `dispute_window_s 86400–259200`, six booleans, `default_visibility`, `created_by_user_id`, `created_at` | PK `(community_id, version)`; `min_stake ≤ stake_cap`; no allowance (REQ-C4) | — |
 | `membership` | S | `community_id`, `user_id`, `role community_role`, `status membership_status`, `joined_at`, `left_at`, `ended_by_user_id` | PK `(community_id, user_id)`; `ACTIVE ⇔ left_at IS NULL`; owner is active; trigger: no staff accounts (SEC-ST2); immutable keys | `UNIQUE (community_id) WHERE role = 'OWNER'`; `(user_id)` |
 | `membership_cmid` | F | `community_id`, `user_id`, `key_version`, `cmid`, `created_at` | PK `(community_id, user_id, key_version)`; `UNIQUE cmid`; FK → `membership` | — |
 | `invitation` | S | `id`, `community_id`, `code_hash`, `created_by_user_id`, `created_at`, `expires_at ≤ created_at + 30 d`, `max_uses 1–50`, `uses`, `revoked_at` | PK `id`; `UNIQUE code_hash`; `0 ≤ uses ≤ max_uses`; creator FK → `membership` | — |
@@ -125,7 +138,7 @@ constraints; constraint names are PostgreSQL defaults.
 | `market_rules` | F | `market_id`, `version`, `community_id`, `question ≤ 300`, `yes_means`, `source_text`, `clarification`, `author_user_id`, `created_at`, `commitment_hash` | PK `(market_id, version)`; v1 has question/yes/source and no clarification; v ≥ 2 only a clarification | — |
 | `market_position` | F | `market_id`, `user_id`, `community_id`, `side`, `participant_no`, `first_seq`, `pmid`, `created_at` | PK `(market_id, user_id)`; `UNIQUE (market_id, user_id, side)`, `(market_id, participant_no)`, `(market_id, first_seq)`, `(market_id, pmid)` | — |
 | `prediction` | F | `id`, `market_id`, `community_id`, `user_id`, `seq ≥ 1`, `t`, `side`, `stake ≥ 1` | PK `id`; `UNIQUE (market_id, seq)`; FK `(market_id, user_id, side) → market_position` (one side per member, REQ-P1) | `(market_id, user_id)`; `(user_id, community_id)` |
-| `forecast_revision` | F | `id`, `market_id`, `community_id`, `user_id`, `seq`, `t`, `probability 1–99` or `NULL`, `prediction_id` | PK `id`; `UNIQUE (market_id, seq)`; `UNIQUE prediction_id`; FK `(market_id, user_id) → market_position` (revisions need a position) | `(market_id, user_id, seq DESC)` |
+| `forecast_revision` | F | `id`, `market_id`, `community_id`, `user_id`, `seq`, `t`, `probability 1–99` or `NULL`, `prediction_id`, `stake_free bool`, `position_user_id` (generated: `NULL` when stake-free) | PK `id`; `UNIQUE (market_id, seq)`; `UNIQUE prediction_id`; FK `(market_id, position_user_id) → market_position` (ordinary revisions need a position); FK `(community_id, user_id) → membership`; not stake-free with a prediction; trigger: stake-free only while the member has no position (P3, zero-stake forecast — no position row, no posting) | `(market_id, user_id, seq DESC)` |
 | `market_comment` | S, PD | `id`, `market_id`, `community_id`, `user_id`, `body ≤ 2000`, `created_at`, `edited_at`, `deleted_at` | body `NULL` only when deleted | `(market_id, created_at)` |
 | `market_published_aggregate` | E | `market_id`, `computed_at`, `pool_yes`, `pool_no`, `participants_band` | PK `market_id` | — |
 
@@ -158,18 +171,47 @@ Void transitions without a decision (M16, H15) write no verdict; the settlement 
 
 | Table | Cl. | Columns | Keys and constraints | Indexes |
 |---|---|---|---|---|
-| `ledger_account` | S (balance only) | `id`, `community_id`, `kind account_kind`, `asset`, `user_id`, `market_id`, `challenge_id`, `balance bigint`, `created_at` | `UNIQUE (community_id, id)`; owner column per kind; `kind = ISSUANCE OR balance ≥ 0`; starts at 0; only `entry_apply` may change `balance`; never deleted (except purge) | partial unique: one `ISSUANCE` per community, one `MEMBER` per (community, user), one escrow per market / challenge |
-| `posting` | F | `id`, `community_id`, `kind posting_kind`, `idempotency_key`, `asset`, `t`, `market_id`, `challenge_id`, `prediction_id`, `correction_id`, `user_id`, `created_txid xid8` | `UNIQUE idempotency_key`, `UNIQUE prediction_id`, `UNIQUE correction_id`; reference columns required/forbidden per kind; deferred `posting_balanced` trigger | `(market_id)`, `(challenge_id)` partial; `(community_id, t)` |
-| `entry` | F | `posting_id`, `account_id`, `community_id`, `amount ≠ 0` | PK `(posting_id, account_id)`; composite FKs keep posting and account in one community; triggers `entry_same_tx`, `entry_apply`, deferred `entry_escrow_terminal` | `(account_id)` |
+| `ledger_account` | S (balance only) | `id`, `kind account_kind`, `asset`, `user_id`, `community_id` (escrows), `market_id`, `challenge_id`, `withdrawal_id`, `balance bigint`, `created_at` | owner column per kind; escrows carry `(community_id, market_id/challenge_id)` → item; `balance ≥ 0` except `CHAIN_RESERVE ≤ 0`; starts at 0; only `entry_apply` may change `balance`; never deleted | partial unique: one `MEMBER` per user, one escrow per market / challenge, one `PENDING_WITHDRAWAL` per withdrawal, one row per singleton kind (`SUSPENSE_DEPOSIT`, `OPERATOR_EQUITY`, `GRANT_BUDGET`, `UNCLAIMED`, `OPERATOR_FEES`, `NETWORK_FEES`, `CHAIN_RESERVE`) |
+| `posting` | F | `id`, `kind posting_kind`, `idempotency_key`, `asset`, `t`, `community_id` (escrow kinds), `market_id`, `challenge_id`, `prediction_id`, `correction_id`, `user_id`, `deposit_id`, `withdrawal_id`, `grant_id`, `obligation_id`, `chain_tx_id`, `actor_user_id`, `reason`, `created_txid xid8` | `UNIQUE idempotency_key`, `UNIQUE prediction_id/correction_id/grant_id/obligation_id/chain_tx_id`; partial unique per deposit (one credit, one suspense arrival, one return, one funding) and per withdrawal (one request, one terminal); reference columns required/forbidden per kind; boundary kinds require `chain_tx_id`; deferred `posting_balanced` trigger (shape and facts, [accounting §4.1](accounting-invariants.md#41-rules-for-every-posting)) | `(market_id)`, `(challenge_id)` partial; `(user_id, t)` |
+| `entry` | F | `posting_id`, `account_id`, `amount ≠ 0` | PK `(posting_id, account_id)`; triggers `entry_same_tx`, `entry_apply`, deferred `entry_escrow_terminal` | `(account_id)` |
 | `settlement` | F | see [accounting §5.4](accounting-invariants.md#54-settlement-row) | `UNIQUE market_id`, `UNIQUE challenge_id`, `UNIQUE posting_id`; kind ↔ reason ↔ outcome; `void_cause` iff `CANCELLED`; `scored` iff not event void and a market; totals add up; posting iff `total > 0` | — |
 | `settlement_line` | F | `settlement_id`, `user_id`, `side`, `stake_total`, `eligible_stake`, `payout`, `residual_share 0/1`, `late_refund`, `amount` | PK `(settlement_id, user_id)`; `amount = payout + late_refund`; `stake_total = eligible_stake + late_refund` | — |
-| `correction` | F | `id`, `community_id`, `user_id`, `amount ≥ 1`, `reason 20–4000`, `incident_ref`, `market_id`, `challenge_id`, `created_by_user_id`, `approved_by_user_id`, `t` | approver ≠ creator | — |
+| `correction` | F | `id`, `user_id`, `amount ≥ 1`, `reason 20–4000`, `incident_ref`, `community_id`, `market_id`, `challenge_id` (the item concerned, optional), `created_by_user_id`, `approved_by_user_id`, `t` | approver ≠ creator; item ⇒ community | — |
+
+### 4.6a wallet (yapbet_app)
+
+| Table | Cl. | Columns | Keys and constraints | Indexes |
+|---|---|---|---|---|
+| `deposit_code` | S | `id`, `user_id`, `code` (16 base32 chars = 10 random bytes), `created_at`, `revoked_at` | `UNIQUE code`; one active code per user (partial unique); immutable except `revoked_at` | — |
+| `withdrawal_address` | S, PD (label) | `id`, `user_id`, `address tyap_address`, `label ≤ 40`, `status address_status`, `created_at`, `verified_at`, `verified_by_tx_id → chain_tx`, `revoked_at` | `UNIQUE (user_id, address)`; `VERIFIED` ⇔ verification fields; `REVOKED` ⇔ `revoked_at`; an address is `VERIFIED` for at most one user (partial unique) | — |
+| `deposit` | S | `id`, `tx_id → chain_tx` (`UNIQUE`), `purpose ∈ {MEMBER, GRANT_BUDGET, OPERATOR_FEES, OPERATOR_EQUITY}`, `status deposit_status`, `user_id`, `deposit_code_id`, `attributed_by_user_id`, `created_at`, `updated_at` | amount is read from `chain_tx` (never copied); insert only for an inbound transfer from outside R; transitions DEP (`SEEN → CREDITED/SUSPENSE`, `SUSPENSE → CREDITED/RETURNED`); final states immutable; deferred: status ⇔ postings | `(user_id)` partial |
+| `withdrawal` | S | `id`, `user_id`, `address_id`, `address`, `gross`, `fee_reserved`, `net ≥ 1`, `status withdrawal_status`, `requested_at`, `cooling_off_until`, `approved_at`, `sent_at`, `final_at`, `rejected_at`, `reject_reason` | `gross = net + fee_reserved`; FK `(address_id, user_id, address)` → the member's own address; transitions of state machines §11.2 (no cancel after `APPROVED`); amounts immutable; deferred: pending account = gross while open, 0 when terminal, `FINAL`/`REJECTED` ⇔ terminal posting | `(user_id, requested_at)`; open withdrawals |
+| `grant_policy` | F | `version`, `grant_amount` (default 100 YAP), `per_inviter_cap`, `daily_cap`, `paused`, `created_by_user_id`, `created_at` | PK `version` | — |
+| `welcome_grant` | S | `id`, `user_id` (`UNIQUE`), `invitation_id` (no FK: invitations are retention-deleted), `inviter_user_id`, `policy_version`, `amount`, `status grant_status`, `refusal_reason`, `t`, `credited_at` | one row per user; only `REFUSED → CREDITED` (budget refilled); deferred: `CREDITED` ⇔ `GRANT` posting | `(inviter_user_id)`, `(credited_at)` partial (caps) |
+| `chain_obligation` | F | `id`, `key` (`obligation:{kind}:{ref}`, `UNIQUE`), `kind ∈ {WITHDRAWAL, DEPOSIT_RETURN, ANCHOR, RESERVE_TRANSFER}`, `sender → reserve_address`, `op ∈ {TRANSFER, BURN}`, `recipient`, `amount`, `max_fee`, `memo ≤ 128 bytes` (random reference, no PD), `withdrawal_id`/`deposit_id`/`anchor_id` (each `UNIQUE`), `transfer_purpose ∈ {SWEEP_TO_COLD, TOP_UP_HOT, TOP_UP_ANCHOR, KEY_MIGRATION}` (reserve transfers), `signed_offline` (cold sender), `created_by_user_id`, `created_at` | one obligation per withdrawal, return and anchor; insert trigger: matches the approved withdrawal (net, address, `max_fee = fee_reserved`) or the suspense deposit (`amount + max_fee` = received); only `RESERVE_TRANSFER` pays a reserve address, with sender/recipient roles that fit its purpose; a cold sender is always signed offline (imported bytes) | — |
+| `log_anchor` | F | `id`, `period` (`UNIQUE`), `root`, `heads jsonb`, `memo`, `created_at` | the obligation names it | — |
+| `reserve_report` | F | `id`, `period` (`UNIQUE`), `reconciliation_id → invariant_check_run`, `cut_height`, `body` (JCS), `liabilities_root`, `key_id`, `signature`, `created_at` | — | — |
+| `reserve_report_line` | F | `report_id`, `user_id`, `available`, `locked`, `pending_withdrawal`, `leaf_hash` | PK `(report_id, user_id)` | — |
+
+### 4.6b chain (yapbet_gateway; network identity by the owner)
+
+| Table | Cl. | Columns | Keys and constraints | Indexes |
+|---|---|---|---|---|
+| `chain_network` | S (singleton) | `chain_id`, `genesis_hash`, `protocol_version`, `address_hrp = 'tyap'`, `min_fee`, `account_creation_fee`, `max_memo_bytes`, `max_tx_ttl_ms`, `second_node_threshold`, `cursor_height`, `cursor_block_hash`, `cursor_updated_at` | `id = 1`; network identity immutable; cursor monotonic; the gateway may update only the cursor columns | — |
+| `reserve_address` | S | `address`, `role ∈ {HOT, COLD, ANCHOR}`, `nonce_baseline`, `next_nonce`, `balance_cap`, `active_from`, `retired_at` | one active address per role; `next_nonce` monotonic (the gateway's nonce allocator, locked `FOR UPDATE`) | — |
+| `chain_tx` | F (+ set-once `second_node_confirmed_at`) | `tx_id` (PK), `height`, `tx_index`, `block_time_ms`, `op`, `sender`, `recipient`, `amount ≥ 1`, `fee`, `nonce`, `memo ≤ 128 bytes`, `observed_at`, `second_node_confirmed_at` | **executed (code 0) transactions in final blocks that touch R**; `UNIQUE (sender, nonce)`, `UNIQUE (height, tx_index)`; insert trigger: sender or recipient ∈ R | `(height)` |
+| `chain_intent` | S | `id`, `obligation_id` (`UNIQUE`), `sender`, `nonce`, `status intent_status`, `final_tx_id → chain_tx` (`UNIQUE`), `halted_reason`, `created_at`, `updated_at` | **`UNIQUE (sender, nonce)`**; FK `(obligation_id, sender)` → the obligation's sender; obligation, sender, nonce bound once; transitions of state machines §11.3 (+ `SIGNED → FINAL`, any non-terminal → `HALTED`); `NOT_EXECUTED` needs a proof on every attempt; `FINAL` needs an own attempt with that `tx_id` at `(sender, nonce)` | open intents per sender |
+| `chain_intent_attempt` | F (+ set-once proof) | `id`, `intent_id`, `attempt_no`, `tx_id` (`UNIQUE`), `signed_bytes` (persisted before broadcast; **not readable by `yapbet_app`/`yapbet_readonly`**), `chain_id`, `fee`, `expires_at_ms`, `signed_at`, `proof_height`, `proof_block_time_ms`, `proof_nonce`, `proven_at` | `UNIQUE (intent_id, attempt_no)`; insert only when the intent is `PLANNED`/`NOT_EXECUTED` and every earlier attempt is proven; `fee ≤ obligation.max_fee`; `chain_id` = the network; proof: block time > `expires_at_ms`, `proof_nonce ≤ intent.nonce`, recorded once | — |
+
+Broadcast outcomes (accepted, "already known", timeouts) are operational telemetry (logs and metrics), not rows: the
+only durable facts the protocol needs are the bound nonce, the exact signed bytes, the executed transaction and the
+non-execution proof.
 
 ### 4.7 reputation, evidence log, moderation, audit, notifications, platform, privacy
 
 | Table | Cl. | Columns | Keys and constraints | Indexes |
 |---|---|---|---|---|
-| `forecast_score` | F | [reputation §8.1](reputation.md#81-forecast_score-rows): `market_id`, `community_id`, `user_id`, `settlement_id`, `forecast_revision_id`, `probability`, `outcome_yes`, `brier_e4`, `names_hidden`, `settled_at`, `season` | PK `(market_id, user_id)`; `UNIQUE forecast_revision_id`; `brier_e4 = (p − 100·o)²`; `season = YYYY-Qn` of `settled_at` (UTC) | `(community_id, season, user_id)` |
+| `forecast_score` | F | [reputation §8.1](reputation.md#81-forecast_score-rows): `market_id`, `community_id`, `user_id`, `settlement_id`, `forecast_revision_id`, `probability`, `outcome_yes`, `brier_e4`, `names_hidden`, `settled_at`, `season`, `stake_free` | PK `(market_id, user_id)`; `UNIQUE forecast_revision_id`; `brier_e4 = (p − 100·o)²`; `season = YYYY-Qn` of `settled_at` (UTC); trigger REP-I7: `stake_free` ⇔ no prediction of the member with `t <` cutoff (event time, else close) | `(community_id, season, user_id)` |
 | `signing_key` | S | the signing-key record of [canonical formats §3.4](canonical-formats.md#34-signing-keys-and-key-ids): `key_id` (64 hex), `purpose = LOG_SIGNING`, `algorithm = ED25519`, `public_key` (32 bytes), `activated_at`, `retired_at`, `compromised_since`, `introduced_by`; `created_at` | PK `key_id`; `UNIQUE public_key` (public keys only; private keys are files, SEC-K1); the published key set (§3.7) is built from these rows | — |
 | `log_head` | S | `community_id`, `next_idx`, `head_hash`, `last_logged_at`, `updated_at` | PK `community_id`; `next_idx = 0 ⇔ head_hash IS NULL ⇔ last_logged_at IS NULL`; the next entry's `logged_at = greatest(clock_timestamp(), last_logged_at)` | — |
 | `log_entry` | F | `community_id`, `idx`, `prev_idx` (generated), `entry_type` (one of the entry types of [canonical formats §6.3](canonical-formats.md#63-entry-types-and-payloads)), `source_id` (UUID of the fact the entry records; for `KEY_ROTATED` and `OPERATOR_NOTICE` a UUID generated for the event), `prev_hash`, `payload bytea` (the JCS bytes of the payload object; `payload_hash` = tagged hash of these bytes), `entry_hash`, `logged_at` (header `logged_at`, non-decreasing along the log) | PK `(community_id, idx)`; `UNIQUE (community_id, idx, entry_hash)`; `UNIQUE (community_id, entry_type, source_id)` (= state machines §9.2 `source_type`); **FK `(community_id, prev_idx, prev_hash) → (community_id, idx, entry_hash)`**: gap-free and hash-linked by the database | — |
@@ -187,9 +229,9 @@ Void transitions without a decision (M16, H15) write no verdict; the settlement 
 | `notification` | E | `id`, `user_id`, `community_id`, `kind`, `payload`, `dedupe_key`, `created_at`, `read_at` | `UNIQUE dedupe_key` | `(user_id, created_at DESC)` |
 | `idempotency_record` | E | §9 | PK `(user_id, key)` | `(expires_at)` |
 | `job_item_failure` | E | `item_type`, `item_id`, `attempts`, `first_failed_at`, `last_failed_at`, `last_error`, `next_attempt_at`, `quarantined_at` | PK `(item_type, item_id)` | — |
-| `system_flag` | S | `name ∈ {settlement_frozen}`, `active`, `reason`, `set_at`, `set_by` | PK `name` | — |
+| `system_flag` | S | `name ∈ {settlement_frozen, withdrawals_frozen}`, `active`, `reason`, `set_at`, `set_by` | PK `name`; trigger: `yapbet_gateway` may raise, never lift | — |
 | `worker_heartbeat` | S | `worker_id`, `started_at`, `beat_at` | PK `worker_id` | — |
-| `invariant_check_run` | F | `id`, `started_at`, `finished_at`, `ok`, `failures jsonb` | — | — |
+| `invariant_check_run` | F | `id`, `kind ∈ {INVARIANT, RESERVE}`, `started_at`, `finished_at`, `ok` (`NULL` = inconclusive reserve run), `failures jsonb`, `cut_height`, `chain_balance`, `mirror_balance` | reserve fields only and always for a conclusive `RESERVE` run; trigger: the gateway writes `RESERVE` runs, the app `INVARIANT` runs | — |
 | `data_export` | E, PD | `id`, `user_id`, `community_id`, `status`, `requested_at`, `ready_at`, `expires_at`, `blob_key`, `bundle_sha256` | `READY ⇔ blob_key and ready_at` | — |
 | `deletion_request` | S | `user_id`, `requested_at`, `effective_at ≥ requested_at + 7 d`, `cancelled_at`, `executed_at` | PK `user_id`; not both cancelled and executed | — |
 | `deletion_journal` | E | `id`, `kind`, `subject_id`, `executed_at` | — | `(executed_at)` |
@@ -203,6 +245,7 @@ Void transitions without a decision (M16, H15) write no verdict; the settlement 
 |---|---|---|---|
 | `yapbet_owner` | no (migrations `SET ROLE` to it) | `migrate` one-shot during deployment (SEC-DB1) | owns schema and all objects; DDL |
 | `yapbet_app` | via a login role that is a member | `api`, `worker` | `SELECT` everywhere; class grants below; `EXECUTE ledger_lock_accounts`, `yb_now`; no DDL, no `TRUNCATE` |
+| `yapbet_gateway` | via a login role used only by the chain gateway process (own OS user, own credentials) | `chain_watcher`, `gateway_outbox`, `reserve_reconcile` | `SELECT` on the chain, wallet and ledger tables it needs (no identity, community or content tables); `INSERT` on `chain_tx`, `chain_intent`, `chain_intent_attempt`, `invariant_check_run` (`RESERVE`); column `UPDATE` on intent status, attempt proofs, `chain_tx.second_node_confirmed_at`, the cursor, `reserve_address.next_nonce`; raise `system_flag`. **No** ledger, wallet or obligation writes |
 | `yapbet_maintenance` | via a login role | `retention` and account-deletion steps of the worker (separate connection pool), restore tooling | `SELECT`; `UPDATE` on personal-data columns only (column grants); `DELETE` on retention tables; no ledger writes |
 | `yapbet_readonly` | via a login role | support queries, exports of the restore drill | `SELECT` |
 | backup, exporter | created by operations ([deployment and operations](deployment-and-operations.md)) | pgBackRest, `pg_monitor` | outside this DDL |
@@ -213,9 +256,10 @@ Void transitions without a decision (M16, H15) write no verdict; the settlement 
 
 | Class | Tables | Grant |
 |---|---|---|
-| Fact / insert-only | `community_policy`, `invitation_use`, `membership_cmid`, `market_rules`, `market_position`, `prediction`, `forecast_revision`, `challenge_cancel_consent`, `resolution`, `dispute_claim`, `dispute_reviewer_claim`, `challenge_decider_nomination`, `dispute_vote`, `dispute_verdict`, `evidence_item`, `correction`, `entry`, `settlement`, `settlement_line`, `forecast_score`, `log_entry`, `private_leaf`, `signed_head`, `receipt`, `moderation_action`, `hidden_content`, `audit_event`, `audit_checkpoint`, `invariant_check_run`, `csp_report`, `deletion_journal` | `INSERT` |
+| Fact / insert-only | `community_policy`, `invitation_use`, `membership_cmid`, `market_rules`, `market_position`, `prediction`, `forecast_revision`, `challenge_cancel_consent`, `resolution`, `dispute_claim`, `dispute_reviewer_claim`, `challenge_decider_nomination`, `dispute_vote`, `dispute_verdict`, `evidence_item`, `correction`, `entry`, `settlement`, `settlement_line`, `forecast_score`, `log_entry`, `private_leaf`, `signed_head`, `receipt`, `moderation_action`, `hidden_content`, `audit_event`, `audit_checkpoint`, `invariant_check_run` (`INVARIANT`), `csp_report`, `deletion_journal`, `chain_obligation`, `grant_policy`, `log_anchor`, `reserve_report`, `reserve_report_line` | `INSERT` |
 | Fact, column-restricted | `posting` (all columns except `created_txid`), `ledger_account` (all except `balance`) | `INSERT (columns)`; **no `UPDATE`** on `ledger_account` at all |
-| State | `app_user`, `staff_grant`, `community`, `membership`, `invitation`, `market`, `challenge`, `dispute`, `market_comment`, `log_head`, `report`, `review_request`, `outbox_message`, `notification`, `job_item_failure`, `system_flag`, `data_export`, `deletion_request`, `passkey_credential`, `user_session`, `login_request`, `webauthn_challenge`, `rate_counter`, `ip_hash_key`, `worker_heartbeat`, `community_closure_record`, `market_published_aggregate` | `INSERT, UPDATE` |
+| State | `app_user`, `staff_grant`, `community`, `membership`, `invitation`, `market`, `challenge`, `dispute`, `market_comment`, `log_head`, `report`, `review_request`, `outbox_message`, `notification`, `job_item_failure`, `system_flag`, `data_export`, `deletion_request`, `passkey_credential`, `user_session`, `login_request`, `webauthn_challenge`, `rate_counter`, `ip_hash_key`, `worker_heartbeat`, `community_closure_record`, `market_published_aggregate`, `deposit_code`, `withdrawal_address`, `deposit`, `withdrawal`, `welcome_grant` | `INSERT, UPDATE` |
+| Chain (gateway-owned) | `chain_tx`, `chain_intent`, `chain_intent_attempt`; `chain_network`, `reserve_address` (owner) | `SELECT` only, and on `chain_intent_attempt` every column **except `signed_bytes`** |
 | Ephemeral | `idempotency_record`, `job_item_failure`, `market_published_aggregate`, `challenge_block`, `webauthn_challenge`, `passkey_credential` | `+ DELETE` |
 
 Locking a row with `SELECT … FOR UPDATE/SHARE` requires `UPDATE` privilege. `yapbet_app` has none on
@@ -223,20 +267,31 @@ Locking a row with `SELECT … FOR UPDATE/SHARE` requires `UPDATE` privilege. `y
 locks the given accounts `ORDER BY id` — the lock order of state machines §8.1 step 4 is therefore implemented in one
 place.
 
+**Decision: the application cannot read signed transaction bytes.** It never needs them (the gateway alone
+broadcasts), and keeping them out of the internet-facing process's reach removes one way to replay a not-yet-final
+attempt outside the gateway's queue discipline. Reading them would not let the application create a payment —
+identical bytes are idempotent and an expired window never reopens — so this is defence in depth, not the
+exactly-once guarantee itself. `yapbet_readonly` and `yapbet_maintenance` are excluded the same way.
+
 ### 5.3 Triggers
 
 | Trigger | Tables | Guarantees |
 |---|---|---|
-| `forbid_fact_mutation` (row, `BEFORE UPDATE OR DELETE`; statement, `BEFORE TRUNCATE`) | every fact table | no role, including the owner and superusers acting through SQL, can update, delete or truncate facts. Exceptions: `yapbet_maintenance` may set personal-data columns to `NULL` and set `erased_at` (and nothing else, checked column by column); `DELETE` by `yapbet_maintenance` on tables created with the `retention` argument (`audit_event`, `invitation_use`); `DELETE` by the owner when `SET yapbet.purge_community = '<community id>'` matches the row (end-of-retention purge, PRV-CC3) |
+| `forbid_fact_mutation` (row, `BEFORE UPDATE OR DELETE`; statement, `BEFORE TRUNCATE`) | every fact table | no role, including the owner and superusers acting through SQL, can update, delete or truncate facts. Exceptions: `yapbet_maintenance` may set personal-data columns to `NULL` and set `erased_at` (and nothing else, checked column by column); `DELETE` by `yapbet_maintenance` on tables created with the `retention` argument (`audit_event`, `invitation_use`); `DELETE` by the owner when `SET yapbet.purge_community = '<community id>'` matches the row (end-of-retention purge, PRV-CC3). Tables created with the `ledger` argument (`posting`, `entry`, `correction`, `chain_obligation`, `grant_policy`, `log_anchor`, `reserve_report`, `reserve_report_line`, and `DELETE` on `deposit`, `withdrawal`, `welcome_grant`, `withdrawal_address`, `deposit_code`, `reserve_address`, `chain_network`) are never updated or deleted — **not even by a community purge** (§11) |
 | `forbid_column_change` | `community`, `membership`, `market`, `challenge`, `dispute` | identity and rule columns never change |
 | `market_transition`, `challenge_transition`, `dispute_transition` | state tables | only transitions of the state machines; terminal states final; `last_seq`, `last_event_at` monotonic; challenge `F`, `A` set once |
 | `market_terminal_check`, `challenge_terminal_check` (deferred) | `market`, `challenge` | at commit: terminal ⇒ escrow = 0; `SETTLED` ⇔ settlement row |
-| `posting_balanced` (deferred) | `posting` | at commit: Σ = 0, ≥ 2 entries, shape per kind, accounts belong to the posting's item/member (ACC-1…3) |
+| `posting_balanced` (deferred) | `posting` | at commit: Σ = 0, ≥ 2 entries, shape per kind, accounts belong to the posting's item/member/withdrawal, and amounts equal the facts (executed transaction, deposit, withdrawal, obligation + `FINAL` intent, grant, correction) — [accounting §4.1](accounting-invariants.md#41-rules-for-every-posting) |
+| `deposit_status_check`, `withdrawal_status_check`, `welcome_grant_status_check` (deferred) | wallet tables | at commit, on the row as it is then: status ⇔ ledger postings; open withdrawal ⇒ pending = gross |
+| `deposit_guard`, `withdrawal_transition`, `welcome_grant_guard`, `chain_obligation_guard` | wallet tables | inbound-only deposits, transitions of state machines §11, obligations that match their withdrawal/deposit and roles |
+| `chain_tx_guard`, `chain_intent_guard`, `chain_attempt_guard`, `chain_network_cursor`, `reserve_address_nonce` | chain tables | observations touch R and are immutable; nonce bound once; same-nonce re-signing only after proofs; final tx is an own attempt; cursor and nonce allocator monotonic |
+| `system_flag_guard`, `invariant_check_run_writer` | platform | the gateway may raise but not lift a freeze; each role writes only its kind of run |
+| `forecast_revision_stake_free`, `forecast_score_stake_free` | reputation | stake-free revisions only without a position; REP-I7 |
 | `entry_same_tx` | `entry` | entries only in the posting's own transaction |
 | `entry_apply` (`SECURITY DEFINER`) | `entry` | applies the amount to `ledger_account.balance`; the balance `CHECK` rejects negatives immediately (ACC-4) |
-| `entry_escrow_terminal` (deferred) | `entry` | at commit: no points remain in the escrow of a terminal item |
-| `ledger_account_guard` | `ledger_account` | starts at 0; only `balance` changes and only from `entry_apply`; never deleted except purge |
-| `policy_allowance_fixed`, `membership_not_staff` | `community_policy`, `membership` | allowance fixed after v1; staff cannot be members |
+| `entry_escrow_terminal` (deferred) | `entry` | at commit: no YAP remains in the escrow of a terminal item or the pending account of a terminal withdrawal |
+| `ledger_account_guard` | `ledger_account` | starts at 0; only `balance` changes and only from `entry_apply`; never deleted |
+| `membership_not_staff` | `membership` | staff cannot be members |
 
 What the triggers do **not** cover: a superuser can disable triggers (`ALTER TABLE … DISABLE TRIGGER`) or edit data
 files; operator database access is outside the application (privacy notice). Tamper evidence for that case comes
@@ -251,8 +306,10 @@ are not taken.
 | Operation | Locks (in order) | Inserts / updates | Ledger | Log |
 |---|---|---|---|---|
 | Sign-up / login / session ops | rate counter; `login_request` row (`UPDATE … WHERE consumed_at IS NULL`) | user, session, audit | — | — |
-| Create community | — (new rows) | community, policy v1, membership (OWNER), cmid, log head, issuance + member accounts | `ALLOWANCE` | `COMMUNITY_CREATED` + join entry |
-| Join by invitation (SEC-I5) | community `FOR UPDATE`; invitation `FOR UPDATE`; accounts | membership (create/reactivate), cmid, `invitation.uses + 1`, invitation_use, member account on first join | `ALLOWANCE` on first join only (key `allowance:{c}:{u}`) | `MEMBER_JOINED` |
+| Sign-up completion | rate counter; `login_request` | user, session, member account (`MEMBER`), deposit code | — | — |
+| Create community | — (new rows) | community, policy v1, membership (OWNER), cmid, log head | — (no YAP moves, REQ-C4) | `COMMUNITY_CREATED` + join entry |
+| Join by invitation (SEC-I5) | community `FOR UPDATE`; invitation `FOR UPDATE` | membership (create/reactivate), cmid, `invitation.uses + 1`, invitation_use | — | `MEMBER_JOINED` |
+| Welcome grant (first join by invitation, state machines §11.4) | `GRANT_BUDGET` + member account (ascending id) — the budget account lock serialises all grants, so per-inviter and daily caps are counted consistently | `welcome_grant` (`CREDITED` or `REFUSED`) | `GRANT` (key `grant:{user_id}`) when credited | — |
 | Policy / role change, leave, remove | community `FOR UPDATE` (If-Match on `community.version`) | new policy row or membership update, `community.version + 1` | — | yes |
 | Create market (M1/M2) | community `FOR SHARE` | market, rules v1, escrow account | — | `MARKET_OPENED` (M1 only) |
 | Consent / decline (M3/M4) | community `FOR SHARE`; market | status | — | `MARKET_OPENED` on consent |
@@ -267,7 +324,16 @@ are not taken.
 | Mutual cancel (H6) | community; challenge; accounts; log head | consent; status when both | `REFUND` when both | `CHALLENGE_CANCELLED` |
 | Challenge settle (H9–H11, H14, H15) | as market settle | settlement, lines, status | `SETTLEMENT`/`REFUND` | yes |
 | Moderation removal | community; item; accounts; log head | moderation action, hidden content, void settlement | `REFUND` | `MODERATION_ACTION`, settled entry |
-| Operator correction | community `FOR SHARE`; issuance + member account; log head | correction | `CORRECTION` | correction entry |
+| Operator correction | community `FOR SHARE` (if it concerns an item); `OPERATOR_EQUITY` + member account; log head | correction | `CORRECTION` | correction entry (item corrections) |
+| Deposit ingestion (worker, per executed inbound `chain_tx` in block order) | deposit row (insert; `UNIQUE (tx_id)` decides between racing workers); accounts | deposit | arrival kind of [accounting §4.4](accounting-invariants.md#44-deposit-attribution); verifies a withdrawal address on the first deposit from it | — |
+| Suspense attribution / return (staff) | deposit `FOR UPDATE`; accounts | deposit status; `chain_obligation` (return) | `DEPOSIT_CREDIT` (attribution) at once; `DEPOSIT_RETURN` at `FINAL` | — |
+| Withdrawal request (step-up) | member account; then the new pending account | withdrawal, pending account | `WITHDRAWAL_REQUEST` | — |
+| Withdrawal approval | withdrawal `FOR UPDATE`; read `withdrawals_frozen` under it | status `APPROVED`, `chain_obligation` | — | — |
+| Withdrawal cancel / staff reject | withdrawal `FOR UPDATE`; accounts | status `REJECTED` (only from `REQUESTED`/`COOLING_OFF`) | `WITHDRAWAL_REJECT` | — |
+| Gateway: bind / sign / broadcast / observe (role `yapbet_gateway`) | `reserve_address` `FOR UPDATE` (nonce allocation); intent row | intent, attempt, proof, `chain_tx`, cursor (in one transaction per block) | — | — |
+| Withdrawal finalisation (worker, after intent `FINAL`) | withdrawal `FOR UPDATE`; accounts | status `SENT → FINAL` | `WITHDRAWAL_FINAL` | — |
+| Anchor (daily) | — | `log_anchor`, `chain_obligation` | `ANCHOR_FEE` at `FINAL` | — |
+| Account deletion with a balance | member + `UNCLAIMED` accounts | — | `UNCLAIMED_SWEEP` ([accounting §10](accounting-invariants.md#10-account-deletion-and-unclaimed-balances)) | — |
 | Community closure | community `FOR UPDATE` | `closed_at`; invitations revoked | — | `COMMUNITY_CLOSED` |
 | Account deletion execution | community `FOR UPDATE` per community the user owns (ownership transfer), then per item as needed | tombstone `app_user`, memberships `LEFT`, deletion journal | — | membership entries |
 
@@ -315,6 +381,20 @@ jobs (`invariant_check` hourly and at start, `signed_heads` daily and after clos
 30 min, `retention` daily, `season_finalise` per [reputation](reputation.md)) under their advisory lock; write
 `worker_heartbeat` every 30 s. Each job item is its own transaction; a job never holds a transaction open across
 items or across network calls.
+
+Chain-facing jobs ([state machines §10](domain-state-machines.md#10-background-jobs)):
+
+| Job | Process / role | Transaction unit | Notes |
+|---|---|---|---|
+| `chain_watcher` | gateway / `yapbet_gateway` | one block: insert every executed transaction touching R (`chain_tx`), set intents `FINAL` whose `tx_id` it contains, advance the cursor | reads only the own full node; a block whose amounts exceed `BIGINT` stops the watcher ([accounting §3.5](accounting-invariants.md#35-units-and-limits-fail-closed)) |
+| `chain_ingest` | worker / `yapbet_app` | one `chain_tx` (block order): deposit row + arrival posting; or a withdrawal/return/anchor/transfer finalisation posting for an intent that became `FINAL` | idempotent by `UNIQUE (tx_id)` and posting keys |
+| `gateway_outbox` | gateway / `yapbet_gateway` | bind nonce (commit) → sign → persist attempt (commit) → broadcast (no transaction) → record status (commit) | never holds a transaction across a network call; reads `withdrawals_frozen` before signing withdrawals and returns |
+| `reserve_reconcile` | gateway / `yapbet_gateway` | one `REPEATABLE READ` snapshot + one insert ([accounting §9.4](accounting-invariants.md#94-reconciliation-procedure-reserve_reconcile-gateway-every-10-min-and-after-each-chain-facing-step)) | raises freezes on mismatch |
+| `anchor`, `reserve_report` | worker / `yapbet_app` | one period | create the obligation / the signed report and its lines |
+
+The state machines list `chain_watcher` as "credit deposits"; with the role split the gateway records the
+observation and the application's `chain_ingest` writes the posting a few seconds later (reconciliation treats the
+gap as an incomplete cut, never as a mismatch).
 
 ### 8.2 `advance_due`
 
@@ -413,7 +493,7 @@ constraints, independent of client keys.
 | Topic | Rule |
 |---|---|
 | Tool | **Alembic** (pinned), with **hand-written SQL** migrations: each revision executes a `.sql` file (or inline SQL) via `op.execute`; no autogenerated DDL. SQLAlchemy models are not the source of the schema. Autogenerate may be run in CI only as a drift check |
-| Baseline | revision `0001` = the schema part of [`ddl.sql`](schema/ddl.sql) (sections 1–16); cluster roles are created once by the deployment bootstrap, not by migrations |
+| Baseline | revision `0001` = the schema part of [`ddl.sql`](schema/ddl.sql) (sections 1–19); singleton ledger accounts and the `chain_network`/`reserve_address` rows are created by the deployment bootstrap as owner; cluster roles are created once by the deployment bootstrap, not by migrations |
 | Immutability | an applied migration is never edited; CI fails if a revision file that exists on `main` changes (`git diff --exit-code` against the merge base for `migrations/versions/`); fixes are new revisions |
 | Expand/contract | a release only adds: tables, nullable columns or columns with defaults, new constraints as `NOT VALID` then `VALIDATE CONSTRAINT`, domain values by adding a new constraint before dropping the old; removals and renames happen in a later release when no running version uses the old shape ([operations](deployment-and-operations.md)) |
 | Transactions | migrations run in one transaction where PostgreSQL allows; `CREATE INDEX CONCURRENTLY` runs in its own non-transactional revision; `SET lock_timeout = '5s'` at the top of every revision so a migration never queues behind live traffic indefinitely |
@@ -441,7 +521,9 @@ a `deletion_journal` row in the same transaction so erasures can be re-applied a
 | `membership` (row) | 9 | kept, `status = LEFT` (tombstone link) | deletion |
 | `invitation`, `invitation_use` | 10 | delete | 90 days after expiry/revocation |
 | `market_rules`, `challenge.claim` etc. | 11 | kept; author shown as "Deleted member" | community deletion |
-| `prediction`, `forecast_revision`, `settlement_line`, `posting` | 12, 13 | kept, linked to the tombstone | community deletion (purge) |
+| `prediction`, `forecast_revision`, `settlement_line` | 12, 13 | kept, linked to the tombstone | community deletion (purge) — except rows referenced by the ledger (below) |
+| `posting`, `entry`, `ledger_account`, `correction`, `deposit`, `withdrawal`, `welcome_grant`, `chain_*`, `withdrawal_address.address` | 13 | **kept**: the financial record of global balances and of the reserve reconciliation; they hold ids, amounts and public chain data only. A community purge therefore tombstones (erases text of) the markets, challenges and predictions that postings reference instead of deleting those rows. How long financial records are retained is an open legal question (privacy row 13) | never deleted by the database; a future retention rule needs an owner/legal decision and a migration |
+| `withdrawal_address.label` | — | `NULL` | account deletion |
 | `market_comment.body` | 14 | `NULL`, `deleted_at` | author deletes; optionally at account deletion (PRV-DL6) |
 | `dispute_claim.reason`, `dispute_verdict.reason`, `evidence_item.url`/`note` | 15 | kept for the life of the community record; `NULL` + `erased_at` only by moderation or a legal request | community deletion |
 | `evidence_item.blob_key` (and the file) | 16 | `NULL`, `erased_at`; file unlinked | 180 days after settlement; 30 days after moderation |
@@ -454,7 +536,7 @@ a `deletion_journal` row in the same transaction so erasures can be re-applied a
 | `challenge_block` | 25 | delete | lifted, or deletion of either user |
 | `csp_report` | 26 | delete | 14 days |
 | `deletion_journal` | 28 | delete | 60 days |
-| whole community | 9–21 | owner purge with `yapbet.purge_community` | end of read-only retention (PRV-CC3); `community_closure_record` remains |
+| whole community | 9–21 | owner purge with `yapbet.purge_community` (ledger-referenced rows tombstoned, see above) | end of read-only retention (PRV-CC3); `community_closure_record` remains |
 
 Log payloads, receipts and commitments contain ids, `cmid`s, hashes and amounts only; commitments to personal text
 are salted ([canonical formats](canonical-formats.md)), so erasing the text leaves nothing recoverable in the log.
@@ -487,3 +569,67 @@ Not guaranteed: database administrators can join these tables; the operator alwa
 | Settlement module | in `ledger` | in `resolution` | the settlement posting and row are one unit |
 | Worker batch locking | unlocked candidate query + per-item `SKIP LOCKED` after the community lock | batch `FOR UPDATE SKIP LOCKED` | keeps §8.1 lock order |
 | Correction approver | optional second operator | mandatory two-person rule | alpha may have one operator; owner decision ([decisions](decisions.md)) |
+| Ledger scope | one global ledger, asset `YAP`, one member account per user | per-community ledgers (M0.5) | one balance backs all communities (no cross-community double spending, REQ-C4); attribution through the escrow's item |
+| Chain writer | separate role `yapbet_gateway`; postings must match its facts | one role for app and gateway | a compromised API cannot fabricate deposits or mark payouts final; a compromised gateway cannot move balances |
+| Amount stored on `deposit` | none — read from `chain_tx` | copy the amount | one source of truth; the posting trigger compares against it |
+| Reconciliation cut | ledger side computed per chain height (`chain_tx.height ≤ H`) | pause the watcher while reconciling | no lock dance; an incomplete cut is detected and reported inconclusive |
+| Withdrawal fee | reserve the worst case at request, post the executed fee, return the difference | re-price at signing | the member never pays more than the preview; no second confirmation needed |
+
+## 14. Table classes and scope review
+
+### 14.1 P0 / P1 / P2
+
+**P0** = needed for the first end-to-end testnet slice (invite → sign-up → grant or deposit → prediction →
+uncontested resolution → settlement → withdrawal through the gateway, with reconciliation, receipts and the signed
+log). **P1** = needed for the closed alpha (disputes, challenges, names-hidden, moderation, privacy rights, audit,
+anchors, reserve reports, staff UI). **P2** = later (operations after months of running, nice-to-have). All 78
+tables exist in the baseline DDL; the class orders implementation and acceptance, not the schema.
+
+| Module | P0 (45) | P1 (30) | P2 (3) |
+|---|---|---|---|
+| identity | `app_user`, `login_request`, `user_session`, `rate_counter` | `staff_grant`, `passkey_credential`, `webauthn_challenge`, `challenge_block`, `ip_hash_key` | — |
+| communities | `community`, `community_policy`, `membership`, `membership_cmid`, `invitation`, `invitation_use` | — | — |
+| markets | `market`, `market_rules`, `market_position`, `prediction`, `forecast_revision` | `market_comment`, `market_published_aggregate` | — |
+| challenges | — | `challenge`, `challenge_cancel_consent` | — |
+| resolution | `resolution`, `evidence_item` | `dispute`, `dispute_claim`, `dispute_reviewer_claim`, `challenge_decider_nomination`, `dispute_vote`, `dispute_verdict` | — |
+| ledger | `ledger_account`, `posting`, `entry`, `settlement`, `settlement_line` | `correction` | — |
+| wallet | `deposit_code`, `withdrawal_address`, `deposit`, `withdrawal`, `grant_policy`, `welcome_grant`, `chain_obligation` | `log_anchor`, `reserve_report`, `reserve_report_line` | — |
+| chain | `chain_network`, `reserve_address`, `chain_tx`, `chain_intent`, `chain_intent_attempt` | — | — |
+| reputation | — | `forecast_score` | — |
+| evidence log | `signing_key`, `log_head`, `log_entry`, `signed_head`, `receipt` | `private_leaf` | — |
+| moderation, audit | — | `report`, `moderation_action`, `hidden_content`, `review_request`, `audit_event` | `audit_checkpoint`, `csp_report` |
+| notifications | `outbox_message` (login email) | `notification` | — |
+| platform | `idempotency_record`, `job_item_failure`, `system_flag`, `worker_heartbeat`, `invariant_check_run` | — | — |
+| privacy | — | `data_export`, `deletion_request`, `deletion_journal` | `community_closure_record` |
+
+Notes: corrections, suspense attribution and staff review in the P0 slice are done with `yapbet-admin` on the
+server (no staff UI, no staff passkeys yet); P1 adds the staff surface and therefore `staff_grant` with passkeys.
+`audit_checkpoint` is needed only when the audit prefix is first pruned (12 months), `community_closure_record` only
+at the end of a closed community's retention, `csp_report` could move to structured logs (§14.2).
+
+### 14.2 Can the scope shrink?
+
+M0.5 had 63 tables; M0.5.1 adds 15 (`chain_network`, `reserve_address`, `chain_tx`, `deposit_code`,
+`withdrawal_address`, `deposit`, `withdrawal`, `grant_policy`, `welcome_grant`, `log_anchor`, `chain_obligation`,
+`chain_intent`, `chain_intent_attempt`, `reserve_report`, `reserve_report_line`) and removes none: 78. Three tables
+the M0.5.1 plan listed separately were merged because the merge loses no constraint:
+
+| Merge (done) | Why it is safe |
+|---|---|
+| chain cursor → columns of `chain_network` | a singleton next to a singleton; column grants give the gateway the cursor only; the identity columns stay immutable by trigger |
+| reconciliation runs → `invariant_check_run` with `kind = RESERVE` | same shape (start, end, ok, failures) plus three nullable columns bound by `CHECK`s; a trigger keeps each role to its own kind |
+| intent observations → set-once proof columns on `chain_intent_attempt` | the protocol needs exactly one durable observation per attempt (the non-execution proof); broadcast outcomes are telemetry. The proof can be written once, only by the gateway, and must satisfy `block time > expiry` and `nonce ≤ n` |
+
+| Merge considered and rejected | Why not |
+|---|---|
+| `deposit` + `withdrawal` into one "chain movement" table | different state machines, owners, guards and keys; a union table would need nullable columns and weaker `CHECK`s |
+| `welcome_grant` into `posting` | refused grants have no posting but must be recorded (one row per user, caps, the `REFUSED → CREDITED` retry) |
+| `chain_obligation` into `chain_intent` | the obligation is the application's immutable request; the intent is the gateway's mutable state; one table would need shared write rights, which the role split exists to prevent |
+| `reserve_report_line` into a JSON column of `reserve_report` | per-member inclusion proofs and erasure need addressable rows |
+| `deposit_code` into `app_user` | codes rotate and revoked codes stay valid for 30 days (DEP-5): history is needed |
+
+Merges that look safe but touch documents owned elsewhere (proposed, not done): `dispute_reviewer_claim` +
+`challenge_decider_nomination` into one `dispute_decider_event` with a per-kind `CHECK` (−1 table); `csp_report` to
+structured logs with the same 14-day retention (−1 table; privacy row 26 must change). Neither changes correctness
+or security; both are cosmetic for the alpha, so the recommendation is to keep 78.
+

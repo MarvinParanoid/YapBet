@@ -1,0 +1,4493 @@
+{
+ "schema": "yapbet.vectors.economics.ledger-flows/1",
+ "unit": "yip (1 YAP = 1 000 000 yip)",
+ "chain": {
+  "network": "yapchain-testnet-2",
+  "min_fee": 1000,
+  "account_creation_fee": 1000000
+ },
+ "generator": "docs/spec/tools/gen_economic_vectors.py",
+ "cases": [
+  {
+   "id": "LED-01",
+   "title": "Deposit with a valid code credited once; a second observation of the same tx is a no-op",
+   "tags": [
+    "deposit",
+    "duplicate"
+   ],
+   "steps": [
+    {
+     "title": "start: empty ledger, empty reserve",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {},
+     "reserve_after": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "final block, code 0, memo = Alice's deposit code: DEPOSIT_CREDIT",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 25000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -25000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 25000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "deposit": "CREDITED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 25000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "the watcher observes tx-a1 again (second instance, restart): rejected, balance unchanged",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "error": "DUPLICATE_KEY"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 25000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-02",
+   "title": "Deposit without a code goes to suspense, then is attributed once after proof of control",
+   "tags": [
+    "deposit",
+    "suspense"
+   ],
+   "steps": [
+    {
+     "title": "memo carries no valid code: DEPOSIT_SUSPENSE",
+     "chain": [
+      {
+       "tx": "tx-s1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "unknown-wallet",
+       "to": "hot",
+       "amount": 5000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_SUSPENSE",
+       "key": "deposit:tx-s1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -5000000
+        },
+        {
+         "account": "suspense_deposit",
+         "amount": 5000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "deposit": "SUSPENSE"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -5000000,
+      "suspense_deposit": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 5000000,
+       "anchor": 0
+      },
+      "on_chain_total": 5000000,
+      "mirror": 5000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 5000000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "staff attribution after Bob proves control of the sender address",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-s1:attribute",
+       "entries": [
+        {
+         "account": "suspense_deposit",
+         "amount": -5000000
+        },
+        {
+         "account": "member:bob",
+         "amount": 5000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "deposit": "CREDITED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 5000000,
+       "anchor": 0
+      },
+      "on_chain_total": 5000000,
+      "mirror": 5000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 5000000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -5000000,
+      "member:bob": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 5000000,
+       "anchor": 0
+      },
+      "on_chain_total": 5000000,
+      "mirror": 5000000,
+      "liabilities_and_operator_funds": {
+       "members": 5000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "a second attribution is rejected (same key; with another key the suspense balance would go negative)",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-s1:attribute",
+       "error": "DUPLICATE_KEY"
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-s1:attribute-2",
+       "error": "NEGATIVE_BALANCE"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 5000000,
+       "anchor": 0
+      },
+      "on_chain_total": 5000000,
+      "mirror": 5000000,
+      "liabilities_and_operator_funds": {
+       "members": 5000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -5000000,
+      "member:bob": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 5000000,
+       "anchor": 0
+      },
+      "on_chain_total": 5000000,
+      "mirror": 5000000,
+      "liabilities_and_operator_funds": {
+       "members": 5000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-03",
+   "title": "Suspense deposit returned to the sender, fee deducted; dust that cannot pay the fee stays",
+   "tags": [
+    "deposit",
+    "suspense",
+    "return"
+   ],
+   "steps": [
+    {
+     "title": "two deposits without a code: 5 YAP and 1 000 yip",
+     "chain": [
+      {
+       "tx": "tx-s2",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "unknown-wallet",
+       "to": "hot",
+       "amount": 5000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-s3",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "unknown-wallet",
+       "to": "hot",
+       "amount": 1000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_SUSPENSE",
+       "key": "deposit:tx-s2",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -5000000
+        },
+        {
+         "account": "suspense_deposit",
+         "amount": 5000000
+        }
+       ]
+      },
+      {
+       "kind": "DEPOSIT_SUSPENSE",
+       "key": "deposit:tx-s3",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000
+        },
+        {
+         "account": "suspense_deposit",
+         "amount": 1000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "tx-s2": "SUSPENSE",
+      "tx-s3": "SUSPENSE"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -5001000,
+      "suspense_deposit": 5001000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 5001000,
+       "anchor": 0
+      },
+      "on_chain_total": 5001000,
+      "mirror": 5001000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 5001000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "return obligation for tx-s2 (amount 4 999 000, max_fee 1 000); intent signed and broadcast \u2014 no ledger change",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "DEPOSIT_RETURN",
+       "key": "deposit:tx-s3:return",
+       "error": "NET_TOO_SMALL"
+      }
+     ],
+     "state": {
+      "obligation": "obligation:DEPOSIT_RETURN:tx-s2",
+      "intent": "BROADCAST"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 5001000,
+       "anchor": 0
+      },
+      "on_chain_total": 5001000,
+      "mirror": 5001000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 5001000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -5001000,
+      "suspense_deposit": 5001000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 5001000,
+       "anchor": 0
+      },
+      "on_chain_total": 5001000,
+      "mirror": 5001000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 5001000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "return executed: suspense -> chain_reserve (net) + network_fees (fee); 1 000 yip stays in suspense",
+     "chain": [
+      {
+       "tx": "tx-r2",
+       "height": 103,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "unknown-wallet",
+       "amount": 4999000,
+       "fee": 1000
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_RETURN",
+       "key": "deposit:tx-s2:return",
+       "entries": [
+        {
+         "account": "suspense_deposit",
+         "amount": -5000000
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 4999000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "tx-s2": "RETURNED",
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 5001000,
+       "anchor": 0
+      },
+      "on_chain_total": 5001000,
+      "mirror": 5001000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 5001000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -2000,
+      "network_fees": 1000,
+      "suspense_deposit": 1000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 1000,
+       "anchor": 0
+      },
+      "on_chain_total": 1000,
+      "mirror": 1000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 1000,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-04",
+   "title": "Grant budget funded from the faucet; one welcome grant per user; refused when the budget is short",
+   "tags": [
+    "grant",
+    "funding"
+   ],
+   "steps": [
+    {
+     "title": "faucet -> hot with the grant-funding memo: GRANT_BUDGET_FUNDING; fee float: OPERATOR_FUNDING",
+     "chain": [
+      {
+       "tx": "tx-fund-grants",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 150000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-fund-fees",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "GRANT_BUDGET_FUNDING",
+       "key": "deposit:tx-fund-grants",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -150000000
+        },
+        {
+         "account": "operator_equity:grant_budget",
+         "amount": 150000000
+        }
+       ]
+      },
+      {
+       "kind": "OPERATOR_FUNDING",
+       "key": "deposit:tx-fund-fees",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "operator_fees",
+         "amount": 1000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -151000000,
+      "operator_equity:grant_budget": 150000000,
+      "operator_fees": 1000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 151000000,
+       "anchor": 0
+      },
+      "on_chain_total": 151000000,
+      "mirror": 151000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 1000000,
+       "operator_equity": 150000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "a faucet transfer with an unknown memo is not funding: suspense (accounting \u00a74.4)",
+     "chain": [
+      {
+       "tx": "tx-fx",
+       "height": 103,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 3000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_SUSPENSE",
+       "key": "deposit:tx-fx",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -3000000
+        },
+        {
+         "account": "suspense_deposit",
+         "amount": 3000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "tx-fx": "SUSPENSE"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 151000000,
+       "anchor": 0
+      },
+      "on_chain_total": 151000000,
+      "mirror": 151000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 1000000,
+       "operator_equity": 150000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -154000000,
+      "operator_equity:grant_budget": 150000000,
+      "operator_fees": 1000000,
+      "suspense_deposit": 3000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 150000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "Alice completes sign-up by invitation: GRANT of 100 YAP",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "GRANT",
+       "key": "grant:alice",
+       "entries": [
+        {
+         "account": "operator_equity:grant_budget",
+         "amount": -100000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 100000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "grant:alice": "CREDITED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 150000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -154000000,
+      "member:alice": 100000000,
+      "operator_equity:grant_budget": 50000000,
+      "operator_fees": 1000000,
+      "suspense_deposit": 3000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 100000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 50000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "parallel sign-up completion for Alice: rejected",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "GRANT",
+       "key": "grant:alice",
+       "error": "DUPLICATE_KEY"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 100000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 50000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -154000000,
+      "member:alice": 100000000,
+      "operator_equity:grant_budget": 50000000,
+      "operator_fees": 1000000,
+      "suspense_deposit": 3000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 100000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 50000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "Bob: budget 50 YAP < 100 YAP: grant REFUSED (BUDGET_EXHAUSTED), no posting, no overdraft",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "GRANT",
+       "key": "grant:bob",
+       "error": "BUDGET_EXHAUSTED"
+      }
+     ],
+     "state": {
+      "grant:bob": "REFUSED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 100000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 50000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -154000000,
+      "member:alice": 100000000,
+      "operator_equity:grant_budget": 50000000,
+      "operator_fees": 1000000,
+      "suspense_deposit": 3000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 154000000,
+       "anchor": 0
+      },
+      "on_chain_total": 154000000,
+      "mirror": 154000000,
+      "liabilities_and_operator_funds": {
+       "members": 100000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 3000000,
+       "operator_fees": 1000000,
+       "operator_equity": 50000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-05",
+   "title": "Stakes and a WINNER settlement with a 1-yip residual: internal only, the reserve never moves",
+   "tags": [
+    "stake",
+    "settlement",
+    "residual"
+   ],
+   "steps": [
+    {
+     "title": "three members deposit 1 YAP each",
+     "chain": [
+      {
+       "tx": "tx-m1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-m2",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-m3",
+       "height": 103,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-m1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "member:m1",
+         "amount": 1000000
+        }
+       ]
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-m2",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "member:m2",
+         "amount": 1000000
+        }
+       ]
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-m3",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "member:m3",
+         "amount": 1000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "member:m1": 1000000,
+      "member:m2": 1000000,
+      "member:m3": 1000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 3000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "stakes 10 000 YES, 10 000 YES, 10 001 NO (community attribution through market mk)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "STAKE",
+       "key": "stake:p1",
+       "entries": [
+        {
+         "account": "member:m1",
+         "amount": -10000
+        },
+        {
+         "account": "market:mk",
+         "amount": 10000
+        }
+       ]
+      },
+      {
+       "kind": "STAKE",
+       "key": "stake:p2",
+       "entries": [
+        {
+         "account": "member:m2",
+         "amount": -10000
+        },
+        {
+         "account": "market:mk",
+         "amount": 10000
+        }
+       ]
+      },
+      {
+       "kind": "STAKE",
+       "key": "stake:p3",
+       "entries": [
+        {
+         "account": "member:m3",
+         "amount": -10001
+        },
+        {
+         "account": "market:mk",
+         "amount": 10001
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 3000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "market:mk": 30001,
+      "member:m1": 990000,
+      "member:m2": 990000,
+      "member:m3": 989999
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 2969999,
+       "escrow": 30001,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "outcome YES: 30 001 / 2 -> 15 000 each, residual 1 yip to m1 (earliest first seq); escrow 0",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "SETTLEMENT",
+       "key": "settle:mk",
+       "entries": [
+        {
+         "account": "market:mk",
+         "amount": -30001
+        },
+        {
+         "account": "member:m1",
+         "amount": 15001
+        },
+        {
+         "account": "member:m2",
+         "amount": 15000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "settlement": "WINNER",
+      "residual": 1
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 2969999,
+       "escrow": 30001,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "member:m1": 1005001,
+      "member:m2": 1005000,
+      "member:m3": 989999
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 3000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-06",
+   "title": "Withdrawal to an existing address: fee 1 000 yip deducted",
+   "tags": [
+    "withdrawal"
+   ],
+   "steps": [
+    {
+     "title": "Alice deposits 25 YAP",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 25000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -25000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 25000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 25000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "withdrawal w1: request (gross 10000000, fee reserved 1000, net 9999000)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w1:request",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -10000000
+        },
+        {
+         "account": "pending_withdrawal:w1",
+         "amount": 10000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "REQUESTED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w1": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "approved; obligation created; gateway binds (hot, nonce), signs, persists bytes, broadcasts \u2014 no ledger change",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "withdrawal": "SENT",
+      "obligation": "obligation:WITHDRAWAL:w1",
+      "intent": "BROADCAST",
+      "intent_nonce": 0,
+      "fee_signed": 1000
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w1": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "executed in a final block; not yet ingested: the cut is incomplete, reconciliation waits",
+     "chain": [
+      {
+       "tx": "tx-w1",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "user-wallet",
+       "amount": 9999000,
+       "fee": 1000
+      }
+     ],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "BROADCAST"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w1": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 15000000,
+       "anchor": 0
+      },
+      "on_chain_total": 15000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     }
+    },
+    {
+     "title": "intent FINAL; WD-3 posting: pending -> chain_reserve (net) + network_fees (fee signed)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_FINAL",
+       "key": "withdrawal:w1:final",
+       "entries": [
+        {
+         "account": "pending_withdrawal:w1",
+         "amount": -10000000
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 9999000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "FINAL",
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 15000000,
+       "anchor": 0
+      },
+      "on_chain_total": 15000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     },
+     "balances_after": {
+      "chain_reserve": -15001000,
+      "member:alice": 15000000,
+      "network_fees": 1000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 15000000,
+       "anchor": 0
+      },
+      "on_chain_total": 15000000,
+      "mirror": 15000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-07",
+   "title": "Withdrawal to a never-funded address: account-creation surcharge 1 YAP burned",
+   "tags": [
+    "withdrawal",
+    "account_creation"
+   ],
+   "steps": [
+    {
+     "title": "Alice deposits 25 YAP",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 25000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -25000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 25000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 25000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "withdrawal w2: request (gross 5000000, fee reserved 1001000, net 3999000)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w2:request",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -5000000
+        },
+        {
+         "account": "pending_withdrawal:w2",
+         "amount": 5000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "REQUESTED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 20000000,
+      "pending_withdrawal:w2": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "approved; obligation created; gateway binds (hot, nonce), signs, persists bytes, broadcasts \u2014 no ledger change",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "withdrawal": "SENT",
+      "obligation": "obligation:WITHDRAWAL:w2",
+      "intent": "BROADCAST",
+      "intent_nonce": 0,
+      "fee_signed": 1001000
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 20000000,
+      "pending_withdrawal:w2": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "executed in a final block; not yet ingested: the cut is incomplete, reconciliation waits",
+     "chain": [
+      {
+       "tx": "tx-w2",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "user-wallet",
+       "amount": 3999000,
+       "fee": 1001000
+      }
+     ],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "BROADCAST"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 20000000,
+      "pending_withdrawal:w2": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 20000000,
+       "anchor": 0
+      },
+      "on_chain_total": 20000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     }
+    },
+    {
+     "title": "intent FINAL; WD-3 posting: pending -> chain_reserve (net) + network_fees (fee signed)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_FINAL",
+       "key": "withdrawal:w2:final",
+       "entries": [
+        {
+         "account": "pending_withdrawal:w2",
+         "amount": -5000000
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 3999000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1001000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "FINAL",
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 20000000,
+       "anchor": 0
+      },
+      "on_chain_total": 20000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     },
+     "balances_after": {
+      "chain_reserve": -21001000,
+      "member:alice": 20000000,
+      "network_fees": 1001000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 20000000,
+       "anchor": 0
+      },
+      "on_chain_total": 20000000,
+      "mirror": 20000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-08",
+   "title": "Surcharge reserved, but the address was created before signing: member keeps the difference (WD-2)",
+   "tags": [
+    "withdrawal",
+    "account_creation",
+    "fee_change"
+   ],
+   "steps": [
+    {
+     "title": "Alice deposits 25 YAP",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 25000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -25000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 25000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 25000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "withdrawal w3: request (gross 5000000, fee reserved 1001000, net 3999000)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w3:request",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -5000000
+        },
+        {
+         "account": "pending_withdrawal:w3",
+         "amount": 5000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "REQUESTED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 20000000,
+      "pending_withdrawal:w3": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "approved; obligation created; gateway binds (hot, nonce), signs, persists bytes, broadcasts \u2014 no ledger change",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "withdrawal": "SENT",
+      "obligation": "obligation:WITHDRAWAL:w3",
+      "intent": "BROADCAST",
+      "intent_nonce": 0,
+      "fee_signed": 1000
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 20000000,
+      "pending_withdrawal:w3": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "executed in a final block; not yet ingested: the cut is incomplete, reconciliation waits",
+     "chain": [
+      {
+       "tx": "tx-w3",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "user-wallet",
+       "amount": 3999000,
+       "fee": 1000
+      }
+     ],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "BROADCAST"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 20000000,
+      "pending_withdrawal:w3": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 21000000,
+       "anchor": 0
+      },
+      "on_chain_total": 21000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     }
+    },
+    {
+     "title": "intent FINAL; WD-3 posting: pending -> chain_reserve (net) + network_fees (fee signed) + member (unused account-creation surcharge)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_FINAL",
+       "key": "withdrawal:w3:final",
+       "entries": [
+        {
+         "account": "pending_withdrawal:w3",
+         "amount": -5000000
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 3999000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1000
+        },
+        {
+         "account": "member:alice",
+         "amount": 1000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "FINAL",
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 21000000,
+       "anchor": 0
+      },
+      "on_chain_total": 21000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 20000000,
+       "escrow": 0,
+       "pending_withdrawal": 5000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     },
+     "balances_after": {
+      "chain_reserve": -21001000,
+      "member:alice": 21000000,
+      "network_fees": 1000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 21000000,
+       "anchor": 0
+      },
+      "on_chain_total": 21000000,
+      "mirror": 21000000,
+      "liabilities_and_operator_funds": {
+       "members": 21000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-09",
+   "title": "Net amount must be at least 1 yip",
+   "tags": [
+    "withdrawal",
+    "boundary"
+   ],
+   "steps": [
+    {
+     "title": "Alice deposits 10 000 yip",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 10000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -10000
+        },
+        {
+         "account": "member:alice",
+         "amount": 10000
+        }
+       ]
+      }
+     ],
+     "rejected": [
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w4:request",
+       "gross": 1000,
+       "fee_reserved": 1000,
+       "error": "NET_TOO_SMALL"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -10000,
+      "member:alice": 10000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 10000,
+       "anchor": 0
+      },
+      "on_chain_total": 10000,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 10000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "withdrawal w5 (net exactly 1 yip): request (gross 1001, fee reserved 1000, net 1)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w5:request",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -1001
+        },
+        {
+         "account": "pending_withdrawal:w5",
+         "amount": 1001
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "REQUESTED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 10000,
+       "anchor": 0
+      },
+      "on_chain_total": 10000,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 10000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -10000,
+      "member:alice": 8999,
+      "pending_withdrawal:w5": 1001
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 10000,
+       "anchor": 0
+      },
+      "on_chain_total": 10000,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 1001,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "approved; obligation created; gateway binds (hot, nonce), signs, persists bytes, broadcasts \u2014 no ledger change",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "withdrawal": "SENT",
+      "obligation": "obligation:WITHDRAWAL:w5",
+      "intent": "BROADCAST",
+      "intent_nonce": 0,
+      "fee_signed": 1000
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 10000,
+       "anchor": 0
+      },
+      "on_chain_total": 10000,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 1001,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -10000,
+      "member:alice": 8999,
+      "pending_withdrawal:w5": 1001
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 10000,
+       "anchor": 0
+      },
+      "on_chain_total": 10000,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 1001,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "executed in a final block; not yet ingested: the cut is incomplete, reconciliation waits",
+     "chain": [
+      {
+       "tx": "tx-w5",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "user-wallet",
+       "amount": 1,
+       "fee": 1000
+      }
+     ],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "BROADCAST"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 10000,
+       "anchor": 0
+      },
+      "on_chain_total": 10000,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 1001,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -10000,
+      "member:alice": 8999,
+      "pending_withdrawal:w5": 1001
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 8999,
+       "anchor": 0
+      },
+      "on_chain_total": 8999,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 1001,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     }
+    },
+    {
+     "title": "intent FINAL; WD-3 posting: pending -> chain_reserve (net) + network_fees (fee signed)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_FINAL",
+       "key": "withdrawal:w5:final",
+       "entries": [
+        {
+         "account": "pending_withdrawal:w5",
+         "amount": -1001
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 1
+        },
+        {
+         "account": "network_fees",
+         "amount": 1000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "FINAL",
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 8999,
+       "anchor": 0
+      },
+      "on_chain_total": 8999,
+      "mirror": 10000,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 1001,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "INCONCLUSIVE"
+     },
+     "balances_after": {
+      "chain_reserve": -9999,
+      "member:alice": 8999,
+      "network_fees": 1000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 8999,
+       "anchor": 0
+      },
+      "on_chain_total": 8999,
+      "mirror": 8999,
+      "liabilities_and_operator_funds": {
+       "members": 8999,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-10",
+   "title": "Withdrawal cancelled during cooling-off: pending released in full, nothing on chain",
+   "tags": [
+    "withdrawal",
+    "reject"
+   ],
+   "steps": [
+    {
+     "title": "request to an unverified address: COOLING_OFF (24 h)",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 25000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -25000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 25000000
+        }
+       ]
+      },
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w6:request",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -20000000
+        },
+        {
+         "account": "pending_withdrawal:w6",
+         "amount": 20000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "COOLING_OFF"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 5000000,
+      "pending_withdrawal:w6": 20000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 5000000,
+       "escrow": 0,
+       "pending_withdrawal": 20000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "member cancels (WD-4): WITHDRAWAL_REJECT; no obligation ever existed",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_REJECT",
+       "key": "withdrawal:w6:reject",
+       "entries": [
+        {
+         "account": "pending_withdrawal:w6",
+         "amount": -20000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 20000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "REJECTED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 5000000,
+       "escrow": 0,
+       "pending_withdrawal": 20000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 25000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 25000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-11",
+   "title": "Expired attempt proven not executed, re-signed with the same nonce, then final",
+   "tags": [
+    "withdrawal",
+    "not_executed",
+    "same_nonce"
+   ],
+   "steps": [
+    {
+     "title": "request",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 25000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -25000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 25000000
+        }
+       ]
+      },
+      {
+       "kind": "WITHDRAWAL_REQUEST",
+       "key": "withdrawal:w7:request",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -10000000
+        },
+        {
+         "account": "pending_withdrawal:w7",
+         "amount": 10000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "REQUESTED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w7": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "attempt 1 (nonce 0) broadcast; response lost: UNKNOWN",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "UNKNOWN",
+      "attempt": 1,
+      "intent_nonce": 0
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w7": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "final block with T > expires_at_ms and nonce(hot) = 0 <= 0: NOT_EXECUTED (proof recorded)",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "NOT_EXECUTED",
+      "proof": {
+       "block_time_ms_gt_expiry": true,
+       "nonce_sender": 0
+      }
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w7": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "attempt 2: same obligation, SAME nonce 0, fresh window; broadcast",
+     "chain": [],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent": "BROADCAST",
+      "attempt": 2,
+      "intent_nonce": 0
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -25000000,
+      "member:alice": 15000000,
+      "pending_withdrawal:w7": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "attempt 2 executes: FINAL; exactly one payout for the obligation",
+     "chain": [
+      {
+       "tx": "tx-w7-2",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "user-wallet",
+       "amount": 9999000,
+       "fee": 1000
+      }
+     ],
+     "postings": [
+      {
+       "kind": "WITHDRAWAL_FINAL",
+       "key": "withdrawal:w7:final",
+       "entries": [
+        {
+         "account": "pending_withdrawal:w7",
+         "amount": -10000000
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 9999000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawal": "FINAL",
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 25000000,
+       "anchor": 0
+      },
+      "on_chain_total": 25000000,
+      "mirror": 25000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 10000000,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -15001000,
+      "member:alice": 15000000,
+      "network_fees": 1000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 15000000,
+       "anchor": 0
+      },
+      "on_chain_total": 15000000,
+      "mirror": 15000000,
+      "liabilities_and_operator_funds": {
+       "members": 15000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-12",
+   "title": "Correction: credit only, from operator equity; never a member debit, never more than equity",
+   "tags": [
+    "correction"
+   ],
+   "steps": [
+    {
+     "title": "operator equity 10 YAP; Bob 1 YAP",
+     "chain": [
+      {
+       "tx": "tx-fund-equity",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 10000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-b1",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "OPERATOR_FUNDING",
+       "key": "deposit:tx-fund-equity",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -10000000
+        },
+        {
+         "account": "operator_equity",
+         "amount": 10000000
+        }
+       ]
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-b1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "member:bob",
+         "amount": 1000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -11000000,
+      "member:bob": 1000000,
+      "operator_equity": 10000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 11000000,
+       "anchor": 0
+      },
+      "on_chain_total": 11000000,
+      "mirror": 11000000,
+      "liabilities_and_operator_funds": {
+       "members": 1000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 10000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "proven bug underpaid Bob by 250 000 yip: CORRECTION",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "CORRECTION",
+       "key": "correction:c1",
+       "entries": [
+        {
+         "account": "operator_equity",
+         "amount": -250000
+        },
+        {
+         "account": "member:bob",
+         "amount": 250000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "correction": "c1"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 11000000,
+       "anchor": 0
+      },
+      "on_chain_total": 11000000,
+      "mirror": 11000000,
+      "liabilities_and_operator_funds": {
+       "members": 1000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 10000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -11000000,
+      "member:bob": 1250000,
+      "operator_equity": 9750000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 11000000,
+       "anchor": 0
+      },
+      "on_chain_total": 11000000,
+      "mirror": 11000000,
+      "liabilities_and_operator_funds": {
+       "members": 1250000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 9750000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "rejected: a reversal (debits Bob), a correction above equity, a correction drawn on the chain reserve",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "CORRECTION",
+       "key": "correction:c2",
+       "error": "SHAPE"
+      },
+      {
+       "kind": "CORRECTION",
+       "key": "correction:c3",
+       "error": "NEGATIVE_BALANCE"
+      },
+      {
+       "kind": "CORRECTION",
+       "key": "correction:c4",
+       "error": "SHAPE"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 11000000,
+       "anchor": 0
+      },
+      "on_chain_total": 11000000,
+      "mirror": 11000000,
+      "liabilities_and_operator_funds": {
+       "members": 1250000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 9750000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -11000000,
+      "member:bob": 1250000,
+      "operator_equity": 9750000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 11000000,
+       "anchor": 0
+      },
+      "on_chain_total": 11000000,
+      "mirror": 11000000,
+      "liabilities_and_operator_funds": {
+       "members": 1250000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 9750000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-13",
+   "title": "Anchor float top-up and a daily anchor: fees from operator_fees only",
+   "tags": [
+    "anchor",
+    "fees"
+   ],
+   "steps": [
+    {
+     "title": "fee float 3 YAP in the hot reserve",
+     "chain": [
+      {
+       "tx": "tx-fund-fees",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 3000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "OPERATOR_FUNDING",
+       "key": "deposit:tx-fund-fees",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -3000000
+        },
+        {
+         "account": "operator_fees",
+         "amount": 3000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "operator_fees": 3000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 3000000,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "hot -> anchor 1 YAP (TOP_UP_ANCHOR, creates the anchor account): only the fee leaves R",
+     "chain": [
+      {
+       "tx": "tx-topup",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "anchor",
+       "amount": 1000000,
+       "fee": 1001000
+      }
+     ],
+     "postings": [
+      {
+       "kind": "RESERVE_TRANSFER_FEE",
+       "key": "obligation:RESERVE_TRANSFER:anchor-1",
+       "entries": [
+        {
+         "account": "operator_fees",
+         "amount": -1001000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1001000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 3000000,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "network_fees": 1001000,
+      "operator_fees": 1999000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 999000,
+       "anchor": 1000000
+      },
+      "on_chain_total": 1999000,
+      "mirror": 1999000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 1999000,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "daily anchor Burn{1 yip} + 43-byte memo: ANCHOR_FEE 1 001 yip",
+     "chain": [
+      {
+       "tx": "tx-anchor",
+       "height": 103,
+       "op": "BURN",
+       "from": "anchor",
+       "to": null,
+       "amount": 1,
+       "fee": 1000
+      }
+     ],
+     "postings": [
+      {
+       "kind": "ANCHOR_FEE",
+       "key": "obligation:ANCHOR:2027-01-15",
+       "entries": [
+        {
+         "account": "operator_fees",
+         "amount": -1001
+        },
+        {
+         "account": "network_fees",
+         "amount": 1001
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "intent": "FINAL"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 999000,
+       "anchor": 1000000
+      },
+      "on_chain_total": 1999000,
+      "mirror": 1999000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 1999000,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "network_fees": 1002001,
+      "operator_fees": 1997999
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 999000,
+       "anchor": 998999
+      },
+      "on_chain_total": 1997999,
+      "mirror": 1997999,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 1997999,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-14",
+   "title": "Attempts to create YAP are rejected",
+   "tags": [
+    "no_creation"
+   ],
+   "steps": [
+    {
+     "title": "grant budget 100 YAP",
+     "chain": [
+      {
+       "tx": "tx-fund-grants",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 100000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "GRANT_BUDGET_FUNDING",
+       "key": "deposit:tx-fund-grants",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -100000000
+        },
+        {
+         "account": "operator_equity:grant_budget",
+         "amount": 100000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -100000000,
+      "operator_equity:grant_budget": 100000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 100000000,
+       "anchor": 0
+      },
+      "on_chain_total": 100000000,
+      "mirror": 100000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 100000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "member credit without a debit; unbalanced grant; a 'stake' drawn on the chain reserve",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "GRANT",
+       "key": "grant:mallory",
+       "error": "UNBALANCED"
+      },
+      {
+       "kind": "GRANT",
+       "key": "grant:mallory",
+       "error": "UNBALANCED"
+      },
+      {
+       "kind": "STAKE",
+       "key": "stake:px",
+       "error": "SHAPE"
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-none",
+       "error": "AMOUNT_MISMATCH",
+       "note": "a credit must equal an executed chain transaction written by the gateway"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 100000000,
+       "anchor": 0
+      },
+      "on_chain_total": 100000000,
+      "mirror": 100000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 100000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -100000000,
+      "operator_equity:grant_budget": 100000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 100000000,
+       "anchor": 0
+      },
+      "on_chain_total": 100000000,
+      "mirror": 100000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 100000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-15",
+   "title": "One balance backs all communities: no cross-community double spending",
+   "tags": [
+    "cross_community",
+    "balance"
+   ],
+   "steps": [
+    {
+     "title": "Alice stakes 0.6 YAP in market mA of community A",
+     "chain": [
+      {
+       "tx": "tx-a1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 1000000
+        }
+       ]
+      },
+      {
+       "kind": "STAKE",
+       "key": "stake:pA1",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -600000
+        },
+        {
+         "account": "market:mA",
+         "amount": 600000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "community_attribution": {
+       "market:mA": "A"
+      }
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -1000000,
+      "market:mA": 600000,
+      "member:alice": 400000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 1000000,
+       "anchor": 0
+      },
+      "on_chain_total": 1000000,
+      "mirror": 1000000,
+      "liabilities_and_operator_funds": {
+       "members": 400000,
+       "escrow": 600000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "a 0.6 YAP challenge in community B: rejected, only 0.4 YAP is available",
+     "chain": [],
+     "postings": [],
+     "rejected": [
+      {
+       "kind": "CHALLENGE_LOCK",
+       "key": "challenge:chB:lock",
+       "error": "NEGATIVE_BALANCE"
+      }
+     ],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 1000000,
+       "anchor": 0
+      },
+      "on_chain_total": 1000000,
+      "mirror": 1000000,
+      "liabilities_and_operator_funds": {
+       "members": 400000,
+       "escrow": 600000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -1000000,
+      "market:mA": 600000,
+      "member:alice": 400000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 1000000,
+       "anchor": 0
+      },
+      "on_chain_total": 1000000,
+      "mirror": 1000000,
+      "liabilities_and_operator_funds": {
+       "members": 400000,
+       "escrow": 600000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "a 0.4 YAP challenge in community B succeeds; available 0",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "CHALLENGE_LOCK",
+       "key": "challenge:chB:lock",
+       "entries": [
+        {
+         "account": "member:alice",
+         "amount": -400000
+        },
+        {
+         "account": "challenge:chB",
+         "amount": 400000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "community_attribution": {
+       "challenge:chB": "B"
+      }
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 1000000,
+       "anchor": 0
+      },
+      "on_chain_total": 1000000,
+      "mirror": 1000000,
+      "liabilities_and_operator_funds": {
+       "members": 400000,
+       "escrow": 600000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -1000000,
+      "challenge:chB": 400000,
+      "market:mA": 600000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 1000000,
+       "anchor": 0
+      },
+      "on_chain_total": 1000000,
+      "mirror": 1000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 1000000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-16",
+   "title": "Foreign transaction from the hot address: reconciliation fails, freeze; owner records the loss",
+   "tags": [
+    "insolvency",
+    "foreign_tx",
+    "reserve_loss"
+   ],
+   "steps": [
+    {
+     "title": "equity 5 YAP; Alice 10 YAP",
+     "chain": [
+      {
+       "tx": "tx-fund-equity",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "faucet",
+       "to": "hot",
+       "amount": 5000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-a1",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 10000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "OPERATOR_FUNDING",
+       "key": "deposit:tx-fund-equity",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -5000000
+        },
+        {
+         "account": "operator_equity",
+         "amount": 5000000
+        }
+       ]
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-a1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -10000000
+        },
+        {
+         "account": "member:alice",
+         "amount": 10000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -15000000,
+      "member:alice": 10000000,
+      "operator_equity": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 15000000,
+       "anchor": 0
+      },
+      "on_chain_total": 15000000,
+      "mirror": 15000000,
+      "liabilities_and_operator_funds": {
+       "members": 10000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 5000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "an executed transfer from hot that matches no obligation (key misuse): HALTED, reconciliation FAILED, withdrawals and settlement frozen",
+     "chain": [
+      {
+       "tx": "tx-theft",
+       "height": 103,
+       "op": "TRANSFER",
+       "from": "hot",
+       "to": "thief",
+       "amount": 2000000,
+       "fee": 1000
+      }
+     ],
+     "postings": [],
+     "rejected": [],
+     "state": {
+      "intent_queue": "HALTED",
+      "withdrawals_frozen": true,
+      "settlement_frozen": true
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 15000000,
+       "anchor": 0
+      },
+      "on_chain_total": 15000000,
+      "mirror": 15000000,
+      "liabilities_and_operator_funds": {
+       "members": 10000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 5000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -15000000,
+      "member:alice": 10000000,
+      "operator_equity": 5000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 12999000,
+       "anchor": 0
+      },
+      "on_chain_total": 12999000,
+      "mirror": 15000000,
+      "liabilities_and_operator_funds": {
+       "members": 10000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 5000000
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "FAILED"
+     }
+    },
+    {
+     "title": "owner decision: the loss is absorbed by operator equity (RESERVE_LOSS); members untouched; identity holds; freeze lifted manually",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "RESERVE_LOSS",
+       "key": "loss:tx-theft",
+       "entries": [
+        {
+         "account": "operator_equity",
+         "amount": -2001000
+        },
+        {
+         "account": "chain_reserve",
+         "amount": 2000000
+        },
+        {
+         "account": "network_fees",
+         "amount": 1000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "withdrawals_frozen": false
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 12999000,
+       "anchor": 0
+      },
+      "on_chain_total": 12999000,
+      "mirror": 15000000,
+      "liabilities_and_operator_funds": {
+       "members": 10000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 5000000
+      },
+      "unprocessed_txs": 1,
+      "reconciliation": "FAILED"
+     },
+     "balances_after": {
+      "chain_reserve": -13000000,
+      "member:alice": 10000000,
+      "network_fees": 1000,
+      "operator_equity": 2999000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 12999000,
+       "anchor": 0
+      },
+      "on_chain_total": 12999000,
+      "mirror": 12999000,
+      "liabilities_and_operator_funds": {
+       "members": 10000000,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 2999000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "LED-17",
+   "title": "Account deletion: forfeited balance and later credits move to operator_equity:unclaimed",
+   "tags": [
+    "deletion",
+    "unclaimed"
+   ],
+   "steps": [
+    {
+     "title": "Dave and Erin stake 1 YAP each on opposite sides",
+     "chain": [
+      {
+       "tx": "tx-d1",
+       "height": 101,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 2000000,
+       "fee_paid_by_sender_outside_R": true
+      },
+      {
+       "tx": "tx-e1",
+       "height": 102,
+       "op": "TRANSFER",
+       "from": "wallet",
+       "to": "hot",
+       "amount": 1000000,
+       "fee_paid_by_sender_outside_R": true
+      }
+     ],
+     "postings": [
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-d1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -2000000
+        },
+        {
+         "account": "member:dave",
+         "amount": 2000000
+        }
+       ]
+      },
+      {
+       "kind": "DEPOSIT_CREDIT",
+       "key": "deposit:tx-e1",
+       "entries": [
+        {
+         "account": "chain_reserve",
+         "amount": -1000000
+        },
+        {
+         "account": "member:erin",
+         "amount": 1000000
+        }
+       ]
+      },
+      {
+       "kind": "STAKE",
+       "key": "stake:pd1",
+       "entries": [
+        {
+         "account": "member:dave",
+         "amount": -1000000
+        },
+        {
+         "account": "market:mk",
+         "amount": 1000000
+        }
+       ]
+      },
+      {
+       "kind": "STAKE",
+       "key": "stake:pe1",
+       "entries": [
+        {
+         "account": "member:erin",
+         "amount": -1000000
+        },
+        {
+         "account": "market:mk",
+         "amount": 1000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {},
+     "reserve_before": {
+      "on_chain": {
+       "hot": 0,
+       "anchor": 0
+      },
+      "on_chain_total": 0,
+      "mirror": 0,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "market:mk": 2000000,
+      "member:dave": 1000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 1000000,
+       "escrow": 2000000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "Dave deletes his account with explicit forfeiture of the available 1 YAP (SEC-W14)",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "UNCLAIMED_SWEEP",
+       "key": "unclaimed:dave:deletion",
+       "entries": [
+        {
+         "account": "member:dave",
+         "amount": -1000000
+        },
+        {
+         "account": "operator_equity:unclaimed",
+         "amount": 1000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "user:dave": "DELETION_PENDING"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 1000000,
+       "escrow": 2000000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 0
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "market:mk": 2000000,
+      "operator_equity:unclaimed": 1000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 2000000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 1000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    },
+    {
+     "title": "the open position settles in Dave's favour after deletion: credited, then swept to unclaimed",
+     "chain": [],
+     "postings": [
+      {
+       "kind": "SETTLEMENT",
+       "key": "settle:mk",
+       "entries": [
+        {
+         "account": "market:mk",
+         "amount": -2000000
+        },
+        {
+         "account": "member:dave",
+         "amount": 2000000
+        }
+       ]
+      },
+      {
+       "kind": "UNCLAIMED_SWEEP",
+       "key": "unclaimed:dave:settle:mk",
+       "entries": [
+        {
+         "account": "member:dave",
+         "amount": -2000000
+        },
+        {
+         "account": "operator_equity:unclaimed",
+         "amount": 2000000
+        }
+       ]
+      }
+     ],
+     "rejected": [],
+     "state": {
+      "user:dave": "DELETED"
+     },
+     "reserve_before": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 2000000,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 1000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     },
+     "balances_after": {
+      "chain_reserve": -3000000,
+      "operator_equity:unclaimed": 3000000
+     },
+     "reserve_after": {
+      "on_chain": {
+       "hot": 3000000,
+       "anchor": 0
+      },
+      "on_chain_total": 3000000,
+      "mirror": 3000000,
+      "liabilities_and_operator_funds": {
+       "members": 0,
+       "escrow": 0,
+       "pending_withdrawal": 0,
+       "suspense_deposit": 0,
+       "operator_fees": 0,
+       "operator_equity": 3000000
+      },
+      "unprocessed_txs": 0,
+      "reconciliation": "OK"
+     }
+    }
+   ]
+  }
+ ]
+}

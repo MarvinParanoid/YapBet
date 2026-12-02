@@ -1,23 +1,24 @@
 {
- "schema": "yapbet.vectors.economics.placement-checks/1",
+ "schema": "yapbet.vectors.economics.placement-checks/2",
+ "unit": "yip (1 YAP = 1 000 000 yip)",
  "generator": "docs/spec/tools/gen_economic_vectors.py",
  "cases": [
   {
    "id": "PLC-01",
-   "title": "Cap reached exactly, next point rejected",
+   "title": "Cap reached exactly, next minimum stake rejected",
    "policy": {
-    "min_stake": 1,
-    "stake_cap": 250
+    "min_stake": 10000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 1000
+    "m1": 100000000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "YES",
-     "stake": 200,
+     "stake": 20000000,
      "t_us": 1,
      "result": "ACCEPTED",
      "seq": 1
@@ -25,7 +26,7 @@
     {
      "member": "m1",
      "side": "YES",
-     "stake": 50,
+     "stake": 5000000,
      "t_us": 2,
      "result": "ACCEPTED",
      "seq": 2
@@ -33,35 +34,35 @@
     {
      "member": "m1",
      "side": "YES",
-     "stake": 1,
+     "stake": 10000,
      "t_us": 3,
      "result": "STAKE_CAP",
      "seq": null
     }
    ],
    "available_after": {
-    "m1": 750
+    "m1": 75000000
    },
    "position_after": {
-    "m1": 250
+    "m1": 25000000
    }
   },
   {
    "id": "PLC-02",
-   "title": "Balance exhausted exactly, next point rejected",
+   "title": "Balance exhausted exactly, next stake rejected",
    "policy": {
-    "min_stake": 1,
-    "stake_cap": 250
+    "min_stake": 10000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 30
+    "m1": 30000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "NO",
-     "stake": 30,
+     "stake": 30000,
      "t_us": 1,
      "result": "ACCEPTED",
      "seq": 1
@@ -69,7 +70,7 @@
     {
      "member": "m1",
      "side": "NO",
-     "stake": 1,
+     "stake": 10000,
      "t_us": 2,
      "result": "BALANCE",
      "seq": null
@@ -79,25 +80,25 @@
     "m1": 0
    },
    "position_after": {
-    "m1": 30
+    "m1": 30000
    }
   },
   {
    "id": "PLC-03",
    "title": "Other side rejected; same side accepted",
    "policy": {
-    "min_stake": 1,
-    "stake_cap": 250
+    "min_stake": 10000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 100
+    "m1": 1000000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "YES",
-     "stake": 5,
+     "stake": 50000,
      "t_us": 1,
      "result": "ACCEPTED",
      "seq": 1
@@ -105,7 +106,7 @@
     {
      "member": "m1",
      "side": "NO",
-     "stake": 5,
+     "stake": 50000,
      "t_us": 2,
      "result": "SIDE",
      "seq": null
@@ -113,36 +114,36 @@
     {
      "member": "m1",
      "side": "YES",
-     "stake": 5,
+     "stake": 50000,
      "t_us": 3,
      "result": "ACCEPTED",
      "seq": 2
     }
    ],
    "available_after": {
-    "m1": 90
+    "m1": 900000
    },
    "position_after": {
-    "m1": 10
+    "m1": 100000
    }
   },
   {
    "id": "PLC-04",
    "title": "Close boundary is exclusive (t = close_at rejected)",
    "policy": {
-    "min_stake": 1,
-    "stake_cap": 250
+    "min_stake": 10000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 100,
-    "m2": 100
+    "m1": 1000000,
+    "m2": 1000000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "YES",
-     "stake": 5,
+     "stake": 50000,
      "t_us": 999,
      "result": "ACCEPTED",
      "seq": 1
@@ -150,36 +151,36 @@
     {
      "member": "m2",
      "side": "NO",
-     "stake": 5,
+     "stake": 50000,
      "t_us": 1000,
      "result": "CLOSED",
      "seq": null
     }
    ],
    "available_after": {
-    "m1": 95,
-    "m2": 100
+    "m1": 950000,
+    "m2": 1000000
    },
    "position_after": {
-    "m1": 5
+    "m1": 50000
    }
   },
   {
    "id": "PLC-05",
    "title": "Below min_stake rejected",
    "policy": {
-    "min_stake": 5,
-    "stake_cap": 250
+    "min_stake": 50000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 100
+    "m1": 1000000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "YES",
-     "stake": 4,
+     "stake": 49999,
      "t_us": 1,
      "result": "MIN_STAKE",
      "seq": null
@@ -187,36 +188,36 @@
     {
      "member": "m1",
      "side": "YES",
-     "stake": 5,
+     "stake": 50000,
      "t_us": 2,
      "result": "ACCEPTED",
      "seq": 1
     }
    ],
    "available_after": {
-    "m1": 95
+    "m1": 950000
    },
    "position_after": {
-    "m1": 5
+    "m1": 50000
    }
   },
   {
    "id": "PLC-06",
    "title": "Rejected attempt consumes no seq",
    "policy": {
-    "min_stake": 1,
-    "stake_cap": 250
+    "min_stake": 10000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 10,
-    "m2": 10
+    "m1": 100000,
+    "m2": 100000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "YES",
-     "stake": 11,
+     "stake": 110000,
      "t_us": 1,
      "result": "BALANCE",
      "seq": null
@@ -224,7 +225,7 @@
     {
      "member": "m2",
      "side": "NO",
-     "stake": 10,
+     "stake": 100000,
      "t_us": 2,
      "result": "ACCEPTED",
      "seq": 1
@@ -232,7 +233,7 @@
     {
      "member": "m1",
      "side": "YES",
-     "stake": 10,
+     "stake": 100000,
      "t_us": 3,
      "result": "ACCEPTED",
      "seq": 2
@@ -243,35 +244,71 @@
     "m2": 0
    },
    "position_after": {
-    "m2": 10,
-    "m1": 10
+    "m2": 100000,
+    "m1": 100000
    }
   },
   {
    "id": "PLC-07",
    "title": "Cap takes precedence over balance in the check order",
    "policy": {
-    "min_stake": 1,
-    "stake_cap": 250
+    "min_stake": 10000,
+    "stake_cap": 25000000
    },
    "close_at_us": 1000,
    "available_before": {
-    "m1": 5
+    "m1": 50000
    },
    "attempts": [
     {
      "member": "m1",
      "side": "YES",
-     "stake": 251,
+     "stake": 25000001,
      "t_us": 1,
      "result": "STAKE_CAP",
      "seq": null
     }
    ],
    "available_after": {
-    "m1": 5
+    "m1": 50000
    },
    "position_after": {}
+  },
+  {
+   "id": "PLC-08",
+   "title": "Any whole yip at or above min_stake is a valid stake",
+   "policy": {
+    "min_stake": 10000,
+    "stake_cap": 25000000
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 1000000
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "NO",
+     "stake": 10001,
+     "t_us": 1,
+     "result": "ACCEPTED",
+     "seq": 1
+    },
+    {
+     "member": "m1",
+     "side": "NO",
+     "stake": 333333,
+     "t_us": 2,
+     "result": "ACCEPTED",
+     "seq": 2
+    }
+   ],
+   "available_after": {
+    "m1": 656666
+   },
+   "position_after": {
+    "m1": 343334
+   }
   }
  ]
 }
