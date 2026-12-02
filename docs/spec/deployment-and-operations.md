@@ -405,6 +405,18 @@ regression test (T-SECREG).
 | 4 | **Unmatched executed transactions** (for example a withdrawal requested, signed and executed after the backup point, whose request row was lost) are never resolved automatically: staff reconstructs the obligation from evidence (gateway logs within 14 days, member receipts, the transaction itself), records it with an audit event and posts it; the incident note documents every member balance affected |
 | 5 | Reserve identity must hold with zero unmatched transactions; then unfreeze (SEC-W10) and resume signing |
 
+**Signed attempts newer than the restored database** (M1.2; T-CRASH-16, accounting §9.6): the gateway's journal is
+authoritative for what was signed. With the gateway and the worker stopped, after the restore:
+
+| Step | Command (role) | Effect |
+|---|---|---|
+| R1 | `yapbet-gateway restore-export --config gateway.toml --out export.json` (gateway role, read-only) | verifies the journal (hash chain, identifiers recomputed from the bytes) and writes the application records — obligation terms, and for a withdrawal the withdrawal record — of every journaled attempt whose obligation the database lacks |
+| R2 | `yapbet-admin restore-obligations --input export.json` (application role) | re-creates, through the application's own code and guards, the withdrawal (`REQUESTED` + its `WITHDRAWAL_REQUEST` posting), its staff review and approval, and the obligation with its journaled id; a fee waiver, a balance that no longer covers the request or a reviewer without a staff grant stops it for an owner decision |
+| R3 | `yapbet-gateway reimport-journal --config gateway.toml` (owner role, `[restore]`) | re-imports the intents and attempts as **potentially executable** (`UNKNOWN`), proven ones `NOT_EXECUTED`, executed ones `FINAL`; `next_nonce` raised past them; it never writes an application table |
+| R4 | start the worker and the gateway | the watcher re-scans from the restored cursor and finalises what executed; the worker moves `APPROVED` → `SENT` → `FINAL`; nothing is signed twice (the gateway refuses to start while the journal is ahead of the database) |
+
+Demonstrated on the real localnet by the M1.2 integrated acceptance (`gateway/tests/integration/test_m12_e2e.py`).
+
 ### 11a.6 Network identity change or testnet reset
 
 | Step | Action |
@@ -419,6 +431,22 @@ Follow YapChain's operations guide (§13 diagnostics, §16.4 MAP_FULL, §16.5 di
 the gateway does not sign (it cannot compute an expiry from a stale block time) and the watcher waits; nothing is
 credited from another source. Rebuilding the node from genesis is safe (it holds no YapBet state); its duration on the
 real network is measured in M1.11.
+
+### 11a.7a Gateway HALT after a verification mismatch
+
+A signed file whose decoded fields differ from the obligation (R-3, R-5) is destroyed and **halts signing for that
+sender** (journal line `halt`; the restarted gateway keeps the halt). Nothing was stored, journaled or sent.
+
+| Step | Action |
+|---|---|
+| 1 | Treat it as a signer or verifier defect (wrong CLI image, wallet, key name or a decoder regression); compare the pinned image digests (`yapbet-gateway check`) and the alert's mismatching fields |
+| 2 | Fix the cause (pin, image, wallet configuration); never edit the journal |
+| 3 | Stop the gateway (`clear-halt` takes the same single-instance lock as `serve`) |
+| 4 | `yapbet-gateway clear-halt --config gateway.toml --sender <address> --operator <name> --reason "<at least 20 characters>"`: refused unless a fresh **verification probe** passes (a throwaway transfer signed offline with an expiry before the latest block — it can never execute — decoded and compared; deleted at once, never stored, journaled or sent); on success it appends an `unhalt` journal line (hash-chained, fsynced: the audit record with operator, reason and the cleared halt) |
+| 5 | Start the gateway; the obligations signed after the halt proceed as usual |
+
+A `HALTED` intent (a foreign transaction on our nonce, §11a.2) is **not** cleared by this command: it is a reserve
+incident for reconciliation and an owner decision.
 
 ### 11a.8 Grant budget exhausted
 

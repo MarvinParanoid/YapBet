@@ -217,7 +217,9 @@ R, in block order, exactly once per `yap_tx_id` ([state machines §11.1](domain-
 | 6 | otherwise, and every deposit to the cold or anchor address | `DEPOSIT_SUSPENSE` |
 
 Above `second_node_threshold` the deposit stays `SEEN` (no posting) until a second, independent node confirms the
-transaction (DEP-4). Funding memos and addresses are deployment configuration, recorded in the audit log when
+transaction (DEP-4) — a member deposit and a funding arrival alike (rules 1–2; the funding row keeps its purpose
+and is funded once confirmed; ddl.sql revision 0005). Q15 and the reconciliation count a `SEEN` deposit as
+waiting for the second node, never as an unposted transaction. Funding memos and addresses are deployment configuration, recorded in the audit log when
 changed; [canonical formats](canonical-formats.md) defines the memo bytes.
 
 ### 4.5 Withdrawal fee (WD-2, WD-3)
@@ -511,7 +513,7 @@ SELECT c.id FROM challenge c
 SELECT encode(t.yap_tx_id, 'hex') FROM chain_tx t
  WHERE t.height <= (SELECT cursor_height FROM chain_network) - 2    -- ingestion grace: two blocks
    AND NOT EXISTS (SELECT 1 FROM posting p WHERE p.yap_tx_id = t.yap_tx_id)
-   AND NOT EXISTS (SELECT 1 FROM deposit d WHERE d.yap_tx_id = t.yap_tx_id AND d.status = 'SEEN')   -- DEP-4 wait
+   AND NOT EXISTS (SELECT 1 FROM deposit d WHERE d.yap_tx_id = t.yap_tx_id AND d.status = 'SEEN')   -- DEP-4 wait (any purpose)
 UNION ALL
 SELECT p.id::text FROM posting p JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
  WHERE a.kind IN ('CHAIN_RESERVE','NETWORK_FEES') AND p.yap_tx_id IS NULL;

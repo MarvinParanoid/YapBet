@@ -348,7 +348,7 @@ with market deadlines (TIME-1); a deposit funds a balance, not a stake.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> SEEN: tx to reserve in a final block, code 0 (own node)
+  [*] --> SEEN: tx to reserve in a final block, code 0 (own node); stays SEEN until the second node confirms (DEP-4)
   SEEN --> CREDITED: memo = valid deposit code (or sender = member's verified address, unique)
   SEEN --> SUSPENSE: no valid attribution
   SUSPENSE --> CREDITED: staff attribution after proof of control of the sender address
@@ -450,6 +450,7 @@ stateDiagram-v2
   UNKNOWN --> FINAL: found executed
   UNKNOWN --> NOT_EXECUTED: final block with T > expires_at_ms and trusted nonce(sender) ≤ n
   BROADCAST --> NOT_EXECUTED: same proof
+  SIGNED --> NOT_EXECUTED: same proof (an attempt never sent, or not known to be; ddl.sql revision 0005)
   NOT_EXECUTED --> SIGNED: re-sign the SAME obligation with the SAME nonce and a fresh window (cancel_state = NONE only)
   NOT_EXECUTED --> CANCELLED: obligation CANCELLED; the nonce n is re-bound to the next obligation of the sender
   UNKNOWN --> HALTED: nonce(sender) > n and our yap_tx_id not executed (foreign transaction)
