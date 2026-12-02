@@ -7,6 +7,18 @@ given, awaiting decision) · **DEFERRED** (decided in a named later milestone) �
 Last updated: 2026-12-02 (**M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
+## M1.5 dependency verification (coordinator, 2026-12-02)
+
+`webauthn==3.0.1` (py_webauthn, PyPI wheel and sdist uploaded 2026-09-25, hashes in `backend/uv.lock`) and
+`cbor2==6.3.0` (MIT, PyPI, uploaded 2026-11-13, 66 files, hashes in the lock): no known vulnerabilities in OSV
+(queried 2026-12-02; also `cryptography` 50.0.2). **Material finding:** `cbor2` is **not** test-only — `webauthn`
+3.0.1 requires `cbor2>=6.1.2` at runtime, so `cbor2` 6.3.0 is in the production dependency closure and parses
+authenticator-supplied CBOR; it is kept (not downgraded for recency, per the owner) and declared as an explicit
+runtime pin. `pyOpenSSL`, `pyasn1` and `pyasn1-modules` also enter production through `webauthn`. The software WebAuthn
+authenticator lives under `backend/tests/` and is not packaged (the wheel contains `src/yapbet` only; tested). No
+deployment image exists yet; the image build must install from the lock without the `dev` group (deployment
+acceptance item).
+
 ## M1.3 acceptance and beta-first roadmap (owner, 2026-12-02)
 
 M1.3 accepted at `e64a7fc0bb2ca19d33427273a6eb12d0cb450e35` with minor findings. **Accepted:** the market and challenge
@@ -209,6 +221,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D59 | YapBet-first beta roadmap | **APPROVED** 2026-12-02: closed beta on native YAP on a real testnet first; full YapWallet, YapScan and YapLab after the first closed beta; minimum supporting infrastructure only ([roadmap](../plans/roadmap.md), [dependencies](../plans/ecosystem-dependencies.md)) | — |
 | D60 | Community closure in M1.5 | **APPROVED** 2026-12-02: closure refused while unresolved markets, challenges or other community obligations exist; no void cascade before M1.8; guard enforced transactionally against concurrent creation | — |
 | D61 | Account deletion timing | **APPROVED** 2026-12-02: deletion stays in M1.9 — deferred from M1.5, still a closed-beta readiness requirement | — |
+| D62 (DEC-4) | Initial staff passkey enrolment | **APPROVED** 2026-12-02: one-time operator-issued CLI code — CSPRNG, bound to one staff account and the enrolment purpose, valid 10 min, stored only as a keyed hash, atomic single use (also under concurrency), rate-limited and replay-protected, never in logs/audit/evidence, WebAuthn user verification required, audited issuance/revocation/enrolment without secrets, never usable as ordinary staff authentication or step-up; enrolment kept distinct from credential recovery (no implicit recovery bypass); `webauthn==3.0.1` accepted subject to dependency verification; no custom WebAuthn cryptography | — |
 | D46 | Post-close metadata in names-hidden markets | **ACCEPTED** 2026-12-02: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
 | D3′ | Integration model for the testnet alpha | **ACCEPTED** 2026-12-02: Model A — reserve-backed YAP ledger with self-custody exit | owner |
 | D25′ | Withdrawal fees | **ACCEPTED** 2026-12-02: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |
