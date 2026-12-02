@@ -36,6 +36,9 @@ completeness, correctness, fairness or truth.**
 | C1′ | Clarification | when added | rules version n, link to v1 | append-only clarifications |
 | C2 | **Prediction acceptance** (per prediction) | at acceptance, in the receipt | leaf = H(tag ‖ salt ‖ market ‖ pseudonym ‖ seq ‖ server_time ‖ outcome ‖ stake ‖ probability) | member-held evidence |
 | C3 | **Prediction-set root at close** | at close, **before** any resolution can be proposed | Merkle root of all accepted leaves in `seq` order + count + totals | freezes the input of settlement |
+
+M0.5.1 note: the final C3 format (Open markets in `seq` order; names-hidden markets padded to a power of two and
+hash-sorted, D46) is in [canonical formats](../spec/canonical-formats.md); the content column above is the M0.3 concept.
 | C4 | **Resolution** | when final | outcome, event time claim, evidence hashes, dispute decision refs | records what was decided and on what basis |
 | C5 | **Settlement** | at settlement | input root (C3), resolution (C4), parameters, output root (payout per pseudonym), residuals | lets anyone recompute and compare |
 | C6 | **Signed head** | with every receipt, at close, at settlement, and at least daily | (community log index, head hash), operator signature | gives members something to compare |

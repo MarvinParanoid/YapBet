@@ -1,5 +1,7 @@
 # YapChain Integration Architecture
 
+> **Superseded in part by the [YapChain-first architecture](yapchain-first.md) (M0.5.1, 2026-12-02):** the staged path S0–S4 (points first, YAP from S2) and the H1 recommendation are superseded for the MVP: YAP, deposits, withdrawals and daily anchors are part of the first testnet alpha (Model A).
+
 Status: **ACCEPTED (M0.3, 2026-12-01)** — D3 approved with the constraints in §5; stages revised at acceptance. Supersedes the M0.1 exploration
 [chain-integration-concepts.md](chain-integration-concepts.md) (kept for history). I3 (operator-held user keys)
 is excluded.

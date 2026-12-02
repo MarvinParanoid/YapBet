@@ -1,5 +1,7 @@
 # Domain Model
 
+> **Superseded in part by the [YapChain-first architecture](yapchain-first.md) (M0.5.1, 2026-12-02):** points communities and the issuance account are removed; see [database design](../spec/database-design.md).
+
 Status: **PROPOSED (M0.3)**. Conceptual model; table and column names are indicative, not a schema. Money
 rules follow M0.2 ([economic model](../research/m0.2-economic-model.md),
 [settlement invariants](../research/m0.2-settlement-invariants.md)); this document assigns them to entities,

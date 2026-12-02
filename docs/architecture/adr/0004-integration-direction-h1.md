@@ -1,5 +1,7 @@
 # ADR-0004: Production integration direction: H1 with staged path
 
+> **Superseded in part by the [YapChain-first architecture](../yapchain-first.md) (M0.5.1, 2026-12-02):** for the first alpha the owner made YapChain mandatory; the model is re-evaluated as Model A (reserve-backed YAP ledger with self-custody exit), proposed as D3′.
+
 - Status: **Accepted (owner, 2026-12-01) — D3, with constraints**
 - Date: 2026-12-01 (M0.3; revised at M0.3 acceptance)
 - Details: [chain integration](../chain-integration.md)

@@ -1,5 +1,7 @@
 # Wallet Design
 
+> **Superseded in part by the [YapChain-first architecture](yapchain-first.md) (M0.5.1, 2026-12-02):** wallets are needed from the first alpha for deposits and withdrawals; YapBet holds no user keys and does not sign in the browser.
+
 Status: **PROPOSED (M0.3)**. Research for I1/I4 and for the self-custody exit of H1
 ([chain integration](chain-integration.md)). **No wallet is built in the MVP**; no provider is selected; no
 cryptographic construction is designed here.

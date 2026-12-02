@@ -1,5 +1,7 @@
 # Accounting, Settlement and Transaction Recovery
 
+> **Superseded in part by the [YapChain-first architecture](yapchain-first.md) (M0.5.1, 2026-12-02):** there is no points stage; the S0 parts are replaced by the reserve-backed YAP ledger in [accounting invariants](../spec/accounting-invariants.md); the outbox and recovery rules of §6 are carried into the chain gateway.
+
 Status: **PROPOSED (M0.3)**. Architecture-level rules for the recommended path (S0 points → H1 reserve-backed
 ledger with self-custody exit, see [chain integration](chain-integration.md)), with notes for I1/I4 where they
 differ. Builds on M0.2: ledger and invariants INV-1…INV-10

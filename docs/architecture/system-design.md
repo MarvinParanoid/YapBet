@@ -1,5 +1,7 @@
 # System Design
 
+> **Superseded in part by the [YapChain-first architecture](yapchain-first.md) (M0.5.1, 2026-12-02):** the chain gateway and the own YapChain full node are part of the first alpha, not a later stage.
+
 Status: **ACCEPTED direction (M0.3, 2026-12-01: D16, D17)**; nothing here is implemented. Companion documents:
 [domain model](domain-model.md) · [chain integration](chain-integration.md) · [wallet design](wallet-design.md) ·
 [accounting and settlement](accounting-and-settlement.md) · [privacy model](privacy-model.md) ·

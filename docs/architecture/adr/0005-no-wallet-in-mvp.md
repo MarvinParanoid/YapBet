@@ -1,5 +1,7 @@
 # ADR-0005: No wallet in the MVP; external wallets for the exit; YapWallet independent
 
+> **Superseded in part by the [YapChain-first architecture](../yapchain-first.md) (M0.5.1, 2026-12-02):** superseded — users' own wallets are used for deposits and withdrawals from the first alpha (YapBet still holds no user keys).
+
 - Status: **Accepted (2026-12-01) — D2 for the MVP, D19**
 - Date: 2026-12-01 (M0.3)
 - Details: [wallet design](../wallet-design.md)
