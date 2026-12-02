@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import unicodedata
 from typing import Any
@@ -14,9 +15,11 @@ from yapbet_canonical import (
     ErrorCode,
     VerificationError,
     canonicalize,
+    challenge_settlement_input_commitment,
     check_profile,
     parse_canonical_value,
     parse_json,
+    settlement_input_commitment,
 )
 
 
@@ -115,3 +118,19 @@ def test_matches_restricted_jcs_oracle(value: Any) -> None:
     # Without numbers, JCS = UTF-16-sorted members, no whitespace, JSON.stringify string escaping.
     expected = json.dumps(_oracle(value), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     assert canonicalize(value) == expected
+
+
+def test_settlement_input_commitments_are_tagged_hashes_of_two_hashes() -> None:
+    """M1.3 definitions (canonical formats §5.6a, §5.8a): tagged, length-checked, order-sensitive."""
+    a, b = hashlib.sha256(b"a").digest(), hashlib.sha256(b"b").digest()
+
+    def h(tag: str, msg: bytes) -> bytes:
+        return hashlib.sha256(bytes([len(tag)]) + tag.encode() + msg).digest()
+
+    assert settlement_input_commitment(a, b) == h("YAPBET/v1/settlement-input", a + b)
+    assert challenge_settlement_input_commitment(a, b) == h("YAPBET/v1/challenge-settlement-input", a + b)
+    assert settlement_input_commitment(a, b) != settlement_input_commitment(b, a)
+    assert settlement_input_commitment(a, b) != challenge_settlement_input_commitment(a, b)
+    assert settlement_input_commitment(a, b) != hashlib.sha256(a + b).digest()
+    with pytest.raises(ValueError, match="32-byte"):
+        settlement_input_commitment(a[:31], b)

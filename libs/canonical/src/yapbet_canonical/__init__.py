@@ -21,7 +21,18 @@ from .encoding import (
     parse_json,
 )
 from .errors import ErrorCode, Outcome, VerificationError, run_check
-from .hashing import ZERO_HASH, payload_hash, record_hash, sha256, tag_for_schema, tagged_hash
+from .hashing import (
+    CHALLENGE_SETTLEMENT_INPUT_TAG,
+    SETTLEMENT_INPUT_TAG,
+    ZERO_HASH,
+    challenge_settlement_input_commitment,
+    payload_hash,
+    record_hash,
+    settlement_input_commitment,
+    sha256,
+    tag_for_schema,
+    tagged_hash,
+)
 from .ids import anchor_key, derive_account, derive_cmid, derive_pmid, key_id, uuid16
 from .keys import KeyTimeline, TimelineKey
 from .merkle import (
@@ -55,8 +66,10 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ADDRESS_HRP",
+    "CHALLENGE_SETTLEMENT_INPUT_TAG",
     "MAX_SAFE_INTEGER",
     "SCHEMA_IDS",
+    "SETTLEMENT_INPUT_TAG",
     "ZERO_HASH",
     "AnchorMemo",
     "ErrorCode",
@@ -76,6 +89,7 @@ __all__ = [
     "build_record",
     "canonicalize",
     "canonicalize_request_body",
+    "challenge_settlement_input_commitment",
     "check_envelope",
     "check_profile",
     "check_record",
@@ -106,6 +120,7 @@ __all__ = [
     "period_end",
     "record_hash",
     "run_check",
+    "settlement_input_commitment",
     "sha256",
     "signed_bytes",
     "tag_for_schema",

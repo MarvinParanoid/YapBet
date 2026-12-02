@@ -2109,7 +2109,13 @@ def gen_encoding():
     for i, (tag, msg) in enumerate([("YAPBET/v1/rules", ""), ("YAPBET/v1/log-entry", "00ff"),
                                     ("YAPBET/v1/prediction-leaf", "7b7d"),
                                     ("YAPBET/v1/anchor-key", COMMUNITY.replace("-", "")),
-                                    ("YAPBET/v1/dummy-leaf", salt("pad/example") + "00000000")], 1):
+                                    ("YAPBET/v1/dummy-leaf", salt("pad/example") + "00000000"),
+                                    # M1.3 definitions (canonical formats §5.6a, §5.8a): settlement input commitments
+                                    ("YAPBET/v1/settlement-input",
+                                     th("YAPBET/v1/prediction-set", b"C3").hex() + th("YAPBET/v1/resolution", b"C4").hex()),
+                                    ("YAPBET/v1/challenge-settlement-input",
+                                     th("YAPBET/v1/challenge-terms", b"T").hex() + th("YAPBET/v1/log-entry", b"P").hex())],
+                                   1):
         c.append(case(f"HSH-{i:02d}", f"tagged hash with tag {tag}", "tagged_hash", {"tag": tag, "msg_hex": msg},
                       hash=th(tag, bytes.fromhex(msg)).hex()))
     for k, uid in USERS.items():

@@ -15,7 +15,7 @@ from yapbet_canonical import parse_json
 
 EXPECTED_FILES = {
     # file: (positive, negative), from docs/spec/vectors/crypto/README.md
-    "encoding.json": (17, 12),
+    "encoding.json": (19, 12),
     "records.json": (22, 11),
     "receipts.json": (12, 17),
     "log.json": (5, 16),
@@ -29,7 +29,7 @@ EXPECTED_FILES = {
     "account.json": (6, 17),
     "addresses.json": (2, 10),
 }
-TOTAL_POSITIVE, TOTAL_NEGATIVE = 125, 164
+TOTAL_POSITIVE, TOTAL_NEGATIVE = 127, 164
 
 _FILES = load_vector_files()
 _CASES = [
@@ -46,7 +46,7 @@ def test_vector_case(file_name: str, case: dict[str, Any]) -> None:
 
 
 def test_vector_inventory_and_totals(capsys: pytest.CaptureFixture[str]) -> None:
-    """All 13 files are present and the totals match the README (125 positive, 164 negative)."""
+    """All 13 files are present and the totals match the README (127 positive, 164 negative)."""
     assert sorted(_FILES) == sorted(EXPECTED_FILES), f"vector files in {VECTORS_DIR} changed"
     counts: Counter[tuple[str, bool]] = Counter()
     failures: list[str] = []

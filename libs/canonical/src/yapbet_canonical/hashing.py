@@ -33,6 +33,31 @@ def tagged_hash(tag: str, msg: bytes) -> bytes:
     return hashlib.sha256(bytes([len(t)]) + t + msg).digest()
 
 
+SETTLEMENT_INPUT_TAG = "YAPBET/v1/settlement-input"
+CHALLENGE_SETTLEMENT_INPUT_TAG = "YAPBET/v1/challenge-settlement-input"
+
+
+def _hash32(value: bytes, name: str) -> bytes:
+    if len(value) != 32:
+        raise ValueError(f"{name} must be a 32-byte hash")
+    return value
+
+
+def settlement_input_commitment(checkpoint_hash: bytes, resolution_hash: bytes) -> bytes:
+    """Input commitment of a market settlement (§5.6a, M1.3 definition):
+    ``H("YAPBET/v1/settlement-input", checkpoint_hash ‖ resolution_hash)`` (C3, C4)."""
+    msg = _hash32(checkpoint_hash, "checkpoint_hash") + _hash32(resolution_hash, "resolution_hash")
+    return tagged_hash(SETTLEMENT_INPUT_TAG, msg)
+
+
+def challenge_settlement_input_commitment(terms_hash: bytes, outcome_entry_hash: bytes) -> bytes:
+    """Input commitment of a challenge settlement (§5.8a, M1.3 definition):
+    ``H("YAPBET/v1/challenge-settlement-input", terms_hash ‖ entry_hash)`` where ``entry_hash`` is the log entry that
+    fixed the settled outcome (``CHALLENGE_OUTCOME_PROPOSED`` in M1.3)."""
+    msg = _hash32(terms_hash, "terms_hash") + _hash32(outcome_entry_hash, "outcome_entry_hash")
+    return tagged_hash(CHALLENGE_SETTLEMENT_INPUT_TAG, msg)
+
+
 def tag_for_schema(schema: str) -> str:
     """Tag of a record type: ``"yapbet.<name>/<n>"`` -> ``"YAPBET/v<n>/<name>"`` (§4.2).
 

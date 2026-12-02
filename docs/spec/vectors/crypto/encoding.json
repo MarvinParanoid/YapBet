@@ -205,6 +205,32 @@
    }
   },
   {
+   "id": "HSH-06",
+   "name": "tagged hash with tag YAPBET/v1/settlement-input",
+   "op": "tagged_hash",
+   "input": {
+    "tag": "YAPBET/v1/settlement-input",
+    "msg_hex": "911ba1a7013118410d81af48ee32ae4c2fc86ef0b025b2ca896256b8acf40d5f99f19c2deaba2c3626d9ea408ef878a9526aa8feccec7eaf5350620e7a06f7cd"
+   },
+   "expected": {
+    "result": "OK",
+    "hash": "17a545b585b149d188f447ba4078d11a4083cc4e762edbdabb940d49944bf77c"
+   }
+  },
+  {
+   "id": "HSH-07",
+   "name": "tagged hash with tag YAPBET/v1/challenge-settlement-input",
+   "op": "tagged_hash",
+   "input": {
+    "tag": "YAPBET/v1/challenge-settlement-input",
+    "msg_hex": "489c25249194a69e3e538fbc57b7dceabe69a5c5978f352a7aad32423a890b905b0f0e9bb85062d75deb57022346f90922c159a686d3f7fcb2c164c34a7a2a07"
+   },
+   "expected": {
+    "result": "OK",
+    "hash": "4a5c517c7701a37622669fa7004e558e455835748a42d62553ac81c7ca8219b2"
+   }
+  },
+  {
    "id": "ID-A",
    "name": "cmid/pmid of TEST member A",
    "op": "derive_ids",

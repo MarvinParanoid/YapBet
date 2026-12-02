@@ -275,6 +275,8 @@ One tag per structure, versioned. For records the tag is **derived from the sche
 | `YAPBET/v1/vote` | dispute vote | Merkle item |
 | `YAPBET/v1/evidence` | evidence or claim descriptor | `evidence_hashes[]`, `claim_hash` |
 | `YAPBET/v1/challenge-terms` | challenge terms | `terms_hash` |
+| `YAPBET/v1/settlement-input` | `checkpoint_hash ‖ resolution_hash` (not a record; **M1.3 definition**, §5.6a) | `settlement.input_commitment` of a market |
+| `YAPBET/v1/challenge-settlement-input` | `terms_hash ‖ entry_hash` (not a record; **M1.3 definition**, §5.8a) | `settlement.input_commitment` of a challenge |
 | `YAPBET/v1/log-entry` | log entry header | `entry_hash` |
 | `YAPBET/v1/log-payload` | log entry payload (no `schema` field) | `payload_hash` |
 | `YAPBET/v1/head` | signed head C6 | signed |
@@ -479,6 +481,18 @@ form of the settlement posting's entries ([accounting §5.2](accounting-invarian
 
 Residual (PRV-A8): a participant can still derive the exact winning-pool ratio from their own line.
 
+### 5.6a Settlement row commitments of a market (M1.3 definition — awaiting owner acceptance)
+
+The database `settlement` row (DDL) carries two commitments that tie the internal ledger effect to the community
+log. They are not records and not signed; a verifier recomputes them from the log.
+
+- `input_commitment = H("YAPBET/v1/settlement-input", checkpoint_hash ‖ resolution_hash)` — the C3 and C4 hashes
+  (32 bytes each, raw, in this order) that the C5 carried by `MARKET_SETTLED` names.
+- `output_commitment` = C5 `output_root` (the RFC 9162 root over the payout lines, §5.6).
+
+Vector: `HSH-06` (`encoding.json`). Library: `yapbet_canonical.settlement_input_commitment`. (Until M1.3 integration
+the code used a plain `SHA-256(C3 ‖ C4)`, which no released data carries; the tagged form follows §4.1/§4.2.)
+
 ### 5.7 Evidence and claims
 
 `yapbet.evidence/1`: `community_id`, `item_type`, `item_id`, `kind` (`LINK`, `NOTE`, `IMAGE`, `CLAIM`),
@@ -493,6 +507,22 @@ notes cannot be guessed (PRV-DL7).
 `yapbet.challenge-terms/1`: `community_id`, `challenge_id`, `terms_version`, `proposer`, `opponent`, `arbiter`
 (cmid?), `claim`, `yes_means`, `source`, `language`, `proposer_side`, `a`, `c`, `accept_deadline`, `close_at`,
 `dispute_window_seconds`, `policy_version`, `created_at`, `salt`; `terms_hash` in `CHALLENGE_CREATED`.
+
+### 5.8a Challenge settlement commitments (M1.3 definition — awaiting owner acceptance)
+
+A challenge has no C3/C4/C5 records; its `settlement` row commits to the log instead:
+
+- `input_commitment = H("YAPBET/v1/challenge-settlement-input", terms_hash ‖ entry_hash)` — `terms_hash` of
+  `CHALLENGE_CREATED` (§5.8) and the `entry_hash` (§6.1) of the log entry that fixed the settled outcome: in M1.3
+  `CHALLENGE_OUTCOME_PROPOSED` (settlement by confirmation, H10, or by silence, H11). Later decision paths (deciders,
+  disagreement, mutual cancel; M1.8) name their deciding entry here when they are specified.
+- `output_commitment = payload_hash` (§6.1, `H("YAPBET/v1/log-payload", JCS(payload))`) of the `CHALLENGE_SETTLED`
+  payload (outcome, decided by, payouts), so the row and the signed log entry cannot disagree.
+
+A member verifies by locating the three entries in the log, recomputing both values and comparing them with the
+settlement view. Vector: `HSH-07` (`encoding.json`). Library: `yapbet_canonical.challenge_settlement_input_commitment`.
+Stream F's first draft used a plain `SHA-256(terms_hash ‖ entry_hash)`; replaced at M1.3 integration because every
+YapBet hash is a tagged hash (§4.1, CF-2). **Owner acceptance pending** (M1.3 report).
 
 ### 5.9 Votes
 
@@ -1258,7 +1288,7 @@ What receipts, logs, proofs, exports, anchors, reserve reports and account recei
 | Artefact | Path |
 |---|---|
 | JSON Schemas (draft 2020-12), one per record type + `common.schema.json` | [`schemas/`](schemas/) (32 files; `$id` base `https://spec.yapbet.invalid/schemas/`) |
-| Test vectors (125 positive, 164 negative, 13 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
+| Test vectors (127 positive, 164 negative, 13 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
 | Generator + Python reference verifier | [`tools/gen_crypto_vectors.py`](tools/gen_crypto_vectors.py) |
 | Independent verifier (Node.js built-ins only) | [`tools/verify_crypto_vectors.mjs`](tools/verify_crypto_vectors.mjs) |
 | Schema validation of all vectors | [`tools/validate_schemas.py`](tools/validate_schemas.py) |

@@ -48,3 +48,8 @@ ignore = [
     "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",  # verification procedures are long, linear check lists
     "RUF001", "RUF002", "RUF003",                           # spec notation uses Unicode symbols in docstrings
 ]
+
+[tool.uv]
+# Rebuild this package whenever its source changes, also when it is consumed as a path dependency (the backend):
+# without this, uv may reuse a cached build of an older source tree with the same version (seen in M1.3).
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
