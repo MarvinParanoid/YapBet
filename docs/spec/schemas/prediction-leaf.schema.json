@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/prediction-leaf.schema.json",
+  "title": "Prediction leaf (C2)",
+  "description": "One accepted prediction or forecast revision; leaf of the market's prediction set. canonical-formats §5.2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "seq",
+    "kind",
+    "visibility",
+    "participant",
+    "side",
+    "stake",
+    "probability",
+    "accepted_at",
+    "rules_hash",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.prediction-leaf/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "seq": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ],
+      "description": "Open markets: per-market sequence. Names-hidden markets: null, so a receipt does not reveal the market-wide sequence (canonical-formats §5.2)."
+    },
+    "kind": {
+      "enum": [
+        "PREDICTION",
+        "FORECAST_REVISION"
+      ]
+    },
+    "visibility": {
+      "enum": [
+        "OPEN",
+        "NAMES_HIDDEN"
+      ]
+    },
+    "participant": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "side": {
+      "enum": [
+        "YES",
+        "NO",
+        null
+      ]
+    },
+    "stake": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "probability": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/probability"
+        }
+      ]
+    },
+    "accepted_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "rules_hash": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "PREDICTION"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "side": {
+            "enum": [
+              "YES",
+              "NO"
+            ]
+          },
+          "stake": {
+            "$ref": "common.schema.json#/$defs/positive_uint"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "side": {
+            "type": "null"
+          },
+          "stake": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "NAMES_HIDDEN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "seq": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "seq": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

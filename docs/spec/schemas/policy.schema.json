@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/policy.schema.json",
+  "title": "Community policy",
+  "description": "Versioned community policy (mvp-requirements §10). Embedded in COMMUNITY_CREATED and POLICY_CHANGED log payloads.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "policy_version",
+    "allowance",
+    "min_stake",
+    "stake_cap",
+    "dispute_window_seconds",
+    "resolver_may_predict",
+    "subject_may_predict",
+    "default_visibility",
+    "members_may_invite",
+    "challenges_enabled",
+    "member_markets_allowed",
+    "effective_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.policy/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "policy_version": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "allowance": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "min_stake": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "stake_cap": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "dispute_window_seconds": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "resolver_may_predict": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "subject_may_predict": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "default_visibility": {
+      "enum": [
+        "OPEN",
+        "NAMES_HIDDEN"
+      ]
+    },
+    "members_may_invite": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "challenges_enabled": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "member_markets_allowed": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "effective_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  }
+}

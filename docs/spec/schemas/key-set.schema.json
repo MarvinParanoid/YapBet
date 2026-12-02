@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/key-set.schema.json",
+  "title": "Published key set",
+  "description": "Signed key set served at the key-set endpoint {record, key_id, signature}. canonical-formats §3.7.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "issued_at",
+        "keys"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.key-set/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "issued_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/keyrec"
+          }
+        }
+      }
+    }
+  }
+}

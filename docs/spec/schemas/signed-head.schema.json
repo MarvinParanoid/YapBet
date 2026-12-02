@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/signed-head.schema.json",
+  "title": "Signed head (C6)",
+  "description": "Operator-signed community log head {record, key_id, signature}. canonical-formats §6.6.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "community_id",
+        "index",
+        "entry_hash",
+        "signed_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.head/1"
+        },
+        "community_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "index": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "entry_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "signed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

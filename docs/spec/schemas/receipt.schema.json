@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/receipt.schema.json",
+  "title": "Receipt envelope",
+  "description": "Operator-signed receipt {record, key_id, signature}. canonical-formats §5.3.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "community_id",
+        "receipt_id",
+        "kind",
+        "item_type",
+        "item_id",
+        "recipient",
+        "issued_at",
+        "leaf",
+        "leaf_hash",
+        "log_entry",
+        "head",
+        "party_probability"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.receipt/1"
+        },
+        "community_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "receipt_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "kind": {
+          "enum": [
+            "PREDICTION",
+            "FORECAST_REVISION",
+            "VOTE",
+            "CHALLENGE"
+          ]
+        },
+        "item_type": {
+          "enum": [
+            "MARKET",
+            "CHALLENGE"
+          ]
+        },
+        "item_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "recipient": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "issued_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "leaf": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "oneOf": [
+                {
+                  "$ref": "prediction-leaf.schema.json"
+                },
+                {
+                  "$ref": "vote.schema.json"
+                }
+              ]
+            }
+          ]
+        },
+        "leaf_hash": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        },
+        "log_entry": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/pos"
+            }
+          ]
+        },
+        "head": {
+          "$ref": "common.schema.json#/$defs/pos"
+        },
+        "party_probability": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/probability"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "PREDICTION",
+                  "FORECAST_REVISION",
+                  "VOTE"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "item_type": {
+                "const": "MARKET"
+              },
+              "leaf": {
+                "type": "object"
+              },
+              "leaf_hash": {
+                "type": "string"
+              },
+              "party_probability": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "item_type": {
+                "const": "CHALLENGE"
+              },
+              "leaf": {
+                "type": "null"
+              },
+              "leaf_hash": {
+                "type": "null"
+              },
+              "log_entry": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "VOTE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "leaf": {
+                "$ref": "vote.schema.json"
+              },
+              "log_entry": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "PREDICTION",
+                  "FORECAST_REVISION"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "leaf": {
+                "$ref": "prediction-leaf.schema.json"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

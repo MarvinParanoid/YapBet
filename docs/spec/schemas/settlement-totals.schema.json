@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/settlement-totals.schema.json",
+  "title": "Settlement totals opening",
+  "description": "Operator-held opening of the totals commitment of a names-hidden C5. canonical-formats §5.6.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "total",
+    "eligible_total",
+    "late_refund_total",
+    "winning_pool",
+    "losing_pool",
+    "residual",
+    "line_count",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.settlement-totals/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "total": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "eligible_total": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "late_refund_total": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "winning_pool": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "losing_pool": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "residual": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "line_count": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

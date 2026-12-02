@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/prediction-set.schema.json",
+  "title": "Prediction-set checkpoint (C3)",
+  "description": "Merkle root, count and totals of a market's leaves at close. canonical-formats §5.4.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "visibility",
+    "rules_hash",
+    "closed_at",
+    "root",
+    "leaf_count",
+    "total_yes",
+    "total_no",
+    "totals_commitment"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.prediction-set/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "visibility": {
+      "enum": [
+        "OPEN",
+        "NAMES_HIDDEN"
+      ]
+    },
+    "rules_hash": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "closed_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "root": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "leaf_count": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "total_yes": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "total_no": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "totals_commitment": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "NAMES_HIDDEN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "leaf_count": {
+            "type": "null"
+          },
+          "total_yes": {
+            "type": "null"
+          },
+          "total_no": {
+            "type": "null"
+          },
+          "totals_commitment": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "leaf_count": {
+            "type": "string"
+          },
+          "total_yes": {
+            "type": "string"
+          },
+          "total_no": {
+            "type": "string"
+          },
+          "totals_commitment": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/payout-line.schema.json",
+  "title": "Payout line",
+  "description": "One participant's settlement line; leaf of the settlement output tree. canonical-formats §5.6.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "participant",
+    "side",
+    "stake_total",
+    "eligible_stake",
+    "late_refund",
+    "payout",
+    "residual_share",
+    "amount",
+    "first_seq",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.payout-line/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "participant": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "side": {
+      "enum": [
+        "YES",
+        "NO"
+      ]
+    },
+    "stake_total": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "eligible_stake": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "late_refund": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "payout": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "residual_share": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "amount": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "first_seq": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/challenge-terms.schema.json",
+  "title": "Challenge terms",
+  "description": "Terms of a two-person challenge; terms_hash in CHALLENGE_CREATED. canonical-formats §5.8.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "challenge_id",
+    "terms_version",
+    "proposer",
+    "opponent",
+    "arbiter",
+    "claim",
+    "yes_means",
+    "source",
+    "language",
+    "proposer_side",
+    "a",
+    "c",
+    "accept_deadline",
+    "close_at",
+    "dispute_window_seconds",
+    "policy_version",
+    "created_at",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.challenge-terms/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "challenge_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "terms_version": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "proposer": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "opponent": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "arbiter": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      ]
+    },
+    "claim": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "yes_means": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "language": {
+      "$ref": "common.schema.json#/$defs/language"
+    },
+    "proposer_side": {
+      "enum": [
+        "YES",
+        "NO"
+      ]
+    },
+    "a": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "c": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "accept_deadline": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "close_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "dispute_window_seconds": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "policy_version": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

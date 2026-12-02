@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/common.schema.json",
+  "title": "Common definitions",
+  "description": "Shared value formats of the YapBet canonical profile (canonical-formats §2). JSON Schema cannot express NFC normalisation, duplicate-name rejection or the 2^63-1 bound; verifiers check those.",
+  "$defs": {
+    "uint": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18})$",
+      "description": "Unsigned integer as decimal string, no leading zeros, at most 2^63-1."
+    },
+    "positive_uint": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,18}$"
+    },
+    "probability": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]?$",
+      "description": "Integer percent 1..99 for YES."
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$",
+      "description": "UTC, microseconds, fixed width (lexicographic order = time order)."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "member_id": {
+      "type": "string",
+      "pattern": "^[a-z2-7]{26}$",
+      "description": "cmid or pmid: RFC 4648 base32, lower case, unpadded, of 16 bytes."
+    },
+    "operator_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{0,39}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "NFC-normalised Unicode text."
+    },
+    "bool": {
+      "type": "boolean"
+    },
+    "pos": {
+      "type": "object",
+      "required": [
+        "index",
+        "entry_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "entry_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      },
+      "description": "Log position: index and entry hash."
+    },
+    "vote": {
+      "type": "object",
+      "required": [
+        "voter",
+        "vote"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "voter": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "vote": {
+          "enum": [
+            "YES",
+            "NO",
+            "INVALID"
+          ]
+        }
+      }
+    },
+    "tally": {
+      "type": "object",
+      "required": [
+        "yes",
+        "no",
+        "invalid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "yes": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "no": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "invalid": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "keyrec": {
+      "type": "object",
+      "required": [
+        "key_id",
+        "algorithm",
+        "public_key",
+        "purpose",
+        "status",
+        "activated_at",
+        "retired_at",
+        "compromised_since",
+        "introduced_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key_id": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "algorithm": {
+          "enum": [
+            "ED25519"
+          ]
+        },
+        "public_key": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "purpose": {
+          "enum": [
+            "LOG_SIGNING"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ACTIVE",
+            "RETIRED",
+            "COMPROMISED"
+          ]
+        },
+        "activated_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "retired_at": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        },
+        "compromised_since": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        },
+        "introduced_by": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        }
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "required": [
+        "record",
+        "key_id",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "record": {
+          "type": "object"
+        },
+        "key_id": {
+          "$ref": "#/$defs/hash"
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
+        }
+      }
+    }
+  }
+}

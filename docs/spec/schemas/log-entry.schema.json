@@ -1,0 +1,2081 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/log-entry.schema.json",
+  "title": "Community log item",
+  "description": "A community log item {entry, payload}: the hashed entry header and its payload (null when withheld). canonical-formats §6.",
+  "type": "object",
+  "required": [
+    "entry",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "entry": {
+      "$ref": "#/$defs/record"
+    },
+    "payload": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "COMMUNITY_CREATED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_COMMUNITY_CREATED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "POLICY_CHANGED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_POLICY_CHANGED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "INVITATION_CREATED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_INVITATION_CREATED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "INVITATION_REVOKED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_INVITATION_REVOKED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MEMBER_JOINED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MEMBER_JOINED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MEMBER_LEFT"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MEMBER_LEFT"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MEMBER_REMOVED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MEMBER_REMOVED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "ROLE_CHANGED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_ROLE_CHANGED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "COMMUNITY_CLOSED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_COMMUNITY_CLOSED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "KEY_ROTATED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_KEY_ROTATED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MARKET_OPENED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MARKET_OPENED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "RULES_CLARIFIED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_RULES_CLARIFIED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "PREDICTION_ACCEPTED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_PREDICTION_ACCEPTED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "FORECAST_REVISED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_FORECAST_REVISED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MARKET_CLOSED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MARKET_CLOSED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "RESOLUTION_PROPOSED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_RESOLUTION_PROPOSED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "DISPUTE_OPENED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_DISPUTE_OPENED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "DISPUTE_JOINED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_DISPUTE_JOINED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "DISPUTE_DECIDER_ASSIGNED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_DISPUTE_DECIDER_ASSIGNED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "DISPUTE_DECIDED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_DISPUTE_DECIDED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MARKET_SETTLED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MARKET_SETTLED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "MODERATION_ACTION"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_MODERATION_ACTION"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "OPERATOR_NOTICE"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_OPERATOR_NOTICE"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "POINTS_CORRECTED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_POINTS_CORRECTED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_CREATED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_CREATED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_ACCEPTED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_ACCEPTED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_DECLINED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_DECLINED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_WITHDRAWN"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_WITHDRAWN"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_EXPIRED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_EXPIRED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_CANCELLED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_CANCELLED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_CLOSED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_CLOSED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_OUTCOME_PROPOSED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_OUTCOME_PROPOSED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_DISPUTED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_DISPUTED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_DECIDER_ASSIGNED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_DECIDER_ASSIGNED"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "type": {
+                "const": "CHALLENGE_SETTLED"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/payload_CHALLENGE_SETTLED"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "community_id",
+        "index",
+        "prev_hash",
+        "type",
+        "logged_at",
+        "payload_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.log-entry/1"
+        },
+        "community_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "index": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "prev_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "type": {
+          "enum": [
+            "COMMUNITY_CREATED",
+            "POLICY_CHANGED",
+            "INVITATION_CREATED",
+            "INVITATION_REVOKED",
+            "MEMBER_JOINED",
+            "MEMBER_LEFT",
+            "MEMBER_REMOVED",
+            "ROLE_CHANGED",
+            "COMMUNITY_CLOSED",
+            "KEY_ROTATED",
+            "MARKET_OPENED",
+            "RULES_CLARIFIED",
+            "PREDICTION_ACCEPTED",
+            "FORECAST_REVISED",
+            "MARKET_CLOSED",
+            "RESOLUTION_PROPOSED",
+            "DISPUTE_OPENED",
+            "DISPUTE_JOINED",
+            "DISPUTE_DECIDER_ASSIGNED",
+            "DISPUTE_DECIDED",
+            "MARKET_SETTLED",
+            "MODERATION_ACTION",
+            "OPERATOR_NOTICE",
+            "POINTS_CORRECTED",
+            "CHALLENGE_CREATED",
+            "CHALLENGE_ACCEPTED",
+            "CHALLENGE_DECLINED",
+            "CHALLENGE_WITHDRAWN",
+            "CHALLENGE_EXPIRED",
+            "CHALLENGE_CANCELLED",
+            "CHALLENGE_CLOSED",
+            "CHALLENGE_OUTCOME_PROPOSED",
+            "CHALLENGE_DISPUTED",
+            "CHALLENGE_DECIDER_ASSIGNED",
+            "CHALLENGE_SETTLED"
+          ]
+        },
+        "logged_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "payload_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      }
+    },
+    "payload_COMMUNITY_CREATED": {
+      "type": "object",
+      "required": [
+        "owner",
+        "operator_id",
+        "key_id",
+        "policy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "key_id": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "policy": {
+          "$ref": "policy.schema.json"
+        }
+      }
+    },
+    "payload_POLICY_CHANGED": {
+      "type": "object",
+      "required": [
+        "changed_by",
+        "policy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "changed_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "policy": {
+          "$ref": "policy.schema.json"
+        }
+      }
+    },
+    "payload_INVITATION_CREATED": {
+      "type": "object",
+      "required": [
+        "invitation_id",
+        "created_by",
+        "expires_at",
+        "max_uses"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "invitation_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "expires_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "max_uses": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_INVITATION_REVOKED": {
+      "type": "object",
+      "required": [
+        "invitation_id",
+        "revoked_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "invitation_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "revoked_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      }
+    },
+    "payload_MEMBER_JOINED": {
+      "type": "object",
+      "required": [
+        "member",
+        "role",
+        "allowance",
+        "invitation_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "member": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "role": {
+          "enum": [
+            "OWNER",
+            "ADMIN",
+            "MEMBER"
+          ]
+        },
+        "allowance": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "invitation_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/uuid"
+            }
+          ]
+        }
+      }
+    },
+    "payload_MEMBER_LEFT": {
+      "type": "object",
+      "required": [
+        "member"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "member": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      }
+    },
+    "payload_MEMBER_REMOVED": {
+      "type": "object",
+      "required": [
+        "member",
+        "removed_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "member": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "removed_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      }
+    },
+    "payload_ROLE_CHANGED": {
+      "type": "object",
+      "required": [
+        "member",
+        "old_role",
+        "new_role",
+        "changed_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "member": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "old_role": {
+          "enum": [
+            "OWNER",
+            "ADMIN",
+            "MEMBER"
+          ]
+        },
+        "new_role": {
+          "enum": [
+            "OWNER",
+            "ADMIN",
+            "MEMBER"
+          ]
+        },
+        "changed_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      }
+    },
+    "payload_COMMUNITY_CLOSED": {
+      "type": "object",
+      "required": [
+        "closed_by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "closed_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      }
+    },
+    "payload_KEY_ROTATED": {
+      "type": "object",
+      "required": [
+        "rotation",
+        "old_key_signature",
+        "new_key_signature"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rotation": {
+          "$ref": "key-rotation.schema.json"
+        },
+        "old_key_signature": {
+          "$ref": "common.schema.json#/$defs/signature"
+        },
+        "new_key_signature": {
+          "$ref": "common.schema.json#/$defs/signature"
+        }
+      }
+    },
+    "payload_MARKET_OPENED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "rules_hash",
+        "visibility",
+        "creator",
+        "resolver",
+        "close_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "rules_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "visibility": {
+          "enum": [
+            "OPEN",
+            "NAMES_HIDDEN"
+          ]
+        },
+        "creator": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "resolver": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "close_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "payload_RULES_CLARIFIED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "rules_version",
+        "prev_hash",
+        "clarification_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "rules_version": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "prev_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "clarification_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      }
+    },
+    "payload_PREDICTION_ACCEPTED": {
+      "type": "object",
+      "required": [
+        "leaf"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "leaf": {
+          "$ref": "prediction-leaf.schema.json"
+        }
+      }
+    },
+    "payload_FORECAST_REVISED": {
+      "type": "object",
+      "required": [
+        "leaf"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "leaf": {
+          "$ref": "prediction-leaf.schema.json"
+        }
+      }
+    },
+    "payload_MARKET_CLOSED": {
+      "type": "object",
+      "required": [
+        "checkpoint"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint": {
+          "$ref": "prediction-set.schema.json"
+        }
+      }
+    },
+    "payload_RESOLUTION_PROPOSED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "proposer",
+        "proposer_role",
+        "outcome",
+        "event_time",
+        "evidence_hashes",
+        "window_ends_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "proposer": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "proposer_role": {
+          "enum": [
+            "RESOLVER",
+            "ADMIN"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "YES",
+            "NO",
+            "INVALID"
+          ]
+        },
+        "event_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        },
+        "evidence_hashes": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/hash"
+          }
+        },
+        "window_ends_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "payload_DISPUTE_OPENED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "dispute_id",
+        "claimant",
+        "claim_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "dispute_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "claimant": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "claim_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      }
+    },
+    "payload_DISPUTE_JOINED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "dispute_id",
+        "claimant",
+        "claim_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "dispute_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "claimant": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "claim_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      }
+    },
+    "payload_DISPUTE_DECIDER_ASSIGNED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "dispute_id",
+        "step",
+        "decider",
+        "deadline"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "dispute_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "step": {
+          "enum": [
+            "REVIEWER",
+            "ADMIN",
+            "VOTE"
+          ]
+        },
+        "decider": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/member_id"
+            }
+          ]
+        },
+        "deadline": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "payload_DISPUTE_DECIDED": {
+      "type": "object",
+      "required": [
+        "market_id",
+        "dispute_id",
+        "decided_by",
+        "decider",
+        "decision",
+        "outcome",
+        "event_time",
+        "votes",
+        "tally",
+        "votes_root",
+        "reason_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "market_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "dispute_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "decided_by": {
+          "enum": [
+            "REVIEWER",
+            "ADMIN",
+            "VOTE"
+          ]
+        },
+        "decider": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/member_id"
+            }
+          ]
+        },
+        "decision": {
+          "enum": [
+            "CONFIRM",
+            "CHANGE",
+            "INVALID"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "YES",
+            "NO",
+            "INVALID"
+          ]
+        },
+        "event_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        },
+        "votes": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/vote"
+          }
+        },
+        "tally": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/tally"
+            }
+          ]
+        },
+        "votes_root": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        },
+        "reason_hash": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        }
+      }
+    },
+    "payload_MARKET_SETTLED": {
+      "type": "object",
+      "required": [
+        "resolution",
+        "settlement",
+        "checkpoint",
+        "lines"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "resolution": {
+          "$ref": "resolution.schema.json"
+        },
+        "settlement": {
+          "$ref": "settlement.schema.json"
+        },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "prediction-set.schema.json"
+            }
+          ]
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "payout-line.schema.json"
+          }
+        }
+      }
+    },
+    "payload_MODERATION_ACTION": {
+      "type": "object",
+      "required": [
+        "case_id",
+        "target_type",
+        "target_id",
+        "action",
+        "reason_code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "target_type": {
+          "enum": [
+            "MARKET",
+            "CHALLENGE",
+            "COMMENT",
+            "EVIDENCE",
+            "MEMBER"
+          ]
+        },
+        "target_id": {
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "action": {
+          "enum": [
+            "HIDE",
+            "REMOVE",
+            "RESTORE",
+            "APPROVE",
+            "REJECT"
+          ]
+        },
+        "reason_code": {
+          "$ref": "common.schema.json#/$defs/code"
+        }
+      }
+    },
+    "payload_OPERATOR_NOTICE": {
+      "type": "object",
+      "required": [
+        "notice_id",
+        "kind",
+        "valid_through",
+        "reference_hash",
+        "detail_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "notice_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "kind": {
+          "enum": [
+            "RESTORE_FROM_BACKUP",
+            "KEY_COMPROMISE",
+            "SETTLEMENT_FROZEN",
+            "SETTLEMENT_UNFROZEN"
+          ]
+        },
+        "valid_through": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/pos"
+            }
+          ]
+        },
+        "reference_hash": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        },
+        "detail_hash": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        }
+      }
+    },
+    "payload_POINTS_CORRECTED": {
+      "type": "object",
+      "required": [
+        "correction_id",
+        "member",
+        "amount",
+        "reason_hash",
+        "ref"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "correction_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "member": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "amount": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "reason_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/pos"
+            }
+          ]
+        }
+      }
+    },
+    "payload_CHALLENGE_CREATED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "terms_hash",
+        "proposer",
+        "opponent",
+        "arbiter",
+        "proposer_side",
+        "a",
+        "c",
+        "accept_deadline",
+        "close_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "terms_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "proposer": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "opponent": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "arbiter": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/member_id"
+            }
+          ]
+        },
+        "proposer_side": {
+          "enum": [
+            "YES",
+            "NO"
+          ]
+        },
+        "a": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "c": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "accept_deadline": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "close_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "payload_CHALLENGE_ACCEPTED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "accepted",
+        "matched",
+        "released"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "accepted": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "matched": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "released": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_CHALLENGE_DECLINED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "released"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "released": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_CHALLENGE_WITHDRAWN": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "released"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "released": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_CHALLENGE_EXPIRED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "released"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "released": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_CHALLENGE_CANCELLED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "refund_proposer",
+        "refund_opponent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "refund_proposer": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "refund_opponent": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_CHALLENGE_CLOSED": {
+      "type": "object",
+      "required": [
+        "challenge_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        }
+      }
+    },
+    "payload_CHALLENGE_OUTCOME_PROPOSED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "proposer",
+        "outcome",
+        "event_time",
+        "evidence_hashes",
+        "window_ends_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "proposer": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "outcome": {
+          "enum": [
+            "YES",
+            "NO",
+            "INVALID"
+          ]
+        },
+        "event_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        },
+        "evidence_hashes": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/hash"
+          }
+        },
+        "window_ends_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "payload_CHALLENGE_DISPUTED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "disputed_by",
+        "claim_hash",
+        "decider",
+        "agreement_deadline"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "disputed_by": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "claim_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "decider": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/member_id"
+            }
+          ]
+        },
+        "agreement_deadline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        }
+      }
+    },
+    "payload_CHALLENGE_DECIDER_ASSIGNED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "decider",
+        "decider_deadline"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "decider": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "decider_deadline": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "payload_CHALLENGE_SETTLED": {
+      "type": "object",
+      "required": [
+        "challenge_id",
+        "outcome",
+        "decided_by",
+        "decision",
+        "void_cause",
+        "payout_proposer",
+        "payout_opponent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "outcome": {
+          "enum": [
+            "YES",
+            "NO",
+            "INVALID",
+            "CANCELLED"
+          ]
+        },
+        "decided_by": {
+          "enum": [
+            "PARTIES",
+            "ARBITER",
+            "DECIDER",
+            "NONE"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "CONFIRM",
+            "CHANGE",
+            "INVALID",
+            null
+          ]
+        },
+        "void_cause": {
+          "enum": [
+            "CREATOR_CANCELLED",
+            "ADMIN_CANCELLED",
+            "MODERATION_REMOVED",
+            "RESOLVER_UNAVAILABLE",
+            "NO_ELIGIBLE_REVIEWER",
+            "CHALLENGE_NO_AGREEMENT",
+            "COMMUNITY_CLOSED",
+            null
+          ]
+        },
+        "payout_proposer": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "payout_opponent": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/rules.schema.json",
+  "title": "Market rules (C1)",
+  "description": "Rules version 1 of a market; rules_hash = H(\"YAPBET/v1/rules\", JCS(record)). canonical-formats §5.1.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "rules_version",
+    "creator",
+    "question",
+    "yes_means",
+    "source",
+    "language",
+    "close_at",
+    "resolve_by",
+    "resolver",
+    "reviewer",
+    "ambiguity_rule",
+    "visibility",
+    "subject",
+    "subject_consented_at",
+    "resolver_may_predict",
+    "subject_may_predict",
+    "min_stake",
+    "stake_cap",
+    "dispute_window_seconds",
+    "policy_version",
+    "opened_at",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.rules/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "rules_version": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "creator": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "question": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "yes_means": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "language": {
+      "$ref": "common.schema.json#/$defs/language"
+    },
+    "close_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "resolve_by": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "resolver": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "reviewer": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      ]
+    },
+    "ambiguity_rule": {
+      "enum": [
+        "RESOLVER_DECIDES",
+        "INVALID"
+      ]
+    },
+    "visibility": {
+      "enum": [
+        "OPEN",
+        "NAMES_HIDDEN"
+      ]
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/member_id"
+        }
+      ]
+    },
+    "subject_consented_at": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      ]
+    },
+    "resolver_may_predict": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "subject_may_predict": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "min_stake": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "stake_cap": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "dispute_window_seconds": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "policy_version": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "opened_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/evidence.schema.json",
+  "title": "Evidence or claim descriptor",
+  "description": "Salted commitment to an evidence item or dispute claim; the content itself is stored outside the log. canonical-formats §5.7.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "item_type",
+    "item_id",
+    "kind",
+    "content_sha256",
+    "media_type",
+    "added_by",
+    "added_at",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.evidence/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "item_type": {
+      "enum": [
+        "MARKET",
+        "CHALLENGE"
+      ]
+    },
+    "item_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "kind": {
+      "enum": [
+        "LINK",
+        "NOTE",
+        "IMAGE",
+        "CLAIM"
+      ]
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "media_type": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/text"
+        }
+      ]
+    },
+    "added_by": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "added_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

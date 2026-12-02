@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/export-bundle.schema.json",
+  "title": "Member export bundle",
+  "description": "Per-community verifiable export of one member. canonical-formats §9.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "member",
+    "exported_at",
+    "key_set",
+    "log",
+    "heads",
+    "documents",
+    "receipts",
+    "proofs"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.export/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "member": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "exported_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "key_set": {
+      "$ref": "key-set.schema.json"
+    },
+    "log": {
+      "type": "array",
+      "items": {
+        "$ref": "log-entry.schema.json"
+      }
+    },
+    "heads": {
+      "type": "array",
+      "items": {
+        "$ref": "signed-head.schema.json"
+      }
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "policy.schema.json"
+          },
+          {
+            "$ref": "rules.schema.json"
+          },
+          {
+            "$ref": "clarification.schema.json"
+          },
+          {
+            "$ref": "evidence.schema.json"
+          },
+          {
+            "$ref": "challenge-terms.schema.json"
+          }
+        ]
+      }
+    },
+    "receipts": {
+      "type": "array",
+      "items": {
+        "$ref": "receipt.schema.json"
+      }
+    },
+    "proofs": {
+      "type": "array",
+      "items": {
+        "$ref": "inclusion-proof.schema.json"
+      }
+    }
+  }
+}

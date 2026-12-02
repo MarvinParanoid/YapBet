@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/vote.schema.json",
+  "title": "Dispute vote",
+  "description": "One member vote in a dispute; leaf of the votes tree committed by votes_root in DISPUTE_DECIDED. canonical-formats §5.9.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "dispute_id",
+    "voter",
+    "vote",
+    "cast_at",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.vote/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "dispute_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "voter": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "vote": {
+      "enum": [
+        "YES",
+        "NO",
+        "INVALID"
+      ]
+    },
+    "cast_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/set-totals.schema.json",
+  "title": "Prediction-set totals opening",
+  "description": "Operator-held opening of the totals commitment of a names-hidden C3 (never shown to members, PRV-A8). canonical-formats §5.4.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "leaf_count",
+    "total_yes",
+    "total_no",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.set-totals/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "leaf_count": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "total_yes": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "total_no": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

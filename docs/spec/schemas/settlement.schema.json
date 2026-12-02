@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/settlement.schema.json",
+  "title": "Settlement record (C5)",
+  "description": "Input commitments, outcome, parameters, aggregates and output root over payout lines. canonical-formats §5.6.",
+  "type": "object",
+  "required": [
+    "schema",
+    "community_id",
+    "market_id",
+    "visibility",
+    "checkpoint_hash",
+    "resolution_hash",
+    "outcome",
+    "event_time",
+    "kind",
+    "reason",
+    "void_cause",
+    "scored",
+    "rake_bps",
+    "residual_policy",
+    "total",
+    "eligible_total",
+    "late_refund_total",
+    "winning_pool",
+    "losing_pool",
+    "residual",
+    "line_count",
+    "totals_commitment",
+    "output_root",
+    "settled_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.settlement/1"
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "visibility": {
+      "enum": [
+        "OPEN",
+        "NAMES_HIDDEN"
+      ]
+    },
+    "checkpoint_hash": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "resolution_hash": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "outcome": {
+      "enum": [
+        "YES",
+        "NO",
+        "INVALID",
+        "CANCELLED"
+      ]
+    },
+    "event_time": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "WINNER",
+        "ONE_SIDED_REFUND",
+        "NO_STAKES",
+        "EVENT_VOID"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "WINNER",
+        "NO_WINNING_STAKE",
+        "NO_LOSING_STAKE",
+        "NO_STAKES",
+        "INVALID",
+        "CANCELLED"
+      ]
+    },
+    "void_cause": {
+      "enum": [
+        "CREATOR_CANCELLED",
+        "ADMIN_CANCELLED",
+        "MODERATION_REMOVED",
+        "RESOLVER_UNAVAILABLE",
+        "NO_ELIGIBLE_REVIEWER",
+        "CHALLENGE_NO_AGREEMENT",
+        "COMMUNITY_CLOSED",
+        null
+      ]
+    },
+    "scored": {
+      "$ref": "common.schema.json#/$defs/bool"
+    },
+    "rake_bps": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "residual_policy": {
+      "enum": [
+        "LARGEST_REMAINDER"
+      ]
+    },
+    "total": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "eligible_total": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "late_refund_total": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "winning_pool": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "losing_pool": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "residual": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "line_count": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "totals_commitment": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      ]
+    },
+    "output_root": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "settled_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "NAMES_HIDDEN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "total": {
+            "type": "null"
+          },
+          "eligible_total": {
+            "type": "null"
+          },
+          "late_refund_total": {
+            "type": "null"
+          },
+          "residual": {
+            "type": "null"
+          },
+          "line_count": {
+            "type": "null"
+          },
+          "totals_commitment": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "total": {
+            "type": "string"
+          },
+          "eligible_total": {
+            "type": "string"
+          },
+          "late_refund_total": {
+            "type": "string"
+          },
+          "residual": {
+            "type": "string"
+          },
+          "line_count": {
+            "type": "string"
+          },
+          "totals_commitment": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "NAMES_HIDDEN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "winning_pool": {
+            "type": "null"
+          },
+          "losing_pool": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "OPEN"
+          },
+          "kind": {
+            "const": "EVENT_VOID"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "winning_pool": {
+            "type": "null"
+          },
+          "losing_pool": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "OPEN"
+          },
+          "kind": {
+            "enum": [
+              "WINNER",
+              "ONE_SIDED_REFUND",
+              "NO_STAKES"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "winning_pool": {
+            "type": "string"
+          },
+          "losing_pool": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

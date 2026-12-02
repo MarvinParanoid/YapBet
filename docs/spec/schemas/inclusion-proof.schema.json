@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/inclusion-proof.schema.json",
+  "title": "Merkle inclusion proof",
+  "description": "RFC 9162 inclusion proof with the proven item. canonical-formats §7.",
+  "type": "object",
+  "required": [
+    "schema",
+    "tree",
+    "community_id",
+    "market_id",
+    "leaf_index",
+    "tree_size",
+    "path",
+    "item"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.inclusion-proof/1"
+    },
+    "tree": {
+      "enum": [
+        "PREDICTION_SET",
+        "PAYOUT_LINES",
+        "VOTES"
+      ]
+    },
+    "community_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "market_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "leaf_index": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "tree_size": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "path": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/hash"
+      }
+    },
+    "item": {
+      "oneOf": [
+        {
+          "$ref": "prediction-leaf.schema.json"
+        },
+        {
+          "$ref": "payout-line.schema.json"
+        },
+        {
+          "$ref": "vote.schema.json"
+        }
+      ]
+    }
+  }
+}

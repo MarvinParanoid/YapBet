@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/audit-head.schema.json",
+  "title": "Audit-log head",
+  "description": "Operator audit-log head signed with the log-signing key {record, key_id, signature} (auth-and-security SEC-AL4). canonical-formats §4.4.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "seq",
+        "entry_hash",
+        "signed_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.audit-head/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "seq": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "entry_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "signed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

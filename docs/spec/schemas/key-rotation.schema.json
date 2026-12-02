@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/key-rotation.schema.json",
+  "title": "Key rotation statement",
+  "description": "Operator-scoped statement introducing a new log-signing key; signed by the old and the new key (KEY_ROTATED payload). canonical-formats §3.5.",
+  "type": "object",
+  "required": [
+    "schema",
+    "operator_id",
+    "old_key_id",
+    "new_key_id",
+    "new_public_key",
+    "reason",
+    "effective_at",
+    "compromised_since"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.key-rotation/1"
+    },
+    "operator_id": {
+      "$ref": "common.schema.json#/$defs/operator_id"
+    },
+    "old_key_id": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "new_key_id": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "new_public_key": {
+      "$ref": "common.schema.json#/$defs/hash"
+    },
+    "reason": {
+      "enum": [
+        "ROUTINE",
+        "COMPROMISE"
+      ]
+    },
+    "effective_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "compromised_since": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "COMPROMISE"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "compromised_since": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "compromised_since": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}
