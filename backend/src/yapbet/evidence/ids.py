@@ -1,4 +1,10 @@
-"""Member identifiers ``cmid`` and ``pmid`` (canonical formats §3.2) from ``k_member`` (``YAPBET_MEMBER_ID_KEY_FILE``).
+"""Member identifiers ``cmid`` and ``pmid`` (canonical formats §3.2) from ``k_member`` (``YAPBET_MEMBER_ID_KEY_FILE``),
+and the API's ``MemberRef.member_id`` / ``avatar_hue`` derived from the ``cmid`` (api.md §8.7).
+
+``member_id`` is the community-scoped opaque id of a member — never the user id, different in every community because
+the ``cmid`` is: ``UUIDv8(SHA-256("yapbet/v1/member-id" ‖ cmid)[0..16))``; ``avatar_hue`` =
+``uint16be(SHA-256("yapbet/v1/avatar-hue" ‖ cmid)[0..2]) mod 360``. (M1.3 integration: one definition for streams E
+and F, replacing their two identical local copies.)
 
 ``membership_cmid`` rows are written by the communities module (stream E) at join time; every module that puts a
 member into a log payload or receipt derives the same value here (one key version, ``k_member.v1``, SEC-K3).
@@ -6,6 +12,7 @@ member into a log payload or receipt derives the same value here (one key versio
 
 from __future__ import annotations
 
+import hashlib
 from uuid import UUID
 
 from yapbet_canonical import derive_cmid, derive_pmid
@@ -27,3 +34,16 @@ def cmid(k_member: bytes | None, community_id: UUID, user_id: UUID) -> str:
 
 def pmid(k_member: bytes | None, market_id: UUID, user_id: UUID) -> str:
     return derive_pmid(_key(k_member), str(market_id), str(user_id))
+
+
+def member_id_of(cmid_text: str) -> UUID:
+    """The API ``member_id`` of a ``cmid``."""
+    return UUID(bytes=hashlib.sha256(b"yapbet/v1/member-id" + cmid_text.encode("ascii")).digest()[:16], version=8)
+
+
+def avatar_hue_of(cmid_text: str) -> int:
+    return int.from_bytes(hashlib.sha256(b"yapbet/v1/avatar-hue" + cmid_text.encode("ascii")).digest()[:2]) % 360
+
+
+def member_id(k_member: bytes | None, community_id: UUID, user_id: UUID) -> UUID:
+    return member_id_of(cmid(k_member, community_id, user_id))

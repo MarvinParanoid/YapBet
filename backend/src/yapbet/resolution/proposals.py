@@ -1,0 +1,310 @@
+"""Outcome proposals, evidence, disputes, claims and verdicts (state machines M9, M11, M14, H8; canonical formats
+§5.7) — the writer of ``resolution``, ``evidence_item``, ``dispute``, ``dispute_claim`` and ``dispute_verdict``.
+
+Everything runs in the caller's transaction after its item lock; the callers (``markets``, ``challenges``) own the
+status transitions and the log entries.
+
+Evidence in M1.3 is ``LINK`` (http/https URL) or ``NOTE`` (text ≤ 2000); each item is stored with
+``content_hash = SHA-256(NFC UTF-8 content)`` and described by a salted ``yapbet.evidence/1`` record whose record
+hash is what the log commits to (``evidence_hashes``, ``claim_hash``). The record's salt is stored with the row
+(``evidence_item.descriptor_salt``, ``dispute_claim.claim_salt``; revision 0007, contracts §13 G-10) so the descriptor
+can be re-presented to members later; it is never logged.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid7
+
+from yapbet_canonical import build_record, record_hash
+
+from yapbet.db.tx import Tx
+from yapbet.resolution.common import Executor, fmt
+
+DECIDER_HOURS = 72
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceIn:
+    kind: str  # LINK | NOTE
+    content: str  # the URL or the note text
+
+
+def nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
+
+
+def new_salt() -> bytes:
+    """32 bytes from the OS CSPRNG (canonical formats §8.1)."""
+    return secrets.token_bytes(32)
+
+
+def descriptor_hash(
+    *,
+    community_id: UUID,
+    item_type: str,
+    item_id: UUID,
+    kind: str,
+    content: str,
+    added_by: str,
+    added_at: datetime,
+    salt: bytes,
+) -> str:
+    """``record_hash`` of the ``yapbet.evidence/1`` descriptor with ``salt`` (hex)."""
+    record = build_record(
+        "yapbet.evidence/1",
+        community_id=str(community_id),
+        item_type=item_type,
+        item_id=str(item_id),
+        kind=kind,
+        content_sha256=hashlib.sha256(nfc(content).encode("utf-8")).hexdigest(),
+        media_type=None,
+        added_by=added_by,
+        added_at=fmt(added_at),
+        salt=salt.hex(),
+    )
+    return record_hash(record).hex()
+
+
+def add_evidence(
+    tx: Tx,
+    items: list[EvidenceIn],
+    *,
+    community_id: UUID,
+    item_type: str,
+    item_id: UUID,
+    user_id: UUID,
+    added_by: str,
+    t: datetime,
+    resolution_id: UUID | None = None,
+    claim_id: UUID | None = None,
+) -> list[str]:
+    """Insert the evidence items (in order) and return their descriptor hashes in the same order."""
+    hashes: list[str] = []
+    for ev in items:
+        content = nfc(ev.content)
+        salt = new_salt()
+        tx.execute(
+            """INSERT INTO evidence_item (id, community_id, resolution_id, dispute_claim_id, added_by_user_id, kind,
+                                          url, note, content_hash, created_at, descriptor_salt)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (
+                uuid7(),
+                community_id,
+                resolution_id,
+                claim_id,
+                user_id,
+                ev.kind,
+                content if ev.kind == "LINK" else None,
+                content if ev.kind == "NOTE" else None,
+                hashlib.sha256(content.encode("utf-8")).digest(),
+                t,
+                salt,
+            ),
+        )
+        hashes.append(
+            descriptor_hash(
+                community_id=community_id,
+                item_type=item_type,
+                item_id=item_id,
+                kind=ev.kind,
+                content=content,
+                added_by=added_by,
+                added_at=t,
+                salt=salt,
+            )
+        )
+    return hashes
+
+
+def insert_resolution(
+    tx: Tx,
+    *,
+    community_id: UUID,
+    proposer_id: UUID,
+    outcome: str,
+    t: datetime,
+    window_ends_at: datetime,
+    market_id: UUID | None = None,
+    challenge_id: UUID | None = None,
+) -> UUID:
+    resolution_id = uuid7()
+    tx.execute(
+        """INSERT INTO resolution (id, community_id, market_id, challenge_id, proposer_user_id, outcome, event_time,
+                                   t, window_ends_at)
+           VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s)""",
+        (resolution_id, community_id, market_id, challenge_id, proposer_id, outcome, t, window_ends_at),
+    )
+    return resolution_id
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    id: UUID
+    proposer_id: UUID
+    outcome: str
+    t: datetime
+    window_ends_at: datetime
+
+
+def resolution_of(
+    db: Executor, *, market_id: UUID | None = None, challenge_id: UUID | None = None
+) -> Resolution | None:
+    row = db.execute(
+        """SELECT id, proposer_user_id, outcome, t, window_ends_at FROM resolution
+            WHERE (market_id = %s AND %s::uuid IS NOT NULL) OR (challenge_id = %s AND %s::uuid IS NOT NULL)""",
+        (market_id, market_id, challenge_id, challenge_id),
+    ).fetchone()
+    if row is None:
+        return None
+    return Resolution(UUID(str(row[0])), UUID(str(row[1])), str(row[2]), row[3], row[4])
+
+
+def open_market_dispute(
+    tx: Tx,
+    *,
+    community_id: UUID,
+    market_id: UUID,
+    resolution_id: UUID,
+    reviewer_id: UUID,
+    claimant_id: UUID,
+    ground: str,
+    reason: str,
+    t: datetime,
+    claim_salt: bytes,
+) -> tuple[UUID, UUID, datetime]:
+    """M11 with decider step ``NAMED_REVIEWER`` (M1.3 contracts §8.3): the dispute and its first claim.
+    Returns ``(dispute_id, claim_id, decider_deadline)``."""
+    dispute_id, claim_id = uuid7(), uuid7()
+    deadline = t + timedelta(hours=DECIDER_HOURS)
+    tx.execute(
+        """INSERT INTO dispute (id, community_id, resolution_id, market_id, status, opened_at, decider_step,
+                                decider_user_id, decider_deadline)
+           VALUES (%s, %s, %s, %s, 'OPEN', %s, 'NAMED_REVIEWER', %s, %s)""",
+        (dispute_id, community_id, resolution_id, market_id, t, reviewer_id, deadline),
+    )
+    tx.execute(
+        """INSERT INTO dispute_claim (id, dispute_id, community_id, user_id, criterion, reason, t, claim_salt)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+        (claim_id, dispute_id, community_id, claimant_id, ground, nfc(reason), t, claim_salt),
+    )
+    return dispute_id, claim_id, deadline
+
+
+@dataclass(frozen=True, slots=True)
+class Dispute:
+    id: UUID
+    status: str
+    opened_at: datetime
+    decider_step: str | None
+    decider_id: UUID | None
+    decider_deadline: datetime | None
+    decided_at: datetime | None
+
+
+def dispute_of_market(db: Executor, market_id: UUID) -> Dispute | None:
+    row = db.execute(
+        """SELECT id, status, opened_at, decider_step, decider_user_id, decider_deadline, decided_at
+             FROM dispute WHERE market_id = %s""",
+        (market_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return Dispute(
+        UUID(str(row[0])), str(row[1]), row[2], row[3], None if row[4] is None else UUID(str(row[4])), row[5], row[6]
+    )
+
+
+def claimants(db: Executor, dispute_id: UUID) -> list[UUID]:
+    rows = db.execute("SELECT user_id FROM dispute_claim WHERE dispute_id = %s ORDER BY t, id", (dispute_id,))
+    return [UUID(str(r[0])) for r in rows.fetchall()]
+
+
+def decide(
+    tx: Tx,
+    *,
+    community_id: UUID,
+    dispute_id: UUID,
+    decider_id: UUID,
+    decision: str,
+    outcome: str,
+    reason: str,
+    t: datetime,
+) -> None:
+    """M14: the verdict row and the dispute ``DECIDED``."""
+    tx.execute(
+        """INSERT INTO dispute_verdict (dispute_id, community_id, decided_by_user_id, decision, outcome, event_time,
+                                        reason, t)
+           VALUES (%s, %s, %s, %s, %s, NULL, %s, %s)""",
+        (dispute_id, community_id, decider_id, decision, outcome, nfc(reason), t),
+    )
+    tx.execute("UPDATE dispute SET status = 'DECIDED', decided_at = %s WHERE id = %s", (t, dispute_id))
+
+
+def verdict(db: Executor, dispute_id: UUID) -> dict[str, Any] | None:
+    row = db.execute(
+        "SELECT decided_by_user_id, decision, outcome, reason, t FROM dispute_verdict WHERE dispute_id = %s",
+        (dispute_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "decider": None if row[0] is None else UUID(str(row[0])),
+        "decision": str(row[1]),
+        "outcome": str(row[2]),
+        "reason": row[3],
+        "t": row[4],
+    }
+
+
+def evidence_rows(
+    db: Executor, *, resolution_id: UUID | None = None, claim_id: UUID | None = None
+) -> list[dict[str, Any]]:
+    """Evidence items in insertion order (uuid7 ids): ``{id, kind, url, note, user_id, t, content_hash}``."""
+    rows = db.execute(
+        """SELECT id, kind, url, note, added_by_user_id, created_at, content_hash FROM evidence_item
+            WHERE (resolution_id = %s AND %s::uuid IS NOT NULL) OR (dispute_claim_id = %s AND %s::uuid IS NOT NULL)
+            ORDER BY id""",
+        (resolution_id, resolution_id, claim_id, claim_id),
+    ).fetchall()
+    return [
+        {
+            "id": UUID(str(r[0])),
+            "kind": str(r[1]),
+            "url": r[2],
+            "note": r[3],
+            "user_id": UUID(str(r[4])),
+            "t": r[5],
+            "content_hash": bytes(r[6]).hex(),
+        }
+        for r in rows
+    ]
+
+
+def evidence_view(
+    rows: list[dict[str, Any]], refs: dict[UUID, dict[str, Any]], attached_to: str, logged: list[str] | None
+) -> list[dict[str, Any]]:
+    """``Evidence`` objects; ``content_hash`` is the descriptor hash committed in the log where the log lists the
+    items (``logged``, same order), else the SHA-256 of the content."""
+    out = []
+    for i, r in enumerate(rows):
+        item: dict[str, Any] = {
+            "evidence_id": str(r["id"]),
+            "kind": r["kind"],
+            "state": "VISIBLE",
+            "added_by": {"author_kind": "MEMBER", "member": refs[r["user_id"]]},
+            "added_at": fmt(r["t"]),
+            "attached_to": attached_to,
+            "content_hash": logged[i] if logged is not None and i < len(logged) else r["content_hash"],
+        }
+        if r["kind"] == "LINK" and r["url"] is not None:
+            item["url"] = r["url"]
+        if r["kind"] == "NOTE" and r["note"] is not None:
+            item["text"] = r["note"]
+        out.append(item)
+    return out
