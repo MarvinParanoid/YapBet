@@ -7,6 +7,12 @@ given, awaiting decision) · **DEFERRED** (decided in a named later milestone) �
 Last updated: 2026-12-02 (**M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
+## Legal readiness (owner, 2026-12-02, at M1.2 acceptance)
+
+Comprehensive resolution of L1–L17 is no longer a prerequisite for the small experimental closed alpha among
+personally known adults; the legal risk register, a lightweight pre-alpha review and escalation triggers are
+retained; not a legal exemption; no separate legal milestone ([legal readiness policy](legal-readiness.md)).
+
 ## M0.5.1 acceptance (owner, 2026-12-02, review of `21447c7`)
 
 The YapChain-first direction is **accepted**; **Model A** (strictly reserve-backed native YAP ledger with an
@@ -175,7 +181,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D43 | Member-key rotation | **PROPOSED (M0.5)**: only on compromise | owner |
 | D44 | M1 milestone naming | **PROPOSED (M0.5)**: M1.1–M1.9 build, M1.10 alpha run | owner |
 | D45 | API deprecation notice | **PROPOSED (M0.5)**: ≥ 30 days in the alpha, ≥ 90 days after | owner |
-| D56 | Temporary grant refusals (`PAUSED`) | **PROPOSED (M1.2)**: a refusal because grants were paused (freeze or operator pause) is temporary and claimable later, like `DAILY_CAP`; `INVITER_CAP` stays final (contracts D12) | owner |
+| D56 | Retryable welcome-grant refusals | **APPROVED** 2026-12-02: refusals for `PAUSED`, `DAILY_CAP` and temporary `BUDGET_EXHAUSTED`, and transient technical failures, stay claimable later; `INVITER_CAP` refusals stay final; a credited grant is never issued twice; a deferred claim is not a liability, reserved balance or promise of funding; every retry re-evaluates eligibility, caps, budget and freeze state atomically | — |
 | D46 | Post-close metadata in names-hidden markets | **ACCEPTED** 2026-12-02: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
 | D3′ | Integration model for the testnet alpha | **ACCEPTED** 2026-12-02: Model A — reserve-backed YAP ledger with self-custody exit | owner |
 | D25′ | Withdrawal fees | **ACCEPTED** 2026-12-02: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |
