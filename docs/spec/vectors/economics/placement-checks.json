@@ -1,0 +1,277 @@
+{
+ "schema": "yapbet.vectors.economics.placement-checks/1",
+ "generator": "docs/spec/tools/gen_economic_vectors.py",
+ "cases": [
+  {
+   "id": "PLC-01",
+   "title": "Cap reached exactly, next point rejected",
+   "policy": {
+    "min_stake": 1,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 1000
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 200,
+     "t_us": 1,
+     "result": "ACCEPTED",
+     "seq": 1
+    },
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 50,
+     "t_us": 2,
+     "result": "ACCEPTED",
+     "seq": 2
+    },
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 1,
+     "t_us": 3,
+     "result": "STAKE_CAP",
+     "seq": null
+    }
+   ],
+   "available_after": {
+    "m1": 750
+   },
+   "position_after": {
+    "m1": 250
+   }
+  },
+  {
+   "id": "PLC-02",
+   "title": "Balance exhausted exactly, next point rejected",
+   "policy": {
+    "min_stake": 1,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 30
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "NO",
+     "stake": 30,
+     "t_us": 1,
+     "result": "ACCEPTED",
+     "seq": 1
+    },
+    {
+     "member": "m1",
+     "side": "NO",
+     "stake": 1,
+     "t_us": 2,
+     "result": "BALANCE",
+     "seq": null
+    }
+   ],
+   "available_after": {
+    "m1": 0
+   },
+   "position_after": {
+    "m1": 30
+   }
+  },
+  {
+   "id": "PLC-03",
+   "title": "Other side rejected; same side accepted",
+   "policy": {
+    "min_stake": 1,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 100
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 5,
+     "t_us": 1,
+     "result": "ACCEPTED",
+     "seq": 1
+    },
+    {
+     "member": "m1",
+     "side": "NO",
+     "stake": 5,
+     "t_us": 2,
+     "result": "SIDE",
+     "seq": null
+    },
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 5,
+     "t_us": 3,
+     "result": "ACCEPTED",
+     "seq": 2
+    }
+   ],
+   "available_after": {
+    "m1": 90
+   },
+   "position_after": {
+    "m1": 10
+   }
+  },
+  {
+   "id": "PLC-04",
+   "title": "Close boundary is exclusive (t = close_at rejected)",
+   "policy": {
+    "min_stake": 1,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 100,
+    "m2": 100
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 5,
+     "t_us": 999,
+     "result": "ACCEPTED",
+     "seq": 1
+    },
+    {
+     "member": "m2",
+     "side": "NO",
+     "stake": 5,
+     "t_us": 1000,
+     "result": "CLOSED",
+     "seq": null
+    }
+   ],
+   "available_after": {
+    "m1": 95,
+    "m2": 100
+   },
+   "position_after": {
+    "m1": 5
+   }
+  },
+  {
+   "id": "PLC-05",
+   "title": "Below min_stake rejected",
+   "policy": {
+    "min_stake": 5,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 100
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 4,
+     "t_us": 1,
+     "result": "MIN_STAKE",
+     "seq": null
+    },
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 5,
+     "t_us": 2,
+     "result": "ACCEPTED",
+     "seq": 1
+    }
+   ],
+   "available_after": {
+    "m1": 95
+   },
+   "position_after": {
+    "m1": 5
+   }
+  },
+  {
+   "id": "PLC-06",
+   "title": "Rejected attempt consumes no seq",
+   "policy": {
+    "min_stake": 1,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 10,
+    "m2": 10
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 11,
+     "t_us": 1,
+     "result": "BALANCE",
+     "seq": null
+    },
+    {
+     "member": "m2",
+     "side": "NO",
+     "stake": 10,
+     "t_us": 2,
+     "result": "ACCEPTED",
+     "seq": 1
+    },
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 10,
+     "t_us": 3,
+     "result": "ACCEPTED",
+     "seq": 2
+    }
+   ],
+   "available_after": {
+    "m1": 0,
+    "m2": 0
+   },
+   "position_after": {
+    "m2": 10,
+    "m1": 10
+   }
+  },
+  {
+   "id": "PLC-07",
+   "title": "Cap takes precedence over balance in the check order",
+   "policy": {
+    "min_stake": 1,
+    "stake_cap": 250
+   },
+   "close_at_us": 1000,
+   "available_before": {
+    "m1": 5
+   },
+   "attempts": [
+    {
+     "member": "m1",
+     "side": "YES",
+     "stake": 251,
+     "t_us": 1,
+     "result": "STAKE_CAP",
+     "seq": null
+    }
+   ],
+   "available_after": {
+    "m1": 5
+   },
+   "position_after": {}
+  }
+ ]
+}
