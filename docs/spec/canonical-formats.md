@@ -497,7 +497,8 @@ notes cannot be guessed (PRV-DL7).
 ### 5.9 Votes
 
 `yapbet.vote/1`: `community_id`, `market_id`, `dispute_id`, `voter` (cmid), `vote` (`YES`, `NO`, `INVALID`),
-`cast_at`, `salt`. Each voter receives a receipt of kind `VOTE` (leaf = the vote, `head` = latest existing head).
+`cast_at`, `salt`. Each voter receives a receipt of kind `VOTE` (leaf = the vote, `head` = latest existing head); the receipt's
+`recipient` must equal `vote.voter` and its `issued_at` must equal `vote.cast_at` (`E_BAD_VALUE` otherwise).
 When a vote decides a dispute, `DISPUTE_DECIDED.votes_root` is the RFC 9162 root over all votes sorted by
 (`cast_at`, `voter`); each voter can then prove inclusion of their vote. Open markets also list the votes
 (`votes`); names-hidden markets publish only `tally` (PRV-R4).
@@ -513,7 +514,7 @@ membership never creates or moves YAP.
 Operator audit log (SEC-AL1, SEC-AL4): each `audit_event` row is hashed as the record `yapbet.audit-entry/1`, whose
 fields are the row's columns of SEC-AL1 except `entry_hash` (`seq`, `at`, `actor_kind`, `actor_id`, `action`,
 `target_type`, `target_id`, `community_id`, `request_id`, `ip_hash`, `user_agent_summary`, `reason`, `case_id`,
-`details`, `prev_hash`), in the value profile of §2.1 (absent values as `null`; `prev_hash` of the first entry =
+`details`, `prev_hash`) plus the `schema` field `"yapbet.audit-entry/1"` like every record (§2.3), in the value profile of §2.1 (absent values as `null`; `prev_hash` of the first entry =
 64 zeros): `entry_hash = H("YAPBET/v1/audit-entry", JCS(entry))`, chained in `seq` order. The entry is never signed
 individually and never leaves the operator. `yapbet.audit-head/1` (`operator_id`, `seq`, `entry_hash`, `signed_at`)
 is the format for the daily signed head of that chain. It uses the same key and envelope; its own tag keeps it apart
@@ -1001,6 +1002,12 @@ Each procedure runs the parse and profile checks of §2.6 first (`E_JSON_SYNTAX`
 `E_JSON_NUMBER`, `E_INVALID_UNICODE`, `E_NOT_NFC`), then the structure checks of §2.3 (`E_SCHEMA_MISMATCH`,
 `E_UNKNOWN_FIELD`, `E_MISSING_FIELD`, `E_BAD_VALUE`), then the steps below **in order**; the first failure is
 reported. Both reference verifiers implement exactly this order.
+
+Inputs common to the procedures below: the verifier's **expected context** — `operator_id` of the deployment
+(operator-scoped records: `KEY_ROTATED` statements, key sets, audit heads, reserve reports, address publications are
+rejected with `E_CONTEXT_MISMATCH` when it differs, before any signature check), and, where applicable,
+`community_id`, `market_id` and the pinned root key or key timeline. The reference verifiers use
+`operator_id = "yapbet-test"` for the vectors.
 
 ### 10.1 (a) A receipt
 

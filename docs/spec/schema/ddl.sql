@@ -2248,7 +2248,7 @@ CREATE TABLE idempotency_record (                  -- state machines §9.1; api.
 CREATE INDEX idempotency_expires_idx ON idempotency_record (expires_at);
 
 CREATE TABLE job_item_failure (                    -- worker bookkeeping for poison items (database-design.md §8)
-  item_type        text NOT NULL CHECK (item_type IN ('MARKET','CHALLENGE','OUTBOX')),
+  item_type        text NOT NULL CHECK (item_type IN ('MARKET','CHALLENGE','OUTBOX','JOB')),
   item_id          uuid NOT NULL,
   attempts         integer NOT NULL CHECK (attempts >= 1),
   first_failed_at  timestamptz NOT NULL,
@@ -2258,6 +2258,21 @@ CREATE TABLE job_item_failure (                    -- worker bookkeeping for poi
   quarantined_at   timestamptz,
   PRIMARY KEY (item_type, item_id)
 );
+
+CREATE TABLE job (                                 -- generic due-item queue (M1.1; database-design.md §8); no personal data
+  id             uuid PRIMARY KEY,
+  kind           text NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{2,63}$'),
+  dedupe_key     text NOT NULL UNIQUE CHECK (length(dedupe_key) BETWEEN 1 AND 200),
+  payload        jsonb NOT NULL DEFAULT '{}'::jsonb,
+  due_at         timestamptz NOT NULL,
+  lease_owner    text,
+  leased_until   timestamptz,
+  attempts       integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
+  done_at        timestamptz,
+  CHECK ((lease_owner IS NULL) = (leased_until IS NULL))
+);
+CREATE INDEX job_due_idx ON job (due_at) WHERE done_at IS NULL;
 
 CREATE TABLE system_flag (                         -- freezes (accounting-invariants §7, §9.5)
   name        text PRIMARY KEY CHECK (name IN ('settlement_frozen','withdrawals_frozen','exposure_frozen')),
@@ -2519,6 +2534,8 @@ GRANT INSERT, UPDATE, DELETE ON idempotency_record TO yapbet_app;
 GRANT DELETE ON job_item_failure, market_published_aggregate, challenge_block, webauthn_challenge, passkey_credential
   TO yapbet_app;
 GRANT INSERT ON challenge_block TO yapbet_app;
+GRANT INSERT, UPDATE ON job TO yapbet_app;
+GRANT DELETE ON job TO yapbet_maintenance;
 
 -- (d) maintenance role: tombstoning columns and retention deletes only
 GRANT UPDATE (email, display_name, locale, status, erased_at, age_confirmed_at, terms_accepted_at,

@@ -235,12 +235,14 @@ stop at step 2.
 
 Every transaction takes locks in this order and only in this order:
 
-0. rate-limit counter rows (upsert), before any domain lock;
+0. the idempotency claim (a transaction-scoped advisory lock on (principal, key), api.md §5), then rate-limit
+   counter rows (upsert), before any domain lock;
 1. `community` row (`FOR SHARE`, or `FOR UPDATE` for policy, role and membership changes);
 2. the item row (`market` or `challenge`) `FOR UPDATE`;
 3. `membership` rows needed for eligibility, `FOR SHARE`;
 4. ledger `account` rows `FOR UPDATE`, in ascending `id`;
 5. the community-log head row `FOR UPDATE` (last of the domain locks, because it is the most contended);
+5a. the operator audit-chain head (`audit_event`), when the transaction writes an audit event;
 6. the `idempotency_record` insert for the request, which commits with the effect.
 
 Community closure (REQ-C8) never locks two items: it sets `closed_at` under the community lock, and the items it

@@ -381,6 +381,11 @@ never taken inside business transactions.
 
 ### 8.1 Worker loop
 
+Technical and scheduled work that is not tied to a domain row's `next_due_at` uses the generic `job` table (added in
+M1.1): one row per due item with a unique `dedupe_key`, leased with `FOR UPDATE SKIP LOCKED` (`lease_owner`,
+`leased_until`), retried with backoff and quarantined through `job_item_failure` (`item_type = 'JOB'`). Domain items
+(markets, challenges) keep using `next_due_at` (§8.2).
+
 One `worker` process in the alpha ([deployment and operations](deployment-and-operations.md)); every job is safe
 with more. The loop: every 30 s (and at start) run `advance_due`; continuously run `outbox_dispatch`; run scheduled
 jobs (`invariant_check` hourly and at start, `signed_heads` daily and after close/settle, `hidden_aggregates` every
