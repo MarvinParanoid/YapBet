@@ -182,9 +182,9 @@ def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: Test
         assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
 
 
-@pytest.mark.parametrize("target", ["0003", "0002"])
+@pytest.mark.parametrize("target", ["0004", "0003", "0002"])
 def test_mig04_downgrade_restores_the_earlier_schema(cluster: Cluster, empty_db: TestDatabase, target: str) -> None:
-    """Downgrading from head to 0003 (or 0002, the M1.1 head) on an empty database gives exactly the catalog of a
+    """Downgrading from head to 0004, 0003 (or 0002, the M1.1 head) on an empty database gives exactly the catalog of a
     fresh database migrated to that revision; upgrading again reaches head."""
     with fresh_database(cluster, template=None) as earlier:
         cluster.bootstrap(earlier.name)

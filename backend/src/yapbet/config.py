@@ -29,6 +29,13 @@ Variables (all prefixed ``YAPBET_``):
 ``OUTBOX_SINK_DIR``            directory of the ``file`` sink
 ``RETENTION_INTERVAL_SECONDS`` idempotency purge interval (default 3600)
 ``FAILPOINTS``                 test mode only: ``name=action,…`` (see ``yapbet.failpoints``)
+``CHAIN_POLL_SECONDS``         worker: deposit ingestion and withdrawal steps interval (default 5)
+``INVARIANT_INTERVAL_SECONDS`` worker: ``invariant_check`` interval (default 3600; also once at start)
+``WITHDRAWAL_AUTO_APPROVE``    worker approves due withdrawals (``true`` default; ``false``: staff only)
+``FUNDING_ADDRESSES``          comma-separated operator funding addresses (the testnet faucet; accounting §4.4)
+``GRANT_FUNDING_MEMO``         memo text of a grant-budget funding transfer from a funding address
+``FEE_FLOAT_FUNDING_MEMO``     memo text of an operator fee-float funding transfer
+``EQUITY_FUNDING_MEMO``        memo text of an operator equity funding transfer
 =============================  ==========================================================================
 """
 
@@ -98,6 +105,13 @@ class Settings:
     outbox_sink_dir: Path | None
     retention_interval_seconds: float
     failpoints: str
+    chain_poll_seconds: float = 5.0
+    invariant_interval_seconds: float = 3600.0
+    withdrawal_auto_approve: bool = True
+    funding_addresses: tuple[str, ...] = ()
+    grant_funding_memo: str = ""
+    fee_float_funding_memo: str = ""
+    equity_funding_memo: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -212,6 +226,19 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if failpoints and environment is not Environment.TEST:
         raise ConfigError("YAPBET_FAILPOINTS is only allowed with YAPBET_ENVIRONMENT=test")
 
+    auto_approve = env.get("YAPBET_WITHDRAWAL_AUTO_APPROVE", "true").strip().lower()
+    if auto_approve not in {"true", "false"}:
+        raise ConfigError("YAPBET_WITHDRAWAL_AUTO_APPROVE must be true or false")
+    funding_addresses = tuple(a.strip() for a in env.get("YAPBET_FUNDING_ADDRESSES", "").split(",") if a.strip())
+    memo_keys = ("GRANT_FUNDING_MEMO", "FEE_FLOAT_FUNDING_MEMO", "EQUITY_FUNDING_MEMO")
+    memos = {k: env.get(f"YAPBET_{k}", "") for k in memo_keys}
+    for key, memo in memos.items():
+        if memo and not 1 <= len(memo.encode("utf-8")) <= 128:
+            raise ConfigError(f"YAPBET_{key} must be 1–128 bytes of UTF-8")
+    set_memos = [m for m in memos.values() if m]
+    if len(set(set_memos)) != len(set_memos):
+        raise ConfigError("the funding memos must differ from each other")
+
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:
         raise ConfigError("YAPBET_API_PORT must be <= 65535")
@@ -239,6 +266,13 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         outbox_sink_dir=sink_dir,
         retention_interval_seconds=_number(env, "YAPBET_RETENTION_INTERVAL_SECONDS", 3600, minimum=0.05),
         failpoints=failpoints,
+        chain_poll_seconds=_number(env, "YAPBET_CHAIN_POLL_SECONDS", 5, minimum=0.05),
+        invariant_interval_seconds=_number(env, "YAPBET_INVARIANT_INTERVAL_SECONDS", 3600, minimum=1),
+        withdrawal_auto_approve=auto_approve == "true",
+        funding_addresses=funding_addresses,
+        grant_funding_memo=memos["GRANT_FUNDING_MEMO"],
+        fee_float_funding_memo=memos["FEE_FLOAT_FUNDING_MEMO"],
+        equity_funding_memo=memos["EQUITY_FUNDING_MEMO"],
     )
 
 

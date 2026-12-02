@@ -418,3 +418,68 @@ def test_logs_never_contain_secrets_keys_bodies_or_addresses(
     assert [e["status"] for e in requests] == [201, 201, 422]
     assert all(e["request_id"] and e["service"] == "api" for e in requests)
     assert all(line.startswith("{") for line in api.logs().splitlines() if line.strip())
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# M1.2 wiring: yapbet-admin bootstrap steps, chain ingestion, withdrawals and the invariant check in the worker
+
+
+def _last(stdout: str) -> dict[str, Any]:
+    """The command's result: its last stdout line (log lines come first)."""
+    out: dict[str, Any] = json.loads(stdout.strip().splitlines()[-1])
+    return out
+
+
+def test_admin_bootstrap_then_worker_ingests_and_checks_invariants(
+    db: TestDatabase, logdir: Path, started: list[procs.Proc]
+) -> None:
+    """``yapbet-admin`` creates the singleton accounts, the network and R; the worker then (at start) records a
+    SCHEDULED invariant run under its advisory lock and ingests an executed deposit (credited once, the address that
+    sent it verified), and a MANUAL run is recorded by ``yapbet-admin invariant-check``."""
+    from tests.support import factories as f  # noqa: PLC0415
+
+    env = db.env()
+    assert procs.run("yapbet-admin", env, "bootstrap-ledger").returncode == 0
+    again = procs.run("yapbet-admin", env, "bootstrap-ledger")  # idempotent
+    assert again.returncode == 0 and len(_last(again.stdout)["singleton_accounts"]) == 7
+    net = procs.run("yapbet-admin", env, "register-network", "--chain-id", "yapbet-localnet-1", "--genesis-hash",
+                    "ab" * 32, "--min-fee", "1000", "--account-creation-fee", "1000000", "--max-memo-bytes", "128",
+                    "--max-tx-ttl-ms", "3600000", "--second-node-threshold", str(10**15), "--start-height", "0")  # fmt: skip
+    assert net.returncode == 0, net.stderr
+    hot = f.tyap_address()
+    for addr, role in ((hot, "HOT"), (f.tyap_address(), "COLD"), (f.tyap_address(), "ANCHOR")):
+        r = procs.run("yapbet-admin", env, "register-reserve", "--address", addr, "--role", role)
+        assert r.returncode == 0 and _last(r.stdout)["inserted"] is True, r.stderr
+    bad = procs.run("yapbet-admin", env, "register-reserve", "--address", "tyap1qnotanaddress", "--role", "HOT")
+    assert bad.returncode == 3
+    pool = open_pool(db.target("app"), max_size=1, wait=True)
+    try:
+        with transaction(pool, strict_lock_order=True) as tx:
+            user = f.create_user(tx)
+            code = tx.execute(
+                "INSERT INTO deposit_code (id, user_id, code) VALUES (gen_random_uuid(), %s, %s) RETURNING code",
+                (user, "WORKERWIRINGCODE"),
+            ).fetchone()
+        sender = f.tyap_address()
+        from yapbet.transfers.withdrawals import service as withdrawals  # noqa: PLC0415
+
+        aid = withdrawals.register_address(pool, user_id=user, address=sender)
+    finally:
+        pool.close()
+    assert code is not None
+    with db.owner() as owner:
+        txid = f.record_chain_tx(owner, sender=sender, recipient=hot, amount=5_000_000, memo=code[0].encode())
+    worker = procs.spawn("yapbet-worker", db.env(**FAST_WORKER, YAPBET_CHAIN_POLL_SECONDS="0.2",
+                                                 YAPBET_WORKER_ID="w-chain"), logdir / "w.log")  # fmt: skip
+    started.append(worker)
+    _wait(lambda: _query(db, "SELECT status FROM yapbet.deposit WHERE yap_tx_id = %s", txid) == [("CREDITED",)],
+          what="deposit credited by the worker")  # fmt: skip
+    _wait(lambda: _query(db, "SELECT run_trigger, ok FROM yapbet.invariant_check_run WHERE kind = 'INVARIANT'")
+          == [("SCHEDULED", True)], what="scheduled invariant run at start")  # fmt: skip
+    assert _query(db, "SELECT status FROM yapbet.withdrawal_address WHERE id = %s", aid) == [("VERIFIED",)]
+    assert worker.terminate() == 0
+    manual = procs.run("yapbet-admin", env, "invariant-check")
+    assert manual.returncode == 0 and _last(manual.stdout)["ok"] is True, manual.stdout + manual.stderr
+    assert _query(db, "SELECT count(*) FROM yapbet.posting WHERE yap_tx_id = %s", txid) == [(1,)]
+    assert _query(db, "SELECT run_trigger FROM yapbet.invariant_check_run ORDER BY finished_at") == [
+        ("SCHEDULED",), ("MANUAL",)]  # fmt: skip

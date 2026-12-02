@@ -1,0 +1,197 @@
+"""``yapbet-admin``: deployment bootstrap and operator steps (database design §10; M1.2 integration contracts §15).
+
+Deployment bootstrap (once per deployment, idempotent):
+
+yapbet-admin bootstrap-ledger            the singleton ledger accounts (``accounts.bootstrap_singletons``; app role)
+yapbet-admin register-network ...        the ``chain_network`` singleton (owner role, ``YAPBET_MIGRATE_DATABASE_URL``)
+yapbet-admin register-reserve ...        one reserve address of R (owner role)
+
+Operator steps:
+
+yapbet-admin invariant-check             one ``invariant_check`` run now (``run_trigger = MANUAL``; app role)
+yapbet-admin lift-freeze --flag F --operator UUID --reason TEXT
+                                         operator lift after a passing run (``freeze.lift`` + audit event; app role)
+yapbet-admin restore-obligations --input FILE
+                                         restore step 2 of 3 (accounting §9.6): re-create the application rows of a
+                                         ``yapbet-gateway restore-export`` file (app role)
+
+Every command prints one JSON object on stdout; a refusal exits 2 (configuration) or 3 (refused by a rule).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+import psycopg
+
+from yapbet.audit import events as audit
+from yapbet.cli.common import ConfigError, refuse, start
+from yapbet.db.pool import open_pool
+from yapbet.db.tx import transaction
+from yapbet.errors import YapbetError
+from yapbet.freeze import flags as freeze
+from yapbet.ledger import accounts, invariants
+from yapbet.transfers import chain_setup
+from yapbet.transfers.withdrawals import restore
+
+
+def _out(obj: dict[str, Any]) -> int:
+    sys.stdout.write(json.dumps(obj, default=str, sort_keys=True) + "\n")
+    return 0
+
+
+def _owner(settings: Any) -> psycopg.Connection[Any]:
+    target = settings.migrate_db
+    if target is None:
+        raise ConfigError("missing configuration: YAPBET_MIGRATE_DATABASE_URL (owner role)")
+    conn = psycopg.connect(target.conninfo(connect_timeout="5"), autocommit=True)
+    conn.execute("SET ROLE yapbet_owner")
+    conn.execute("SET search_path = yapbet")
+    return conn
+
+
+def _app_pool(settings: Any) -> Any:
+    if settings.app_db is None:
+        raise ConfigError("missing configuration: YAPBET_APP_DATABASE_URL")
+    return open_pool(settings.app_db, max_size=2, statement_timeout="60s", wait=True)
+
+
+def _bootstrap_ledger(settings: Any, _args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            ids = accounts.bootstrap_singletons(tx)
+    finally:
+        pool.close()
+    return _out({"singleton_accounts": {str(k): str(v) for k, v in sorted(ids.items())}})
+
+
+def _register_network(settings: Any, args: argparse.Namespace) -> int:
+    spec = chain_setup.NetworkSpec(
+        chain_id=args.chain_id,
+        genesis_hash=bytes.fromhex(args.genesis_hash),
+        protocol_version=args.protocol_version,
+        min_fee=args.min_fee,
+        account_creation_fee=args.account_creation_fee,
+        max_memo_bytes=args.max_memo_bytes,
+        max_tx_ttl_ms=args.max_tx_ttl_ms,
+        second_node_threshold=args.second_node_threshold,
+        start_height=args.start_height,
+        gateway_fee_ceiling=args.gateway_fee_ceiling,
+    )
+    with _owner(settings) as conn:
+        inserted = chain_setup.register_network(conn, spec)
+    return _out({"chain_network": spec.chain_id, "inserted": inserted, "start_height": spec.start_height})
+
+
+def _register_reserve(settings: Any, args: argparse.Namespace) -> int:
+    with _owner(settings) as conn:
+        inserted = chain_setup.register_reserve_address(
+            conn, args.address, args.role, nonce_baseline=args.nonce_baseline, balance_cap=args.balance_cap
+        )
+    return _out({"reserve_address": args.address, "role": args.role, "inserted": inserted})
+
+
+def _invariant_check(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    try:
+        rep = invariants.run_invariant_check(
+            pool, strict_lock_order=not settings.is_production, full=args.full, run_trigger="MANUAL"
+        )
+    finally:
+        pool.close()
+    return _out({"run": str(rep.run_id), "ok": rep.ok, "failures": [f.as_json() for f in rep.failures]})
+
+
+def _lift_freeze(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    operator = UUID(args.operator)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            state = freeze.lift(tx, freeze.FreezeFlag(args.flag), actor_user_id=operator, reason=args.reason)
+            audit.append(tx, actor_kind="STAFF", actor_id=operator, action="FREEZE_LIFTED", target_type="system_flag",
+                         reason=args.reason, details={"flag": state.name.value})  # fmt: skip
+    finally:
+        pool.close()
+    return _out({"flag": state.name.value, "active": state.active, "set_by": state.set_by})
+
+
+def _restore_obligations(settings: Any, args: argparse.Namespace) -> int:
+    export = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    pool = _app_pool(settings)
+    try:
+        rep = restore.restore_obligations(pool, export, strict=not settings.is_production)
+    finally:
+        pool.close()
+    return _out(
+        {
+            "obligations_created": rep.obligations_created,
+            "withdrawals_created": rep.withdrawals_created,
+            "withdrawals_approved": rep.withdrawals_approved,
+            "already_present": rep.already_present,
+        }
+    )
+
+
+COMMANDS = {
+    "bootstrap-ledger": (_bootstrap_ledger, ("app",)),
+    "register-network": (_register_network, ("migrate",)),
+    "register-reserve": (_register_reserve, ("migrate",)),
+    "invariant-check": (_invariant_check, ("app",)),
+    "lift-freeze": (_lift_freeze, ("app",)),
+    "restore-obligations": (_restore_obligations, ("app",)),
+}
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="yapbet-admin", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("bootstrap-ledger")
+    n = sub.add_parser("register-network")
+    n.add_argument("--chain-id", required=True)
+    n.add_argument("--genesis-hash", required=True, help="64 hex digits (the node's /chain genesis_hash)")
+    n.add_argument("--protocol-version", type=int, default=2)
+    n.add_argument("--min-fee", type=int, required=True)
+    n.add_argument("--account-creation-fee", type=int, required=True)
+    n.add_argument("--max-memo-bytes", type=int, required=True)
+    n.add_argument("--max-tx-ttl-ms", type=int, required=True)
+    n.add_argument("--second-node-threshold", type=int, required=True)
+    n.add_argument("--start-height", type=int, required=True, help="the watcher's starting cursor")
+    n.add_argument("--gateway-fee-ceiling", type=int)
+    r = sub.add_parser("register-reserve")
+    r.add_argument("--address", required=True)
+    r.add_argument("--role", required=True, choices=chain_setup.ROLES)
+    r.add_argument("--nonce-baseline", type=int, default=0)
+    r.add_argument("--balance-cap", type=int)
+    i = sub.add_parser("invariant-check")
+    i.add_argument("--full", action="store_true", help="re-run settle() for every settlement (restore drill)")
+    f = sub.add_parser("lift-freeze")
+    f.add_argument("--flag", required=True, choices=[x.value for x in freeze.FreezeFlag])
+    f.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    f.add_argument("--reason", required=True)
+    o = sub.add_parser("restore-obligations")
+    o.add_argument("--input", required=True, help="the JSON file written by yapbet-gateway restore-export")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    fn, databases = COMMANDS[args.command]
+    try:
+        settings = start("admin", *databases)
+        return fn(settings, args)
+    except ConfigError as exc:
+        return refuse("admin", str(exc))
+    except YapbetError as exc:
+        sys.stderr.write(json.dumps({"error": type(exc).__name__, "message": str(exc)}) + "\n")
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

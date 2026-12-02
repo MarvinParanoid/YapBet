@@ -24,8 +24,18 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "job_item_failure": ("platform/jobs.py",),
     "worker_heartbeat": ("platform/heartbeat.py",),
     "test_effect": ("platform/testing.py",),
-    # identity (M1.3); the test-only principal row of the test endpoint is the one exception
-    "app_user": ("platform/testing.py",),
+    # identity (M1.3); the test-only principal row of the test endpoint is one exception, the test-mode driver of the
+    # real-chain acceptance (cli/e2e_driver.py, refuses outside YAPBET_ENVIRONMENT=test) the other
+    "app_user": ("platform/testing.py", "cli/e2e_driver.py"),
+    "staff_grant": ("cli/e2e_driver.py",),
+    # communities, markets, challenges (M1.3+): only the test-mode e2e driver writes minimal rows in M1.2
+    "community": ("cli/e2e_driver.py",),
+    "community_policy": ("cli/e2e_driver.py",),
+    "membership": ("cli/e2e_driver.py",),
+    "market": ("cli/e2e_driver.py",),
+    "market_position": ("cli/e2e_driver.py",),
+    "prediction": ("cli/e2e_driver.py",),
+    "challenge": ("cli/e2e_driver.py",),
     # ledger — Agent A (posting.py: shared primitive)
     "ledger_account": ("ledger/",),
     "posting": ("ledger/posting.py",),
@@ -34,6 +44,9 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "settlement": ("ledger/",),
     "settlement_line": ("ledger/",),
     "invariant_check_run": ("ledger/",),  # kind INVARIANT only (trigger)
+    # M1.2 change request (Agent A): welcome grants and their policy versions (grants.py, GR-1…GR-4)
+    "welcome_grant": ("ledger/grants.py",),
+    "grant_policy": ("ledger/grants.py",),
     # transfers — Agent B: withdrawals, withdrawal addresses, obligations
     "withdrawal": ("transfers/withdrawals/",),
     "withdrawal_address": ("transfers/withdrawals/",),
