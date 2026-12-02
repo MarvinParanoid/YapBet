@@ -101,7 +101,7 @@ def rotate_code(tx: Tx, user_id: UUID) -> DepositCode:
     """Revoke the active code (still attributed for 30 days, DEP-5) and issue a new one."""
     current = _lock_user_codes(tx, user_id)
     if current is not None:
-        tx.execute("UPDATE deposit_code SET revoked_at = clock_timestamp() WHERE id = %s", (current.id,))
+        tx.execute("UPDATE deposit_code SET revoked_at = yb_now() WHERE id = %s", (current.id,))
     return _insert(tx, user_id)
 
 
@@ -109,7 +109,7 @@ def revoke_code(tx: Tx, user_id: UUID) -> None:
     """Revoke without a successor (grace period of an account deletion, DEP-6)."""
     current = _lock_user_codes(tx, user_id)
     if current is not None:
-        tx.execute("UPDATE deposit_code SET revoked_at = clock_timestamp() WHERE id = %s", (current.id,))
+        tx.execute("UPDATE deposit_code SET revoked_at = yb_now() WHERE id = %s", (current.id,))
 
 
 def resolve(db: Executor, memo: bytes, *, at: datetime) -> DepositCode | None:

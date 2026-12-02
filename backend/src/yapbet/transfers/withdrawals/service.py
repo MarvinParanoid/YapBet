@@ -171,8 +171,8 @@ def _chain_fees(db: Any) -> tuple[int, int]:
     return int(row[0]), int(row[1])
 
 
-def _audit(tx: Tx, action: str, actor: UUID | None, w: Withdrawal, reason: str | None = None) -> None:
-    audit.append(
+def _audit(tx: Tx, action: str, actor: UUID | None, w: Withdrawal, reason: str | None = None) -> int:
+    return audit.append(
         tx,
         actor_kind="SYSTEM" if actor is None else ("USER" if actor == w.user_id else "STAFF"),
         actor_id=actor,
@@ -211,28 +211,33 @@ def verify_address_by_deposit(tx: Tx, *, user_id: UUID, sender: str, yap_tx_id: 
     return [UUID(str(r[0])) for r in rows]
 
 
+def register_address_tx(tx: Tx, *, user_id: UUID, address: str, label: str | None = None) -> tuple[UUID, bool]:
+    """Transaction-scoped :func:`register_address` (M1.3 contracts §9.1): ``(address id, created)``; an address the
+    member already registered returns its id with ``created = False``. ``created_at`` is the database clock
+    ``yb_now()`` (TIME-1), so the SEC-W4 cooling-off follows the test clock."""
+    if tx.execute("SELECT 1 FROM reserve_address WHERE address = %s", (address,)).fetchone():
+        raise AddressInvalid("a reserve address cannot be a withdrawal address", params={"reason": "RESERVE_ADDRESS"})
+    aid = uuid7()
+    row = tx.execute(
+        """INSERT INTO withdrawal_address (id, user_id, address, label, created_at) VALUES (%s, %s, %s, %s, yb_now())
+           ON CONFLICT (user_id, address) DO NOTHING RETURNING id""",
+        (aid, user_id, address, label),
+    ).fetchone()
+    if row is not None:
+        return UUID(str(row[0])), True
+    found = tx.execute(
+        "SELECT id FROM withdrawal_address WHERE user_id = %s AND address = %s", (user_id, address)
+    ).fetchone()
+    assert found is not None
+    return UUID(str(found[0])), False
+
+
 def register_address(pool: ConnectionPool, *, user_id: UUID, address: str, label: str | None = None,
                      strict: bool = False) -> UUID:  # fmt: skip
     """Register a withdrawal address (``UNVERIFIED``; step-up and the Bech32m/HRP check are the API's, out of
     scope in M1.2). A reserve address is refused (``ADDRESS_INVALID``, reason ``RESERVE_ADDRESS``)."""
     with _tx(pool, strict) as tx:
-        if tx.execute("SELECT 1 FROM reserve_address WHERE address = %s", (address,)).fetchone():
-            raise AddressInvalid(
-                "a reserve address cannot be a withdrawal address", params={"reason": "RESERVE_ADDRESS"}
-            )
-        aid = uuid7()
-        row = tx.execute(
-            """INSERT INTO withdrawal_address (id, user_id, address, label) VALUES (%s, %s, %s, %s)
-               ON CONFLICT (user_id, address) DO NOTHING RETURNING id""",
-            (aid, user_id, address, label),
-        ).fetchone()
-        if row is not None:
-            return UUID(str(row[0]))
-        found = tx.execute(
-            "SELECT id FROM withdrawal_address WHERE user_id = %s AND address = %s", (user_id, address)
-        ).fetchone()
-        assert found is not None
-        return UUID(str(found[0]))
+        return register_address_tx(tx, user_id=user_id, address=address, label=label)[0]
 
 
 def revoke_address(pool: ConnectionPool, *, user_id: UUID, address_id: UUID, strict: bool = False) -> list[UUID]:
@@ -269,6 +274,81 @@ def quote_fee(db: Any, *, address_exists: bool) -> int:
     return min_fee + (0 if address_exists else creation)
 
 
+def request_tx(
+    tx: Tx,
+    *,
+    user_id: UUID,
+    address_id: UUID,
+    gross: int,
+    address_exists: bool,
+    echoed_fee: int | None = None,
+    review_required: bool = False,
+    fee_waived: bool = False,
+    withdrawal_id: UUID | None = None,
+) -> Withdrawal:
+    """Transaction-scoped :func:`request` (M1.3 contracts §9.1): the effect commits with the caller's transaction (the
+    API's idempotency record)."""
+    if isinstance(gross, bool) or not isinstance(gross, int) or not 1 <= gross <= BIGINT_MAX:
+        raise ValidationFailed("gross is an integer number of yip between 1 and 2^63 − 1")
+    wid = withdrawal_id or uuid7()
+    # accounting §9.5 through the single freeze check (best effort without a lock; signing re-checks in the
+    # database: obligation_signing_guard); a waived fee leaves R from operator funds (FEE_WAIVER)
+    freeze.check(tx, Operation.WITHDRAWAL_REQUEST)
+    if fee_waived:
+        freeze.check(tx, Operation.FEE_WAIVER)
+    fee = quote_fee(tx, address_exists=address_exists)
+    if echoed_fee is not None and echoed_fee != fee:
+        raise FeeChanged("the network fee changed", params={"fee": str(fee)})
+    net = gross if fee_waived else gross - fee
+    if net < 1:
+        raise WithdrawalBelowFee("the amount does not cover the network fee", params={"fee": str(fee)})
+    addr = tx.execute(
+        "SELECT address, status, created_at FROM withdrawal_address WHERE id = %s AND user_id = %s",
+        (address_id, user_id),
+    ).fetchone()
+    if addr is None:
+        raise NotFound("withdrawal address not found")
+    if AddressStatus(addr[1]) is AddressStatus.REVOKED:
+        raise AddressInvalid("the address is revoked", params={"reason": "REVOKED"})
+    unverified = AddressStatus(addr[1]) is AddressStatus.UNVERIFIED
+    tx.mark(LockLevel.ITEM, f"withdrawal:{wid}")  # the new row
+    tx.execute(
+        """INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, fee_waived, status,
+                   requested_at, cooling_off_until, review_required)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, yb_now(), %s, %s)""",
+        (wid, user_id, address_id, addr[0], gross, fee, net, fee_waived,
+         WithdrawalStatus.COOLING_OFF if unverified else WithdrawalStatus.REQUESTED,
+         addr[2] + COOLING_OFF if unverified else None, review_required),
+    )  # fmt: skip
+    member = find_account(tx, AccountKind.MEMBER, user_id)
+    if member is None:
+        raise NotFound("the member has no account")
+    pending = create_account(tx, AccountKind.PENDING_WITHDRAWAL, wid)
+    accounts = [member, pending]
+    if fee_waived:
+        accounts.append(_singleton(tx, AccountKind.OPERATOR_FEES))
+    locked = lock_accounts(tx, accounts)
+    if locked[member].balance < gross:
+        raise InsufficientBalance("the available balance does not cover the amount")
+    if fee_waived and locked[member].balance != gross:
+        raise ValidationFailed("a fee-free final withdrawal takes the whole available balance (WD-6)")
+    if fee_waived and locked[accounts[2]].balance < fee:
+        raise InsufficientBalance("operator fees cannot cover the waived fee")
+    recent = tx.execute(
+        """SELECT coalesce(sum(gross), 0) FROM withdrawal WHERE user_id = %s AND id <> %s
+             AND status <> 'REJECTED' AND requested_at > yb_now() - interval '24 hours'""",
+        (user_id, wid),
+    ).fetchone()
+    if recent is not None and int(recent[0]) + gross > DAILY_LIMIT_YIP:
+        raise WithdrawalLimitExceeded("the 24-hour withdrawal limit would be exceeded")
+    post(tx, PostingKind.WITHDRAWAL_REQUEST, naming.withdrawal(wid, "request"),
+         [Entry(member, -gross), Entry(pending, gross)], user_id=user_id, withdrawal_id=wid)  # fmt: skip
+    if fee_waived:
+        post(tx, PostingKind.FEE_WAIVER, naming.withdrawal(wid, "fee-waiver"),
+             [Entry(accounts[2], -fee), Entry(pending, fee)], user_id=user_id, withdrawal_id=wid)  # fmt: skip
+    return get(tx, wid)
+
+
 def request(
     pool: ConnectionPool,
     *,
@@ -287,66 +367,12 @@ def request(
     Step-up, the API idempotency key and the address checks are the API's (out of scope in M1.2); the address must be
     the member's and not revoked. ``REQUESTED`` for a verified address, ``COOLING_OFF`` for an unverified one
     (SEC-W4). ``echoed_fee`` is the fee the client was shown (``FEE_CHANGED`` when it differs)."""
-    if isinstance(gross, bool) or not isinstance(gross, int) or not 1 <= gross <= BIGINT_MAX:
-        raise ValidationFailed("gross is an integer number of yip between 1 and 2^63 − 1")
-    wid = withdrawal_id or uuid7()
     with _tx(pool, strict) as tx:
-        # accounting §9.5 through the single freeze check (best effort without a lock; signing re-checks in the
-        # database: obligation_signing_guard); a waived fee leaves R from operator funds (FEE_WAIVER)
-        freeze.check(tx, Operation.WITHDRAWAL_REQUEST)
-        if fee_waived:
-            freeze.check(tx, Operation.FEE_WAIVER)
-        fee = quote_fee(tx, address_exists=address_exists)
-        if echoed_fee is not None and echoed_fee != fee:
-            raise FeeChanged("the network fee changed", params={"fee": str(fee)})
-        net = gross if fee_waived else gross - fee
-        if net < 1:
-            raise WithdrawalBelowFee("the amount does not cover the network fee", params={"fee": str(fee)})
-        addr = tx.execute(
-            "SELECT address, status, created_at FROM withdrawal_address WHERE id = %s AND user_id = %s",
-            (address_id, user_id),
-        ).fetchone()
-        if addr is None:
-            raise NotFound("withdrawal address not found")
-        if AddressStatus(addr[1]) is AddressStatus.REVOKED:
-            raise AddressInvalid("the address is revoked", params={"reason": "REVOKED"})
-        unverified = AddressStatus(addr[1]) is AddressStatus.UNVERIFIED
-        tx.mark(LockLevel.ITEM, f"withdrawal:{wid}")  # the new row
-        tx.execute(
-            """INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, fee_waived, status,
-                       requested_at, cooling_off_until, review_required)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, yb_now(), %s, %s)""",
-            (wid, user_id, address_id, addr[0], gross, fee, net, fee_waived,
-             WithdrawalStatus.COOLING_OFF if unverified else WithdrawalStatus.REQUESTED,
-             addr[2] + COOLING_OFF if unverified else None, review_required),
+        return request_tx(
+            tx, user_id=user_id, address_id=address_id, gross=gross, address_exists=address_exists,
+            echoed_fee=echoed_fee, review_required=review_required, fee_waived=fee_waived,
+            withdrawal_id=withdrawal_id,
         )  # fmt: skip
-        member = find_account(tx, AccountKind.MEMBER, user_id)
-        if member is None:
-            raise NotFound("the member has no account")
-        pending = create_account(tx, AccountKind.PENDING_WITHDRAWAL, wid)
-        accounts = [member, pending]
-        if fee_waived:
-            accounts.append(_singleton(tx, AccountKind.OPERATOR_FEES))
-        locked = lock_accounts(tx, accounts)
-        if locked[member].balance < gross:
-            raise InsufficientBalance("the available balance does not cover the amount")
-        if fee_waived and locked[member].balance != gross:
-            raise ValidationFailed("a fee-free final withdrawal takes the whole available balance (WD-6)")
-        if fee_waived and locked[accounts[2]].balance < fee:
-            raise InsufficientBalance("operator fees cannot cover the waived fee")
-        recent = tx.execute(
-            """SELECT coalesce(sum(gross), 0) FROM withdrawal WHERE user_id = %s AND id <> %s
-                 AND status <> 'REJECTED' AND requested_at > yb_now() - interval '24 hours'""",
-            (user_id, wid),
-        ).fetchone()
-        if recent is not None and int(recent[0]) + gross > DAILY_LIMIT_YIP:
-            raise WithdrawalLimitExceeded("the 24-hour withdrawal limit would be exceeded")
-        post(tx, PostingKind.WITHDRAWAL_REQUEST, naming.withdrawal(wid, "request"),
-             [Entry(member, -gross), Entry(pending, gross)], user_id=user_id, withdrawal_id=wid)  # fmt: skip
-        if fee_waived:
-            post(tx, PostingKind.FEE_WAIVER, naming.withdrawal(wid, "fee-waiver"),
-                 [Entry(accounts[2], -fee), Entry(pending, fee)], user_id=user_id, withdrawal_id=wid)  # fmt: skip
-        return get(tx, wid)
 
 
 # --- review and approval ------------------------------------------------------------------------------------------
@@ -377,37 +403,84 @@ def _release(tx: Tx, w: Withdrawal) -> None:
          user_id=w.user_id, withdrawal_id=w.id)  # fmt: skip
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewResult:
+    withdrawal: Withdrawal
+    audit_seq: int  # the audit event of the decision (SEC-ST5)
+
+
+def decide_review_tx(tx: Tx, withdrawal_id: UUID, *, staff_user_id: UUID, decision: ReviewDecision,
+                     reason: str | None = None) -> ReviewResult:  # fmt: skip
+    """Transaction-scoped :func:`decide_review` (M1.3 contracts §9.1); ``reason`` is the staff reason recorded in the
+    audit event (mandatory through the API, SEC-ST5)."""
+    decision = ReviewDecision(decision)
+    w = _lock_withdrawal(tx, withdrawal_id)
+    if not w.review_required:
+        raise InvalidState("this withdrawal needs no review")
+    if w.review_decision is not None:
+        raise InvalidState("the review decision is recorded once")
+    if w.status not in (WithdrawalStatus.REQUESTED, WithdrawalStatus.COOLING_OFF):
+        raise InvalidState(f"reviewed only before approval (status {w.status})")
+    if staff_user_id == w.user_id or not _is_active_staff(tx, staff_user_id):
+        raise Forbidden("reviewed by an active staff member other than the member")
+    if decision is ReviewDecision.APPROVED:
+        tx.execute(
+            """UPDATE withdrawal SET review_decision = 'APPROVED', reviewed_by_user_id = %s, reviewed_at = yb_now()
+               WHERE id = %s""",
+            (staff_user_id, w.id),
+        )
+    else:
+        tx.execute(
+            """UPDATE withdrawal SET review_decision = 'REJECTED', reviewed_by_user_id = %s, reviewed_at = yb_now(),
+                      status = 'REJECTED', reject_reason = 'STAFF_REJECTED', rejected_at = yb_now()
+               WHERE id = %s""",
+            (staff_user_id, w.id),
+        )
+        _release(tx, w)
+    seq = _audit(tx, f"WITHDRAWAL_REVIEW_{decision.value}", staff_user_id, w, reason)
+    return ReviewResult(get(tx, w.id), seq)
+
+
 def decide_review(pool: ConnectionPool, withdrawal_id: UUID, *, staff_user_id: UUID, decision: ReviewDecision,
                   strict: bool = False) -> Withdrawal:  # fmt: skip
     """Record the staff decision once (SEC-W7). ``REJECTED`` ends the withdrawal ``REJECTED``/``STAFF_REJECTED`` in the
     same statement and releases the funds (no obligation exists before approval)."""
-    decision = ReviewDecision(decision)
     with _tx(pool, strict) as tx:
-        w = _lock_withdrawal(tx, withdrawal_id)
-        if not w.review_required:
-            raise InvalidState("this withdrawal needs no review")
-        if w.review_decision is not None:
-            raise InvalidState("the review decision is recorded once")
-        if w.status not in (WithdrawalStatus.REQUESTED, WithdrawalStatus.COOLING_OFF):
-            raise InvalidState(f"reviewed only before approval (status {w.status})")
-        if staff_user_id == w.user_id or not _is_active_staff(tx, staff_user_id):
-            raise Forbidden("reviewed by an active staff member other than the member")
-        if decision is ReviewDecision.APPROVED:
-            tx.execute(
-                """UPDATE withdrawal SET review_decision = 'APPROVED', reviewed_by_user_id = %s, reviewed_at = yb_now()
-                   WHERE id = %s""",
-                (staff_user_id, w.id),
-            )
-        else:
-            tx.execute(
-                """UPDATE withdrawal SET review_decision = 'REJECTED', reviewed_by_user_id = %s, reviewed_at = yb_now(),
-                          status = 'REJECTED', reject_reason = 'STAFF_REJECTED', rejected_at = yb_now()
-                   WHERE id = %s""",
-                (staff_user_id, w.id),
-            )
-            _release(tx, w)
-        _audit(tx, f"WITHDRAWAL_REVIEW_{decision.value}", staff_user_id, w)
-        return get(tx, w.id)
+        return decide_review_tx(tx, withdrawal_id, staff_user_id=staff_user_id, decision=decision).withdrawal
+
+
+def approve_tx(tx: Tx, withdrawal_id: UUID) -> Withdrawal:
+    """Transaction-scoped :func:`approve` (M1.3 contracts §9.1)."""
+    w = _lock_withdrawal(tx, withdrawal_id)
+    if w.status is WithdrawalStatus.APPROVED:
+        return w
+    if w.status not in (WithdrawalStatus.REQUESTED, WithdrawalStatus.COOLING_OFF):
+        raise InvalidState(f"cannot approve a {w.status} withdrawal")
+    if w.review_required and w.review_decision != ReviewDecision.APPROVED:
+        raise InvalidState("staff review required before approval", params={"reason": "REVIEW_REQUIRED"})
+    now = tx.now()
+    if w.status is WithdrawalStatus.COOLING_OFF and w.cooling_off_until is not None and now < w.cooling_off_until:
+        raise InvalidState("the cooling-off period has not ended", params={"reason": "COOLING_OFF"})
+    freeze.check(tx, Operation.WITHDRAWAL_APPROVAL)  # under the withdrawal lock (contract §8.1)
+    hot = tx.execute(
+        "SELECT address FROM reserve_address WHERE role = %s AND retired_at IS NULL", (ReserveRole.HOT,)
+    ).fetchone()
+    if hot is None:
+        raise InvalidState("no active hot reserve address")
+    tx.execute("UPDATE withdrawal SET status = 'APPROVED', approved_at = yb_now() WHERE id = %s", (w.id,))
+    obligations.create(
+        tx,
+        ObligationKind.WITHDRAWAL,
+        sender=hot[0],
+        recipient=w.address,
+        op=ChainOp.TRANSFER,
+        amount=w.net,
+        max_fee=w.fee_reserved,
+        memo=obligations.EMPTY_MEMO,
+        key=naming.withdrawal_obligation(w.id),
+        withdrawal_id=w.id,
+    )
+    return get(tx, w.id)
 
 
 def approve(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False) -> Withdrawal:
@@ -416,36 +489,7 @@ def approve(pool: ConnectionPool, withdrawal_id: UUID, *, strict: bool = False) 
     approving review decision when one is required, before the cooling-off ends, and while withdrawals are frozen
     (read under the withdrawal lock). Idempotent for an already approved withdrawal."""
     with _tx(pool, strict) as tx:
-        w = _lock_withdrawal(tx, withdrawal_id)
-        if w.status is WithdrawalStatus.APPROVED:
-            return w
-        if w.status not in (WithdrawalStatus.REQUESTED, WithdrawalStatus.COOLING_OFF):
-            raise InvalidState(f"cannot approve a {w.status} withdrawal")
-        if w.review_required and w.review_decision != ReviewDecision.APPROVED:
-            raise InvalidState("staff review required before approval", params={"reason": "REVIEW_REQUIRED"})
-        now = tx.now()
-        if w.status is WithdrawalStatus.COOLING_OFF and w.cooling_off_until is not None and now < w.cooling_off_until:
-            raise InvalidState("the cooling-off period has not ended", params={"reason": "COOLING_OFF"})
-        freeze.check(tx, Operation.WITHDRAWAL_APPROVAL)  # under the withdrawal lock (contract §8.1)
-        hot = tx.execute(
-            "SELECT address FROM reserve_address WHERE role = %s AND retired_at IS NULL", (ReserveRole.HOT,)
-        ).fetchone()
-        if hot is None:
-            raise InvalidState("no active hot reserve address")
-        tx.execute("UPDATE withdrawal SET status = 'APPROVED', approved_at = yb_now() WHERE id = %s", (w.id,))
-        obligations.create(
-            tx,
-            ObligationKind.WITHDRAWAL,
-            sender=hot[0],
-            recipient=w.address,
-            op=ChainOp.TRANSFER,
-            amount=w.net,
-            max_fee=w.fee_reserved,
-            memo=obligations.EMPTY_MEMO,
-            key=naming.withdrawal_obligation(w.id),
-            withdrawal_id=w.id,
-        )
-        return get(tx, w.id)
+        return approve_tx(tx, withdrawal_id)
 
 
 # --- cancellation -------------------------------------------------------------------------------------------------

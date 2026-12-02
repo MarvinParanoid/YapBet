@@ -5,8 +5,11 @@ both depend on it; E extends it, nobody else writes ``user_session``.
 
 * **Tokens.** The browser holds an opaque 256-bit token (``secrets.token_bytes(32)``, base64url) in
   ``__Host-yb_session``; the database stores only ``HMAC-SHA-256(k_session, "yapbet/v1/session" ‖ token)``. The CSRF
-  token is a second 256-bit random value per session, stored as ``HMAC(k_session, "yapbet/v1/csrf" ‖ token)`` and
-  compared with ``hmac.compare_digest`` (SEC-CS1). Both rotate together (:func:`rotate`).
+  token is **derived** from the session token, ``csrf = HMAC(k_session, "yapbet/v1/csrf-derive" ‖ token)`` (256 bits,
+  base64url), so ``getSession`` can return it from the cookie without storing it (:func:`csrf_token`); it is stored as
+  ``HMAC(k_session, "yapbet/v1/csrf" ‖ csrf)`` and compared with ``hmac.compare_digest`` (SEC-CS1). Knowing it
+  requires the session token, which another origin never has. Both rotate together (:func:`rotate`). (M1.3
+  integration: replaces stream E's re-binding adapter ``identity/csrf.py``.)
 * **Lifetimes (SEC-SE4).** Members: idle 14 days, absolute 60 days; staff: idle 30 minutes, absolute 12 hours. Every
   check uses the database clock ``yb_now()``; ``last_seen_at`` and the idle deadline move at most once per 5 minutes.
 * **Principal.** :func:`resolve` returns the :class:`Principal` of a live session of an ``ACTIVE`` account (or of a
@@ -44,6 +47,7 @@ TOUCH_INTERVAL = timedelta(minutes=5)
 MAX_SESSIONS = 20
 _SESSION_TAG = b"yapbet/v1/session"
 _CSRF_TAG = b"yapbet/v1/csrf"
+_CSRF_DERIVE_TAG = b"yapbet/v1/csrf-derive"
 
 
 class Executor(Protocol):
@@ -113,6 +117,12 @@ def token_hash(k_session: bytes, token: str) -> bytes | None:
     return None if raw is None else _mac(k_session, _SESSION_TAG, raw)
 
 
+def csrf_token(k_session: bytes, session_token: str) -> str | None:
+    """The CSRF token of the session whose cookie value is ``session_token`` (``None`` for a malformed token)."""
+    raw = _decode(session_token)
+    return None if raw is None else _b64(_mac(k_session, _CSRF_DERIVE_TAG, raw))
+
+
 def csrf_matches(k_session: bytes, principal: Principal, presented: str | None) -> bool:
     """SEC-CS1: the ``X-CSRF-Token`` value belongs to this session (constant-time comparison)."""
     raw = _decode(presented or "")
@@ -136,7 +146,8 @@ def create_session(
 ) -> NewSession:
     """Insert a new session for ``user_id`` (login, sign-up, rotation). Staff-ness comes from ``staff_grant``."""
     is_staff = _staff_role(tx, user_id) is not None
-    token_raw, csrf_raw = secrets.token_bytes(32), secrets.token_bytes(32)
+    token_raw = secrets.token_bytes(32)
+    csrf_raw = _mac(k_session, _CSRF_DERIVE_TAG, token_raw)
     idle, absolute = (STAFF_IDLE, STAFF_ABSOLUTE) if is_staff else (MEMBER_IDLE, MEMBER_ABSOLUTE)
     sid = uuid7()
     row = tx.execute(
