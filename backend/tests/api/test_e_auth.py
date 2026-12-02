@@ -70,9 +70,12 @@ def test_login_request_is_identical_for_known_unknown_and_suspended_addresses(wo
 
 def test_login_request_needs_the_app_origin_and_a_valid_body(world: World) -> None:
     c = world.client()
-    problem(c.post(LOGIN, json={"email": "a@example.org"}, headers={"Origin": "https://evil.example"}), 403,
-            "FORBIDDEN")  # fmt: skip
-    problem(c.post(LOGIN, json={"email": "a@example.org"}), 403, "FORBIDDEN")
+    bad = problem(c.post(LOGIN, json={"email": "a@example.org"}, headers={"Origin": "https://evil.example"}), 403,
+                  "CSRF_FAILED")  # fmt: skip
+    problem(c.post(LOGIN, json={"email": "a@example.org"}), 403, "CSRF_FAILED")
+    # no private configuration in the answer: neither the expected origin nor the offered one is echoed
+    text = str(bad)
+    assert world.settings.app_origin not in text and "evil.example" not in text
     body = problem(c.post(LOGIN, json={"email": "not-an-address"}, headers=H), 400, "VALIDATION_FAILED")
     assert body["errors"][0]["pointer"] == "/email"
     body = problem(c.post(LOGIN, json={"email": "a@example.org", "x": 1}, headers=H), 400, "VALIDATION_FAILED")

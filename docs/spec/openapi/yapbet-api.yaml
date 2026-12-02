@@ -12633,8 +12633,8 @@ components:
                   type: string
                   enum: [NOT_FOUND]
     OriginForbidden:
-      description: 'Forbidden: `FORBIDDEN` (api.md §3). `FORBIDDEN`: the `Origin` check of a public
-        login operation failed (SEC-CS2, SEC-L11; there is no session CSRF token yet).'
+      description: 'Forbidden: `CSRF_FAILED` (api.md §3): the `Origin` check of a public login operation failed
+        (SEC-CS2, SEC-L11; there is no session CSRF token yet). Ordinary authorization failures use `FORBIDDEN`.'
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -12649,10 +12649,10 @@ components:
                   const: 403
                 code:
                   type: string
-                  enum: [FORBIDDEN]
+                  enum: [CSRF_FAILED]
     OriginForbiddenOrSuspended:
-      description: 'Forbidden: `FORBIDDEN`, `ACCOUNT_SUSPENDED` (api.md §3). `FORBIDDEN`: the `Origin` check of a public
-        login operation failed (SEC-CS2, SEC-L11; there is no session CSRF token yet).'
+      description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED` (api.md §3). `CSRF_FAILED`: the `Origin` check of a
+        public login operation failed (SEC-CS2, SEC-L11; there is no session CSRF token yet).'
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -12667,7 +12667,7 @@ components:
                   const: 403
                 code:
                   type: string
-                  enum: [FORBIDDEN, ACCOUNT_SUSPENDED]
+                  enum: [CSRF_FAILED, ACCOUNT_SUSPENDED]
     PayloadTooLarge:
       description: 'Content Too Large: `PAYLOAD_TOO_LARGE` (api.md §3).'
       headers:

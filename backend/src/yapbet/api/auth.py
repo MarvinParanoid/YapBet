@@ -148,7 +148,7 @@ async def any_writer(request: Request) -> Principal:
 
 async def public_writer(request: Request) -> None:
     if not origin_ok(request, _settings(request)):
-        raise ProblemError(403, "FORBIDDEN", "Origin check failed.")
+        raise ProblemError(403, "CSRF_FAILED", "Origin missing or wrong.")
 
 
 def require_step_up(principal: Principal, now: datetime) -> None:

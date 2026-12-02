@@ -227,7 +227,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `PASSKEY_VERIFICATION_FAILED` | 400 | no | WebAuthn ceremony failed verification or expired. | 2 |
 | `NOT_AUTHENTICATED` | 401 | no | No valid session. | 154 |
 | `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 28 |
-| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong. | 89 |
+| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 89 |
 | `STEP_UP_REQUIRED` | 403 | no | The action needs recent authentication (SEC-UP1–UP3); run a step-up and retry with the same `Idempotency-Key`. | 40 |
 | `REMOVED_FROM_COMMUNITY` | 403 | no | The caller was removed from this community and the removal has not been lifted (SEC-I6). | 1 |
 | `CREATION_RESTRICTED` | 403 | no | Market and challenge creation is paused for the caller after repeated rejected submissions (SEC-MA1). | 2 |
