@@ -58,6 +58,35 @@ def challenge_settlement_input_commitment(terms_hash: bytes, outcome_entry_hash:
     return tagged_hash(CHALLENGE_SETTLEMENT_INPUT_TAG, msg)
 
 
+_HEX32 = re.compile(r"[0-9a-f]{64}")
+SETTLEMENT_COMMITMENT_KINDS = ("MARKET", "CHALLENGE")
+
+
+def _hex32(value: object, name: str) -> bytes:
+    if not isinstance(value, str) or not _HEX32.fullmatch(value):
+        raise fail(ErrorCode.E_BAD_VALUE, f"{name}: 64 lower-case hex digits (32 bytes) required")
+    return bytes.fromhex(value)
+
+
+def verify_settlement_commitment(kind: object, first_hash: object, second_hash: object, commitment: object) -> bytes:
+    """Check a claimed settlement ``input_commitment`` (§5.6a market, §5.8a challenge) against its two inputs.
+
+    ``first_hash``/``second_hash`` are ``checkpoint_hash``/``resolution_hash`` (MARKET) or ``terms_hash``/
+    ``entry_hash`` of ``CHALLENGE_OUTCOME_PROPOSED`` (CHALLENGE), each 64 lower-case hex digits (32 raw bytes in the
+    message, in this order). A kind other than MARKET/CHALLENGE or a malformed hash raises ``E_BAD_VALUE``; a
+    commitment that differs from the recomputed tagged hash raises ``E_HASH_MISMATCH``. Returns the commitment.
+    """
+    if kind not in SETTLEMENT_COMMITMENT_KINDS:
+        raise fail(ErrorCode.E_BAD_VALUE, f"kind {kind!r}")
+    a, b = _hex32(first_hash, "first_hash"), _hex32(second_hash, "second_hash")
+    claimed = _hex32(commitment, "commitment")
+    fn = settlement_input_commitment if kind == "MARKET" else challenge_settlement_input_commitment
+    got = fn(a, b)
+    if got != claimed:
+        raise fail(ErrorCode.E_HASH_MISMATCH, f"{kind} input_commitment")
+    return got
+
+
 def tag_for_schema(schema: str) -> str:
     """Tag of a record type: ``"yapbet.<name>/<n>"`` -> ``"YAPBET/v<n>/<name>"`` (§4.2).
 

@@ -32,6 +32,7 @@ from .hashing import (
     sha256,
     tag_for_schema,
     tagged_hash,
+    verify_settlement_commitment,
 )
 from .ids import anchor_key, derive_account, derive_cmid, derive_pmid, key_id, uuid16
 from .keys import KeyTimeline, TimelineKey
@@ -129,5 +130,6 @@ __all__ = [
     "validate_record",
     "verify_inclusion_path",
     "verify_record_signature",
+    "verify_settlement_commitment",
     "yapchain_account_id",
 ]

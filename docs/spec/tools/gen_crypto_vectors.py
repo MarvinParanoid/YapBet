@@ -1625,6 +1625,58 @@ def op_verify_addresses(inp):
             "record_hash": rhash(r).hex()}
 
 
+SCM_TAG = {"MARKET": "YAPBET/v1/settlement-input", "CHALLENGE": "YAPBET/v1/challenge-settlement-input"}
+
+
+def _scm_hex(v, path):
+    if not isinstance(v, str) or not ATOM["h"].fullmatch(v):
+        raise VErr("E_BAD_VALUE", f"{path}: 64 lower-case hex digits")
+    return bytes.fromhex(v)
+
+
+def _scm_sources(kind, a, b, src):
+    """Optional provenance: the records the two input hashes come from (canonical formats sections 5.6a, 5.8a)."""
+    if kind == "MARKET":
+        check_record(src["checkpoint"], "yapbet.prediction-set/1", "$.sources.checkpoint")
+        check_record(src["resolution"], "yapbet.resolution/1", "$.sources.resolution")
+        if rhash(src["checkpoint"]) != a or rhash(src["resolution"]) != b:
+            raise VErr("E_HASH_MISMATCH", "sources do not hash to the inputs")
+        if src["resolution"]["checkpoint_hash"] != a.hex():
+            raise VErr("E_HASH_MISMATCH", "C4 names another C3")
+        if src["resolution"]["market_id"] != src["checkpoint"]["market_id"]:
+            raise VErr("E_CONTEXT_MISMATCH", "C3/C4 of different markets")
+        return
+    check_record(src["terms"], "yapbet.challenge-terms/1", "$.sources.terms")
+    it = src["outcome_entry"]
+    check_logitem(it, "$.sources.outcome_entry")
+    e, p = it["entry"], it["payload"]
+    if e["type"] != "CHALLENGE_OUTCOME_PROPOSED" or p is None:
+        raise VErr("E_CONTEXT_MISMATCH", "the deciding entry must be CHALLENGE_OUTCOME_PROPOSED (M1.3)")
+    if payload_hash(p).hex() != e["payload_hash"]:
+        raise VErr("E_HASH_MISMATCH", "outcome entry payload")
+    if p["challenge_id"] != src["terms"]["challenge_id"] or e["community_id"] != src["terms"]["community_id"]:
+        raise VErr("E_CONTEXT_MISMATCH", "outcome entry of another challenge")
+    if rhash(src["terms"]) != a or rhash(e) != b:
+        raise VErr("E_HASH_MISMATCH", "sources do not hash to the inputs")
+
+
+def op_verify_settlement_commitment(inp):
+    """input_commitment of a settlement row: MARKET H(settlement-input, C3 || C4), CHALLENGE
+    H(challenge-settlement-input, terms_hash || entry_hash); each input exactly 32 raw bytes, in this order."""
+    kind = inp["kind"]
+    if kind not in SCM_TAG:
+        raise VErr("E_BAD_VALUE", "$.kind")
+    a = _scm_hex(inp["first_hash"], "$.first_hash")
+    b = _scm_hex(inp["second_hash"], "$.second_hash")
+    claimed = _scm_hex(inp["commitment"], "$.commitment")
+    if inp.get("sources") is not None:
+        _scm_sources(kind, a, b, inp["sources"])
+    got = th(SCM_TAG[kind], a + b)
+    if got != claimed:
+        raise VErr("E_HASH_MISMATCH", f"{kind} input_commitment")
+    return {"commitment": got.hex()}
+
+
 OPS = {
     "canonicalize": op_canonicalize, "tagged_hash": op_tagged_hash, "record_hash": op_record_hash,
     "derive_ids": op_derive_ids, "key_id": op_key_id, "signed_bytes": op_signed_bytes,
@@ -1637,10 +1689,11 @@ OPS = {
     "verify_anchor": op_verify_anchor, "compare_anchors": op_compare_anchors, "scan_anchors": op_scan_anchors,
     "verify_reserve_report": op_verify_reserve_report, "verify_balance_statement": op_verify_balance_statement,
     "verify_account_receipt": op_verify_account_receipt, "verify_addresses": op_verify_addresses,
+    "verify_settlement_commitment": op_verify_settlement_commitment,
 }
 NO_TRUST = {"canonicalize", "tagged_hash", "record_hash", "derive_ids", "key_id", "signed_bytes", "merkle_root",
             "verify_inclusion", "verify_settlement", "parse_address", "verify_padded_tree", "encode_anchor_memo",
-            "decode_anchor_memo", "scan_anchors"}
+            "decode_anchor_memo", "scan_anchors", "verify_settlement_commitment"}
 
 
 def run_case(case, ctx):
@@ -2146,6 +2199,17 @@ def gen_encoding():
                              "addresses, signature input.", c)
 
 
+def challenge_terms_ca01():
+    """Challenge terms of TEST challenge ca01 (REC-07; settlement-commitment source)."""
+    return {"schema": "yapbet.challenge-terms/1", "community_id": COMMUNITY, "challenge_id": U("ca01"),
+             "terms_version": "1", "proposer": CM["A"], "opponent": CM["B"], "arbiter": CM["C"],
+             "claim": "I will finish the 10 km run under 50 minutes on Sunday.",
+             "yes_means": "Official chip time below 50:00.", "source": "Race results page.", "language": "en",
+             "proposer_side": "YES", "a": "60000000", "c": "40000000", "accept_deadline": T("2027-01-07 12:00:00"),
+             "close_at": T("2027-01-10 08:00:00"), "dispute_window_seconds": "172800", "policy_version": "1",
+             "created_at": T("2027-01-06 12:30:00"), "salt": salt("terms/ca01")}
+
+
 def gen_records(w):
     c = []
     log = w["log"]
@@ -2156,13 +2220,7 @@ def gen_records(w):
             "prev_hash": rhash(w["r1"]).hex(), "author": CM["D"],
             "text": "“Before 08:00” means the ride leader's photo timestamp is 07:59:59 or earlier.",
             "created_at": T("2027-01-06 11:00:00"), "salt": salt("clarification/M1/2")}
-    terms = {"schema": "yapbet.challenge-terms/1", "community_id": COMMUNITY, "challenge_id": U("ca01"),
-             "terms_version": "1", "proposer": CM["A"], "opponent": CM["B"], "arbiter": CM["C"],
-             "claim": "I will finish the 10 km run under 50 minutes on Sunday.",
-             "yes_means": "Official chip time below 50:00.", "source": "Race results page.", "language": "en",
-             "proposer_side": "YES", "a": "60000000", "c": "40000000", "accept_deadline": T("2027-01-07 12:00:00"),
-             "close_at": T("2027-01-10 08:00:00"), "dispute_window_seconds": "172800", "policy_version": "1",
-             "created_at": T("2027-01-06 12:30:00"), "salt": salt("terms/ca01")}
+    terms = challenge_terms_ca01()
     docs += [("REC-06", "rules clarification C1'", clar), ("REC-07", "challenge terms", terms),
              ("REC-08", "prediction-set checkpoint C3 (M1)", w["cp1"]),
              ("REC-09", "resolution C4 (M1)", w["sp1"]["resolution"]),
@@ -2608,6 +2666,110 @@ def gen_settlement(w):
     return vfile("settlement", "Settlement records (C4, C5) and payout lines: full recomputation for an Open "
                                "market; own-line inclusion in the padded, hash-sorted output tree of a "
                                "names-hidden market.", c)
+
+
+def challenge_outcome_entry():
+    """A CHALLENGE_OUTCOME_PROPOSED log item of challenge ca01 (section 5.8a). TEST-ONLY standalone entry: index and
+    prev_hash are illustrative (the community log of the other vectors has no challenge ca01)."""
+    t = challenge_terms_ca01()
+    p = {"challenge_id": t["challenge_id"], "proposer": t["proposer"], "outcome": "YES",
+         "event_time": T("2027-01-10 07:41:12"), "evidence_hashes": [sha(b"TEST chip-time screenshot").hex()],
+         "window_ends_at": T("2027-01-12 09:00:00")}
+    e = {"schema": "yapbet.log-entry/1", "community_id": t["community_id"], "index": "41",
+         "prev_hash": th("YAPBET/v1/log-entry", b"TEST entry 40").hex(), "type": "CHALLENGE_OUTCOME_PROPOSED",
+         "logged_at": T("2027-01-10 09:00:00"), "payload_hash": payload_hash(p).hex()}
+    return {"entry": e, "payload": p}
+
+
+def gen_settlement_commitments(w):
+    """Settlement row input commitments (sections 5.6a, 5.8a): positives from the C3/C4 records of M1 (REC-08,
+    REC-09) and M2 (REC-14), the challenge terms REC-07 and a CHALLENGE_OUTCOME_PROPOSED entry; negatives for
+    order, tagging, domain separation, input length and hex form, and a different input."""
+    c = []
+    op = "verify_settlement_commitment"
+    mk = "YAPBET/v1/settlement-input"
+    ch = "YAPBET/v1/challenge-settlement-input"
+
+    def inp(kind, a, b, commitment, sources=None):
+        d = {"kind": kind, "first_hash": a.hex() if isinstance(a, bytes) else a,
+             "second_hash": b.hex() if isinstance(b, bytes) else b,
+             "commitment": commitment.hex() if isinstance(commitment, bytes) else commitment}
+        if sources is not None:
+            d["sources"] = sources
+        return d
+
+    def pos(cid, name, kind, a, b, sources):
+        cm = th(mk if kind == "MARKET" else ch, a + b)
+        c.append(case(cid, name, op, inp(kind, a, b, cm, sources), commitment=cm.hex()))
+
+    def neg(cid, name, kind, a, b, commitment, code):
+        c.append(case(cid, name, op, inp(kind, a, b, commitment), code))
+
+    c3, c4 = w["cp1"], w["sp1"]["resolution"]
+    h3, h4 = rhash(c3), rhash(c4)
+    pos("SCM-01", "market M1 (Open): H(settlement-input, C3 || C4) with C3 = REC-08, C4 = REC-09", "MARKET", h3, h4,
+        {"checkpoint": c3, "resolution": c4})
+    pos("SCM-02", "market M2 (names hidden): H(settlement-input, C3 || C4) with C3 = REC-14 and its C4", "MARKET",
+        rhash(w["cp2"]), rhash(w["sp2"]["resolution"]),
+        {"checkpoint": w["cp2"], "resolution": w["sp2"]["resolution"]})
+    terms, item = challenge_terms_ca01(), challenge_outcome_entry()
+    ht, he = rhash(terms), rhash(item["entry"])
+    pos("SCM-03", "challenge ca01: H(challenge-settlement-input, terms_hash || entry_hash) with terms = REC-07 and "
+                  "the CHALLENGE_OUTCOME_PROPOSED entry", "CHALLENGE", ht, he, {"terms": terms, "outcome_entry": item})
+    pos("SCM-04", "the same inputs without sources: the commitment alone is checkable from the two hashes",
+        "CHALLENGE", ht, he, None)
+    cm_m, cm_c = th(mk, h3 + h4), th(ch, ht + he)
+    neg("SCM-N01", "market: inputs swapped (commitment over C4 || C3)", "MARKET", h3, h4, th(mk, h4 + h3),
+        "E_HASH_MISMATCH")
+    neg("SCM-N02", "market: inputs given in swapped order against the correct commitment", "MARKET", h4, h3, cm_m,
+        "E_HASH_MISMATCH")
+    neg("SCM-N03", "challenge: inputs swapped (commitment over entry_hash || terms_hash)", "CHALLENGE", ht, he,
+        th(ch, he + ht), "E_HASH_MISMATCH")
+    neg("SCM-N04", "market: untagged SHA-256(C3 || C4) (the pre-M1.3 draft form)", "MARKET", h3, h4, sha(h3 + h4),
+        "E_HASH_MISMATCH")
+    neg("SCM-N05", "challenge: untagged SHA-256(terms_hash || entry_hash) (Stream F's draft form)", "CHALLENGE", ht,
+        he, sha(ht + he), "E_HASH_MISMATCH")
+    neg("SCM-N06", "market: tag bytes without the length prefix, SHA-256(tag || C3 || C4)", "MARKET", h3, h4,
+        sha(mk.encode("ascii") + h3 + h4), "E_HASH_MISMATCH")
+    neg("SCM-N07", "domain separation: challenge commitment built with the market tag", "CHALLENGE", ht, he,
+        th(mk, ht + he), "E_HASH_MISMATCH")
+    neg("SCM-N08", "domain separation: market commitment built with the challenge tag", "MARKET", h3, h4,
+        th(ch, h3 + h4), "E_HASH_MISMATCH")
+    neg("SCM-N09", "domain separation: a valid market commitment presented as a challenge's", "CHALLENGE", h3, h4,
+        cm_m, "E_HASH_MISMATCH")
+    neg("SCM-N10", "market: checkpoint_hash of 31 bytes", "MARKET", h3[:31], h4, th(mk, h3[:31] + h4),
+        "E_BAD_VALUE")
+    neg("SCM-N11", "market: resolution_hash of 33 bytes", "MARKET", h3, h4 + b"\x00", th(mk, h3 + h4 + b"\x00"),
+        "E_BAD_VALUE")
+    neg("SCM-N12", "challenge: entry_hash of 31 bytes", "CHALLENGE", ht, he[:31], th(ch, ht + he[:31]),
+        "E_BAD_VALUE")
+    neg("SCM-N13", "challenge: terms_hash of 33 bytes", "CHALLENGE", ht + b"\x00", he, th(ch, ht + b"\x00" + he),
+        "E_BAD_VALUE")
+    neg("SCM-N14", "market: upper-case hex checkpoint_hash", "MARKET", h3.hex().upper(), h4, cm_m, "E_BAD_VALUE")
+    neg("SCM-N15", "challenge: non-hex character in entry_hash", "CHALLENGE", ht, "g" + he.hex()[1:], cm_c,
+        "E_BAD_VALUE")
+    neg("SCM-N16", "market: upper-case hex commitment", "MARKET", h3, h4, cm_m.hex().upper(), "E_BAD_VALUE")
+    neg("SCM-N17", "unknown kind POOL", "POOL", h3, h4, cm_m, "E_BAD_VALUE")
+    other = {**c4, "outcome": "NO"}
+    neg("SCM-N18", "market: commitment computed over a different resolution hash (C4 with outcome NO)", "MARKET",
+        h3, h4, th(mk, h3 + rhash(other)), "E_HASH_MISMATCH")
+    acc = {"challenge_id": terms["challenge_id"], "accepted": "40000000", "matched": "60000000", "released": "0"}
+    wrong = {"entry": {**item["entry"], "index": "40", "type": "CHALLENGE_ACCEPTED",
+                       "logged_at": T("2027-01-07 10:00:00"), "payload_hash": payload_hash(acc).hex()},
+             "payload": acc}
+    hw = rhash(wrong["entry"])
+    neg("SCM-N19", "challenge: commitment computed over a different entry hash (the challenge's CHALLENGE_ACCEPTED "
+                   "entry)", "CHALLENGE", ht, he, th(ch, ht + hw), "E_HASH_MISMATCH")
+    b = inp("MARKET", h3, rhash(other), th(mk, h3 + rhash(other)), {"checkpoint": c3, "resolution": c4})
+    c.append(case("SCM-N20", "market: consistent commitment over a different resolution hash, but the C4 source "
+                             "does not hash to it", op, b, "E_HASH_MISMATCH"))
+    c.append(case("SCM-N21", "challenge: the named deciding entry is CHALLENGE_ACCEPTED, not "
+                             "CHALLENGE_OUTCOME_PROPOSED", op,
+                  inp("CHALLENGE", ht, hw, th(ch, ht + hw), {"terms": terms, "outcome_entry": wrong}),
+                  "E_CONTEXT_MISMATCH"))
+    return vfile("settlement-commitments", "Settlement row input commitments (canonical formats sections 5.6a, "
+                                           "5.8a): market H(settlement-input, checkpoint_hash || resolution_hash), "
+                                           "challenge H(challenge-settlement-input, terms_hash || entry_hash).", c)
 
 
 def line_proof(w, ln):
@@ -3261,6 +3423,7 @@ def generate():
         "log.json": gen_log(w),
         "merkle.json": gen_merkle(w),
         "settlement.json": gen_settlement(w),
+        "settlement-commitments.json": gen_settlement_commitments(w),
         "export.json": gen_export(w),
         "padding.json": gen_padding(w),
         "anchor.json": gen_anchor(w),

@@ -275,8 +275,8 @@ One tag per structure, versioned. For records the tag is **derived from the sche
 | `YAPBET/v1/vote` | dispute vote | Merkle item |
 | `YAPBET/v1/evidence` | evidence or claim descriptor | `evidence_hashes[]`, `claim_hash` |
 | `YAPBET/v1/challenge-terms` | challenge terms | `terms_hash` |
-| `YAPBET/v1/settlement-input` | `checkpoint_hash ‖ resolution_hash` (not a record; **M1.3 definition**, §5.6a) | `settlement.input_commitment` of a market |
-| `YAPBET/v1/challenge-settlement-input` | `terms_hash ‖ entry_hash` (not a record; **M1.3 definition**, §5.8a) | `settlement.input_commitment` of a challenge |
+| `YAPBET/v1/settlement-input` | `checkpoint_hash ‖ resolution_hash` (not a record; M1.3, §5.6a) | `settlement.input_commitment` of a market |
+| `YAPBET/v1/challenge-settlement-input` | `terms_hash ‖ entry_hash` (not a record; M1.3, §5.8a) | `settlement.input_commitment` of a challenge |
 | `YAPBET/v1/log-entry` | log entry header | `entry_hash` |
 | `YAPBET/v1/log-payload` | log entry payload (no `schema` field) | `payload_hash` |
 | `YAPBET/v1/head` | signed head C6 | signed |
@@ -481,7 +481,7 @@ form of the settlement posting's entries ([accounting §5.2](accounting-invarian
 
 Residual (PRV-A8): a participant can still derive the exact winning-pool ratio from their own line.
 
-### 5.6a Settlement row commitments of a market (M1.3 definition — awaiting owner acceptance)
+### 5.6a Settlement row commitments of a market (M1.3; accepted by the owner 2026-12-02)
 
 The database `settlement` row (DDL) carries two commitments that tie the internal ledger effect to the community
 log. They are not records and not signed; a verifier recomputes them from the log.
@@ -490,8 +490,23 @@ log. They are not records and not signed; a verifier recomputes them from the lo
   (32 bytes each, raw, in this order) that the C5 carried by `MARKET_SETTLED` names.
 - `output_commitment` = C5 `output_root` (the RFC 9162 root over the payout lines, §5.6).
 
-Vector: `HSH-06` (`encoding.json`). Library: `yapbet_canonical.settlement_input_commitment`. (Until M1.3 integration
-the code used a plain `SHA-256(C3 ‖ C4)`, which no released data carries; the tagged form follows §4.1/§4.2.)
+**Encoding.** The message is exactly 64 bytes: two fixed-length 32-byte raw hashes in a fixed order (C3 first, then
+C4), with no separator, length or count. Because both parts have a fixed length and position, every message has
+exactly one parse, and a swapped order gives a different message. The dedicated tag (§4.1: length-prefixed, distinct
+from every record tag and from `YAPBET/v1/challenge-settlement-input`) separates this commitment from every other
+hash, so a market commitment can never be presented as a challenge commitment or as the hash of a record. A
+verifier receives the hashes as 64 lower-case hex digits; any other form or length is `E_BAD_VALUE`, a commitment
+that differs from the recomputation is `E_HASH_MISMATCH`.
+
+Vectors: `HSH-06` (`encoding.json`) and the `verify_settlement_commitment` cases of
+[`settlement-commitments.json`](vectors/crypto/README.md): positives `SCM-01` (M1, C3 = `REC-08`, C4 = `REC-09`) and
+`SCM-02` (M2, C3 = `REC-14`); negatives `SCM-N01`/`N02` (swapped order), `SCM-N04` (untagged SHA-256), `SCM-N06`
+(tag without its length prefix), `SCM-N08`/`N09` (challenge tag, or a market commitment presented as a
+challenge's), `SCM-N10`/`N11` (31/33-byte input), `SCM-N14`/`N16` (upper-case hex), `SCM-N17` (unknown kind),
+`SCM-N18` (another resolution hash), `SCM-N20` (C4 source not matching its hash). Library:
+`yapbet_canonical.settlement_input_commitment`, checked by `yapbet_canonical.verify_settlement_commitment`. (Until
+M1.3 integration the code used a plain `SHA-256(C3 ‖ C4)`, which no released data carries; the tagged form follows
+§4.1/§4.2.)
 
 ### 5.7 Evidence and claims
 
@@ -508,7 +523,7 @@ notes cannot be guessed (PRV-DL7).
 (cmid?), `claim`, `yes_means`, `source`, `language`, `proposer_side`, `a`, `c`, `accept_deadline`, `close_at`,
 `dispute_window_seconds`, `policy_version`, `created_at`, `salt`; `terms_hash` in `CHALLENGE_CREATED`.
 
-### 5.8a Challenge settlement commitments (M1.3 definition — awaiting owner acceptance)
+### 5.8a Challenge settlement commitments (M1.3; accepted by the owner 2026-12-02)
 
 A challenge has no C3/C4/C5 records; its `settlement` row commits to the log instead:
 
@@ -519,10 +534,20 @@ A challenge has no C3/C4/C5 records; its `settlement` row commits to the log ins
 - `output_commitment = payload_hash` (§6.1, `H("YAPBET/v1/log-payload", JCS(payload))`) of the `CHALLENGE_SETTLED`
   payload (outcome, decided by, payouts), so the row and the signed log entry cannot disagree.
 
+**Encoding.** As in §5.6a: exactly two fixed-length 32-byte raw hashes in a fixed order (`terms_hash`, then
+`entry_hash`), no separator, under a dedicated tag distinct from `YAPBET/v1/settlement-input` and from every record
+tag, so the message has one parse and the commitment cannot be confused with a market's or with any record hash.
+Malformed inputs are `E_BAD_VALUE`, a commitment that differs from the recomputation `E_HASH_MISMATCH`; when the
+source records are supplied, a deciding entry of another type or challenge is `E_CONTEXT_MISMATCH`.
+
 A member verifies by locating the three entries in the log, recomputing both values and comparing them with the
-settlement view. Vector: `HSH-07` (`encoding.json`). Library: `yapbet_canonical.challenge_settlement_input_commitment`.
-Stream F's first draft used a plain `SHA-256(terms_hash ‖ entry_hash)`; replaced at M1.3 integration because every
-YapBet hash is a tagged hash (§4.1, CF-2). **Owner acceptance pending** (M1.3 report).
+settlement view. Vectors: `HSH-07` (`encoding.json`) and `settlement-commitments.json`: positives `SCM-03` (terms =
+`REC-07` and a `CHALLENGE_OUTCOME_PROPOSED` entry, with the source records) and `SCM-04` (the same, hashes only);
+negatives `SCM-N03` (swapped order), `SCM-N05` (untagged SHA-256), `SCM-N07` (market tag), `SCM-N12`/`N13`
+(31/33-byte input), `SCM-N15` (non-hex input), `SCM-N19` (another entry hash), `SCM-N21` (deciding entry is
+`CHALLENGE_ACCEPTED`). Library: `yapbet_canonical.challenge_settlement_input_commitment`, checked by
+`yapbet_canonical.verify_settlement_commitment`. Stream F's first draft used a plain `SHA-256(terms_hash ‖
+entry_hash)`; replaced at M1.3 integration because every YapBet hash is a tagged hash (§4.1, CF-2).
 
 ### 5.9 Votes
 
@@ -1288,7 +1313,7 @@ What receipts, logs, proofs, exports, anchors, reserve reports and account recei
 | Artefact | Path |
 |---|---|
 | JSON Schemas (draft 2020-12), one per record type + `common.schema.json` | [`schemas/`](schemas/) (32 files; `$id` base `https://spec.yapbet.invalid/schemas/`) |
-| Test vectors (127 positive, 164 negative, 13 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
+| Test vectors (131 positive, 185 negative, 14 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
 | Generator + Python reference verifier | [`tools/gen_crypto_vectors.py`](tools/gen_crypto_vectors.py) |
 | Independent verifier (Node.js built-ins only) | [`tools/verify_crypto_vectors.mjs`](tools/verify_crypto_vectors.mjs) |
 | Schema validation of all vectors | [`tools/validate_schemas.py`](tools/validate_schemas.py) |

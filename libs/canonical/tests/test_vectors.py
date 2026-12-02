@@ -22,6 +22,7 @@ EXPECTED_FILES = {
     "merkle.json": (18, 10),
     "padding.json": (13, 9),
     "settlement.json": (5, 10),
+    "settlement-commitments.json": (4, 21),
     "keys.json": (10, 8),
     "export.json": (1, 7),
     "anchor.json": (10, 26),
@@ -29,7 +30,7 @@ EXPECTED_FILES = {
     "account.json": (6, 17),
     "addresses.json": (2, 10),
 }
-TOTAL_POSITIVE, TOTAL_NEGATIVE = 127, 164
+TOTAL_POSITIVE, TOTAL_NEGATIVE = 131, 185
 
 _FILES = load_vector_files()
 _CASES = [
@@ -46,7 +47,7 @@ def test_vector_case(file_name: str, case: dict[str, Any]) -> None:
 
 
 def test_vector_inventory_and_totals(capsys: pytest.CaptureFixture[str]) -> None:
-    """All 13 files are present and the totals match the README (127 positive, 164 negative)."""
+    """All 14 files are present and the totals match the README (131 positive, 185 negative)."""
     assert sorted(_FILES) == sorted(EXPECTED_FILES), f"vector files in {VECTORS_DIR} changed"
     counts: Counter[tuple[str, bool]] = Counter()
     failures: list[str] = []
@@ -71,6 +72,19 @@ def test_vector_inventory_and_totals(capsys: pytest.CaptureFixture[str]) -> None
             f"\nvectors: {pos_total} positive verified, {neg_total} negative rejected with the expected code "
             f"({len(_FILES)} files, {elapsed * 1000:.0f} ms)"
         )
+
+
+def test_settlement_commitment_inputs_are_the_record_vectors() -> None:
+    """SCM-01/02/03 commit to the C3/C4 and terms hashes published in records.json (REC-07, -08, -09, -14)."""
+    rec = {
+        c["id"]: c["expected"]["hash"]
+        for c in _FILES["records.json"]["cases"]
+        if c["op"] == "record_hash" and c["expected"]["result"] == "OK"
+    }
+    scm = {c["id"]: c["input"] for c in _FILES["settlement-commitments.json"]["cases"]}
+    assert (scm["SCM-01"]["first_hash"], scm["SCM-01"]["second_hash"]) == (rec["REC-08"], rec["REC-09"])
+    assert scm["SCM-02"]["first_hash"] == rec["REC-14"]
+    assert scm["SCM-03"]["first_hash"] == rec["REC-07"]
 
 
 def test_operator_id_matches_vectors() -> None:

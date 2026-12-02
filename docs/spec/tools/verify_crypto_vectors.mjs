@@ -1022,6 +1022,34 @@ const OPS = {
     const of = (role) => r.addresses.filter((a) => a.role === role).map((a) => a.address);
     return { anchor_address: of('ANCHOR')[0], hot: of('HOT'), cold: of('COLD'), record_hash: rhash(r).toString('hex') };
   },
+  verify_settlement_commitment(inp) {
+    // canonical formats 5.6a / 5.8a: H(tag, first || second), each input exactly 32 raw bytes, fixed order
+    const tags = { MARKET: 'YAPBET/v1/settlement-input', CHALLENGE: 'YAPBET/v1/challenge-settlement-input' };
+    if (!Object.hasOwn(tags, inp.kind)) fail('E_BAD_VALUE', '$.kind');
+    const hex32 = (v, path) => { if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v)) fail('E_BAD_VALUE', path); return Buffer.from(v, 'hex'); };
+    const a = hex32(inp.first_hash, '$.first_hash'), b = hex32(inp.second_hash, '$.second_hash'), claimed = hex32(inp.commitment, '$.commitment');
+    const src = inp.sources;
+    if (src !== undefined && src !== null) {
+      if (inp.kind === 'MARKET') {
+        checkRecord(src.checkpoint, 'yapbet.prediction-set/1', '$.sources.checkpoint');
+        checkRecord(src.resolution, 'yapbet.resolution/1', '$.sources.resolution');
+        if (!rhash(src.checkpoint).equals(a) || !rhash(src.resolution).equals(b)) fail('E_HASH_MISMATCH', 'sources');
+        if (src.resolution.checkpoint_hash !== inp.first_hash) fail('E_HASH_MISMATCH', 'C4 names another C3');
+        if (src.resolution.market_id !== src.checkpoint.market_id) fail('E_CONTEXT_MISMATCH', 'C3/C4 market');
+      } else {
+        checkRecord(src.terms, 'yapbet.challenge-terms/1', '$.sources.terms');
+        checkLogItem(src.outcome_entry, '$.sources.outcome_entry');
+        const { entry: e, payload: p } = src.outcome_entry;
+        if (e.type !== 'CHALLENGE_OUTCOME_PROPOSED' || p === null) fail('E_CONTEXT_MISMATCH', 'deciding entry type');
+        if (payloadHash(p).toString('hex') !== e.payload_hash) fail('E_HASH_MISMATCH', 'outcome payload');
+        if (p.challenge_id !== src.terms.challenge_id || e.community_id !== src.terms.community_id) fail('E_CONTEXT_MISMATCH', 'challenge');
+        if (!rhash(src.terms).equals(a) || !rhash(e).equals(b)) fail('E_HASH_MISMATCH', 'sources');
+      }
+    }
+    const got = th(tags[inp.kind], Buffer.concat([a, b]));
+    if (!got.equals(claimed)) fail('E_HASH_MISMATCH', `${inp.kind} input_commitment`);
+    return { commitment: got.toString('hex') };
+  },
 };
 const NEEDS_TRUST = new Set(['verify_receipt', 'verify_log', 'compare_heads', 'verify_key_chain', 'verify_key_set', 'verify_export',
   'verify_anchor', 'compare_anchors', 'verify_addresses', 'verify_reserve_report', 'verify_balance_statement', 'verify_account_receipt']);

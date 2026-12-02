@@ -12,7 +12,15 @@ from typing import Any
 
 import yapbet_canonical as yc
 from yapbet_canonical import verify as v
-from yapbet_canonical.records import OBJECTS, check_fields, check_value, require_address, validate_record
+from yapbet_canonical.records import (
+    OBJECTS,
+    check_fields,
+    check_log_item,
+    check_record,
+    check_value,
+    require_address,
+    validate_record,
+)
 
 OPERATOR_ID = "yapbet-test"
 """The deployment of the vectors (``keys.json`` ``context.operator_id``); log, key-set and export checks need it."""
@@ -287,6 +295,42 @@ def op_verify_account_receipt(inp: Case) -> Output:
     return {"record_hash": r.record_hash}
 
 
+def _settlement_commitment_sources(kind: str, inp: Case) -> None:
+    """Optional provenance of the two inputs (§5.6a C3/C4; §5.8a terms and the CHALLENGE_OUTCOME_PROPOSED item)."""
+    src = inp["sources"]
+    a, b = inp["first_hash"], inp["second_hash"]
+    if kind == "MARKET":
+        c3 = check_record(src["checkpoint"], "yapbet.prediction-set/1", "$.sources.checkpoint")
+        c4 = check_record(src["resolution"], "yapbet.resolution/1", "$.sources.resolution")
+        if yc.record_hash(c3).hex() != a or yc.record_hash(c4).hex() != b or c4["checkpoint_hash"] != a:
+            raise yc.VerificationError(yc.ErrorCode.E_HASH_MISMATCH, "sources")
+        if c4["market_id"] != c3["market_id"]:
+            raise yc.VerificationError(yc.ErrorCode.E_CONTEXT_MISMATCH, "C3/C4 market")
+        return
+    terms = check_record(src["terms"], "yapbet.challenge-terms/1", "$.sources.terms")
+    item = check_log_item(src["outcome_entry"], "$.sources.outcome_entry")
+    entry, payload = item["entry"], item["payload"]
+    if entry["type"] != "CHALLENGE_OUTCOME_PROPOSED" or payload is None:
+        raise yc.VerificationError(yc.ErrorCode.E_CONTEXT_MISMATCH, "deciding entry type")
+    if yc.payload_hash(payload).hex() != entry["payload_hash"]:
+        raise yc.VerificationError(yc.ErrorCode.E_HASH_MISMATCH, "outcome payload")
+    if payload["challenge_id"] != terms["challenge_id"] or entry["community_id"] != terms["community_id"]:
+        raise yc.VerificationError(yc.ErrorCode.E_CONTEXT_MISMATCH, "challenge")
+    if yc.record_hash(terms).hex() != a or yc.entry_hash(entry) != b:
+        raise yc.VerificationError(yc.ErrorCode.E_HASH_MISMATCH, "sources")
+
+
+def op_verify_settlement_commitment(inp: Case) -> Output:
+    kind = inp["kind"]
+    if kind in ("MARKET", "CHALLENGE") and inp.get("sources") is not None:
+        # order of the reference verifiers: input format, then sources, then the commitment itself
+        for k in ("first_hash", "second_hash", "commitment"):
+            check_value(inp[k], "h", f"$.{k}")
+        _settlement_commitment_sources(kind, inp)
+    got = yc.verify_settlement_commitment(kind, inp["first_hash"], inp["second_hash"], inp["commitment"])
+    return {"commitment": got.hex()}
+
+
 OPS: dict[str, Callable[[Case], Output]] = {
     "canonicalize": op_canonicalize,
     "tagged_hash": op_tagged_hash,
@@ -314,6 +358,7 @@ OPS: dict[str, Callable[[Case], Output]] = {
     "verify_balance_statement": op_verify_balance_statement,
     "verify_addresses": op_verify_addresses,
     "verify_account_receipt": op_verify_account_receipt,
+    "verify_settlement_commitment": op_verify_settlement_commitment,
 }
 NEEDS_TRUST = frozenset(
     {

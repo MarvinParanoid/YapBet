@@ -122,7 +122,7 @@ def main() -> int:
     print(f"schemas: {len(docs)} files valid against the 2020-12 metaschema")
     print(f"positive: {checked} embedded objects in {pos_cases} positive cases validated")
     print(f"negative: {neg_detected} structural negative cases rejected by the schemas; "
-          f"{len(blind)} schema-blind (verifier-only): {', '.join(blind)}; {untyped} on untyped values (encoding only)")
+          f"{len(blind)} schema-blind (verifier-only): {', '.join(blind)}; {untyped} on untyped values (encoding, settlement-commitment inputs)")
     print(f"{len(failures)} failures")
     return 1 if failures else 0
 
