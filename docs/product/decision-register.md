@@ -175,6 +175,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D43 | Member-key rotation | **PROPOSED (M0.5)**: only on compromise | owner |
 | D44 | M1 milestone naming | **PROPOSED (M0.5)**: M1.1–M1.9 build, M1.10 alpha run | owner |
 | D45 | API deprecation notice | **PROPOSED (M0.5)**: ≥ 30 days in the alpha, ≥ 90 days after | owner |
+| D56 | Temporary grant refusals (`PAUSED`) | **PROPOSED (M1.2)**: a refusal because grants were paused (freeze or operator pause) is temporary and claimable later, like `DAILY_CAP`; `INVITER_CAP` stays final (contracts D12) | owner |
 | D46 | Post-close metadata in names-hidden markets | **ACCEPTED** 2026-12-02: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
 | D3′ | Integration model for the testnet alpha | **ACCEPTED** 2026-12-02: Model A — reserve-backed YAP ledger with self-custody exit | owner |
 | D25′ | Withdrawal fees | **ACCEPTED** 2026-12-02: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |
