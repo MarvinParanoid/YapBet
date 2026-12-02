@@ -1,0 +1,112 @@
+[project]
+name = "yapbet-backend"
+version = "0.1.0"
+description = "YapBet backend: API and worker (modular monolith)"
+requires-python = ">=3.14"
+# Every direct dependency is pinned exactly; transitive pins live in uv.lock (uv sync --locked).
+dependencies = [
+  "alembic==1.20.1",
+  "fastapi==0.165.0",
+  "psycopg[binary]==3.3.9",
+  "psycopg-pool==3.3.3",
+  "pydantic==2.14.4",
+  "sqlalchemy==2.1.9",   # only because Alembic needs it; no ORM use
+  "uvicorn==0.55.0",
+]
+
+[project.scripts]
+yapbet-api = "yapbet.cli.api:main"
+yapbet-worker = "yapbet.cli.worker:main"
+yapbet-migrate = "yapbet.cli.migrate:main"
+
+[dependency-groups]
+dev = [
+  "httpx==0.29.0",
+  "import-linter==2.17",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/yapbet"]
+
+[tool.uv]
+required-version = ">=0.9"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+src = ["src", "tests", "migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "C4", "SIM", "RUF", "PL", "TRY", "N"]
+ignore = [
+  "PLR0913",  # explicit keyword arguments are clearer than parameter objects here
+  "PLR2004",  # magic values in comparisons are fine (HTTP statuses, SQLSTATEs)
+  "TRY003",   # long messages in exceptions
+  "S608",     # SQL is built from constants only (identifiers are never user input)
+  "S101",     # asserts only narrow types of values the code itself just produced
+  "RUF001", "RUF002", "RUF003",  # typographic characters (–, −, ≤) as in the specification documents
+]
+
+[tool.ruff.lint.pylint]
+max-branches = 16
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501", "S603", "S607", "S105", "S106", "PLR0915", "BLE001", "S311", "S108"]
+"migrations/**" = ["N999"]
+"src/yapbet/db/bootstrap.py" = ["E501"]  # ddl.sql §0 copied verbatim
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+mypy_path = "src"
+packages = ["yapbet"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*"]
+ignore_missing_imports = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+  "error",
+  # starlette's TestClient announces a future switch to httpx2; httpx is the pinned client today
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
+markers = [
+  "db: needs PostgreSQL 18 (YAPBET_TEST_PG_URL)",
+  "slow: starts subprocesses or waits for leases",
+]
+
+[tool.importlinter]
+root_package = "yapbet"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "The application never imports the chain gateway (REQ-B8)"
+type = "forbidden"
+source_modules = ["yapbet"]
+forbidden_modules = ["yapbet_gateway"]
+
+[[tool.importlinter.contracts]]
+name = "Layers: entry points > api | worker > modules > db > base"
+type = "layers"
+layers = [
+  "yapbet.cli",
+  "yapbet.api | yapbet.worker",
+  "yapbet.platform | yapbet.notifications | yapbet.audit",
+  "yapbet.db",
+  "yapbet.config : yapbet.logging : yapbet.failpoints : yapbet.jcs",
+]
+
+[[tool.importlinter.contracts]]
+name = "API and worker are independent"
+type = "independence"
+modules = ["yapbet.api", "yapbet.worker"]
