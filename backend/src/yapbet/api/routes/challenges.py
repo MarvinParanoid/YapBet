@@ -2,7 +2,7 @@
 
 Registered once in ``yapbet.api.routes.ROUTERS``; only stream F edits this module. Endpoints use the shared
 dependencies of ``yapbet.api.auth`` and the helpers of ``yapbet.api.common``; the write flow is the one of
-``yapbet.api.routes.markets`` (existence → validation → own ``advance`` → idempotent transaction).
+``yapbet.api.routes.item_common`` (existence → validation → own ``advance`` → idempotent transaction).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from starlette.responses import Response
 
 from yapbet.api.auth import member_reader, member_writer, require_active_account
 from yapbet.api.common import idempotent, read, read_json, reject_unknown_query, validate
-from yapbet.api.routes.markets import (
+from yapbet.api.routes.item_common import (
     Amount,
     Body,
     RequiredMemberId,

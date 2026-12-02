@@ -23,7 +23,7 @@ from yapbet_canonical import record_hash
 from yapbet.api.auth import member_reader, not_found, require_active_account
 from yapbet.api.common import log_signer, paged, read, reject_unknown_query
 from yapbet.api.responses import envelope, json_response
-from yapbet.api.routes.markets import list_limit, path_id
+from yapbet.api.routes.item_common import list_limit, path_id
 from yapbet.db.errors import translate_db_errors
 from yapbet.db.tx import Tx, transaction
 from yapbet.evidence import log, receipts

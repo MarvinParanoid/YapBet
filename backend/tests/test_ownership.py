@@ -42,13 +42,24 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "membership_cmid": ("communities/",),
     "invitation": ("communities/",),
     "invitation_use": ("communities/",),
-    # markets and challenges (M1.3, stream F)
+    # markets (M1.3 stream F; M1.6 split, M1.6 contracts §2.2): the market row by the core and the streams' modules;
+    # every other market table by exactly the module of its stream
     "market": ("markets/", "cli/e2e_driver.py"),
-    "market_rules": ("markets/",),
-    "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # revision 0009 a (M1.6 foundation)
-    "market_position": ("markets/", "cli/e2e_driver.py"),
-    "prediction": ("markets/", "cli/e2e_driver.py"),
-    "forecast_revision": ("markets/",),
+    "market_rules": ("markets/lifecycle.py",),  # A: rules v1 at opening, clarifications
+    "market_draft": ("markets/lifecycle.py",),  # A (0009 g)
+    "market_consent": ("markets/lifecycle.py",),  # A (0009 g)
+    "review_request": ("markets/review_requests.py",),  # A (D67)
+    "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # S0 primitive (0009 a)
+    "market_position": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
+    "prediction": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
+    "forecast_revision": ("markets/predictions.py", "markets/forecasts.py"),  # B
+    "forecast_score": ("markets/forecasts.py",),  # B (D73)
+    "private_leaf": ("evidence/private_leaves.py",),  # S0 primitive (B calls it)
+    "market_commitment_secret": ("evidence/private_leaves.py",),  # S0 primitive (0009 b)
+    "market_published_aggregate": ("markets/aggregates.py",),  # C (0009 d)
+    "market_comment": ("markets/comments.py",),  # C
+    "moderation_action": ("markets/comments.py", "markets/review_requests.py"),  # C hideComment, A review decisions
+    "hidden_content": ("markets/comments.py",),  # C hideComment
     "challenge": ("challenges/", "cli/e2e_driver.py"),
     "challenge_cancel_consent": ("challenges/",),
     # resolution (M1.3, stream F): proposals, evidence, disputes for markets and challenges
@@ -69,7 +80,8 @@ OWNERS: dict[str, tuple[str, ...]] = {
     # M1.5 foundation (revision 0008): account receipts through the shared primitive (B grant receipts, C deposit
     # and withdrawal receipts call it); the grant e-mail exclusion is written by stream A (email change; deletion M1.9)
     "account_receipt": ("evidence/account_receipts.py",),
-    "grant_email_exclusion": ("identity/",),
+    "grant_email_exclusion": ("identity/", "evidence/grant_email.py"),
+    "grant_email_provisional": ("identity/", "evidence/grant_email.py"),  # M1.6 (0009 f, D75): retention in identity/
     "signing_key": ("evidence/log_signing.py",),
     # ledger — Agent A (posting.py: shared primitive)
     "ledger_account": ("ledger/",),

@@ -19,7 +19,7 @@ import pytest
 from tests.markets.world import DAY, World
 from tests.support import factories as f
 from yapbet.challenges import service as challenges
-from yapbet.markets import service as markets
+from yapbet.markets import lifecycle, predictions, resolution_slice
 from yapbet.resolution.errors import TooSmall
 from yapbet.resolution.proposals import EvidenceIn
 
@@ -126,7 +126,7 @@ def test_pool_vectors_through_the_database(world: World) -> None:
         cid = _community(w, users, case["policy"])
         with w.tx() as tx:
             now = tx.now()
-            m, _ = markets.create(
+            m, _ = lifecycle.create(
                 tx,
                 w.ctx,
                 community_id=cid,
@@ -142,7 +142,7 @@ def test_pool_vectors_through_the_database(world: World) -> None:
             )
         for p in sorted(case["predictions"], key=lambda p: p["seq"]):
             with w.tx() as tx:
-                markets.place_prediction(
+                predictions.place_prediction(
                     tx, w.ctx, market_id=m.id, user_id=users[p["member"]], side=p["side"], stake=int(p["stake"])
                 )
         markets_by_case[case["id"]] = (m.id, {u: n for n, u in users.items()}, users["resolver"])
@@ -151,7 +151,7 @@ def test_pool_vectors_through_the_database(world: World) -> None:
     for case in cases:
         mid, _, resolver = markets_by_case[case["id"]]
         with w.tx() as tx:
-            markets.propose(
+            resolution_slice.propose(
                 tx, w.ctx, market_id=mid, user_id=resolver, outcome=case["resolution"]["outcome"], evidence=EVIDENCE
             )
     w.advance_clock(DAY)

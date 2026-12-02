@@ -34,7 +34,6 @@ from tests.support.webauthn import SoftwareAuthenticator
 from tests.test_m13_foundation import M13_OPERATIONS, _openapi_operations
 from yapbet.api.app import create_app
 from yapbet.api.client_ip import client_ip, resolve
-from yapbet.api.routes import ROUTERS
 from yapbet.config import ConfigError, Settings, load_settings, require_app_secrets
 from yapbet.db.tx import transaction
 from yapbet.evidence import account_receipts, ids
@@ -160,18 +159,6 @@ M15_NEW: dict[str, str] = {
     ),
 }
 M15_OPERATIONS: dict[str, str] = {op: _REOWNED.get(op, owner) for op, owner in M13_OPERATIONS.items()} | M15_NEW
-ROUTER_OWNERS: dict[str, frozenset[str]] = {
-    "auth": frozenset("A"),
-    "users": frozenset("A"),
-    "communities": frozenset("B"),
-    "wallet": frozenset("C"),
-    "staff": frozenset("C"),
-    "markets": frozenset("F"),
-    "challenges": frozenset("F"),
-    "verification": frozenset({"F", "B"}),
-    "staff_accounts": frozenset("A"),
-    "staff_communities": frozenset("B"),
-}
 
 
 def test_the_m15_operation_list_is_the_m13_subset_plus_42_operations_of_the_openapi_document() -> None:
@@ -185,23 +172,8 @@ def test_the_m15_operation_list_is_the_m13_subset_plus_42_operations_of_the_open
     assert sum(1 for op in M15_NEW.values() if op == "C") == 12
 
 
-def test_router_registry_has_one_router_per_area_with_known_owners() -> None:
-    assert [area for area, _ in ROUTERS] == list(ROUTER_OWNERS)
-    assert len({id(r) for _, r in ROUTERS}) == len(ROUTERS)
-    assert all(r.prefix == "/api/v1" for _, r in ROUTERS)
-
-
-def test_every_mounted_route_is_an_operation_of_its_router_owner() -> None:
-    """A, B and C may only mount operations of the M1.5 list, at the OpenAPI path and method, in their own router."""
-    by_route = {route: op for op, route in _openapi_operations().items()}
-    problems = []
-    for area, router in ROUTERS:
-        for route in router.routes:
-            for method in getattr(route, "methods", set()) - {"HEAD"}:
-                op = by_route.get((method, route.path))  # type: ignore[attr-defined]
-                if op is None or M15_OPERATIONS.get(op) not in ROUTER_OWNERS[area]:
-                    problems.append(f"{area}: {method} {route.path} -> {op}")  # type: ignore[attr-defined]
-    assert problems == []
+# The router registry and route-ownership tests moved to tests/test_m16_foundation.py (generalised to the M1.6
+# routers and operation owners, M1.6 integration contracts §2.3).
 
 
 # --- client IP behind the reverse proxy (defect A21/R1) -------------------------------------------------------------

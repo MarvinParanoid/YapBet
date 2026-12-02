@@ -33,7 +33,7 @@ from yapbet_canonical.verify import (
 from tests.challenges.test_f_challenges import accept, create
 from tests.markets.test_f_market_flows import close, predict, propose
 from tests.markets.world import DAY, YAP, Member, World, code, market_body
-from yapbet.markets import service
+from yapbet.markets import lifecycle as service
 
 pytestmark = pytest.mark.db
 

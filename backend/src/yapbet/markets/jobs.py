@@ -2,7 +2,7 @@
 
 :func:`run_once` selects up to ``limit`` candidates with ``next_due_at ≤ yb_now()`` **without** locks, then handles
 each in its own transaction: community ``FOR SHARE``, the market ``FOR UPDATE SKIP LOCKED`` (skipped if a request
-holds it), then the same :func:`~yapbet.markets.service.advance` the requests call. While ``settlement_frozen`` is
+holds it), then the same :func:`~yapbet.markets.core.advance` the requests call. While ``settlement_frozen`` is
 active a due settlement is skipped (it stays due and settles after the lift). One failing item never stops the
 batch; it is logged and retried in the next round. The worker passes its loaded application log-signing key.
 """
@@ -18,7 +18,7 @@ from yapbet.db.errors import translate_db_errors
 from yapbet.db.tx import LockLevel, transaction
 from yapbet.errors import YapbetError
 from yapbet.logging import log_event
-from yapbet.markets import service
+from yapbet.markets import core
 from yapbet.resolution.common import Ctx, lock_community
 
 logger = logging.getLogger(__name__)
@@ -47,9 +47,9 @@ def run_once(pool: ConnectionPool, ctx: Ctx, *, strict_lock_order: bool, limit: 
                 ).fetchone()
                 if row is None:
                     continue
-                m = service.get(tx, UUID(str(market_id)))
+                m = core.get(tx, UUID(str(market_id)))
                 assert m is not None
-                after = service.advance(tx, ctx, m, frozen=service.Frozen.SKIP)
+                after = core.advance(tx, ctx, m, frozen=core.Frozen.SKIP)
                 changed += after.status != m.status
         except YapbetError as exc:
             log_event(logger, logging.ERROR, "advance_due.failed", code=exc.code)

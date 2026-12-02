@@ -14,7 +14,7 @@ import pytest
 
 from tests.markets.world import DAY, YAP, Member, World, code, market_body
 from yapbet.ledger.settlement import settle_market
-from yapbet.markets import service
+from yapbet.markets import core as service
 
 pytestmark = pytest.mark.db
 
