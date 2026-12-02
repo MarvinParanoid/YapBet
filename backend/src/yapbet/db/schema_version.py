@@ -10,7 +10,7 @@ from typing import Any
 
 from psycopg import Connection
 
-EXPECTED_HEAD = "0008"
+EXPECTED_HEAD = "0009"
 
 
 def current_revision(conn: Connection[Any]) -> str | None:

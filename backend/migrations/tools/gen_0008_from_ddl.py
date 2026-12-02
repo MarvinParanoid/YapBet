@@ -85,8 +85,9 @@ FRAGMENTS = (
     AND (code_hmac IS NULL) = (key_version IS NULL)),""",
     "  CONSTRAINT deposit_code_stored_check CHECK (code IS NOT NULL OR code_hmac IS NOT NULL)",
     "'reserve_report','reserve_report_line','account_receipt'];",
-    "'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',\n    'grant_email_exclusion'];",
-    "reserve_report_line, account_receipt,\n  grant_email_exclusion\n  TO yapbet_app;",
+    # revision 0009 extends both lists after grant_email_exclusion (gen_0009_from_ddl.py); 0008's part is unchanged
+    "'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',\n    'grant_email_exclusion'",
+    "reserve_report_line, account_receipt,\n  grant_email_exclusion",
 )
 
 DEPOSIT_CODE_IMMUTABLE_0007 = """CREATE TRIGGER deposit_code_immutable BEFORE UPDATE ON deposit_code

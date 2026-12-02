@@ -45,6 +45,7 @@ OWNERS: dict[str, tuple[str, ...]] = {
     # markets and challenges (M1.3, stream F)
     "market": ("markets/", "cli/e2e_driver.py"),
     "market_rules": ("markets/",),
+    "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # revision 0009 a (M1.6 foundation)
     "market_position": ("markets/", "cli/e2e_driver.py"),
     "prediction": ("markets/", "cli/e2e_driver.py"),
     "forecast_revision": ("markets/",),

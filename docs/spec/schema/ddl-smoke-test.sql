@@ -211,9 +211,12 @@ SELECT id FROM market WHERE id = '00000000-0000-7000-8000-0000000000a1' FOR UPDA
 UPDATE market SET last_seq = 1, last_event_at = greatest(clock_timestamp(), last_event_at)
  WHERE id = '00000000-0000-7000-8000-0000000000a1';
 SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001e1','00000000-0000-7000-8000-0000000001f1']::uuid[]);
-INSERT INTO market_position (market_id, user_id, community_id, side, participant_no, first_seq, pmid, created_at) VALUES
+INSERT INTO market_pseudonym (market_id, user_id, community_id, label, pmid, created_at) VALUES
   ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000000c1',
-   'YES', 1, 1, 'pmid-a', now());
+   480213, 'pmid-a', now());
+INSERT INTO market_position (market_id, user_id, community_id, side, first_seq, created_at) VALUES
+  ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000000c1',
+   'YES', 1, now());
 INSERT INTO prediction (id, market_id, community_id, user_id, seq, t, side, stake) VALUES
   ('00000000-0000-7000-8000-000000000201', '00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000c1',
    '00000000-0000-7000-8000-000000000001', 1, now(), 'YES', 100000);
@@ -322,8 +325,10 @@ SELECT pg_temp.expect_error('deposit marked CREDITED without its posting', $q$
     (gen_random_uuid(), pg_temp.h('tx-d4'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000002') $q$, '23514');
 
 SELECT pg_temp.expect_error('negative member balance (stake above balance)', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 195028, 'pmid-b', now());
   INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000002',
-    '00000000-0000-7000-8000-0000000000c1', 'NO', 2, 2, 'pmid-b', now());
+    '00000000-0000-7000-8000-0000000000c1', 'NO', 2, now());
   INSERT INTO prediction VALUES ('00000000-0000-7000-8000-000000000202', '00000000-0000-7000-8000-0000000000a1',
     '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 2, now(), 'NO', 10000001);
   INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id, prediction_id, user_id) VALUES
@@ -334,8 +339,10 @@ SELECT pg_temp.expect_error('negative member balance (stake above balance)', $q$
 $q$, '23514');
 
 SELECT pg_temp.expect_error('stake may not credit the chain reserve (shape)', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 266299, 'pmid-b2', now());
   INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
-    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, 1, 'pmid-b2', now());
+    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, now());
   INSERT INTO prediction VALUES ('00000000-0000-7000-8000-000000000203', '00000000-0000-7000-8000-0000000000a2',
     '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 1, now(), 'NO', 50000);
   INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id, prediction_id, user_id) VALUES
@@ -346,8 +353,10 @@ SELECT pg_temp.expect_error('stake may not credit the chain reserve (shape)', $q
 $q$, '23514');
 
 SELECT pg_temp.expect_error('stake into another market''s escrow', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 345489, 'pmid-b2', now());
   INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
-    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, 1, 'pmid-b2', now());
+    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, now());
   INSERT INTO prediction VALUES ('00000000-0000-7000-8000-000000000204', '00000000-0000-7000-8000-0000000000a2',
     '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 1, now(), 'NO', 50000);
   INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id, prediction_id, user_id) VALUES
@@ -893,8 +902,10 @@ SELECT pg_temp.expect_error('lifting a stalled-reconciliation freeze without a l
 RESET ROLE;
 SET ROLE yapbet_app;
 SELECT pg_temp.expect_error('new stake while exposure is frozen (commit-time backstop)', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 424679, 'pmid-b3', now());
   INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
-    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, 1, 'pmid-b3', now());
+    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, now());
   INSERT INTO prediction VALUES ('00000000-0000-7000-8000-000000000207', '00000000-0000-7000-8000-0000000000a2',
     '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 1, now(), 'NO', 50000);
   INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id, prediction_id, user_id) VALUES
@@ -1077,8 +1088,10 @@ SELECT pg_temp.expect_error('settled market cannot change state', $q$
   UPDATE market SET status = 'DISPUTED' WHERE id = '00000000-0000-7000-8000-0000000000a1' $q$, '23514');
 
 SELECT pg_temp.expect_error('stake into a settled market escrow fails at commit', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000003',
+    '00000000-0000-7000-8000-0000000000c1', 511788, 'pmid-c', now());
   INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000003',
-    '00000000-0000-7000-8000-0000000000c1', 'NO', 2, 3, 'pmid-c', now());
+    '00000000-0000-7000-8000-0000000000c1', 'NO', 3, now());
   INSERT INTO prediction VALUES ('00000000-0000-7000-8000-000000000206', '00000000-0000-7000-8000-0000000000a1',
     '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000003', 3, now(), 'NO', 50000);
   INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id, prediction_id, user_id) VALUES
@@ -1293,6 +1306,8 @@ DO $$ BEGIN
     RAISE EXCEPTION 'FAIL salt columns of revision 0007';
   END IF;
   IF (SELECT count(*) FROM pg_constraint WHERE connamespace = 'yapbet'::regnamespace AND contype = 'c'
+        AND conrelid IN ('yapbet.market_rules'::regclass, 'yapbet.challenge'::regclass, 'yapbet.evidence_item'::regclass,
+                         'yapbet.dispute_claim'::regclass)  -- 0009 adds settlement_line.salt (section 13d)
         AND pg_get_constraintdef(oid) ~ 'octet_length\((salt|terms_salt|descriptor_salt|claim_salt)\) = 32') <> 4 THEN
     RAISE EXCEPTION 'FAIL salt length checks of revision 0007';
   END IF;
@@ -1409,6 +1424,181 @@ SELECT pg_temp.expect_error('maintenance: an excluded grant address is never del
   DELETE FROM grant_email_exclusion $q$, '42501');
 RESET ROLE;
 DO $$ BEGIN RAISE NOTICE 'ok   revision 0008 account receipts, account flags, email change, passkey challenges, sealed codes'; END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------------------------------
+-- 13d. Revision 0009 (M1.6 foundation): random market-scoped pseudonyms in their own table; names-hidden commitment
+--      secrets (application role only); payout-line salts; the rounded names-hidden batch; the screening version and
+--      the influence declaration; consent drafts bound by hash; provisional grant exclusions (D75); review requests
+-- ---------------------------------------------------------------------------------------------------
+BEGIN;
+SET LOCAL ROLE yapbet_app;
+-- (a) pseudonyms: a large random label space, unique per market, one per member, never deleted; a position needs one
+INSERT INTO market_pseudonym (market_id, user_id, community_id, label, pmid, created_at) VALUES
+  ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000000c1',
+   731904, 'pmid-a2-a', now());
+SELECT pg_temp.expect_error('a pseudonym label in the old 1..99 space (revision 0009)', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 42, 'pmid-a2-b', now()) $q$, '23514');
+SELECT pg_temp.expect_error('the same label twice in one market (revision 0009)', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 731904, 'pmid-a2-b', now()) $q$, '23505');
+SELECT pg_temp.expect_error('a second pseudonym for one member in one market (revision 0009)', $q$
+  INSERT INTO market_pseudonym VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000001',
+    '00000000-0000-7000-8000-0000000000c1', 222222, 'pmid-a2-a2', now()) $q$, '23505');
+SELECT pg_temp.expect_error('a position without a pseudonym (revision 0009)', $q$
+  INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000003',
+    '00000000-0000-7000-8000-0000000000c1', 'YES', 7, now()) $q$, '23503');
+SELECT pg_temp.expect_error('app role: a pseudonym is never deleted (labels are never reused, revision 0009)', $q$
+  DELETE FROM market_pseudonym WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '42501');
+-- (b) commitment secrets: 32-byte salts, written once, read by the application role only
+INSERT INTO market_commitment_secret (market_id, community_id, tree, pad_salt, totals_salt, created_at) VALUES
+  ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000c1', 'PREDICTION_SET', pg_temp.h('pad'),
+   pg_temp.h('tot'), now());
+SELECT pg_temp.expect_error('a short pad salt (revision 0009)', $q$
+  INSERT INTO market_commitment_secret VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000c1',
+    'PAYOUT_LINES', '\x00', pg_temp.h('tot2'), now()) $q$, '23514');
+SELECT pg_temp.expect_error('a second secret for the same tree (revision 0009)', $q$
+  INSERT INTO market_commitment_secret VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000c1',
+    'PREDICTION_SET', pg_temp.h('pad2'), pg_temp.h('tot2'), now()) $q$, '23505');
+SELECT pg_temp.expect_error('app role: a commitment secret is never updated (revision 0009)', $q$
+  UPDATE market_commitment_secret SET pad_salt = pg_temp.h('x') $q$, '42501');
+RESET ROLE;
+SET LOCAL ROLE yapbet_readonly;
+SELECT pg_temp.expect_error('readonly role cannot read commitment secrets (revision 0009)', $q$
+  SELECT pad_salt FROM market_commitment_secret $q$, '42501');
+RESET ROLE;
+SET LOCAL ROLE yapbet_maintenance;
+SELECT pg_temp.expect_error('maintenance role cannot read commitment secrets (revision 0009)', $q$
+  SELECT totals_salt FROM market_commitment_secret $q$, '42501');
+RESET ROLE;
+SET LOCAL ROLE yapbet_app;
+-- (c) payout-line salts are 32 bytes
+SELECT pg_temp.expect_error('a payout-line salt that is not 32 bytes (revision 0009)', $q$
+  INSERT INTO settlement_line (settlement_id, user_id, side, stake_total, eligible_stake, payout, amount, salt)
+  SELECT id, '00000000-0000-7000-8000-000000000002', 'NO', 0, 0, 0, 0, '\x0102' FROM settlement LIMIT 1 $q$, '23514');
+-- (d) the names-hidden batch holds only rounded, showable values
+INSERT INTO market_published_aggregate (market_id, as_of, shown, computed_at)
+  VALUES ('00000000-0000-7000-8000-0000000000a2', date_trunc('hour', now()), false, now());
+UPDATE market_published_aggregate SET shown = true, predictors = 'RANGE_3_4', yes_share_pct = 35,
+       pool_total_rounded = 95000000, community_probability_pct = 60, as_of = date_trunc('hour', now()) + interval '30 minutes'
+ WHERE market_id = '00000000-0000-7000-8000-0000000000a2';
+SELECT pg_temp.expect_error('a shown batch without its pool figures (revision 0009)', $q$
+  UPDATE market_published_aggregate SET yes_share_pct = NULL WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '23514');
+SELECT pg_temp.expect_error('an unrounded share (revision 0009)', $q$
+  UPDATE market_published_aggregate SET yes_share_pct = 37 WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '23514');
+SELECT pg_temp.expect_error('a pool total of 105 YAP (10 YAP steps from 100 YAP, revision 0009)', $q$
+  UPDATE market_published_aggregate SET pool_total_rounded = 105000000 WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '23514');
+SELECT pg_temp.expect_error('an exact pool total below 100 YAP (revision 0009)', $q$
+  UPDATE market_published_aggregate SET pool_total_rounded = 96000000 WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '23514');
+SELECT pg_temp.expect_error('a withheld batch with a community probability (revision 0009)', $q$
+  UPDATE market_published_aggregate SET shown = false, predictors = NULL, yes_share_pct = NULL, pool_total_rounded = NULL
+   WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '23514');
+-- (e) screening version and influence declaration: well-formed and immutable
+SELECT pg_temp.expect_error('a malformed screening version (revision 0009)', $q$
+  INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility, ambiguity_rule,
+                      status, close_at, resolve_by, opened_at, last_event_at, created_at, screening_version)
+  VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000003',
+          '00000000-0000-7000-8000-000000000003', 'OPEN', 'INVALID', 'OPEN', now() + interval '1 day',
+          now() + interval '2 days', now(), now(), now(), 'v 1') $q$, '23514');
+SELECT pg_temp.expect_error('screening version is immutable (revision 0009)', $q$
+  UPDATE market SET screening_version = 'screening-2026.12-1' WHERE id = '00000000-0000-7000-8000-0000000000a2' $q$, '23000');
+SELECT pg_temp.expect_error('the influence declaration is immutable (revision 0009)', $q$
+  UPDATE market SET creator_can_influence = true WHERE id = '00000000-0000-7000-8000-0000000000a2' $q$, '23000');
+-- (g) consent drafts: deadline = min(created + 72 h, close - 15 min); decisions bound to the latest draft by hash
+SELECT pg_temp.expect_error('a consent deadline other than min(created + 72 h, close - 15 min) (revision 0009)', $q$
+  INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
+                      ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at)
+  VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000003',
+          '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002', 'OPEN', 'INVALID', 'PENDING_CONSENT',
+          now() + interval '10 days', now() + interval '11 days', now() + interval '96 hours', now(), now()) $q$, '23514');
+SELECT pg_temp.expect_error('an impossible consent deadline (close in 10 minutes, revision 0009)', $q$
+  INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
+                      ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at)
+  VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000003',
+          '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002', 'OPEN', 'INVALID', 'PENDING_CONSENT',
+          now() + interval '10 minutes', now() + interval '1 day', now() - interval '5 minutes', now(), now()) $q$, '23514');
+INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
+                    ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, screening_version,
+                    creator_can_influence)
+  VALUES ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-0000000000c1', 1,
+          '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002',
+          'OPEN', 'INVALID', 'PENDING_CONSENT', now() + interval '1 day', now() + interval '2 days',
+          now() + interval '1 day' - interval '15 minutes', now(), now(), 'screening-2026.12-1', false);
+INSERT INTO market_draft (market_id, version, community_id, question, yes_means, source_text, draft_hash, author_user_id, created_at)
+  VALUES ('00000000-0000-7000-8000-0000000000a3', 1, '00000000-0000-7000-8000-0000000000c1', 'Will Bob ship it?', 'Shipped',
+          'Release notes', pg_temp.h('draft v1'), '00000000-0000-7000-8000-000000000003', now());
+SELECT pg_temp.expect_error('a draft version gap (revision 0009)', $q$
+  INSERT INTO market_draft VALUES ('00000000-0000-7000-8000-0000000000a3', 3, '00000000-0000-7000-8000-0000000000c1', 'Q',
+    'Y', 'S', pg_temp.h('draft v3'), '00000000-0000-7000-8000-000000000003', now()) $q$, '23514');
+SELECT pg_temp.expect_error('opening without the subject''s consent (revision 0009)', $q$
+  UPDATE market SET status = 'OPEN', opened_at = now() WHERE id = '00000000-0000-7000-8000-0000000000a3' $q$, '23514');
+SELECT pg_temp.expect_error('a consent decision by someone other than the subject (revision 0009)', $q$
+  INSERT INTO market_consent VALUES ('00000000-0000-7000-8000-0000000000a3', 1, pg_temp.h('draft v1'),
+    '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001', 'CONSENTED', now()) $q$, '23514');
+SELECT pg_temp.expect_error('a consent bound to another text (hash mismatch, revision 0009)', $q$
+  INSERT INTO market_consent VALUES ('00000000-0000-7000-8000-0000000000a3', 1, pg_temp.h('other text'),
+    '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 'CONSENTED', now()) $q$, '23503');
+SELECT pg_temp.expect_error('a consent at the deadline (revision 0009)', $q$
+  INSERT INTO market_consent VALUES ('00000000-0000-7000-8000-0000000000a3', 1, pg_temp.h('draft v1'),
+    '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 'CONSENTED',
+    now() + interval '1 day' - interval '15 minutes') $q$, '23514');
+-- a material change: version 2; a consent to version 1 is no longer possible
+INSERT INTO market_draft VALUES ('00000000-0000-7000-8000-0000000000a3', 2, '00000000-0000-7000-8000-0000000000c1',
+  'Will Bob ship it by Friday?', 'Shipped', 'Release notes', pg_temp.h('draft v2'), '00000000-0000-7000-8000-000000000003', now());
+SELECT pg_temp.expect_error('a consent to a superseded draft (revision 0009)', $q$
+  INSERT INTO market_consent VALUES ('00000000-0000-7000-8000-0000000000a3', 1, pg_temp.h('draft v1'),
+    '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 'CONSENTED', now()) $q$, '23514');
+INSERT INTO market_consent VALUES ('00000000-0000-7000-8000-0000000000a3', 2, pg_temp.h('draft v2'),
+  '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 'CONSENTED', now());
+SELECT pg_temp.expect_error('a draft change after the consent (revision 0009)', $q$
+  INSERT INTO market_draft VALUES ('00000000-0000-7000-8000-0000000000a3', 3, '00000000-0000-7000-8000-0000000000c1', 'Q',
+    'Y', 'S', pg_temp.h('draft v3'), '00000000-0000-7000-8000-000000000003', now()) $q$, '23514');
+UPDATE market SET status = 'OPEN', opened_at = now() WHERE id = '00000000-0000-7000-8000-0000000000a3';
+SELECT pg_temp.expect_error('app role: a draft is never changed (revision 0009)', $q$
+  UPDATE market_draft SET question = 'changed' $q$, '42501');
+-- (f) provisional grant exclusions: shared by many accounts, never deleted by the app; GRANTED stays unique
+INSERT INTO grant_email_provisional (email_hash, user_id) VALUES
+  (pg_temp.h('shared@example.test'), '00000000-0000-7000-8000-000000000001'),
+  (pg_temp.h('shared@example.test'), '00000000-0000-7000-8000-000000000002');
+SELECT pg_temp.expect_error('one provisional hash twice for one account (revision 0009)', $q$
+  INSERT INTO grant_email_provisional (email_hash, user_id) VALUES
+    (pg_temp.h('shared@example.test'), '00000000-0000-7000-8000-000000000001') $q$, '23505');
+INSERT INTO grant_email_exclusion (email_hash, user_id) VALUES (pg_temp.h('shared@example.test'), '00000000-0000-7000-8000-000000000001');
+SELECT pg_temp.expect_error('a second GRANTED owner of one identifier (first issuance wins, revision 0009)', $q$
+  INSERT INTO grant_email_exclusion (email_hash, user_id) VALUES
+    (pg_temp.h('shared@example.test'), '00000000-0000-7000-8000-000000000002') $q$, '23505');
+SELECT pg_temp.expect_error('app role: a provisional exclusion is never deleted (revision 0009)', $q$
+  DELETE FROM grant_email_provisional $q$, '42501');
+-- review requests (D67): decided once, with staff, reason and (approval) the created market
+INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payload, matched_categories, expires_at,
+                            screening_version)
+  VALUES ('00000000-0000-7000-8000-000000000901', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'MARKET', '{}', ARRAY['X7'], now() + interval '72 hours', 'screening-2026.12-1'),
+         ('00000000-0000-7000-8000-000000000902', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'MARKET', '{}', ARRAY['X1'], now() + interval '72 hours', 'screening-2026.12-1');
+SELECT pg_temp.expect_error('an approval without its market (revision 0009)', $q$
+  UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
+         decision_reason = 'fine' WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+SELECT pg_temp.expect_error('a rejection without a reason (revision 0009)', $q$
+  UPDATE review_request SET status = 'REJECTED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009'
+   WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
+       decision_reason = 'not about a person', market_id = '00000000-0000-7000-8000-0000000000a3'
+ WHERE id = '00000000-0000-7000-8000-000000000901';
+UPDATE review_request SET status = 'EXPIRED', decided_at = now() WHERE id = '00000000-0000-7000-8000-000000000902';
+SELECT pg_temp.expect_error('a decided request is decided again (revision 0009)', $q$
+  UPDATE review_request SET status = 'REJECTED', decision_reason = 'late', market_id = NULL
+   WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+RESET ROLE;
+SET LOCAL ROLE yapbet_maintenance;
+DELETE FROM grant_email_provisional WHERE user_id = '00000000-0000-7000-8000-000000000002';
+DELETE FROM market_consent WHERE market_id = '00000000-0000-7000-8000-0000000000a3';
+DELETE FROM market_draft WHERE market_id = '00000000-0000-7000-8000-0000000000a3';
+SELECT pg_temp.expect_error('maintenance: pseudonyms are not deleted by retention (revision 0009)', $q$
+  DELETE FROM market_pseudonym $q$, '42501');
+RESET ROLE;
+DO $$ BEGIN RAISE NOTICE 'ok   revision 0009 pseudonyms, commitment secrets, line salts, batch, screening, consent drafts, provisional exclusions, review requests'; END $$;
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------

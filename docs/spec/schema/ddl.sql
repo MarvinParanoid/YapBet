@@ -424,6 +424,12 @@ CREATE TABLE market (
   last_seq             bigint NOT NULL DEFAULT 0 CHECK (last_seq >= 0),
   next_due_at          timestamptz,                      -- earliest pending deadline (state machines §10)
   created_at           timestamptz NOT NULL,
+  -- 0009 e: version of the screening configuration (term lists, SEC-MO1) and of the category confirmation (SEC-MO2)
+  -- the market was screened and confirmed against; NULL only for markets created before 0009
+  screening_version    text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
+  -- 0009 (D71, SEC-MA2): the creator's declaration whether they can directly influence the outcome (a transparency
+  -- signal, not a prohibition); NULL only for markets created before 0009
+  creator_can_influence boolean,
   UNIQUE (community_id, id),
   FOREIGN KEY (community_id, policy_version)     REFERENCES community_policy(community_id, version),
   FOREIGN KEY (community_id, created_by_user_id) REFERENCES membership(community_id, user_id),
@@ -438,7 +444,11 @@ CREATE TABLE market (
   CHECK (status <> 'PENDING_CONSENT' OR subject_user_id IS NOT NULL),
   CHECK ((status IN ('PENDING_CONSENT','REJECTED')) = (opened_at IS NULL)),
   CHECK ((status IN ('SETTLED','REJECTED')) = (ended_at IS NOT NULL)),
-  CHECK (status NOT IN ('SETTLED','REJECTED') OR next_due_at IS NULL)
+  CHECK (status NOT IN ('SETTLED','REJECTED') OR next_due_at IS NULL),
+  -- 0009 g (D69): consent deadline = min(creation + 72 h, close - 15 min), strictly after creation (an impossible
+  -- deadline is refused instead of being shortened to nothing)
+  CONSTRAINT market_consent_deadline_check CHECK (consent_deadline IS NULL OR (consent_deadline > created_at
+    AND consent_deadline = least(created_at + interval '72 hours', close_at - interval '15 minutes')))
 );
 CREATE INDEX market_due_idx ON market (next_due_at)
   WHERE status NOT IN ('SETTLED','REJECTED') AND next_due_at IS NOT NULL;
@@ -464,7 +474,24 @@ CREATE TRIGGER market_transition BEFORE UPDATE ON market
 CREATE TRIGGER market_immutable BEFORE UPDATE ON market
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','created_by_user_id',
     'resolver_user_id','reviewer_user_id','subject_user_id','visibility','ambiguity_rule','close_at','resolve_by',
-    'consent_deadline','created_at');
+    'consent_deadline','created_at','screening_version','creator_can_influence');
+
+-- 0009 g (D69): PENDING_CONSENT -> OPEN only before the consent deadline and only with the subject's CONSENTED decision
+-- on the latest draft version (no opening after expiry; a later draft change invalidates an earlier consent).
+CREATE FUNCTION market_consent_open_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.opened_at IS NULL OR NEW.opened_at >= OLD.consent_deadline OR NOT EXISTS (
+       SELECT 1 FROM market_consent c
+        WHERE c.market_id = NEW.id AND c.decision = 'CONSENTED'
+          AND c.draft_version = (SELECT max(version) FROM market_draft d WHERE d.market_id = NEW.id)) THEN
+    RAISE EXCEPTION 'market %: opening needs the subject''s consent on the latest draft before %', NEW.id,
+      OLD.consent_deadline USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER market_consent_open BEFORE UPDATE ON market
+  FOR EACH ROW WHEN (OLD.status = 'PENDING_CONSENT' AND NEW.status = 'OPEN')
+  EXECUTE FUNCTION market_consent_open_guard();
 
 CREATE TABLE market_rules (                       -- fact: v1 = rules, v>=2 = clarifications (REQ-M4)
   market_id          uuid NOT NULL REFERENCES market(id),
@@ -485,23 +512,114 @@ CREATE TABLE market_rules (                       -- fact: v1 = rules, v>=2 = cl
   CHECK ((version = 1) = (clarification IS NULL))
 );
 
--- A member's position: insert-only; fixes the side (REQ-P1) and the participant number (pseudonym "Participant n").
+-- 0009 g (D69, REQ-M3, state machines M2-M4): the content of a market awaiting its subject's consent. A PENDING_CONSENT
+-- market has no rules record and accepts no prediction or stake; rules v1 is written once, atomically with the
+-- opening (M3), from the consented draft. Every material change is a new version with its own hash; a consent is
+-- bound to one version and its hash (market_consent), so a change invalidates an earlier consent. Deleted by
+-- retention (maintenance role) 30 days after the market opened or was rejected (privacy §5).
+CREATE TABLE market_draft (                        -- fact (retention deletes)
+  market_id        uuid NOT NULL REFERENCES market(id),
+  version          integer NOT NULL CHECK (version >= 1),
+  community_id     uuid NOT NULL,
+  question         text NOT NULL CHECK (length(question) BETWEEN 1 AND 300),
+  yes_means        text NOT NULL CHECK (length(yes_means) BETWEEN 1 AND 2000),
+  source_text      text NOT NULL CHECK (length(source_text) BETWEEN 1 AND 1000),
+  draft_hash       sha256 NOT NULL,                     -- markets.drafts.draft_hash(): this version's text and terms
+  author_user_id   uuid NOT NULL,
+  created_at       timestamptz NOT NULL,
+  PRIMARY KEY (market_id, version),
+  UNIQUE (market_id, version, draft_hash),
+  FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
+  FOREIGN KEY (community_id, author_user_id) REFERENCES membership(community_id, user_id)
+);
+COMMENT ON COLUMN market_draft.question IS 'PD: draft text; row deleted 30 days after the market opened or was rejected';
+COMMENT ON COLUMN market_draft.yes_means IS 'PD: draft text; row deleted 30 days after the market opened or was rejected';
+COMMENT ON COLUMN market_draft.source_text IS 'PD: draft text; row deleted 30 days after the market opened or was rejected';
+
+-- 0009 g: the subject's decision on one exact draft version (D69). CONSENTED opens the market in the same transaction
+-- (market_consent_open_guard); DECLINED rejects it. At most one decision per version.
+CREATE TABLE market_consent (                      -- fact (retention deletes, with the draft)
+  market_id        uuid NOT NULL,
+  draft_version    integer NOT NULL,
+  draft_hash       sha256 NOT NULL,
+  community_id     uuid NOT NULL,
+  subject_user_id  uuid NOT NULL,
+  decision         text NOT NULL CHECK (decision IN ('CONSENTED','DECLINED')),
+  t                timestamptz NOT NULL,
+  PRIMARY KEY (market_id, draft_version),
+  FOREIGN KEY (market_id, draft_version, draft_hash) REFERENCES market_draft(market_id, version, draft_hash),
+  FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
+  FOREIGN KEY (community_id, subject_user_id) REFERENCES membership(community_id, user_id)
+);
+
+-- Draft versions are written only while the market awaits consent, contiguously, and never after a consent.
+CREATE FUNCTION market_draft_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  st text; latest integer;
+BEGIN
+  SELECT status INTO st FROM market WHERE id = NEW.market_id;
+  SELECT max(version) INTO latest FROM market_draft WHERE market_id = NEW.market_id;
+  IF st IS DISTINCT FROM 'PENDING_CONSENT' OR NEW.version <> coalesce(latest, 0) + 1
+     OR EXISTS (SELECT 1 FROM market_consent c WHERE c.market_id = NEW.market_id) THEN
+    RAISE EXCEPTION 'market %: draft version % not allowed (status %, latest %)', NEW.market_id, NEW.version, st, latest
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER market_draft_guard BEFORE INSERT ON market_draft
+  FOR EACH ROW EXECUTE FUNCTION market_draft_guard();
+
+-- A decision comes from the market's subject, on the latest draft version, before the consent deadline.
+CREATE FUNCTION market_consent_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  m record;
+BEGIN
+  SELECT status, subject_user_id, consent_deadline INTO m FROM market WHERE id = NEW.market_id;
+  IF m.status IS DISTINCT FROM 'PENDING_CONSENT' OR m.subject_user_id IS DISTINCT FROM NEW.subject_user_id
+     OR NEW.t >= m.consent_deadline
+     OR NEW.draft_version <> (SELECT max(version) FROM market_draft WHERE market_id = NEW.market_id) THEN
+    RAISE EXCEPTION 'market %: consent decision not allowed (status %, deadline %)', NEW.market_id, m.status,
+      m.consent_deadline USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER market_consent_guard BEFORE INSERT ON market_consent
+  FOR EACH ROW EXECUTE FUNCTION market_consent_guard();
+
+-- 0009 a (D70, PRV-C2, PRV-ZF6): a member's pseudonym in one market — the label n of "Participant n" and the pmid —
+-- assigned at the member's first prediction, zero-stake forecast or comment, whichever comes first. The label is drawn
+-- uniformly at random (CSPRNG) from a 900 000-value space, never derived from the user id, never sequential, unique
+-- in the market and independent across markets; rows are never deleted while the market exists (a label is never
+-- reused, also after the member leaves). Assigned outside the market row lock (INSERT ... ON CONFLICT), so a comment
+-- never waits behind a hidden prediction. Read access to the user_id mapping is the operator's only (PRV-G1).
+CREATE TABLE market_pseudonym (                    -- fact
+  market_id        uuid NOT NULL REFERENCES market(id),
+  user_id          uuid NOT NULL,
+  community_id     uuid NOT NULL,
+  label            integer NOT NULL CHECK (label BETWEEN 100000 AND 999999),
+  pmid             text NOT NULL,                       -- per-market pseudonym id (canonical-formats.md §3.2)
+  created_at       timestamptz NOT NULL,
+  PRIMARY KEY (market_id, user_id),
+  UNIQUE (market_id, label),
+  UNIQUE (market_id, pmid),
+  FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
+  FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
+);
+
+-- A member's position: insert-only; fixes the side (REQ-P1). Its pseudonym lives in market_pseudonym (0009 a).
 CREATE TABLE market_position (
   market_id        uuid NOT NULL REFERENCES market(id),
   user_id          uuid NOT NULL,
   community_id     uuid NOT NULL,
   side             side NOT NULL,
-  participant_no   integer NOT NULL CHECK (participant_no >= 1),
   first_seq        bigint NOT NULL CHECK (first_seq >= 1),
-  pmid             text NOT NULL,                       -- per-market pseudonym (canonical-formats.md §3)
   created_at       timestamptz NOT NULL,
   PRIMARY KEY (market_id, user_id),
   UNIQUE (market_id, user_id, side),
-  UNIQUE (market_id, participant_no),
   UNIQUE (market_id, first_seq),
-  UNIQUE (market_id, pmid),
   FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
-  FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
+  FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id),
+  FOREIGN KEY (market_id, user_id) REFERENCES market_pseudonym(market_id, user_id)
 );
 
 CREATE TABLE prediction (                         -- fact: one accepted stake increment
@@ -568,12 +686,28 @@ CREATE TABLE market_comment (                     -- mutable content (REQ-M7)
 CREATE INDEX market_comment_market_idx ON market_comment (market_id, created_at);
 COMMENT ON COLUMN market_comment.body IS 'PD: NULL when deleted by author or at account deletion';
 
-CREATE TABLE market_published_aggregate (          -- names-hidden aggregates (privacy-requirements.md PRV-A3)
-  market_id      uuid PRIMARY KEY REFERENCES market(id),
-  computed_at    timestamptz NOT NULL,
-  pool_yes       yip NOT NULL,
-  pool_no        yip NOT NULL,
-  participants_band text NOT NULL
+-- 0009 d: the names-hidden batch (privacy PRV-A2...A7, PRV-ZF2/ZF3, PRV-API3; D64), replaced by key at each :00/:30
+-- UTC boundary and at close (final from close through settlement, PRV-A6). It holds ONLY values that may be shown,
+-- already rounded (PRV-A4): never exact totals, counts or per-person data; views read it and never compute on read
+-- (PE-6). shown = at least 3 distinct staking predictors (zero-stake forecasters never count for the pool figures).
+CREATE TABLE market_published_aggregate (          -- ephemeral (replace by key)
+  market_id                  uuid PRIMARY KEY REFERENCES market(id),
+  as_of                      timestamptz NOT NULL,   -- the batch boundary: facts with t < as_of only
+  final                      boolean NOT NULL DEFAULT false,
+  shown                      boolean NOT NULL,
+  predictors                 text CHECK (predictors IN ('RANGE_3_4','RANGE_5_9','RANGE_10_PLUS')),
+  yes_share_pct              smallint CHECK (yes_share_pct BETWEEN 0 AND 100 AND yes_share_pct % 5 = 0),
+  -- 5 YAP steps below 100 YAP, 10 YAP steps from 100 YAP (half up on integer yip)
+  pool_total_rounded         yip CHECK (pool_total_rounded % 5000000 = 0
+                                        AND (pool_total_rounded < 100000000 OR pool_total_rounded % 10000000 = 0)),
+  community_probability_pct  smallint CHECK (community_probability_pct BETWEEN 0 AND 100
+                                             AND community_probability_pct % 5 = 0),
+  resolver_has_position      boolean,
+  subject_has_position       boolean,
+  computed_at                timestamptz NOT NULL,
+  CONSTRAINT market_published_aggregate_shown_check CHECK (
+    shown = (predictors IS NOT NULL AND yes_share_pct IS NOT NULL AND pool_total_rounded IS NOT NULL)),
+  CONSTRAINT market_published_aggregate_probability_check CHECK (shown OR community_probability_pct IS NULL)
 );
 
 -- ----------------------------------------------------------------------------------------------------------
@@ -1206,11 +1340,31 @@ CREATE TRIGGER welcome_grant_caps BEFORE INSERT OR UPDATE ON welcome_grant FOR E
 CREATE TRIGGER welcome_grant_immutable BEFORE UPDATE ON welcome_grant
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','invitation_id','inviter_user_id');
 
+-- SEC-GR1 / D75: the GRANTED exclusion identifiers — addresses ever used by an account whose welcome grant was credited.
+-- The primary key is the database uniqueness of a GRANTED identifier: the first successful issuance wins, a competing
+-- credit that would make an already GRANTED address its own fails (and with it the whole crediting transaction).
+-- Rows are written in the crediting transaction (the account's PROVISIONAL identifiers and its current address) and
+-- at an email change of a credited account; keyed hashes only, never an address.
 CREATE TABLE grant_email_exclusion (              -- 0008, SEC-GR1: addresses ever used by a granted account (fact)
   email_hash   sha256 PRIMARY KEY,                -- HMAC-SHA-256(k_member, "yapbet/v1/grant-email" ‖ normalised address)
   user_id      uuid NOT NULL REFERENCES app_user(id),
   created_at   timestamptz NOT NULL DEFAULT yb_now()
 );
+
+-- 0009 f (D75): PROVISIONAL exclusion identifiers — an address an account used before its welcome grant was credited
+-- (written at an email change or operator reassignment of an account without a credited grant). They never exclude
+-- another account (a temporary refusal is never an issuance) and never block their own account; at the account's
+-- credit they are re-checked against grant_email_exclusion and promoted (inserted there) in the crediting
+-- transaction, under advisory locks taken in ascending hash order (evidence.grant_email.lock). Many accounts may
+-- hold the same provisional hash. Retention: deleted with the account's grant record (maintenance role); a final
+-- refusal leaves them inert.
+CREATE TABLE grant_email_provisional (            -- fact (retention deletes)
+  email_hash   sha256 NOT NULL,                   -- same keyed hash as grant_email_exclusion.email_hash
+  user_id      uuid NOT NULL REFERENCES app_user(id),
+  created_at   timestamptz NOT NULL DEFAULT yb_now(),
+  PRIMARY KEY (user_id, email_hash)
+);
+CREATE INDEX grant_email_provisional_hash_idx ON grant_email_provisional (email_hash);
 
 CREATE TABLE log_anchor (                         -- fact: daily anchor of all community heads (yapchain-first §6)
   id          uuid PRIMARY KEY,
@@ -2028,6 +2182,9 @@ CREATE TABLE settlement_line (                     -- fact: one per member with 
   residual_share   smallint NOT NULL DEFAULT 0 CHECK (residual_share IN (0, 1)),   -- 1 yip of the largest-remainder residual
   late_refund      yip NOT NULL DEFAULT 0,
   amount           yip NOT NULL,                    -- credited to the member account
+  -- 0009 c (D63): the salt of the line's yapbet.payout-line/1 record, kept for names-hidden lines so the member's own
+  -- line and its inclusion proof can be re-presented after settlement (never shown to anyone else, never logged)
+  salt             bytea CHECK (octet_length(salt) = 32),
   PRIMARY KEY (settlement_id, user_id),
   CHECK (amount = payout + late_refund),
   CHECK (stake_total = eligible_stake + late_refund),
@@ -2226,6 +2383,21 @@ CREATE TABLE private_leaf (                        -- fact: names-hidden predict
   FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id)
 );
 
+-- 0009 b (D46, PRV-H2/H3/H6): the secrets of a names-hidden market's padded commitments — the pad salt of the dummy
+-- leaves and the salt of the totals record (yapbet.set-totals/1 for PREDICTION_SET, yapbet.settlement-totals/1 for
+-- PAYOUT_LINES). Written once when the tree is built; readable by the application role only (not readonly, not
+-- maintenance); never returned, logged, audited or exported (proofs are computed from them server-side).
+CREATE TABLE market_commitment_secret (            -- fact
+  market_id      uuid NOT NULL REFERENCES market(id),
+  community_id   uuid NOT NULL,
+  tree           text NOT NULL CHECK (tree IN ('PREDICTION_SET','PAYOUT_LINES')),
+  pad_salt       bytea NOT NULL CHECK (octet_length(pad_salt) = 32),
+  totals_salt    bytea NOT NULL CHECK (octet_length(totals_salt) = 32),
+  created_at     timestamptz NOT NULL,
+  PRIMARY KEY (market_id, tree),
+  FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id)
+);
+
 CREATE TABLE signed_head (                         -- fact
   community_id   uuid NOT NULL,
   idx            bigint NOT NULL,
@@ -2321,9 +2493,36 @@ CREATE TABLE review_request (                     -- SEC-MO6: held submission, n
   expires_at            timestamptz NOT NULL,
   decided_at            timestamptz,
   decided_by_user_id    uuid REFERENCES app_user(id),
-  CHECK ((status = 'PENDING') = (decided_at IS NULL))
+  -- 0009 (D67, SEC-MO2, SEC-MO7): the screening configuration version that held the submission, the staff reason of
+  -- the decision, and the market created by an approval (validation re-run; consent still required for a subject)
+  screening_version     text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
+  decision_reason       text CHECK (length(decision_reason) BETWEEN 1 AND 2000),
+  market_id             uuid REFERENCES market(id),
+  CHECK ((status = 'PENDING') = (decided_at IS NULL)),
+  CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED')) = (decided_by_user_id IS NOT NULL)
+    AND (status IN ('APPROVED','REJECTED')) = (decision_reason IS NOT NULL)
+    AND (status = 'APPROVED') = (market_id IS NOT NULL)
+    AND (market_id IS NULL OR item_type = 'MARKET'))
 );
 COMMENT ON COLUMN review_request.payload IS 'PD: submitted text; row deleted 30 days after decision or expiry';
+COMMENT ON COLUMN review_request.decision_reason IS 'PD: staff text; row deleted 30 days after decision or expiry';
+CREATE INDEX review_request_pending_idx ON review_request (submitter_user_id, community_id) WHERE status = 'PENDING';
+CREATE INDEX review_request_queue_idx ON review_request (status, created_at, id);
+
+-- A request is decided once: PENDING -> APPROVED | REJECTED | EXPIRED, nothing else changes afterwards (D67).
+CREATE FUNCTION review_request_transition_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status <> 'PENDING' OR NEW.status = 'PENDING' THEN
+    RAISE EXCEPTION 'review request %: % -> % not allowed', OLD.id, OLD.status, NEW.status
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER review_request_transition BEFORE UPDATE ON review_request
+  FOR EACH ROW EXECUTE FUNCTION review_request_transition_guard();
+CREATE TRIGGER review_request_immutable BEFORE UPDATE ON review_request
+  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','submitter_user_id','item_type','payload',
+    'matched_categories','created_at','expires_at','screening_version');
 
 CREATE TABLE audit_event (                         -- SEC-AL1: append-only, hash-chained, prefix-pruned (SEC-AL5)
   seq                 bigint PRIMARY KEY CHECK (seq >= 1),
@@ -2624,7 +2823,7 @@ DECLARE
     'challenge_decider_nomination','dispute_vote','dispute_verdict','evidence_item',
     'settlement','settlement_line','forecast_score','log_entry','private_leaf','signed_head','receipt',
     'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',
-    'grant_email_exclusion'];
+    'grant_email_exclusion','market_pseudonym','market_commitment_secret'];
   -- ledger, wallet and chain facts: never updated by anyone, never deleted (not even by a community purge)
   ledger_facts text[] := ARRAY['posting','entry','correction','grant_policy','log_anchor',
     'reserve_report','reserve_report_line','account_receipt'];
@@ -2662,6 +2861,19 @@ CREATE TRIGGER invitation_use_append_only BEFORE UPDATE OR DELETE ON invitation_
   FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation('retention');
 CREATE TRIGGER invitation_use_no_truncate BEFORE TRUNCATE ON invitation_use
   FOR EACH STATEMENT EXECUTE FUNCTION forbid_fact_mutation();
+-- 0009: drafts, consent decisions and provisional grant exclusions are append-only and deleted by retention only
+CREATE TRIGGER market_draft_append_only BEFORE UPDATE OR DELETE ON market_draft
+  FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation('retention');
+CREATE TRIGGER market_draft_no_truncate BEFORE TRUNCATE ON market_draft
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_fact_mutation();
+CREATE TRIGGER market_consent_append_only BEFORE UPDATE OR DELETE ON market_consent
+  FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation('retention');
+CREATE TRIGGER market_consent_no_truncate BEFORE TRUNCATE ON market_consent
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_fact_mutation();
+CREATE TRIGGER grant_email_provisional_append_only BEFORE UPDATE OR DELETE ON grant_email_provisional
+  FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation('retention');
+CREATE TRIGGER grant_email_provisional_no_truncate BEFORE TRUNCATE ON grant_email_provisional
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_fact_mutation();
 
 -- ----------------------------------------------------------------------------------------------------------
 -- 19. Privileges (database-design.md §5)
@@ -2675,6 +2887,8 @@ REVOKE SELECT ON chain_intent_attempt FROM yapbet_readonly, yapbet_app, yapbet_m
 GRANT SELECT (id, intent_id, attempt_no, yap_tx_id, cometbft_tx_hash, chain_id, fee, expires_at_ms, signed_at,
   tx_sender, tx_nonce, tx_op, tx_recipient, tx_amount, tx_memo, verified_at, proof_height,
   proof_block_time_ms, proof_nonce, proven_at) ON chain_intent_attempt TO yapbet_readonly, yapbet_app, yapbet_maintenance;
+-- 0009 b: commitment secrets are readable by the application role only (PRV-H6)
+REVOKE SELECT ON market_commitment_secret FROM yapbet_readonly, yapbet_maintenance;
 
 -- (a) facts: INSERT only
 GRANT INSERT ON community_policy, invitation_use, market_rules, market_position, prediction, forecast_revision,
@@ -2682,7 +2896,8 @@ GRANT INSERT ON community_policy, invitation_use, market_rules, market_position,
   dispute_vote, dispute_verdict, evidence_item, correction, entry, settlement, settlement_line, forecast_score,
   log_entry, private_leaf, signed_head, receipt, moderation_action, invariant_check_run, audit_event,
   chain_obligation, grant_policy, log_anchor, reserve_report, reserve_report_line, account_receipt,
-  grant_email_exclusion
+  grant_email_exclusion, market_pseudonym, market_commitment_secret, market_draft, market_consent,
+  grant_email_provisional
   TO yapbet_app;
 -- chain_obligation: terms are immutable; the app may set the cancellation columns (guarded by chain_obligation_cancel)
 GRANT UPDATE (cancel_state, cancel_reason, cancel_requested_at, cancelled_at, cancel_actor_user_id) ON chain_obligation TO yapbet_app;
@@ -2723,7 +2938,8 @@ GRANT UPDATE (blob_key, status) ON data_export TO yapbet_maintenance;
 GRANT UPDATE (label) ON withdrawal_address TO yapbet_maintenance;
 GRANT DELETE ON audit_event, outbox_message, notification, user_session, login_request, passkey_credential,
   webauthn_challenge, idempotency_record, data_export, rate_counter, review_request, report, invitation_use,
-  invitation, challenge_block, csp_report, deletion_journal, unclaimed_claim_record TO yapbet_maintenance;
+  invitation, challenge_block, csp_report, deletion_journal, unclaimed_claim_record, market_draft, market_consent,
+  grant_email_provisional TO yapbet_maintenance;
 GRANT INSERT ON audit_checkpoint, deletion_journal TO yapbet_maintenance;
 
 -- (e) chain gateway: reads what it needs to sign, enforce limits and reconcile; writes only chain observations,

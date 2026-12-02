@@ -31,11 +31,12 @@ from yapbet_canonical import build_record, merkle_root, parse_canonical_value, r
 
 from yapbet.db.tx import LockLevel, Tx
 from yapbet.errors import InsufficientBalance, InternalError, InvalidState, NotFound, SettlementFrozen
-from yapbet.evidence import ids, log, receipts
+from yapbet.evidence import log, receipts
 from yapbet.ledger import escrow
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
 from yapbet.ledger.settlement import refuse_if_frozen, settle_market
+from yapbet.markets import pseudonyms
 from yapbet.platform.errors import validation_failed
 from yapbet.resolution import proposals
 from yapbet.resolution.common import (
@@ -387,15 +388,6 @@ def _position(db: Executor, market_id: UUID, user_id: UUID) -> tuple[str, int] |
     return None if row is None else (str(row[0]), int(row[1]))
 
 
-def _participant_no(db: Executor, market_id: UUID) -> int:
-    used = {
-        int(r[0])
-        for r in db.execute("SELECT participant_no FROM market_position WHERE market_id = %s", (market_id,)).fetchall()
-    }
-    free = [n for n in range(1, 100) if n not in used]
-    return secrets.choice(free) if free else max(used) + 1
-
-
 @dataclass(frozen=True, slots=True)
 class PredictionOut:
     prediction_id: UUID
@@ -442,20 +434,14 @@ def place_prediction(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, side: 
         )
     seq = m.last_seq + 1
     if position is None:
+        # revision 0009 a: the pseudonym (random label, pmid) first, then the position that references it
+        pseudonyms.assign(
+            tx, k_member=ctx.k_member, market_id=market_id, community_id=m.community_id, user_id=user_id, t=t
+        )
         tx.execute(
-            """INSERT INTO market_position (market_id, user_id, community_id, side, participant_no, first_seq, pmid,
-                                            created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-            (
-                market_id,
-                user_id,
-                m.community_id,
-                side,
-                _participant_no(tx, market_id),
-                seq,
-                ids.pmid(ctx.k_member, market_id, user_id),
-                t,
-            ),
+            """INSERT INTO market_position (market_id, user_id, community_id, side, first_seq, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (market_id, user_id, m.community_id, side, seq, t),
         )
     prediction_id = uuid7()
     tx.execute(

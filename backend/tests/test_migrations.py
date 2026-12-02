@@ -162,9 +162,9 @@ def test_mig01_head_equals_reference_ddl(cluster: Cluster, empty_db: TestDatabas
         diff = _diff(reference, describe(conn))
     assert set(diff) == KNOWN_DIFFERENCES, {k: v for k, v in diff.items() if k not in KNOWN_DIFFERENCES}
     assert diff["table.job.comment"][0] is None
-    assert (
-        len([r for r in reference["relations"] if r[1] == "r"]) == 82
-    )  # ddl.sql: 79 tables + job (M1.1) + account_receipt, grant_email_exclusion (0008)
+    # ddl.sql: 79 tables + job (M1.1) + account_receipt, grant_email_exclusion (0008) + market_pseudonym,
+    # market_draft, market_consent, market_commitment_secret, grant_email_provisional (0009)
+    assert len([r for r in reference["relations"] if r[1] == "r"]) == 87
 
 
 def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:
@@ -184,7 +184,7 @@ def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: Test
         assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
 
 
-@pytest.mark.parametrize("target", ["0007", "0006", "0005", "0004", "0003", "0002"])
+@pytest.mark.parametrize("target", ["0008", "0007", "0006", "0005", "0004", "0003", "0002"])
 def test_mig04_downgrade_restores_the_earlier_schema(cluster: Cluster, empty_db: TestDatabase, target: str) -> None:
     """Downgrading from head to 0004, 0003 (or 0002, the M1.1 head) on an empty database gives exactly the catalog of a
     fresh database migrated to that revision; upgrading again reaches head."""
@@ -293,3 +293,52 @@ def test_migrations_run_as_owner_not_superuser(db: TestDatabase) -> None:
             "SELECT current_user, session_user, (SELECT rolsuper FROM pg_roles WHERE rolname = session_user)"
         ).fetchone()
         assert row == ("yapbet_owner", "yapbet_migrator", False)
+
+
+_M15_POSITIONS = """
+INSERT INTO yapbet.app_user (id, email, display_name, locale, age_confirmed_at, age_threshold, terms_version,
+                             terms_accepted_at) VALUES
+  ('00000000-0000-7000-8000-000000000001', 'a@example.test', 'A', 'en', now(), 18, 't1', now()),
+  ('00000000-0000-7000-8000-000000000002', 'b@example.test', 'B', 'en', now(), 18, 't1', now());
+INSERT INTO yapbet.community (id, name, language, created_by_user_id)
+  VALUES ('00000000-0000-7000-8000-0000000000c1', 'Mig', 'en', '00000000-0000-7000-8000-000000000001');
+INSERT INTO yapbet.community_policy (community_id, version, min_stake, stake_cap, dispute_window_s, created_by_user_id)
+  VALUES ('00000000-0000-7000-8000-0000000000c1', 1, 10000, 25000000, 172800, '00000000-0000-7000-8000-000000000001');
+INSERT INTO yapbet.membership (community_id, user_id, role) VALUES
+  ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001', 'OWNER'),
+  ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 'MEMBER');
+INSERT INTO yapbet.market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility,
+                           ambiguity_rule, status, close_at, resolve_by, opened_at, last_event_at, created_at)
+  VALUES ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000c1', 1,
+          '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000001', 'OPEN', 'INVALID', 'OPEN',
+          now() + interval '1 day', now() + interval '2 days', now(), now(), now());
+INSERT INTO yapbet.market_position (market_id, user_id, community_id, side, participant_no, first_seq, pmid, created_at)
+  VALUES ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000001',
+          '00000000-0000-7000-8000-0000000000c1', 'YES', 1, 1, 'pmid-one', now()),
+         ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-000000000002',
+          '00000000-0000-7000-8000-0000000000c1', 'NO', 2, 2, 'pmid-two', now());
+"""
+
+
+def test_mig_0009_moves_existing_pseudonyms_and_back(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:
+    """Revision 0009 with data (M1.6 contracts §4): existing positions keep their pmid and get a random six-digit
+    label in market_pseudonym, market_position keeps its rows without the pseudonym columns and the schema equals
+    ddl.sql; the downgrade moves the pseudonyms back (participant_no = label)."""
+    cluster.bootstrap(empty_db.name)
+    cluster.migrate(empty_db.name, "0008")
+    with empty_db.owner() as conn:
+        conn.execute(_M15_POSITIONS)
+    cluster.migrate(empty_db.name)
+    with empty_db.admin() as conn:
+        rows = conn.execute(
+            """SELECT p.user_id::text, p.side, p.first_seq, s.label, s.pmid FROM yapbet.market_position p
+                 JOIN yapbet.market_pseudonym s USING (market_id, user_id) ORDER BY p.first_seq"""
+        ).fetchall()
+        assert [(r[1], r[2], r[4]) for r in rows] == [("YES", 1, "pmid-one"), ("NO", 2, "pmid-two")]
+        labels = [int(r[3]) for r in rows]
+        assert all(100_000 <= n <= 999_999 for n in labels) and len(set(labels)) == 2
+        assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
+    migrate.downgrade(cluster.target("migrate", "yapbet_migrator", empty_db.name), "0008")
+    with empty_db.admin() as conn:
+        back = conn.execute("SELECT participant_no, pmid FROM yapbet.market_position ORDER BY first_seq").fetchall()
+        assert [(int(r[0]), r[1]) for r in back] == list(zip(labels, ["pmid-one", "pmid-two"], strict=True))

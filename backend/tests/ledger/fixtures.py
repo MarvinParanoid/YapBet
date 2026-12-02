@@ -69,11 +69,15 @@ def prediction(  # noqa: PLR0917 - positional like the prediction row
     ).fetchone()
     if has_position is None:
         n = app.execute("SELECT count(*) + 1 FROM market_position WHERE market_id = %s", (market_id,)).fetchone()
+        app.execute(  # revision 0009 a: the pseudonym row first (a fixture label; the service draws a random one)
+            """INSERT INTO market_pseudonym (market_id, user_id, community_id, label, pmid, created_at)
+               VALUES (%s, %s, %s, %s, %s, now())""",
+            (market_id, user_id, community_id, 100_000 + int(n[0]), secrets.token_hex(8)),
+        )
         app.execute(
-            """INSERT INTO market_position (market_id, user_id, community_id, side, participant_no, first_seq, pmid,
-                                            created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, now())""",
-            (market_id, user_id, community_id, side, int(n[0]), seq, secrets.token_hex(8)),
+            """INSERT INTO market_position (market_id, user_id, community_id, side, first_seq, created_at)
+               VALUES (%s, %s, %s, %s, %s, now())""",
+            (market_id, user_id, community_id, side, seq),
         )
     pid = uuid7()
     app.execute(

@@ -104,9 +104,14 @@ def escrow_demo(pool: ConnectionPool, member: UUID, opponent: UUID, *, stake: in
         )
         escrow.open_market_escrow(tx, mid, cid)
         tx.execute(
-            """INSERT INTO market_position (market_id, user_id, community_id, side, participant_no, first_seq, pmid,
-                                            created_at) VALUES (%s, %s, %s, 'YES', 1, 1, %s, yb_now())""",
-            (mid, member, cid, secrets.token_hex(8)),
+            """INSERT INTO market_pseudonym (market_id, user_id, community_id, label, pmid, created_at)
+               VALUES (%s, %s, %s, %s, %s, yb_now())""",
+            (mid, member, cid, 100_000 + secrets.randbelow(900_000), secrets.token_hex(8)),
+        )
+        tx.execute(
+            """INSERT INTO market_position (market_id, user_id, community_id, side, first_seq, created_at)
+               VALUES (%s, %s, %s, 'YES', 1, yb_now())""",
+            (mid, member, cid),
         )
         tx.execute(
             """INSERT INTO prediction (id, market_id, community_id, user_id, seq, t, side, stake)
