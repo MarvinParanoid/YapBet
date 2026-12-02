@@ -34,7 +34,9 @@ from yapbet.db.pool import open_pool
 from yapbet.errors import DomainError, YapbetError
 from yapbet.evidence.log_signing import load_signer
 from yapbet.logging import log_event, request_id_var
+from yapbet.platform import limits
 from yapbet.platform.errors import ProblemError, problem_from
+from yapbet.transfers.deposits import sealing
 
 logger = logging.getLogger("yapbet.api")
 
@@ -182,6 +184,10 @@ def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> Fas
         if settings.log_signing_key_file is not None
         else None
     )
+    # M1.5 contracts §5: the rate limits in force (SEC-RL3; refuses unknown overrides) and the deposit-code sealer
+    # (SEC-DC2; None outside production without a key file)
+    app.state.rate_limits = limits.from_settings(settings)
+    app.state.deposit_code_sealer = sealing.from_settings(settings)
 
     @app.exception_handler(ProblemError)
     async def _problem(request: Request, exc: ProblemError) -> Response:

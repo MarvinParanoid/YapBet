@@ -14,6 +14,7 @@ dependencies = [
   "uvicorn==0.55.0",
   "cryptography==50.0.2",  # Ed25519 application log signing only (yapbet.evidence.log_signing; M1.3 contracts §5)
   "yapbet-canonical",    # libs/canonical (path source below): JCS and tagged hashes (M1.2 contract §9)
+  "webauthn==3.0.1",     # py_webauthn (SEC-PK1 ≥ 3.0, SEC-AU6): passkey ceremonies, login only (SEC-PK7); M1.5 foundation
 ]
 
 [project.scripts]
@@ -24,6 +25,7 @@ yapbet-admin = "yapbet.cli.admin:main"
 
 [dependency-groups]
 dev = [
+  "cbor2==6.3.0",
   "httpx==0.29.0",
   "import-linter==2.17",
   "jsonschema==4.25.1",
@@ -130,8 +132,11 @@ type = "independence"
 modules = ["yapbet.api", "yapbet.worker"]
 
 [[tool.importlinter.contracts]]
-name = "Only the application log-signing module holds private-key code (M1.3 contracts §5; never a YapChain key)"
+name = "Only the application log-signing module and the deposit-code sealing module use cryptography (M1.3 contracts §5, M1.5 contracts §5.4; never a YapChain key)"
 type = "forbidden"
 source_modules = ["yapbet"]
 forbidden_modules = ["cryptography"]
-ignore_imports = ["yapbet.evidence.log_signing -> cryptography"]
+ignore_imports = [
+  "yapbet.evidence.log_signing -> cryptography",
+  "yapbet.transfers.deposits.sealing -> cryptography",  # AES-256-GCM of deposit codes (SEC-DC2), symmetric only
+]

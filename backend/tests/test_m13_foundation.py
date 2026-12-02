@@ -25,7 +25,6 @@ from tests.support.testdb import TestDatabase
 from yapbet.api import auth
 from yapbet.api.app import create_app
 from yapbet.api.common import idempotent, read_json, validate
-from yapbet.api.routes import ROUTERS
 from yapbet.config import ConfigError, Settings, load_settings, require_app_secrets
 from yapbet.db.tx import transaction
 from yapbet.evidence import ids, log
@@ -103,16 +102,6 @@ M13_OPERATIONS: dict[str, str] = {
     "getVerificationKeys": "F",
     "getReceipt": "F",
 }
-ROUTER_OWNERS = {
-    "auth": "E",
-    "users": "E",
-    "communities": "E",
-    "wallet": "E",
-    "staff": "E",
-    "markets": "F",
-    "challenges": "F",
-    "verification": "F",
-}
 
 
 _PATH = re.compile(r"^  (/\S*):\s*$")
@@ -149,23 +138,8 @@ def test_every_m13_operation_exists_in_the_openapi_document() -> None:
     assert sorted(set(M13_OPERATIONS) - set(ops)) == []
 
 
-def test_router_registry_has_one_router_per_area_with_known_owners() -> None:
-    assert [area for area, _ in ROUTERS] == list(ROUTER_OWNERS)
-    assert len({id(r) for _, r in ROUTERS}) == len(ROUTERS)
-    assert all(r.prefix == "/api/v1" for _, r in ROUTERS)
-
-
-def test_every_mounted_route_is_an_m13_operation_of_its_router_owner() -> None:
-    """E and F may only mount operations of the subset, at the OpenAPI path and method, in their own router."""
-    by_route = {route: op for op, route in _openapi_operations().items()}
-    problems = []
-    for area, router in ROUTERS:
-        for route in router.routes:
-            for method in getattr(route, "methods", set()) - {"HEAD"}:
-                op = by_route.get((method, route.path))  # type: ignore[attr-defined]
-                if op is None or M13_OPERATIONS.get(op) != ROUTER_OWNERS[area]:
-                    problems.append(f"{area}: {method} {route.path} -> {op}")  # type: ignore[attr-defined]
-    assert problems == []
+# The router registry and the mounted-route guard are generalised to the M1.5 operation list:
+# tests/test_m15_foundation.py::test_every_mounted_route_is_an_operation_of_its_router_owner.
 
 
 # --- sessions ------------------------------------------------------------------------------------------------------
@@ -500,6 +474,9 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
     hexkey.chmod(0o600)
     logkey = tmp_path / "log.key"
     generate_key_file(logkey)
+    depositkey = tmp_path / "k_deposit.keys"
+    depositkey.write_text("v1:" + "cd" * 32 + "\n")
+    depositkey.chmod(0o600)
     full = load_settings(
         {
             "YAPBET_APP_ORIGIN": "https://app.example",
@@ -507,11 +484,15 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
             "YAPBET_SESSION_KEY_FILE": str(hexkey),
             "YAPBET_MEMBER_ID_KEY_FILE": str(hexkey),
             "YAPBET_LOG_SIGNING_KEY_FILE": str(logkey),
+            # M1.5: k_deposit (SEC-DC2), the terms version (SEC-S1) and an explicit minimum age (D14)
+            "YAPBET_DEPOSIT_CODE_KEY_FILE": str(depositkey),
+            "YAPBET_TERMS_VERSION": "2026-12",
+            "YAPBET_MIN_AGE": "18",
         }
     )
     require_app_secrets(full)
-    assert "ab" * 32 not in repr(full)
-    assert set(full.secret_files()) == {hexkey, logkey}
+    assert "ab" * 32 not in repr(full) and "cd" * 32 not in repr(full)
+    assert set(full.secret_files()) == {hexkey, logkey, depositkey}
 
 
 def test_development_mail_sink_is_refused_in_production(tmp_path: Path) -> None:

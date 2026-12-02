@@ -13,6 +13,7 @@ member into a log payload or receipt derives the same value here (one key versio
 from __future__ import annotations
 
 import hashlib
+import hmac
 from uuid import UUID
 
 from yapbet_canonical import derive_cmid, derive_pmid
@@ -47,3 +48,13 @@ def avatar_hue_of(cmid_text: str) -> int:
 
 def member_id(k_member: bytes | None, community_id: UUID, user_id: UUID) -> UUID:
     return member_id_of(cmid(k_member, community_id, user_id))
+
+
+def grant_email_hash(k_member: bytes | None, normalized_email: str) -> bytes:
+    """M1.5 (revision 0008 g, SEC-GR1): the key of ``grant_email_exclusion`` —
+    ``HMAC-SHA-256(k_member, "yapbet/v1/grant-email" ‖ normalised address)``. Keyed with ``k_member`` (rotated only on
+    compromise, SEC-K3) rather than ``k_session`` (rotated yearly), so the list survives session-key rotations. The
+    address must already be normalised (``identity.emails.normalize``); compare case-insensitively like
+    ``app_user_email_uq`` by lower-casing here."""
+    return hmac.new(_key(k_member), b"yapbet/v1/grant-email" + normalized_email.lower().encode("utf-8"),
+                    hashlib.sha256).digest()  # fmt: skip

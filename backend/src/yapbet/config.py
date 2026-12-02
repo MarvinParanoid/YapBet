@@ -45,11 +45,25 @@ Variables (all prefixed ``YAPBET_``):
 ``LOG_SIGNING_KEY_FILE``       M1.3: the application log-signing Ed25519 key (``yapbet.evidence.log_signing`` file
                                format); **not** a YapChain key; unset outside production = no signing.
                                The M1.3 values are required in production by ``require_app_secrets`` (API, worker)
+``DEPOSIT_CODE_KEY_FILE``      M1.5: ``k_deposit`` versions (SEC-DC2, SEC-K2): one line ``v<N>:<64 hex>`` per version,
+                               the highest is current; older versions stay for the 30-day attribution of revoked
+                               codes. Required in production; unset outside production = no sealing
+``MIN_AGE``                    M1.5: the configured minimum age (D14; 16–21, default 18), stored with the account;
+                               must be set explicitly in production; below 18 only with ``MIN_AGE_LEGAL_BASIS``
+``MIN_AGE_LEGAL_BASIS``        M1.5: reference to the legal assessment that allows a threshold below 18 (8–200 chars)
+``TERMS_VERSION``              M1.5: the terms and privacy notice version sign-up must accept (empty = not checked,
+                               outside production only)
+``TRUSTED_PROXIES``            M1.5: comma-separated IPs/CIDRs of the reverse proxies whose ``X-Forwarded-For`` is
+                               trusted (``yapbet.api.client_ip``); empty = the peer address is the client
+``WITHDRAWAL_REVIEW_YAP``      M1.5: a single withdrawal above this many YAP goes to staff review (D51; default 100)
+``RATE_LIMITS``                M1.5: overrides of the auth §6.2 limits (SEC-RL3), ``name=count/seconds,…`` with the
+                               names of ``yapbet.platform.limits.CATALOG``; the defaults apply otherwise
 =============================  ==========================================================================
 """
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import secrets
@@ -131,6 +145,15 @@ class Settings:
     member_id_key: bytes | None = field(default=None, repr=False)
     log_signing_key_file: Path | None = None
     app_secret_files: tuple[Path, ...] = ()
+    # M1.5 (integration contracts §5): deposit-code sealing keys, sign-up rules, proxy trust, review threshold, limits
+    deposit_code_keys: tuple[tuple[int, bytes], ...] = field(default=(), repr=False)
+    min_age: int = 18
+    min_age_explicit: bool = False
+    min_age_legal_basis: str = ""
+    terms_version: str = ""
+    trusted_proxies: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()
+    withdrawal_review_yip: int = 100 * 1_000_000
+    rate_limit_overrides: tuple[tuple[str, int, int], ...] = ()
 
     @property
     def is_production(self) -> bool:
@@ -139,6 +162,16 @@ class Settings:
     @property
     def is_test(self) -> bool:
         return self.environment is Environment.TEST
+
+    @property
+    def webauthn_rp_id(self) -> str:
+        """SEC-PK2: the RP ID is the exact host of the application origin (never a parent domain)."""
+        return urlsplit(self.app_origin).hostname or ""
+
+    @property
+    def webauthn_origin(self) -> str:
+        """SEC-PK2: the only expected WebAuthn origin."""
+        return self.app_origin
 
     def secret_files(self) -> list[Path]:
         return [
@@ -266,6 +299,90 @@ def _app_secrets(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
     }
 
 
+DEFAULT_MIN_AGE = 18  # D14 default (legal); lower values need an explicit legal basis
+_DEPOSIT_KEY_LINE = re.compile(r"^v([1-9][0-9]{0,3}):([0-9a-f]{64})$")
+_LIMIT_ITEM = re.compile(r"^([a-z][a-z0-9_.]{2,63})=([0-9]{1,7})/([0-9]{1,8})$")
+_TERMS_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
+def _deposit_code_keys(env: Mapping[str, str], *, production: bool) -> tuple[tuple[int, bytes], ...]:
+    """SEC-DC2/SEC-K2: ``v<N>:<64 hex>`` lines, distinct versions, sorted ascending (the last is current)."""
+    raw = env.get("YAPBET_DEPOSIT_CODE_KEY_FILE", "").strip()
+    if not raw:
+        return ()
+    text = _read_secret(Path(raw), strict=production)
+    keys: dict[int, bytes] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        m = _DEPOSIT_KEY_LINE.fullmatch(line.strip())
+        if m is None:
+            raise ConfigError("YAPBET_DEPOSIT_CODE_KEY_FILE lines must be v<N>:<64 lower-case hex digits>")
+        if int(m[1]) in keys:
+            raise ConfigError("YAPBET_DEPOSIT_CODE_KEY_FILE repeats a key version")
+        keys[int(m[1])] = bytes.fromhex(m[2])
+        register_secret(m[2])
+    return tuple(sorted(keys.items()))
+
+
+def _trusted_proxies(env: Mapping[str, str]) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    out = []
+    for item in env.get("YAPBET_TRUSTED_PROXIES", "").split(","):
+        if not item.strip():
+            continue
+        try:
+            out.append(ipaddress.ip_network(item.strip(), strict=True))
+        except ValueError as exc:
+            raise ConfigError("YAPBET_TRUSTED_PROXIES must be comma-separated IP addresses or CIDR networks") from exc
+    return tuple(out)
+
+
+def _rate_limit_overrides(env: Mapping[str, str]) -> tuple[tuple[str, int, int], ...]:
+    """SEC-RL3: ``name=count/seconds`` items; the names are checked against the catalog when the API or worker
+    starts (``yapbet.platform.limits.from_settings``)."""
+    out: dict[str, tuple[int, int]] = {}
+    for item in env.get("YAPBET_RATE_LIMITS", "").split(","):
+        if not item.strip():
+            continue
+        m = _LIMIT_ITEM.fullmatch(item.strip())
+        if m is None or int(m[3]) < 1:
+            raise ConfigError("YAPBET_RATE_LIMITS items must be name=count/seconds (seconds >= 1)")
+        if m[1] in out:
+            raise ConfigError("YAPBET_RATE_LIMITS repeats a limit")
+        out[m[1]] = (int(m[2]), int(m[3]))
+    return tuple((name, count, seconds) for name, (count, seconds) in sorted(out.items()))
+
+
+def _m15(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
+    """M1.5 settings (integration contracts §5)."""
+    min_age = _number(env, "YAPBET_MIN_AGE", DEFAULT_MIN_AGE, minimum=16)
+    if min_age > 21 or min_age != int(min_age):
+        raise ConfigError("YAPBET_MIN_AGE must be a whole number from 16 to 21 (D14; app_user.age_threshold)")
+    basis = env.get("YAPBET_MIN_AGE_LEGAL_BASIS", "").strip()
+    if min_age < DEFAULT_MIN_AGE and not 8 <= len(basis) <= 200:
+        # no silent weakening (D14, legal): a threshold below the default needs a recorded legal basis
+        raise ConfigError(
+            f"YAPBET_MIN_AGE below {DEFAULT_MIN_AGE} needs YAPBET_MIN_AGE_LEGAL_BASIS (8–200 characters, e.g. a "
+            "reference to the legal assessment)"
+        )
+    terms = env.get("YAPBET_TERMS_VERSION", "").strip()
+    if terms and not _TERMS_VERSION.fullmatch(terms):
+        raise ConfigError("YAPBET_TERMS_VERSION must be 1–32 characters A–Z, a–z, 0–9, '.', '_' or '-'")
+    review = _number(env, "YAPBET_WITHDRAWAL_REVIEW_YAP", 100, minimum=1)
+    if review != int(review):
+        raise ConfigError("YAPBET_WITHDRAWAL_REVIEW_YAP must be a whole number of YAP")
+    return {
+        "deposit_code_keys": _deposit_code_keys(env, production=production),
+        "min_age": int(min_age),
+        "min_age_explicit": bool(env.get("YAPBET_MIN_AGE", "").strip()),
+        "min_age_legal_basis": basis,
+        "terms_version": terms,
+        "trusted_proxies": _trusted_proxies(env),
+        "withdrawal_review_yip": int(review) * 1_000_000,
+        "rate_limit_overrides": _rate_limit_overrides(env),
+    }
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read and validate the configuration; raises ConfigError with a message that never contains a secret."""
     env = os.environ if env is None else env
@@ -309,6 +426,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         raise ConfigError("the funding memos must differ from each other")
 
     app = _app_secrets(env, production=production)
+    m15 = _m15(env, production=production)
+    if env.get("YAPBET_DEPOSIT_CODE_KEY_FILE", "").strip():
+        app["app_secret_files"] = (*app["app_secret_files"], Path(env["YAPBET_DEPOSIT_CODE_KEY_FILE"].strip()))
 
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:
@@ -345,6 +465,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         fee_float_funding_memo=memos["FEE_FLOAT_FUNDING_MEMO"],
         equity_funding_memo=memos["EQUITY_FUNDING_MEMO"],
         **app,
+        **m15,
     )
 
 
@@ -360,6 +481,9 @@ def require_app_secrets(settings: Settings) -> None:
             ("YAPBET_SESSION_KEY_FILE", len(settings.session_key) == 32),
             ("YAPBET_MEMBER_ID_KEY_FILE", settings.member_id_key is not None),
             ("YAPBET_LOG_SIGNING_KEY_FILE", settings.log_signing_key_file is not None),
+            ("YAPBET_DEPOSIT_CODE_KEY_FILE", bool(settings.deposit_code_keys)),  # M1.5, SEC-DC2
+            ("YAPBET_TERMS_VERSION", bool(settings.terms_version)),  # M1.5, SEC-S1
+            ("YAPBET_MIN_AGE", settings.min_age_explicit),  # M1.5, D14: set explicitly in production
         )
         if not ok
     ]

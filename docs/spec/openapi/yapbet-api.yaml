@@ -1805,7 +1805,9 @@ paths:
       tags: [communities]
       summary: Close the community
       description: OWNER only, step-up. Voids every open market and challenge (`COMMUNITY_CLOSED`) and revokes invitations
-        in the same request (REQ-C8, PRV-CC1).
+        in the same request (REQ-C8, PRV-CC1). M1.5 (owner decision, M1.5 integration contracts §8 DEC-2) - refused with
+        `409 INVALID_STATE` while unresolved markets, challenges or other outstanding community obligations exist; the
+        void cascade arrives in M1.8.
       x-priority: P1
       security:
       - sessionCookie: []

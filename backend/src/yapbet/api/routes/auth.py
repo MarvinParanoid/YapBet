@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.responses import Response
 
 from yapbet.api import auth
+from yapbet.api.client_ip import client_ip
 from yapbet.api.common import idempotent, read_json, reject_unknown_query, validate, write
 from yapbet.api.responses import envelope, json_response
 from yapbet.db.tx import Tx
@@ -50,7 +51,8 @@ def clean_text(value: str) -> str:
 
 
 def ip_digest(request: Request) -> str:
-    return limits.ip_digest(k_session(request), request.client.host if request.client else None)
+    """SEC-RL4 key of the client address resolved behind the trusted proxies (M1.5 foundation fix)."""
+    return limits.ip_digest(k_session(request), client_ip(request))
 
 
 def set_login_cookie(response: Response, handle: str) -> None:
@@ -179,8 +181,15 @@ async def complete_signup(request: Request) -> Response:
     key = k_session(request)
 
     def run(tx: Tx) -> tuple[login.Registered, dict[str, Any], datetime]:
-        reg = login.complete_registration(tx, key, ticket=body.signup_ticket, display_name=body.display_name,
-                                          locale=body.locale, terms_version=body.terms_version)  # fmt: skip
+        reg = login.complete_registration(
+            tx,
+            key,
+            ticket=body.signup_ticket,
+            display_name=body.display_name,
+            locale=body.locale,
+            terms_version=body.terms_version,
+            age_threshold=request.app.state.settings.min_age,
+        )  # D14, configured; fmt: skip
         now = tx.now()
         principal = _new_principal(reg.user_id, reg.session.session_id, None, now)
         return reg, users.session_info(tx, principal, reg.csrf_token, now), now

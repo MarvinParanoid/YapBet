@@ -123,6 +123,11 @@ class Cluster:
     def log_signing_key_file(self) -> Path:
         return self.secrets_dir / "log-signing.key"
 
+    @property
+    def deposit_code_key_file(self) -> Path:
+        """M1.5: ``k_deposit`` (SEC-DC2), version 1, generated per test session."""
+        return self.secrets_dir / "k_deposit.keys"
+
     def log_signer(self) -> LogSigner:
         return load_signer(self.log_signing_key_file, strict=True)
 
@@ -149,6 +154,10 @@ def make_cluster(admin_url: str, secrets_dir: Path) -> Cluster:
         path.write_text(secrets.token_hex(32) + "\n", encoding="utf-8")
         path.chmod(0o600)
     generate_key_file(secrets_dir / "log-signing.key")
+    # M1.5: k_deposit (SEC-DC2) in the versioned file format of yapbet.config
+    deposit = secrets_dir / "k_deposit.keys"
+    deposit.write_text(f"v1:{secrets.token_hex(32)}\n", encoding="utf-8")
+    deposit.chmod(0o600)
     return Cluster(admin_url=admin_url, secrets_dir=secrets_dir, passwords=passwords)
 
 
@@ -201,6 +210,9 @@ class TestDatabase:
                 "YAPBET_SESSION_KEY_FILE": str(self.cluster.session_key_file),
                 "YAPBET_MEMBER_ID_KEY_FILE": str(self.cluster.member_id_key_file),
                 "YAPBET_LOG_SIGNING_KEY_FILE": str(self.cluster.log_signing_key_file),
+                "YAPBET_DEPOSIT_CODE_KEY_FILE": str(self.cluster.deposit_code_key_file),
+                "YAPBET_TERMS_VERSION": "2026-12",
+                "YAPBET_MIN_AGE": "18",
                 "YAPBET_OPERATOR_ID": "yapbet-test",
                 "YAPBET_APP_ORIGIN": "https://yapbet.test",
             }

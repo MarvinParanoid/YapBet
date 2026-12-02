@@ -44,7 +44,6 @@ from yapbet.notifications import outbox
 LOGIN_TTL = timedelta(minutes=15)
 SIGNUP_TICKET_TTL = timedelta(minutes=15)
 MAX_WRONG_PER_REQUEST = 5
-AGE_THRESHOLD = 18  # D14 default; the configured threshold in force is stored with the account (SEC-S2)
 LIMITS_PER_ADDRESS_HOUR = 5
 LIMITS_PER_ADDRESS_DAY = 10
 LIMITS_PER_IP_HOUR = 20
@@ -252,7 +251,7 @@ class Registered:
 
 
 def complete_registration(
-    tx: Tx, k_session: bytes, *, ticket: str, display_name: str, locale: str, terms_version: str
+    tx: Tx, k_session: bytes, *, ticket: str, display_name: str, locale: str, terms_version: str, age_threshold: int
 ) -> Registered:
     """``completeSignup`` (SEC-S1, SEC-S2; contracts §6.3): a used, expired or unknown ticket, or an address that got
     an account meanwhile → :class:`TokenInvalid`."""
@@ -272,12 +271,12 @@ def complete_registration(
         """INSERT INTO app_user (id, email, display_name, locale, status, age_confirmed_at, age_threshold,
                                  terms_version, terms_accepted_at, created_at)
            SELECT %s, %s, %s, %s, 'ACTIVE', n, %s, %s, n, n FROM (SELECT yb_now() AS n) AS now""",
-        (uid, email, display_name, locale, AGE_THRESHOLD, terms_version),
+        (uid, email, display_name, locale, age_threshold, terms_version),
     )
     open_member_account(tx, uid)
     session, token = _session(tx, k_session, uid)
     audit.append(tx, actor_kind="USER", actor_id=uid, action="SIGNED_UP", target_type="app_user", target_id=uid,
-                 details={"terms_version": terms_version, "age_threshold": str(AGE_THRESHOLD)})  # fmt: skip
+                 details={"terms_version": terms_version, "age_threshold": str(age_threshold)})  # fmt: skip
     return Registered(uid, session, token)
 
 

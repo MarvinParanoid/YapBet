@@ -16,6 +16,7 @@ from yapbet.logging import log_event
 def main() -> int:
     try:
         settings = start("api", "app", app_secrets=True)
+        app = create_app(settings)  # M1.5: refuses unknown rate-limit overrides (ConfigError)
     except ConfigError as exc:
         return refuse("api", str(exc))
     log_event(
@@ -26,7 +27,7 @@ def main() -> int:
         environment=settings.environment.value,
     )
     config = uvicorn.Config(
-        create_app(settings),
+        app,
         host=settings.api_host,
         port=settings.api_port,
         log_config=None,

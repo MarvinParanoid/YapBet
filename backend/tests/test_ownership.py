@@ -30,7 +30,7 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "staff_grant": ("identity/", "cli/e2e_driver.py"),
     "login_request": ("identity/",),
     "user_session": ("identity/",),
-    "rate_counter": ("identity/",),
+    "rate_counter": ("platform/limits.py",),  # M1.5: the shared primitive (moved from identity/limits.py)
     # communities (M1.3, stream E)
     "community": ("communities/", "cli/e2e_driver.py"),
     "community_policy": ("communities/", "cli/e2e_driver.py"),
@@ -61,6 +61,10 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "log_entry": ("evidence/log.py",),
     "signed_head": ("evidence/log.py",),
     "receipt": ("evidence/receipts.py",),
+    # M1.5 foundation (revision 0008): account receipts through the shared primitive (B grant receipts, C deposit
+    # and withdrawal receipts call it); the grant e-mail exclusion is written by stream A (email change; deletion M1.9)
+    "account_receipt": ("evidence/account_receipts.py",),
+    "grant_email_exclusion": ("identity/",),
     "signing_key": ("evidence/log_signing.py",),
     # ledger — Agent A (posting.py: shared primitive)
     "ledger_account": ("ledger/",),
