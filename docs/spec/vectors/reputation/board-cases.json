@@ -1,0 +1,1973 @@
+{
+ "format": "yapbet/reputation-vectors/v1",
+ "generated_by": "docs/spec/tools/gen_reputation_vectors.py",
+ "spec": "docs/spec/reputation.md",
+ "conventions": {
+  "probability": "integer percent of YES, 1..99; null = no forecast",
+  "brier_e4": "(p - 100*o)^2, o = 1 for YES, 0 for NO; range 1..9801 for p in 1..99",
+  "mean": "exact rational sum(brier_e4) / (10000 * n), written as 'numerator/denominator' in lowest terms",
+  "mean_display": "mean rounded to 3 decimals, half up",
+  "vs_group": "exact rational; display rounded half away from zero with '+' or U+2212",
+  "forecast_row": "[member cmid, market id, p, o]",
+  "rank": "standard competition ranking (1, 2, 2, 4); null for unlisted rows",
+  "status": "PROVISIONAL (10-19 scored), ESTABLISHED (>= 20), UNLISTED (< 10)",
+  "tier": "SHARP < 0.12 <= SOLID < 0.20 <= COINFLIP < 0.27 <= OFF_TARGET (exact comparison)",
+  "member_ids": "cm-* are placeholders for community-scoped member ids (cmid); ordering is bytewise"
+ },
+ "scoring_cases": [
+  {
+   "id": "S1-revision-selection",
+   "note": "Last revision by seq before close wins; null withdraws; a later non-null revision restores; a prediction without a probability is not scored.",
+   "market": {
+    "id": "mk-s1",
+    "settlement_kind": "WINNER",
+    "outcome": "YES",
+    "close_at": "2027-01-10T12:00:00Z",
+    "event_time": null,
+    "subject": null,
+    "revisions": [
+     {
+      "member": "cm-a",
+      "seq": 1,
+      "t": "2027-01-02T12:00:00Z",
+      "p": 60
+     },
+     {
+      "member": "cm-b",
+      "seq": 2,
+      "t": "2027-01-03T12:00:00Z",
+      "p": null
+     },
+     {
+      "member": "cm-a",
+      "seq": 3,
+      "t": "2027-01-05T12:00:00Z",
+      "p": 70
+     },
+     {
+      "member": "cm-b",
+      "seq": 4,
+      "t": "2027-01-06T12:00:00Z",
+      "p": 40
+     },
+     {
+      "member": "cm-c",
+      "seq": 5,
+      "t": "2027-01-06T12:00:00Z",
+      "p": 80
+     },
+     {
+      "member": "cm-c",
+      "seq": 6,
+      "t": "2027-01-07T12:00:00Z",
+      "p": null
+     },
+     {
+      "member": "cm-e",
+      "seq": 8,
+      "t": "2027-01-08T12:00:00Z",
+      "p": 30
+     },
+     {
+      "member": "cm-e",
+      "seq": 9,
+      "t": "2027-01-08T12:00:00Z",
+      "p": null
+     },
+     {
+      "member": "cm-e",
+      "seq": 10,
+      "t": "2027-01-09T12:00:00Z",
+      "p": 90
+     }
+    ],
+    "predictions_without_probability": [
+     "cm-d"
+    ]
+   },
+   "expected": {
+    "scores": [
+     {
+      "member": "cm-a",
+      "market": "mk-s1",
+      "revision_seq": 3,
+      "p": 70,
+      "o": 1,
+      "brier_e4": 900
+     },
+     {
+      "member": "cm-b",
+      "market": "mk-s1",
+      "revision_seq": 4,
+      "p": 40,
+      "o": 1,
+      "brier_e4": 3600
+     },
+     {
+      "member": "cm-e",
+      "market": "mk-s1",
+      "revision_seq": 10,
+      "p": 90,
+      "o": 1,
+      "brier_e4": 100
+     }
+    ]
+   }
+  },
+  {
+   "id": "S2-event-time-cutoff",
+   "note": "Revisions at or after event_time are ignored (t < event_time is required); a member whose only prediction is late is refunded and not scored.",
+   "market": {
+    "id": "mk-s2",
+    "settlement_kind": "WINNER",
+    "outcome": "NO",
+    "close_at": "2027-01-20T12:00:00Z",
+    "event_time": "2027-01-15T00:00:00Z",
+    "subject": null,
+    "revisions": [
+     {
+      "member": "cm-a",
+      "seq": 1,
+      "t": "2027-01-10T09:00:00Z",
+      "p": 30
+     },
+     {
+      "member": "cm-c",
+      "seq": 2,
+      "t": "2027-01-12T09:00:00Z",
+      "p": 50
+     },
+     {
+      "member": "cm-c",
+      "seq": 3,
+      "t": "2027-01-15T00:00:00Z",
+      "p": 1
+     },
+     {
+      "member": "cm-a",
+      "seq": 4,
+      "t": "2027-01-16T09:00:00Z",
+      "p": 5
+     },
+     {
+      "member": "cm-b",
+      "seq": 5,
+      "t": "2027-01-16T10:00:00Z",
+      "p": 10
+     }
+    ]
+   },
+   "expected": {
+    "scores": [
+     {
+      "member": "cm-a",
+      "market": "mk-s2",
+      "revision_seq": 1,
+      "p": 30,
+      "o": 0,
+      "brier_e4": 900
+     },
+     {
+      "member": "cm-c",
+      "market": "mk-s2",
+      "revision_seq": 2,
+      "p": 50,
+      "o": 0,
+      "brier_e4": 2500
+     }
+    ]
+   }
+  },
+  {
+   "id": "S3-one-sided-refund-is-scored",
+   "note": "Stakes are refunded because nobody took the other side, but the outcome is valid.",
+   "market": {
+    "id": "mk-s3",
+    "settlement_kind": "ONE_SIDED_REFUND",
+    "outcome": "YES",
+    "close_at": "2027-01-10T12:00:00Z",
+    "event_time": null,
+    "subject": null,
+    "revisions": [
+     {
+      "member": "cm-a",
+      "seq": 1,
+      "t": "2027-01-02T12:00:00Z",
+      "p": 75
+     }
+    ]
+   },
+   "expected": {
+    "scores": [
+     {
+      "member": "cm-a",
+      "market": "mk-s3",
+      "revision_seq": 1,
+      "p": 75,
+      "o": 1,
+      "brier_e4": 625
+     }
+    ]
+   }
+  },
+  {
+   "id": "S4-event-void-invalid",
+   "note": "Outcome INVALID: event void, nothing is scored.",
+   "market": {
+    "id": "mk-s4",
+    "settlement_kind": "EVENT_VOID",
+    "outcome": "INVALID",
+    "close_at": "2027-01-10T12:00:00Z",
+    "event_time": null,
+    "subject": null,
+    "revisions": [
+     {
+      "member": "cm-a",
+      "seq": 1,
+      "t": "2027-01-02T12:00:00Z",
+      "p": 90
+     },
+     {
+      "member": "cm-b",
+      "seq": 2,
+      "t": "2027-01-03T12:00:00Z",
+      "p": 20
+     }
+    ]
+   },
+   "expected": {
+    "scores": []
+   }
+  },
+  {
+   "id": "S5-event-void-cancelled",
+   "note": "Outcome CANCELLED (e.g. ADMIN_CANCELLED): event void, nothing is scored.",
+   "market": {
+    "id": "mk-s5",
+    "settlement_kind": "EVENT_VOID",
+    "outcome": "CANCELLED",
+    "close_at": "2027-01-10T12:00:00Z",
+    "event_time": null,
+    "subject": null,
+    "revisions": [
+     {
+      "member": "cm-a",
+      "seq": 1,
+      "t": "2027-01-02T12:00:00Z",
+      "p": 90
+     }
+    ]
+   },
+   "expected": {
+    "scores": []
+   }
+  },
+  {
+   "id": "S6-subject-not-scored",
+   "note": "Policy subject_may_predict is on; the subject's forecast on a market about them is not scored.",
+   "market": {
+    "id": "mk-s6",
+    "settlement_kind": "WINNER",
+    "outcome": "YES",
+    "close_at": "2027-01-10T12:00:00Z",
+    "event_time": null,
+    "subject": "cm-s",
+    "revisions": [
+     {
+      "member": "cm-s",
+      "seq": 1,
+      "t": "2027-01-02T12:00:00Z",
+      "p": 99
+     },
+     {
+      "member": "cm-a",
+      "seq": 2,
+      "t": "2027-01-03T12:00:00Z",
+      "p": 40
+     }
+    ]
+   },
+   "expected": {
+    "scores": [
+     {
+      "member": "cm-a",
+      "market": "mk-s6",
+      "revision_seq": 2,
+      "p": 40,
+      "o": 1,
+      "brier_e4": 3600
+     }
+    ]
+   }
+  }
+ ],
+ "board_cases": [
+  {
+   "id": "B1-d34-provisional-ordered-with-established",
+   "note": "Everyone with >= 10 scored forecasts is ordered by mean Brier; provisional (10-19) members are not placed below established ones; fewer than 10 are listed separately even with the best mean; a member with no scored forecast is listed with n = 0.",
+   "members": [
+    "cm-e",
+    "cm-f",
+    "cm-p",
+    "cm-u",
+    "cm-z"
+   ],
+   "forecasts": [
+    [
+     "cm-p",
+     "mk-01",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-02",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-03",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-04",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-05",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-06",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-07",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-08",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-09",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-10",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-11",
+     80,
+     1
+    ],
+    [
+     "cm-p",
+     "mk-12",
+     80,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-01",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-02",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-03",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-04",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-05",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-06",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-07",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-08",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-09",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-10",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-11",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-12",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-13",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-14",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-15",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-16",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-17",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-18",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-19",
+     70,
+     1
+    ],
+    [
+     "cm-e",
+     "mk-20",
+     70,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-01",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-02",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-03",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-04",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-05",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-06",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-07",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-08",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-09",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-10",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-11",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-12",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-13",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-14",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-15",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-16",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-17",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-18",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-19",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-20",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-21",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-22",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-23",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-24",
+     60,
+     1
+    ],
+    [
+     "cm-f",
+     "mk-25",
+     60,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-01",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-02",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-03",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-04",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-05",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-06",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-07",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-08",
+     99,
+     1
+    ],
+    [
+     "cm-u",
+     "mk-09",
+     99,
+     1
+    ]
+   ],
+   "expected": {
+    "listed": [
+     {
+      "member": "cm-p",
+      "rank": 1,
+      "status": "PROVISIONAL",
+      "n": 12,
+      "sum_brier_e4": 4800,
+      "mean": "1/25",
+      "mean_display": "0.040",
+      "tier": "SHARP",
+      "vs_group": "2151/40000",
+      "vs_group_display": "+0.054",
+      "vs_group_n": 12
+     },
+     {
+      "member": "cm-e",
+      "rank": 2,
+      "status": "ESTABLISHED",
+      "n": 20,
+      "sum_brier_e4": 18000,
+      "mean": "9/100",
+      "mean_display": "0.090",
+      "tier": "SHARP",
+      "vs_group": "-599/40000",
+      "vs_group_display": "−0.015",
+      "vs_group_n": 12
+     },
+     {
+      "member": "cm-f",
+      "rank": 3,
+      "status": "ESTABLISHED",
+      "n": 25,
+      "sum_brier_e4": 40000,
+      "mean": "4/25",
+      "mean_display": "0.160",
+      "tier": "SOLID",
+      "vs_group": "-4449/40000",
+      "vs_group_display": "−0.111",
+      "vs_group_n": 12
+     }
+    ],
+    "unlisted": [
+     {
+      "member": "cm-u",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 9,
+      "sum_brier_e4": 9,
+      "mean": "1/10000",
+      "mean_display": "0.000",
+      "tier": "SHARP",
+      "vs_group": "2897/30000",
+      "vs_group_display": "+0.097",
+      "vs_group_n": 9
+     },
+     {
+      "member": "cm-z",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 0,
+      "sum_brier_e4": 0,
+      "mean": null,
+      "mean_display": null,
+      "tier": null,
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "B2-ties-and-rounding",
+   "note": "Exact rational comparison; equal means -> more scored forecasts first; equal mean and n -> equal rank, display order by cmid; 0.1234 and 0.123 both display 0.123 but rank differently; 0.1235 displays 0.124 (half up).",
+   "members": [
+    "cm-d",
+    "cm-h",
+    "cm-j",
+    "cm-k",
+    "cm-x"
+   ],
+   "forecasts": [
+    [
+     "cm-k",
+     "t1-01",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-02",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-03",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-04",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-05",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-06",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-07",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-08",
+     65,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-09",
+     52,
+     1
+    ],
+    [
+     "cm-k",
+     "t1-10",
+     86,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-01",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-02",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-03",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-04",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-05",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-06",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-07",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-08",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-09",
+     52,
+     1
+    ],
+    [
+     "cm-j",
+     "t1-10",
+     86,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-01",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-02",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-03",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-04",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-05",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-06",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-07",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-08",
+     65,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-09",
+     52,
+     1
+    ],
+    [
+     "cm-j",
+     "t2-10",
+     86,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-01",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-02",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-03",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-04",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-05",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-06",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-07",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-08",
+     65,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-09",
+     52,
+     1
+    ],
+    [
+     "cm-h",
+     "t3-10",
+     86,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-01",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-02",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-03",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-04",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-05",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-06",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-07",
+     65,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-08",
+     42,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-09",
+     80,
+     1
+    ],
+    [
+     "cm-d",
+     "t4-10",
+     99,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-01",
+     65,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-02",
+     65,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-03",
+     65,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-04",
+     65,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-05",
+     65,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-06",
+     65,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-07",
+     52,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-08",
+     52,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-09",
+     86,
+     1
+    ],
+    [
+     "cm-x",
+     "t5-10",
+     86,
+     1
+    ]
+   ],
+   "expected": {
+    "listed": [
+     {
+      "member": "cm-j",
+      "rank": 1,
+      "status": "ESTABLISHED",
+      "n": 20,
+      "sum_brier_e4": 24600,
+      "mean": "123/1000",
+      "mean_display": "0.123",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     },
+     {
+      "member": "cm-h",
+      "rank": 2,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 12300,
+      "mean": "123/1000",
+      "mean_display": "0.123",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     },
+     {
+      "member": "cm-k",
+      "rank": 2,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 12300,
+      "mean": "123/1000",
+      "mean_display": "0.123",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     },
+     {
+      "member": "cm-d",
+      "rank": 4,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 12340,
+      "mean": "617/5000",
+      "mean_display": "0.123",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     },
+     {
+      "member": "cm-x",
+      "rank": 5,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 12350,
+      "mean": "247/2000",
+      "mean_display": "0.124",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     }
+    ],
+    "unlisted": []
+   }
+  },
+  {
+   "id": "B3-vs-group",
+   "note": "vs group uses only questions with at least two other scored forecasts; mean of (mean of others' brier_e4 - own brier_e4) / 10 000; display only, never used for ordering.",
+   "members": [
+    "cm-a",
+    "cm-b",
+    "cm-c",
+    "cm-d"
+   ],
+   "forecasts": [
+    [
+     "cm-a",
+     "mx",
+     80,
+     1
+    ],
+    [
+     "cm-b",
+     "mx",
+     60,
+     1
+    ],
+    [
+     "cm-c",
+     "mx",
+     50,
+     1
+    ],
+    [
+     "cm-a",
+     "my",
+     30,
+     0
+    ],
+    [
+     "cm-b",
+     "my",
+     20,
+     0
+    ],
+    [
+     "cm-a",
+     "mz",
+     90,
+     1
+    ],
+    [
+     "cm-b",
+     "mz",
+     70,
+     1
+    ],
+    [
+     "cm-c",
+     "mz",
+     60,
+     1
+    ],
+    [
+     "cm-d",
+     "mz",
+     99,
+     1
+    ]
+   ],
+   "expected": {
+    "listed": [],
+    "unlisted": [
+     {
+      "member": "cm-a",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 3,
+      "sum_brier_e4": 1400,
+      "mean": "7/150",
+      "mean_display": "0.047",
+      "tier": "SHARP",
+      "vs_group": "7151/60000",
+      "vs_group_display": "+0.119",
+      "vs_group_n": 2
+     },
+     {
+      "member": "cm-b",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 3,
+      "sum_brier_e4": 2900,
+      "mean": "29/300",
+      "mean_display": "0.097",
+      "tier": "SHARP",
+      "vs_group": "-483/20000",
+      "vs_group_display": "−0.024",
+      "vs_group_n": 2
+     },
+     {
+      "member": "cm-c",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 2,
+      "sum_brier_e4": 4100,
+      "mean": "41/200",
+      "mean_display": "0.205",
+      "tier": "COINFLIP",
+      "vs_group": "-8299/60000",
+      "vs_group_display": "−0.138",
+      "vs_group_n": 2
+     },
+     {
+      "member": "cm-d",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 1,
+      "sum_brier_e4": 1,
+      "mean": "1/10000",
+      "mean_display": "0.000",
+      "tier": "SHARP",
+      "vs_group": "2597/30000",
+      "vs_group_display": "+0.087",
+      "vs_group_n": 1
+     }
+    ]
+   }
+  }
+ ],
+ "names_hidden_case": {
+  "id": "B4-names-hidden-applied-at-season-finalisation",
+  "note": "Live board of the running season: OPEN markets only. Final board: OPEN and NAMES_HIDDEN. The member's own private view (not a board) may include their own hidden scores at once.",
+  "members": [
+   "cm-a",
+   "cm-b",
+   "cm-c"
+  ],
+  "forecasts_open": [
+   [
+    "cm-a",
+    "op-01",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-02",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-03",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-04",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-05",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-06",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-07",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-08",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-09",
+    70,
+    1
+   ],
+   [
+    "cm-a",
+    "op-10",
+    70,
+    1
+   ],
+   [
+    "cm-b",
+    "op-01",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-02",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-03",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-04",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-05",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-06",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-07",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-08",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-09",
+    60,
+    1
+   ],
+   [
+    "cm-b",
+    "op-10",
+    60,
+    1
+   ]
+  ],
+  "forecasts_names_hidden": [
+   [
+    "cm-a",
+    "hd-01",
+    10,
+    1
+   ],
+   [
+    "cm-c",
+    "hd-01",
+    90,
+    1
+   ]
+  ],
+  "expected": {
+   "live": {
+    "listed": [
+     {
+      "member": "cm-a",
+      "rank": 1,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 9000,
+      "mean": "9/100",
+      "mean_display": "0.090",
+      "tier": "SHARP",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     },
+     {
+      "member": "cm-b",
+      "rank": 2,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 16000,
+      "mean": "4/25",
+      "mean_display": "0.160",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     }
+    ],
+    "unlisted": [
+     {
+      "member": "cm-c",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 0,
+      "sum_brier_e4": 0,
+      "mean": null,
+      "mean_display": null,
+      "tier": null,
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     }
+    ]
+   },
+   "final": {
+    "listed": [
+     {
+      "member": "cm-a",
+      "rank": 1,
+      "status": "PROVISIONAL",
+      "n": 11,
+      "sum_brier_e4": 17100,
+      "mean": "171/1100",
+      "mean_display": "0.155",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     },
+     {
+      "member": "cm-b",
+      "rank": 2,
+      "status": "PROVISIONAL",
+      "n": 10,
+      "sum_brier_e4": 16000,
+      "mean": "4/25",
+      "mean_display": "0.160",
+      "tier": "SOLID",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     }
+    ],
+    "unlisted": [
+     {
+      "member": "cm-c",
+      "rank": null,
+      "status": "UNLISTED",
+      "n": 1,
+      "sum_brier_e4": 100,
+      "mean": "1/100",
+      "mean_display": "0.010",
+      "tier": "SHARP",
+      "vs_group": null,
+      "vs_group_display": null,
+      "vs_group_n": 0
+     }
+    ]
+   }
+  }
+ },
+ "season_cases": [
+  {
+   "settled_at": "2026-12-31T23:59:59.999999Z",
+   "settled_at_utc": "2026-12-31T23:59:59.999999Z",
+   "expected_season": "2026-Q4"
+  },
+  {
+   "settled_at": "2027-01-01T00:00:00Z",
+   "settled_at_utc": "2027-01-01T00:00:00.000000Z",
+   "expected_season": "2027-Q1"
+  },
+  {
+   "settled_at": "2027-03-31T23:59:59.999999Z",
+   "settled_at_utc": "2027-03-31T23:59:59.999999Z",
+   "expected_season": "2027-Q1"
+  },
+  {
+   "settled_at": "2027-04-01T00:00:00Z",
+   "settled_at_utc": "2027-04-01T00:00:00.000000Z",
+   "expected_season": "2027-Q2"
+  },
+  {
+   "settled_at": "2027-06-30T21:30:00-03:00",
+   "settled_at_utc": "2027-07-01T00:30:00.000000Z",
+   "expected_season": "2027-Q3"
+  },
+  {
+   "settled_at": "2027-09-30T23:59:59Z",
+   "settled_at_utc": "2027-09-30T23:59:59.000000Z",
+   "expected_season": "2027-Q3"
+  },
+  {
+   "settled_at": "2027-10-01T00:00:00Z",
+   "settled_at_utc": "2027-10-01T00:00:00.000000Z",
+   "expected_season": "2027-Q4"
+  }
+ ],
+ "results_cases": [
+  {
+   "id": "R1-net-results-season-2027-Q1",
+   "note": "Net = sum(paid) - sum(staked) over items settled in the season; allowance and corrections excluded (corrections reported separately); declined challenge not counted; item settled in Q2 not counted; names-hidden market only in the finalised season board.",
+   "season": "2027-Q1",
+   "members": [
+    "cm-a",
+    "cm-b",
+    "cm-c",
+    "cm-d",
+    "cm-e"
+   ],
+   "items": [
+    {
+     "id": "mk-r1",
+     "kind": "MARKET",
+     "visibility": "OPEN",
+     "settlement_kind": "WINNER",
+     "settled_at": "2027-01-20T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-a",
+       "staked": 100,
+       "paid": 160
+      },
+      {
+       "member": "cm-b",
+       "staked": 60,
+       "paid": 0
+      }
+     ]
+    },
+    {
+     "id": "mk-r2",
+     "kind": "MARKET",
+     "visibility": "OPEN",
+     "settlement_kind": "ONE_SIDED_REFUND",
+     "settled_at": "2027-02-01T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-a",
+       "staked": 50,
+       "paid": 50
+      },
+      {
+       "member": "cm-c",
+       "staked": 20,
+       "paid": 20
+      }
+     ]
+    },
+    {
+     "id": "mk-r3",
+     "kind": "MARKET",
+     "visibility": "NAMES_HIDDEN",
+     "settlement_kind": "WINNER",
+     "settled_at": "2027-02-10T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-b",
+       "staked": 30,
+       "paid": 0
+      },
+      {
+       "member": "cm-c",
+       "staked": 30,
+       "paid": 60
+      }
+     ]
+    },
+    {
+     "id": "ch-r1",
+     "kind": "CHALLENGE",
+     "status": "SETTLED",
+     "settlement_kind": "WINNER",
+     "settled_at": "2027-03-01T10:00:00Z",
+     "note": "proposer offered a = 50, opponent accepted F = 60 of c = 75: A = floor(50*60/75) = 40; the unmatched 10 was released at acceptance and is not part of the result; the opponent won A + F",
+     "lines": [
+      {
+       "member": "cm-a",
+       "staked": 40,
+       "paid": 0
+      },
+      {
+       "member": "cm-d",
+       "staked": 60,
+       "paid": 100
+      }
+     ]
+    },
+    {
+     "id": "ch-r2",
+     "kind": "CHALLENGE",
+     "status": "DECLINED",
+     "settlement_kind": null,
+     "settled_at": "2027-03-02T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-b",
+       "staked": 0,
+       "paid": 0
+      }
+     ]
+    },
+    {
+     "id": "mk-r4",
+     "kind": "MARKET",
+     "visibility": "OPEN",
+     "settlement_kind": "WINNER",
+     "settled_at": "2027-04-02T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-c",
+       "staked": 10,
+       "paid": 0
+      },
+      {
+       "member": "cm-e",
+       "staked": 10,
+       "paid": 20
+      }
+     ]
+    }
+   ],
+   "postings": [
+    {
+     "member": "cm-a",
+     "reason": "ALLOWANCE",
+     "amount": 1000,
+     "t": "2027-01-02T09:00:00Z"
+    },
+    {
+     "member": "cm-b",
+     "reason": "ALLOWANCE",
+     "amount": 1000,
+     "t": "2027-01-02T09:00:00Z"
+    },
+    {
+     "member": "cm-c",
+     "reason": "ALLOWANCE",
+     "amount": 1000,
+     "t": "2027-01-02T09:00:00Z"
+    },
+    {
+     "member": "cm-d",
+     "reason": "ALLOWANCE",
+     "amount": 1000,
+     "t": "2027-01-02T09:00:00Z"
+    },
+    {
+     "member": "cm-e",
+     "reason": "ALLOWANCE",
+     "amount": 1000,
+     "t": "2027-01-02T09:00:00Z"
+    },
+    {
+     "member": "cm-b",
+     "reason": "CORRECTION",
+     "amount": 25,
+     "t": "2027-02-15T09:00:00Z"
+    }
+   ],
+   "expected": {
+    "live": {
+     "listed": [
+      {
+       "rank": 1,
+       "member": "cm-d",
+       "net": 40,
+       "items": 1,
+       "staked": 60,
+       "corrections": 0
+      },
+      {
+       "rank": 2,
+       "member": "cm-a",
+       "net": 20,
+       "items": 3,
+       "staked": 190,
+       "corrections": 0
+      },
+      {
+       "rank": 3,
+       "member": "cm-c",
+       "net": 0,
+       "items": 1,
+       "staked": 20,
+       "corrections": 0
+      },
+      {
+       "rank": 4,
+       "member": "cm-b",
+       "net": -60,
+       "items": 1,
+       "staked": 60,
+       "corrections": 25
+      }
+     ],
+     "unlisted": [
+      {
+       "member": "cm-e",
+       "net": 0,
+       "items": 0,
+       "staked": 0,
+       "corrections": 0
+      }
+     ]
+    },
+    "final": {
+     "listed": [
+      {
+       "rank": 1,
+       "member": "cm-d",
+       "net": 40,
+       "items": 1,
+       "staked": 60,
+       "corrections": 0
+      },
+      {
+       "rank": 2,
+       "member": "cm-c",
+       "net": 30,
+       "items": 2,
+       "staked": 50,
+       "corrections": 0
+      },
+      {
+       "rank": 3,
+       "member": "cm-a",
+       "net": 20,
+       "items": 3,
+       "staked": 190,
+       "corrections": 0
+      },
+      {
+       "rank": 4,
+       "member": "cm-b",
+       "net": -90,
+       "items": 2,
+       "staked": 90,
+       "corrections": 25
+      }
+     ],
+     "unlisted": [
+      {
+       "member": "cm-e",
+       "net": 0,
+       "items": 0,
+       "staked": 0,
+       "corrections": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "R2-equal-net-equal-rank",
+   "note": "Equal net -> equal rank, display order by cmid; members without settled items are listed separately, not as 0 among participants.",
+   "season": "2027-Q2",
+   "members": [
+    "cm-a",
+    "cm-b",
+    "cm-c",
+    "cm-d"
+   ],
+   "items": [
+    {
+     "id": "mk-t1",
+     "kind": "MARKET",
+     "visibility": "OPEN",
+     "settlement_kind": "WINNER",
+     "settled_at": "2027-05-05T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-c",
+       "staked": 20,
+       "paid": 40
+      },
+      {
+       "member": "cm-a",
+       "staked": 20,
+       "paid": 0
+      }
+     ]
+    },
+    {
+     "id": "mk-t2",
+     "kind": "MARKET",
+     "visibility": "OPEN",
+     "settlement_kind": "WINNER",
+     "settled_at": "2027-05-06T10:00:00Z",
+     "lines": [
+      {
+       "member": "cm-b",
+       "staked": 20,
+       "paid": 40
+      },
+      {
+       "member": "cm-a",
+       "staked": 20,
+       "paid": 0
+      }
+     ]
+    }
+   ],
+   "postings": [],
+   "expected": {
+    "final": {
+     "listed": [
+      {
+       "rank": 1,
+       "member": "cm-b",
+       "net": 20,
+       "items": 1,
+       "staked": 20,
+       "corrections": 0
+      },
+      {
+       "rank": 1,
+       "member": "cm-c",
+       "net": 20,
+       "items": 1,
+       "staked": 20,
+       "corrections": 0
+      },
+      {
+       "rank": 3,
+       "member": "cm-a",
+       "net": -40,
+       "items": 2,
+       "staked": 40,
+       "corrections": 0
+      }
+     ],
+     "unlisted": [
+      {
+       "member": "cm-d",
+       "net": 0,
+       "items": 0,
+       "staked": 0,
+       "corrections": 0
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
