@@ -690,8 +690,10 @@ def shape_ok(kind: str, entries: list[dict]) -> bool:
         "REFUND": lambda: len(neg) == 1 and neg[0] in ("MARKET_ESCROW", "CHALLENGE_ESCROW") and set(pos) == {"MEMBER"},
         "WITHDRAWAL_REQUEST": lambda: neg == ["MEMBER"] and pos == ["PENDING_WITHDRAWAL"],
         "WITHDRAWAL_FINAL": lambda: neg == ["PENDING_WITHDRAWAL"] and pos in (
-            ["CHAIN_RESERVE", "NETWORK_FEES"], ["CHAIN_RESERVE", "MEMBER", "NETWORK_FEES"]),
-        "WITHDRAWAL_REJECT": lambda: neg == ["PENDING_WITHDRAWAL"] and pos == ["MEMBER"],
+            ["CHAIN_RESERVE", "NETWORK_FEES"], ["CHAIN_RESERVE", "MEMBER", "NETWORK_FEES"],
+            ["CHAIN_RESERVE", "NETWORK_FEES", "OPERATOR_FEES"]),
+        "WITHDRAWAL_REJECT": lambda: neg == ["PENDING_WITHDRAWAL"] and pos in (["MEMBER"], ["MEMBER", "OPERATOR_FEES"]),
+        "FEE_WAIVER": lambda: neg == ["OPERATOR_FEES"] and pos == ["PENDING_WITHDRAWAL"],
         "ANCHOR_FEE": lambda: neg == ["OPERATOR_FEES"] and pos == ["NETWORK_FEES"],
         "RESERVE_TRANSFER_FEE": lambda: neg == ["OPERATOR_FEES"] and pos == ["NETWORK_FEES"],
         "RESERVE_LOSS": lambda: len(neg) == 1 and neg[0] in op and pos in (
@@ -707,40 +709,68 @@ class Rejected(Exception):
 
 
 class Flow:
-    """One scenario. Ledger balances, on-chain balances of the reserve set R, and executed transactions that
-    the ledger has not yet ingested. Every step records the reserve identity after it."""
+    """One scenario. Ledger balances, on-chain balances of the reserve set R (hot, cold, anchor), and the chain
+    transactions the ledger has not yet absorbed. Every step records the reserve identity before and after it and the
+    reconciliation result a cut at that point would give (accounting-invariants §9.4):
 
-    RESERVE = ("hot", "anchor")
+    * uningested: executed and observed by the watcher (cursor >= the cut), posting not yet written: exact effect;
+    * unobserved: executed in a block above the watcher cursor; the nonce read at the cut proves how many of the
+      sender's transactions executed, so an own attempt contributes one of its possible effects (bounds) and an
+      advance with no own attempt at that nonce is unexplained (foreign);
+    * missed: executed and below the cursor but not recorded (a watcher defect): invisible to the ledger side;
+    * foreign: observed outbound transactions that match no obligation (until recorded as RESERVE_LOSS).
+    """
+
+    RESERVE = ("hot", "cold", "anchor")
 
     def __init__(self, cid: str, title: str, tags: list[str]):
         self.case = {"id": cid, "title": title, "tags": tags, "steps": []}
         self.bal: dict[str, int] = {}
         self.chain = {a: 0 for a in self.RESERVE}
         self.keys: set[str] = set()
-        self.uningested: list[str] = []   # executed own/known txs whose posting is not yet written
-        self.foreign: list[str] = []      # executed reserve txs that map to no obligation (until recorded)
+        self.uningested: dict[str, int] = {}   # tx -> exact effect on the on-chain total of R
+        self.foreign: dict[str, int] = {}
+        self.unobserved: dict[str, dict] = {}  # tx -> {"own": bool, "effects": [possible effects], "eff": actual}
+        self.missed: dict[str, int] = {}
         self.height = 100
         self.pending_postings: list[dict] = []
         self.pending_chain: list[dict] = []
         self.empty_identity = self.identity()
 
     # chain events ------------------------------------------------------------------------------
-    def chain_in(self, tx: str, to: str, amount: int, sender: str = "wallet") -> None:
+    def chain_in(self, tx: str, to: str, amount: int, sender: str = "wallet", recorded: bool = True) -> None:
         self.height += 1
         self.chain[to] += amount
-        self.uningested.append(tx)
+        (self.uningested if recorded else self.missed)[tx] = amount
         self.pending_chain.append({"tx": tx, "height": self.height, "op": "TRANSFER", "from": sender, "to": to,
-                                   "amount": amount, "fee_paid_by_sender_outside_R": True})
+                                   "amount": amount, "fee_paid_by_sender_outside_R": True}
+                                  | ({} if recorded else {"watcher": "MISSED"}))
 
-    def chain_out(self, tx: str, frm: str, to: str | None, amount: int, fee: int, foreign: bool = False) -> None:
+    def chain_out(self, tx: str, frm: str, to: str | None, amount: int, fee: int, foreign: bool = False,
+                  observed: bool = True, alt_fees: tuple[int, ...] = ()) -> None:
         self.height += 1
         assert self.chain[frm] >= amount + fee, "the reserve address cannot pay"
         self.chain[frm] -= amount + fee
-        if to in self.RESERVE:
+        internal = to in self.RESERVE
+        if internal:
             self.chain[to] += amount
-        (self.foreign if foreign else self.uningested).append(tx)
+        eff = -fee if internal else -(amount + fee)
+        if not observed:
+            effects = sorted({eff} | {(-f if internal else -(amount + f)) for f in alt_fees})
+            self.unobserved[tx] = {"own": not foreign, "effects": effects, "eff": eff}
+        else:
+            (self.foreign if foreign else self.uningested)[tx] = eff
         self.pending_chain.append({"tx": tx, "height": self.height, "op": "BURN" if to is None else "TRANSFER",
-                                   "from": frm, "to": to if to is not None else None, "amount": amount, "fee": fee})
+                                   "from": frm, "to": to if to is not None else None, "amount": amount, "fee": fee}
+                                  | ({} if observed else {"watcher": "NOT_YET_OBSERVED"}))
+
+    def observe(self, tx: str) -> None:
+        """The watcher reaches the block of an unobserved transaction (or re-scans a missed one)."""
+        if tx in self.missed:
+            self.uningested[tx] = self.missed.pop(tx)
+            return
+        u = self.unobserved.pop(tx)
+        (self.uningested if u["own"] else self.foreign)[tx] = u["eff"]
 
     # ledger ------------------------------------------------------------------------------------
     def post(self, kind: str, key: str, entries: list[tuple[str, int]], ingests: str | None = None) -> None:
@@ -757,13 +787,18 @@ class Flow:
         for a, v in new.items():
             if (v < 0 and a != "chain_reserve") or (v > 0 and a == "chain_reserve"):
                 raise Rejected("NEGATIVE_BALANCE")
+        if ingests is not None:
+            # the posting's boundary entries must equal the transaction's effect on R (mirror = -(CR + NF))
+            mirror_delta = -sum(e["amount"] for e in ents if e["account"] in ("chain_reserve", "network_fees"))
+            eff = self.uningested.get(ingests, self.foreign.get(ingests))
+            assert eff is not None and mirror_delta == eff, (self.case["id"], key, mirror_delta, eff)
         self.bal = new
         self.keys.add(key)
         if ingests is not None:
             if ingests in self.uningested:
-                self.uningested.remove(ingests)
+                del self.uningested[ingests]
             else:
-                self.foreign.remove(ingests)
+                del self.foreign[ingests]
         self.pending_postings.append({"kind": kind, "key": key, "entries": ents})
 
     def try_post(self, kind: str, key: str, entries: list[tuple[str, int]]) -> str:
@@ -776,6 +811,10 @@ class Flow:
         raise AssertionError(f"{self.case['id']}: {kind} {key} should have been rejected")
 
     # snapshots ---------------------------------------------------------------------------------
+    def member_liabilities(self) -> int:
+        return sum(v for a, v in self.bal.items()
+                   if acct_class(a) in ("MEMBER", "MARKET_ESCROW", "CHALLENGE_ESCROW", "PENDING_WITHDRAWAL"))
+
     def identity(self) -> dict:
         b = self.bal
         cls: dict[str, int] = {"members": 0, "escrow": 0, "pending_withdrawal": 0, "suspense_deposit": 0,
@@ -797,18 +836,28 @@ class Flow:
         mirror = -(b.get("chain_reserve", 0) + b.get("network_fees", 0))
         assert sum(b.values()) == 0
         assert mirror == sum(cls.values())                 # double entry: liabilities + operator funds = mirror
+        assert b.get("chain_reserve", 0) <= 0 and b.get("network_fees", 0) >= 0
         on_chain = sum(self.chain.values())
-        if self.foreign:
-            status = "FAILED"
-        elif self.uningested:
+        # accounting §9.4: what the ledger plus the in-flight transactions can explain at this cut
+        adjusted = mirror + sum(self.uningested.values())
+        own = [u for u in self.unobserved.values() if u["own"]]
+        low = adjusted + sum(min(u["effects"]) for u in own)
+        high = None if self.unobserved else adjusted + sum(max(u["effects"]) for u in own)
+        unexplained = bool(self.foreign) or any(not u["own"] for u in self.unobserved.values())
+        if unexplained or on_chain < low:
+            status = "SHORTFALL"
+        elif high is not None and on_chain > high:
+            status = "SURPLUS"
+        elif self.uningested or self.unobserved:
             status = "INCONCLUSIVE"
         else:
-            status = "OK" if on_chain == mirror else "FAILED"
-        if status == "OK":
-            assert on_chain == mirror
+            status = "PASS"
+        if status == "PASS":
+            assert on_chain == mirror == low == high and not self.missed
         return {"on_chain": dict(self.chain), "on_chain_total": on_chain, "mirror": mirror,
-                "liabilities_and_operator_funds": cls, "unprocessed_txs": len(self.uningested) + len(self.foreign),
-                "reconciliation": status}
+                "liabilities_and_operator_funds": cls,
+                "unprocessed_txs": len(self.uningested) + len(self.foreign) + len(self.unobserved) + len(self.missed),
+                "explained_low": low, "explained_high": high, "reconciliation": status}
 
     def step(self, title: str, state: dict | None = None, rejected: list[dict] | None = None) -> None:
         before = self.case["steps"][-1]["reserve_after"] if self.case["steps"] else self.empty_identity
@@ -827,7 +876,7 @@ class Flow:
     def done(self) -> dict:
         assert not self.pending_postings and not self.pending_chain
         last = self.case["steps"][-1]["reserve_after"]["reconciliation"]
-        assert last == "OK", (self.case["id"], last)
+        assert last == "PASS", (self.case["id"], last)
         return self.case
 
 
@@ -847,24 +896,35 @@ def deposit(f: Flow, tx: str, member: str, amount: int) -> None:
 
 
 def withdraw(f: Flow, wid: str, member: str, gross: int, fee_reserved: int, fee_signed: int,
-             title: str, nonce: int) -> None:
-    net = gross - fee_reserved
-    assert net >= 1
+             title: str, nonce: int, fee_waived: bool = False) -> None:
+    """WD-1…WD-3; with fee_waived the final withdrawal of a CLOSING account (WD-6): net = gross, the operator
+    reserves fee_reserved from operator_fees at the request and gets the unused part back at FINAL."""
+    net = gross if fee_waived else gross - fee_reserved
+    assert net >= 1 and fee_signed <= fee_reserved
     f.post("WITHDRAWAL_REQUEST", f"withdrawal:{wid}:request",
            [(f"member:{member}", -gross), (f"pending_withdrawal:{wid}", gross)])
-    f.step(f"{title}: request (gross {gross}, fee reserved {fee_reserved}, net {net})",
-           {"withdrawal": "REQUESTED"})
-    f.step("approved; obligation created; gateway binds (hot, nonce), signs, persists bytes, broadcasts — no ledger change",
-           {"withdrawal": "SENT", "obligation": f"obligation:WITHDRAWAL:{wid}", "intent": "BROADCAST",
-            "intent_nonce": nonce, "fee_signed": fee_signed})
+    if fee_waived:
+        f.post("FEE_WAIVER", f"withdrawal:{wid}:fee-waiver",
+               [("operator_fees", -fee_reserved), (f"pending_withdrawal:{wid}", fee_reserved)])
+    f.step(f"{title}: request (gross {gross}, fee reserved {fee_reserved}"
+           + (" by the operator, FEE_WAIVER" if fee_waived else "") + f", net {net})",
+           {"withdrawal": "REQUESTED", "fee_waived": fee_waived})
+    f.step("approved; obligation created; the gateway allocates (hot, nonce), signs, verifies the decoded bytes, persists, "
+           "journals (fsync), broadcasts — no ledger change",
+           {"withdrawal": "SENT", "obligation": f"obligation:WITHDRAWAL:{wid}", "obligation_cancel_state": "NONE",
+            "obligation_exec_state": "SIGNED", "intent": "BROADCAST", "intent_nonce": nonce, "fee_signed": fee_signed})
     f.chain_out(f"tx-{wid}", "hot", "user-wallet", net, fee_signed)
-    f.step("executed in a final block; not yet ingested: the cut is incomplete, reconciliation waits",
-           {"intent": "BROADCAST"})
+    f.step("executed in a final block; not yet ingested: the cut is incomplete, reconciliation INCONCLUSIVE",
+           {"intent": "FINAL", "obligation_exec_state": "EXECUTED"})
+    back = fee_reserved - fee_signed
     f.post("WITHDRAWAL_FINAL", f"withdrawal:{wid}:final",
-           [(f"pending_withdrawal:{wid}", -gross), ("chain_reserve", net), ("network_fees", fee_signed),
-            (f"member:{member}", gross - net - fee_signed)], ingests=f"tx-{wid}")
-    f.step("intent FINAL; WD-3 posting: pending -> chain_reserve (net) + network_fees (fee signed)"
-           + (" + member (unused account-creation surcharge)" if gross - net - fee_signed else ""),
+           [(f"pending_withdrawal:{wid}", -(gross + (fee_reserved if fee_waived else 0))), ("chain_reserve", net),
+            ("network_fees", fee_signed)]
+           + ([("operator_fees", back)] if fee_waived else [(f"member:{member}", gross - net - fee_signed)]),
+           ingests=f"tx-{wid}")
+    f.step("WD-3 posting: pending -> chain_reserve (net) + network_fees (fee signed, burned/paid on chain)"
+           + (" + operator_fees (unused reserve)" if fee_waived and back else "")
+           + (" + member (unused account-creation surcharge)" if not fee_waived and gross - net - fee_signed else ""),
            {"withdrawal": "FINAL", "intent": "FINAL"})
 
 
@@ -1071,20 +1131,218 @@ def ledger_flows() -> list[dict]:
            "freeze lifted manually", {"withdrawals_frozen": False})
     out.append(f.done())
 
-    f = Flow("LED-17", "Account deletion: forfeited balance and later credits move to operator_equity:unclaimed",
-             ["deletion", "unclaimed"])
-    deposit(f, "tx-d1", "dave", 2 * YAP)
+    f = Flow("LED-17", "Account deletion by closing: open position settles, fee-free final withdrawal, opt-in FORFEIT of a "
+             "late remainder held in operator_equity:unclaimed, deposits after execution go to suspense",
+             ["deletion", "closing", "fee_waiver", "unclaimed"])
+    fund_operator(f, fees=3 * YAP)
+    deposit(f, "tx-d1", "dave", 3 * YAP)
     deposit(f, "tx-e1", "erin", 1 * YAP)
     f.post("STAKE", "stake:pd1", [("member:dave", -1 * YAP), ("market:mk", 1 * YAP)])
     f.post("STAKE", "stake:pe1", [("member:erin", -1 * YAP), ("market:mk", 1 * YAP)])
-    f.step("Dave and Erin stake 1 YAP each on opposite sides")
-    f.post("UNCLAIMED_SWEEP", "unclaimed:dave:deletion", [("member:dave", -1 * YAP), ("operator_equity:unclaimed", 1 * YAP)])
-    f.step("Dave deletes his account with explicit forfeiture of the available 1 YAP (SEC-W14)",
-           {"user:dave": "DELETION_PENDING"})
+    f.step("fee float 3 YAP; Dave and Erin stake 1 YAP each on opposite sides of market mk")
+    f.step("Dave requests deletion: CLOSING (no new participation; his position stays); remainder_handling WITHDRAW",
+           {"deletion_request": "CLOSING", "remainder_handling": "WITHDRAW"})
+    preds = [{"seq": 1, "member": "dave", "side": "YES", "stake": 1 * YAP},
+             {"seq": 2, "member": "erin", "side": "NO", "stake": 1 * YAP}]
+    reason, pay = checked_pool(preds, "YES", "LED-17")
+    assert reason == "WINNER" and pay == {"dave": 2 * YAP}
     f.post("SETTLEMENT", "settle:mk", [("market:mk", -2 * YAP), ("member:dave", 2 * YAP)])
-    f.post("UNCLAIMED_SWEEP", "unclaimed:dave:settle:mk", [("member:dave", -2 * YAP), ("operator_equity:unclaimed", 2 * YAP)])
-    f.step("the open position settles in Dave's favour after deletion: credited, then swept to unclaimed",
-           {"user:dave": "DELETED"})
+    f.step("mk settles normally while Dave is closing: Dave wins 2 YAP (no sweep, credited to his account)",
+           {"settlement": "WINNER"})
+    withdraw(f, "w17", "dave", 4 * YAP, MIN_FEE + CREATION_FEE, MIN_FEE + CREATION_FEE,
+             "final withdrawal of the whole 4 YAP to a never-funded address (fee and surcharge waived once)", 0,
+             fee_waived=True)
+    f.chain_in("tx-d2", "hot", 300_000)
+    f.post("DEPOSIT_CREDIT", "deposit:tx-d2", [("chain_reserve", -300_000), ("member:dave", 300_000)], ingests="tx-d2")
+    f.step("a late deposit with Dave's code arrives while CLOSING: credited (withdrawable)", {"deposit": "CREDITED"})
+    f.post("UNCLAIMED_SWEEP", "unclaimed:dave:forfeit", [("member:dave", -300_000), ("operator_equity:unclaimed", 300_000)])
+    f.step("Dave chooses FORFEIT (acknowledged, step-up) for the 0.3 YAP remainder; the grace period starts: "
+           "UNCLAIMED_SWEEP, held and not spent while L17 is open; still a member liability in reserve reports",
+           {"deletion_request": "PENDING", "remainder_handling": "FORFEIT"})
+    f.chain_in("tx-d3", "hot", 200_000)
+    f.post("DEPOSIT_SUSPENSE", "deposit:tx-d3", [("chain_reserve", -200_000), ("suspense_deposit", 200_000)], ingests="tx-d3")
+    f.step("after execution a deposit with the old code arrives: suspense (returnable to the sender), never a credit",
+           {"user:dave": "DELETED", "deposit": "SUSPENSE"})
+    out.append(f.done())
+
+    # ---- posting examples not covered above (accounting-invariants §9.8) and cancellation, transfers, reconciliation
+    f = Flow("LED-18", "Challenge: lock a, accept F with partial release a − A, settle to the winner (reference-checked)",
+             ["challenge", "release", "settlement"])
+    ref = challenge_case("LED-18", "ledger replay", [], "YES", 1 * YAP, 600_000,
+                         [{"op": "ACCEPT", "amount": 250_000}, {"op": "RESOLVE", "outcome": "YES"}])
+    for po in ref["expected"]["postings"]:
+        ents = [(e["account"], e["amount"]) for e in po["entries"]]
+        if po["kind"] == "DEPOSIT_CREDIT":
+            tx = po["key"].split(":", 1)[1]
+            f.chain_in(tx, "hot", ents[1][1])
+            f.post(po["kind"], po["key"], ents, ingests=tx)
+            continue
+        f.post(po["kind"], po["key"], ents)
+        if po["kind"] == "CHALLENGE_LOCK":
+            f.step("proposer p (side YES) and opponent o deposit; p locks a = 1 000 000", {"challenge": "OPEN"})
+        elif po["kind"] == "CHALLENGE_RELEASE":
+            f.step("o accepts F = 250 000: A = floor(a·F/c) = 416 666; a − A = 583 334 released to p",
+                   {"challenge": "ACCEPTED", "a_matched": ref["expected"]["a_matched"]})
+    f.step("outcome YES: SETTLEMENT escrow −(A + F) = −666 666 → p; escrow 0", {"challenge": "SETTLED"})
+    assert ref["expected"]["a_matched"] == 416_666
+    out.append(f.done())
+
+    f = Flow("LED-19", "Refunds: event-void pool settlement (REFUND) and a declined challenge (CHALLENGE_RELEASE)",
+             ["refund", "event_void", "challenge"])
+    deposit(f, "tx-m1", "m1", 1 * YAP)
+    deposit(f, "tx-m2", "m2", 1 * YAP)
+    preds = [{"seq": 1, "member": "m1", "side": "YES", "stake": 30_000},
+             {"seq": 2, "member": "m2", "side": "NO", "stake": 20_000}]
+    for p in preds:
+        f.post("STAKE", f"stake:p{p['seq']}", [(f"member:{p['member']}", -p["stake"]), ("market:mk", p["stake"])])
+    f.step("stakes 30 000 YES (m1), 20 000 NO (m2)")
+    reason, pay = checked_pool(preds, "INVALID", "LED-19")
+    assert reason == "INVALID" and pay == {"m1": 30_000, "m2": 20_000}
+    f.post("REFUND", "settle:mk", [("market:mk", -50_000)] + [(f"member:{m}", v) for m, v in pay.items()])
+    f.step("dispute verdict INVALID: EVENT_VOID, every stake refunded (REFUND posting); escrow 0",
+           {"settlement": "EVENT_VOID"})
+    f.post("CHALLENGE_LOCK", "challenge:ch:lock", [("member:m1", -400_000), ("challenge:ch", 400_000)])
+    f.post("CHALLENGE_RELEASE", "challenge:ch:release", [("challenge:ch", -400_000), ("member:m1", 400_000)])
+    f.step("m1 proposes a challenge (a = 400 000), m2 declines: CHALLENGE_RELEASE of a; no settlement row",
+           {"challenge": "DECLINED"})
+    out.append(f.done())
+
+    f = Flow("LED-20", "Approved withdrawal cancelled before anything was signed: released at once (NEVER_SIGNED)",
+             ["withdrawal", "cancel", "never_signed"])
+    deposit(f, "tx-a1", "alice", 25 * YAP)
+    f.post("WITHDRAWAL_REQUEST", "withdrawal:w20:request", [("member:alice", -10 * YAP), ("pending_withdrawal:w20", 10 * YAP)])
+    f.step("request 10 YAP; approved; obligation created (cancel_state NONE, exec NEVER_SIGNED)",
+           {"withdrawal": "APPROVED", "obligation_cancel_state": "NONE", "obligation_exec_state": "NEVER_SIGNED"})
+    f.post("WITHDRAWAL_REJECT", "withdrawal:w20:reject", [("pending_withdrawal:w20", -10 * YAP), ("member:alice", 10 * YAP)])
+    f.step("member cancels; under the obligation lock no attempt exists: obligation CANCELLED, withdrawal REJECTED, "
+           "WITHDRAWAL_REJECT; the gateway later finds CANCELLED and allocates no nonce",
+           {"withdrawal": "REJECTED", "obligation_cancel_state": "CANCELLED", "obligation_exec_state": "NEVER_SIGNED"})
+    out.append(f.done())
+
+    f = Flow("LED-21", "Staff rejects an UNKNOWN withdrawal: nothing is released until the non-execution proof; "
+             "the unused nonce is re-bound", ["withdrawal", "cancel", "unknown", "not_executed", "nonce"])
+    deposit(f, "tx-a1", "alice", 25 * YAP)
+    f.post("WITHDRAWAL_REQUEST", "withdrawal:w21:request", [("member:alice", -10 * YAP), ("pending_withdrawal:w21", 10 * YAP)])
+    f.step("request 10 YAP; approved; attempt 1 (nonce 0) signed, verified, journaled, broadcast; response lost: UNKNOWN",
+           {"withdrawal": "SENT", "intent": "UNKNOWN", "obligation_exec_state": "SIGNED", "intent_nonce": 0})
+    f.step("staff rejects: the obligation can only become CANCEL_REQUESTED (stop broadcasting); withdrawal "
+           "CANCEL_PENDING_PROOF; pending stays 10 YAP",
+           {"withdrawal": "CANCEL_PENDING_PROOF", "obligation_cancel_state": "CANCEL_REQUESTED"},
+           rejected=[{"kind": "WITHDRAWAL_REJECT", "key": "withdrawal:w21:reject", "error": "AMBIGUOUS_OBLIGATION"}])
+    f.step("expires_at_ms passed by the wall clock, RPC returns nothing, CLI exit 8 (unknown), CheckTx ERR_EXPIRED: "
+           "none of these is a proof; still locked",
+           {"withdrawal": "CANCEL_PENDING_PROOF"},
+           rejected=[{"kind": "WITHDRAWAL_REJECT", "key": "withdrawal:w21:reject", "error": "AMBIGUOUS_OBLIGATION"}])
+    f.post("WITHDRAWAL_REJECT", "withdrawal:w21:reject", [("pending_withdrawal:w21", -10 * YAP), ("member:alice", 10 * YAP)])
+    f.step("final block with T > expires_at_ms and nonce(hot) = 0 <= 0: proof; obligation CANCELLED, withdrawal "
+           "REJECTED, WITHDRAWAL_REJECT; intent CANCELLED, nonce 0 re-bound to the next obligation of hot",
+           {"withdrawal": "REJECTED", "obligation_cancel_state": "CANCELLED", "obligation_exec_state": "PROVEN_NOT_EXECUTED",
+            "intent": "CANCELLED", "next_obligation_nonce": 0})
+    out.append(f.done())
+
+    f = Flow("LED-22", "Cancel requested, but the signed attempt executes: the withdrawal completes (member told)",
+             ["withdrawal", "cancel", "executed_despite_cancel"])
+    deposit(f, "tx-a1", "alice", 25 * YAP)
+    f.post("WITHDRAWAL_REQUEST", "withdrawal:w22:request", [("member:alice", -10 * YAP), ("pending_withdrawal:w22", 10 * YAP)])
+    f.step("request 10 YAP; attempt signed and broadcast", {"withdrawal": "SENT", "intent": "BROADCAST"})
+    f.step("member cancels: CANCEL_REQUESTED / CANCEL_PENDING_PROOF", {"withdrawal": "CANCEL_PENDING_PROOF",
+                                                                      "obligation_cancel_state": "CANCEL_REQUESTED"})
+    f.chain_out("tx-w22", "hot", "user-wallet", 10 * YAP - MIN_FEE, MIN_FEE)
+    f.post("WITHDRAWAL_FINAL", "withdrawal:w22:final", [("pending_withdrawal:w22", -10 * YAP),
+                                                       ("chain_reserve", 10 * YAP - MIN_FEE), ("network_fees", MIN_FEE)],
+           ingests="tx-w22")
+    f.step("the attempt executes: intent FINAL, withdrawal FINAL despite the cancel request (cancel_requested_at kept); "
+           "the member is notified", {"withdrawal": "FINAL", "obligation_exec_state": "EXECUTED"})
+    out.append(f.done())
+
+    f = Flow("LED-23", "Reserve transfers hot → cold, cold → hot and a cancelled sweep: only fees change the identity; "
+             "member liabilities never move", ["reserve_transfer", "internal", "cancel"])
+    fund_operator(f, fees=3 * YAP)
+    deposit(f, "tx-a1", "alice", 500 * YAP)
+    f.step("fee float 3 YAP; Alice 500 YAP in hot")
+    ml = f.member_liabilities()
+    f.chain_out("tx-sweep", "hot", "cold", 400 * YAP, MIN_FEE + CREATION_FEE)
+    f.post("RESERVE_TRANSFER_FEE", "obligation:RESERVE_TRANSFER:sweep-1",
+           [("operator_fees", -(MIN_FEE + CREATION_FEE)), ("network_fees", MIN_FEE + CREATION_FEE)], ingests="tx-sweep")
+    assert f.member_liabilities() == ml
+    f.step("SWEEP_TO_COLD 400 YAP (creates the cold account: surcharge from operator_fees); the 400 YAP stay in R",
+           {"intent": "FINAL", "member_liabilities": ml})
+    f.chain_out("tx-topup", "cold", "hot", 100 * YAP, MIN_FEE)
+    f.post("RESERVE_TRANSFER_FEE", "obligation:RESERVE_TRANSFER:topup-1",
+           [("operator_fees", -MIN_FEE), ("network_fees", MIN_FEE)], ingests="tx-topup")
+    assert f.member_liabilities() == ml
+    f.step("TOP_UP_HOT 100 YAP signed offline with the cold key, imported, executed", {"intent": "FINAL",
+                                                                                    "member_liabilities": ml})
+    f.step("a second sweep is signed; staff cancels it: CANCEL_REQUESTED; after the proof CANCELLED — no posting at all",
+           {"obligation_cancel_state": "CANCELLED", "obligation_exec_state": "PROVEN_NOT_EXECUTED",
+            "member_liabilities": ml})
+    out.append(f.done())
+
+    f = Flow("LED-24", "Suspense deposit: a return is cancelled (pending proof), then the deposit is attributed",
+             ["deposit", "suspense", "return", "cancel"])
+    f.chain_in("tx-s4", "hot", 5 * YAP, sender="unknown-wallet")
+    f.post("DEPOSIT_SUSPENSE", "deposit:tx-s4", [("chain_reserve", -5 * YAP), ("suspense_deposit", 5 * YAP)], ingests="tx-s4")
+    f.step("deposit without a code: suspense", {"deposit": "SUSPENSE"})
+    f.step("staff creates a return (4 999 000 + fee 1 000); attempt signed and broadcast; then the member proves "
+           "control of the sender address: return CANCEL_REQUESTED, attribution blocked",
+           {"obligation_cancel_state": "CANCEL_REQUESTED", "obligation_exec_state": "SIGNED"},
+           rejected=[{"kind": "DEPOSIT_CREDIT", "key": "deposit:tx-s4:attribute", "error": "AMBIGUOUS_OBLIGATION"}])
+    f.post("DEPOSIT_CREDIT", "deposit:tx-s4:attribute", [("suspense_deposit", -5 * YAP), ("member:bob", 5 * YAP)])
+    f.step("proof of non-execution: return CANCELLED; attribution to Bob", {"deposit": "CREDITED",
+                                                                           "obligation_cancel_state": "CANCELLED"})
+    out.append(f.done())
+
+    f = Flow("LED-25", "Reconciliation outcomes: INCONCLUSIVE with bounds, SURPLUS, SHORTFALL from an unexplained nonce",
+             ["reconciliation", "inconclusive", "surplus", "shortfall"])
+    fund_operator(f, equity=5 * YAP)
+    deposit(f, "tx-a1", "alice", 25 * YAP)
+    f.step("equity 5 YAP; Alice 25 YAP")
+    f.post("WITHDRAWAL_REQUEST", "withdrawal:w25:request", [("member:alice", -10 * YAP), ("pending_withdrawal:w25", 10 * YAP)])
+    f.step("withdrawal 10 YAP to a never-funded address; attempt 1 fee 1 001 000 expired unexecuted (proven), "
+           "attempt 2 signed with fee 1 000 after the address appeared", {"withdrawal": "SENT", "intent": "BROADCAST"})
+    f.chain_out("tx-w25", "hot", "user-wallet", 10 * YAP - MIN_FEE - CREATION_FEE, MIN_FEE, observed=False)
+    f.step("the cut H is above the watcher cursor: nonce(hot) advanced by 1 at our intent's nonce; explained range "
+           "[mirror − net − fee, unbounded) -> INCONCLUSIVE (never PASS)", {"cut": "H > cursor"})
+    f.observe("tx-w25")
+    f.step("the watcher records the block: exact effect known, posting not yet written -> INCONCLUSIVE")
+    f.post("WITHDRAWAL_FINAL", "withdrawal:w25:final",
+           [("pending_withdrawal:w25", -10 * YAP), ("chain_reserve", 10 * YAP - MIN_FEE - CREATION_FEE),
+            ("network_fees", MIN_FEE), ("member:alice", CREATION_FEE)], ingests="tx-w25")
+    f.step("WITHDRAWAL_FINAL posted -> PASS", {"withdrawal": "FINAL"})
+    f.chain_in("tx-missed", "hot", 2 * YAP, sender="unknown-wallet", recorded=False)
+    f.step("an inbound transfer below the cursor the watcher failed to record: on chain above every explanation -> "
+           "SURPLUS (alert; counts as no PASS for the escalation)", {"alert": "ReserveSurplus"})
+    f.observe("tx-missed")
+    f.post("DEPOSIT_SUSPENSE", "deposit:tx-missed", [("chain_reserve", -2 * YAP), ("suspense_deposit", 2 * YAP)],
+           ingests="tx-missed")
+    f.step("re-scan records it; no code: suspense -> PASS", {"deposit": "SUSPENSE"})
+    f.chain_out("tx-drain", "hot", "thief", 3 * YAP, MIN_FEE, foreign=True, observed=False)
+    f.step("above the cursor, nonce(hot) advanced at a nonce with no own intent: unexplained outbound -> SHORTFALL "
+           "before the watcher even records it; gateway HALTED; withdrawals, settlement and exposure frozen",
+           {"withdrawals_frozen": True, "settlement_frozen": True, "exposure_frozen": True, "intent_queue": "HALTED"})
+    f.observe("tx-drain")
+    f.post("RESERVE_LOSS", "loss:tx-drain", [("operator_equity", -(3 * YAP + MIN_FEE)), ("chain_reserve", 3 * YAP),
+                                             ("network_fees", MIN_FEE)], ingests="tx-drain")
+    f.step("owner decision: RESERVE_LOSS from operator equity; members untouched -> PASS; freezes lifted manually",
+           {"withdrawals_frozen": False, "settlement_frozen": False, "exposure_frozen": False})
+    out.append(f.done())
+
+    f = Flow("LED-26", "Grant budget 10 000 YAP, daily cap 20 grants (2 000 YAP/day), per-inviter cap 20",
+             ["grant", "caps", "abuse"])
+    fund_operator(f, grants=10_000 * YAP, fees=1 * YAP)
+    f.step("faucet funds the grant budget with 10 000 YAP (the maximum total grant liability) and the fee float")
+    for i in range(1, 21):
+        inviter = "i1" if i <= 10 else "i2"
+        f.post("GRANT", f"grant:u{i:02d}", [("operator_equity:grant_budget", -100 * YAP), (f"member:u{i:02d}", 100 * YAP)])
+    f.step("day 1: 20 invitees of i1 (10) and i2 (10) complete sign-up: 20 GRANTs of 100 YAP (2 000 YAP)",
+           {"grants_today": 20, "inviter:i1": 10, "inviter:i2": 10},
+           rejected=[{"kind": "GRANT", "key": "grant:u21", "error": "DAILY_CAP"}])
+    for i in range(21, 31):
+        f.post("GRANT", f"grant:u{i:02d}", [("operator_equity:grant_budget", -100 * YAP), (f"member:u{i:02d}", 100 * YAP)])
+    f.step("day 2: u21 (refused yesterday, DAILY_CAP clears) and 9 more invitees of i1: credited; i1 has 20",
+           {"grants_today": 10, "inviter:i1": 20, "grant:u21": "CREDITED"},
+           rejected=[{"kind": "GRANT", "key": "grant:u31", "error": "INVITER_CAP"}])
+    assert f.bal["operator_equity:grant_budget"] == 7_000 * YAP
     out.append(f.done())
     return out
 
@@ -1110,7 +1368,7 @@ def main() -> None:
          {"schema": "yapbet.vectors.economics.challenge-settlement/2", **common, "cases": chal})
     dump("placement-checks.json", {"schema": "yapbet.vectors.economics.placement-checks/2", "unit": common["unit"],
                                    "generator": common["generator"], "cases": placement_cases()})
-    dump("ledger-flows.json", {"schema": "yapbet.vectors.economics.ledger-flows/1", "unit": common["unit"],
+    dump("ledger-flows.json", {"schema": "yapbet.vectors.economics.ledger-flows/2", "unit": common["unit"],
                                "chain": {"network": "yapchain-testnet-2", "min_fee": MIN_FEE,
                                          "account_creation_fee": CREATION_FEE},
                                "generator": common["generator"], "cases": ledger_flows()})

@@ -296,9 +296,9 @@ Details: [API §5](api.md).
 | Effect | Unique key |
 |---|---|
 | Welcome grant | `grant:{user_id}` (one per user) |
-| Deposit credit | `deposit:{tx_id}` and `UNIQUE(deposit.tx_id)` |
-| Withdrawal (request, fulfilment) | `withdrawal:{id}:request`, `withdrawal:{id}:final` |
-| Chain obligation / intent | `obligation:{kind}:{ref}`; `UNIQUE(intent.sender, intent.nonce)` |
+| Deposit credit | `deposit:{yap_tx_id}` and `UNIQUE(deposit.yap_tx_id)` |
+| Withdrawal (request, fee waiver, fulfilment, release) | `withdrawal:{id}:request`, `withdrawal:{id}:fee-waiver`, `withdrawal:{id}:final`, `withdrawal:{id}:reject` |
+| Chain obligation / intent | `obligation:{kind}:{ref}` (a return or anchor re-created after a cancellation gets a new `ref`); one live intent per `(sender, nonce)` (`CANCELLED` intents excluded); attempt `yap_tx_id` and `cometbft_tx_hash` unique |
 | Stake posting | `stake:{prediction_id}` |
 | Challenge lock / accept / release / settle | `challenge:{id}:lock`, `challenge:{id}:accept`, `challenge:{id}:release` (either `a − A` at acceptance, or `a` at decline, withdrawal or expiry — at most one of the two), `challenge:{id}:settle` (winner payout, event void or mutual-cancel refund) |
 | Market settlement | `settle:{market_id}` and `UNIQUE(settlement.market_id)` |
@@ -326,12 +326,12 @@ mismatch instead of silently applying different terms:
 | `outbox_dispatch` | continuous | send emails and in-app notifications from the outbox | per-message key; at-least-once delivery, duplicates suppressed by key |
 | `invariant_check` | hourly and on startup | ledger and log invariants ([accounting §7](accounting-invariants.md)) | read-only; failure → settlement freeze + alert |
 | `retention` | daily | deletions per [privacy §5](privacy-requirements.md) | idempotent by design |
-| `chain_watcher` (gateway role) | every new final block on the own full node | **record observations only**: transactions to/from YapBet addresses from a persisted cursor, intent execution results | `UNIQUE(tx_id)`; cursor advanced in the same transaction |
-| `chain_ingest` (application role) | after new observations | credit deposits (§11.1), post grant-budget funding, post withdrawal finalisation from `FINAL` intents — postings that cross the reserve boundary must match gateway facts | posting keys (§9.2) |
-| `gateway_outbox` (gateway) | continuous | process obligations → intents → sign → persist → broadcast → confirm (§11.3) | one nonce per intent; identical-byte resubmission only |
-| `reserve_reconcile` | every 10 min and after each deposit/withdrawal | reserve identity (accounting invariants) at a consistent cut; a cut taken between execution and ingestion is `INCONCLUSIVE`, not failed; on a real mismatch set `withdrawals_frozen` (and freeze settlement), alert | read-only except the freeze flag; the gateway may raise a freeze, never lift it; only an operator lifts it after a passing reconciliation |
+| `chain_watcher` (gateway role) | every new final block on the own full node | **record observations only**: transactions to/from YapBet addresses from a persisted cursor (both `yap_tx_id` and `cometbft_tx_hash`), intent execution results, non-execution proofs | `UNIQUE(yap_tx_id)`, `UNIQUE(cometbft_tx_hash)`; cursor advanced in the same transaction |
+| `chain_ingest` (application role) | after new observations | credit deposits (§11.1), post grant-budget funding, post finalisation from `FINAL` intents, and complete cancellations whose obligation became `PROVEN_NOT_EXECUTED` (`CANCELLED` + `REJECTED` + `WITHDRAWAL_REJECT`, or return cancelled) — postings that cross the reserve boundary must match gateway facts | posting keys (§9.2) |
+| `gateway_outbox` (gateway) | continuous | recovery first (journal ↔ database, §11.3), then obligations → G1–G3 (allocate, sign, verify, persist in one transaction) → G4 journal → G5 broadcast → confirm (§11.3) | one nonce per intent; identical-byte resubmission only; every step re-checks `cancel_state` under the obligation lock |
+| `reserve_reconcile` | every 10 min and after each deposit/withdrawal | consistent cut and classification `PASS` / `INCONCLUSIVE` / `SHORTFALL` / `SURPLUS` ([accounting §9.4](accounting-invariants.md#94-reconciliation-procedure-reserve_reconcile)); `SHORTFALL` raises all three freezes; 6 consecutive scheduled runs without a `PASS` or 60 min without a `PASS` escalate to the same freezes (cause `RECONCILE_STALLED`) | read-only except run rows and flags; the gateway lifts only a `RECONCILE_STALLED` freeze, and only with a later `PASS`; an operator lifts every other freeze after a `PASS` |
 | `anchor` | per UTC day | for each community take the latest signed head with `signed_at < as_of`; build and sign the `yapbet.anchor/1` record; then create the `Burn{1 yip}` + memo obligation ([canonical formats §5](canonical-formats.md)) | one signed anchor and one obligation per period |
-| `reserve_report` | daily, only at a reconciliation point (the ledger snapshot matches the chain height used) | signed reserve report and padded per-user balance commitment | one per period |
+| `reserve_report` | daily, only at a `PASS` reconciliation (the ledger snapshot matches the chain height used) | signed reserve report with merged totals `members` (Σ member accounts + escrows + pending withdrawals + `operator_equity:unclaimed`) and `suspense`, padded per-user balance commitment; `publication` `MEMBERS` if ≥ 5 real balance lines, `PUBLIC` if ≥ 10 (configurable, privacy PRV-Y13a); below 5 no report is issued | one per period |
 
 Every item row has `next_due_at` (the earliest pending deadline) maintained by each transition, indexed partially
 for non-terminal items. Job semantics, retries and crash recovery: [database design §8](database-design.md).
@@ -350,16 +350,17 @@ stateDiagram-v2
   SEEN --> CREDITED: memo = valid deposit code (or sender = member's verified address, unique)
   SEEN --> SUSPENSE: no valid attribution
   SUSPENSE --> CREDITED: staff attribution after proof of control of the sender address
-  SUSPENSE --> RETURNED: return obligation to the sender address final
+  SUSPENSE --> RETURNED: return obligation to the sender address final (a cancelled return leaves SUSPENSE)
 ```
 
 | Rule | Statement |
 |---|---|
 | DEP-1 | Only a transaction in a committed block with result code 0, observed on YapBet's own full node, creates a `deposit` row. Mempool sightings, explorer answers and user claims create nothing. |
-| DEP-2 | `UNIQUE(tx_id)`: a transaction observed twice is one deposit. Two transactions are two deposits. |
+| DEP-2 | `UNIQUE(yap_tx_id)`: a transaction observed twice is one deposit. Two transactions are two deposits. |
 | DEP-3 | Credit posting `chain_reserve → member` (amount as received) and a signed `yapbet.deposit-receipt/1` for the member in the same transaction as `CREDITED`. Amounts below `min_deposit` (0.01 YAP) are credited too (the chain already moved them) but shown with a warning. |
 | DEP-4 | Above a configured amount, a second independent node must confirm the transaction before `CREDITED`. |
 | DEP-5 | A deposit code may be rotated; deposits with a revoked code within 30 days are still attributed to the same member. |
+| DEP-6 | Account deletion (privacy PRV-DL2): while the account is closing, deposits with its code are credited (withdrawable); the code is revoked when the grace period starts; **after execution** a deposit with the old code goes to suspense (returnable to the sender) — a credit to a deleted account is rejected by the database. |
 
 ### 11.2 Withdrawal
 
@@ -367,63 +368,159 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> REQUESTED: member, step-up, amount ≤ available, limits ok, fee quote echoed
   REQUESTED --> COOLING_OFF: address unverified, or account security hold (email change, SEC-W8)
-  REQUESTED --> APPROVED: no hold, no review needed
-  REQUESTED --> REJECTED: member cancels / address revoked / staff rejects / fee increased (FEE_INCREASED)
-  COOLING_OFF --> REJECTED: member cancels / address revoked / staff rejects
+  REQUESTED --> APPROVED: no hold, no review needed / review approved
   COOLING_OFF --> APPROVED: t ≥ cooling_off_until AND (no review needed OR review approved)
-  REQUESTED --> APPROVED: review approved (when review is the only condition)
-  APPROVED --> SENT: gateway obligation has a broadcast intent
+  REQUESTED --> REJECTED: cancel (no obligation exists)
+  COOLING_OFF --> REJECTED: cancel (no obligation exists)
+  APPROVED --> REJECTED: cancel; obligation NEVER_SIGNED or PROVEN_NOT_EXECUTED → CANCELLED
+  SENT --> REJECTED: cancel; obligation PROVEN_NOT_EXECUTED → CANCELLED
+  APPROVED --> CANCEL_PENDING_PROOF: cancel; a signed attempt may execute → CANCEL_REQUESTED
+  SENT --> CANCEL_PENDING_PROOF: cancel; a signed attempt may execute → CANCEL_REQUESTED
+  APPROVED --> SENT: the obligation has a signed attempt
   SENT --> FINAL: intent FINAL
-  SENT --> SENT: intent NOT_EXECUTED → re-signed with the same nonce
+  CANCEL_PENDING_PROOF --> REJECTED: every attempt proven not executed → obligation CANCELLED
+  CANCEL_PENDING_PROOF --> FINAL: an attempt executed (completes despite the cancel request)
 ```
 
-Staff review (SEC-W7) is a flag `review_required` with `review_decision`, not a separate state: approval requires
-every applicable condition — elapsed cooling-off, security hold over, review approved. `REJECTED` carries an
-`end_reason` (`MEMBER_CANCELLED`, `ADDRESS_REVOKED`, `STAFF_REJECTED`, `FEE_INCREASED`). Address verification by a
-deposit does **not** protect against a full account takeover (the attacker sees the deposit code and can deposit
-from their own address); the security hold after email changes, step-up, limits and staff review are the controls
-for that residual.
+"Cancel" is any of: member cancellation, staff rejection, address revocation, or a fee the gateway may not sign
+(`FEE_INCREASED`: `min_fee` rose above `max_fee` after approval, so the obligation can never be signed). Staff review
+(SEC-W7) is a flag `review_required` with `review_decision`, not a separate state: approval requires every applicable
+condition — elapsed cooling-off, security hold over, review approved. `REJECTED` carries an `end_reason`
+(`MEMBER_CANCELLED`, `ADDRESS_REVOKED`, `STAFF_REJECTED`, `FEE_INCREASED`); `CANCEL_PENDING_PROOF` and a `FINAL`
+reached from it keep the requested reason in `cancel_reason` / `cancel_requested_at`, so the member is told "your
+cancellation came too late: the transaction executed". Address verification by a deposit does **not** protect
+against a full account takeover (the attacker sees the deposit code and can deposit from their own address); the
+security hold after email changes, step-up, limits and staff review are the controls for that residual.
 
 | Rule | Statement |
 |---|---|
 | WD-1 | At `REQUESTED` the gross amount moves `member → pending_withdrawal:{id}` (posting `withdrawal:{id}:request`); the member's available balance drops at once. Signed `yapbet.withdrawal-receipt/1` records are issued at `REQUESTED`, `FINAL` and `REJECTED`. |
-| WD-2 | Fee = `min_fee` + (`account_creation_fee` if the address does not exist at signing). Net = gross − fee ≥ 1 yip, else rejected at request (the preview checks existence; if the address is created meanwhile, the member pays only `min_fee` and the difference stays in their balance — the fee actually signed is what is posted). |
+| WD-2 | Fee = `min_fee` + (`account_creation_fee` if the address does not exist at signing). Net = gross − fee ≥ 1 yip, else rejected at request (the preview checks existence; if the address is created meanwhile, the member pays only `min_fee` and the difference stays in their balance — the fee actually signed is what is posted). Protocol fact: `creates(tx)` is evaluated at execution and the fee is charged exactly as signed, so a surcharge signed for an address that appears before execution is still charged in full (no refund on chain). |
 | WD-3 | At `FINAL`: posting `pending_withdrawal:{id} → chain_reserve` (net) and `→ network_fees` (fee signed); keyed `withdrawal:{id}:final`. |
-| WD-4 | A member may cancel only in `REQUESTED`/`COOLING_OFF`; never after `APPROVED` (an intent may already exist). `REJECTED` (any `end_reason`) releases `pending → member`. |
-| WD-5 | Withdrawals are paused while reconciliation is failed, while the chain is stalled for > 15 min (queued, not rejected), or when the hot reserve cap is reached (queued until a cold → hot top-up). |
+| WD-4 | **No release from an ambiguous withdrawal** (ACC-23). A cancellation is accepted in every non-terminal state, but releases `pending → member` (`WITHDRAWAL_REJECT`) only when no signed transaction capable of execution exists for the obligation: (i) none was ever signed (`REQUESTED`, `COOLING_OFF`, or obligation `NEVER_SIGNED`), or (ii) every attempt is proven not executed (obligation `PROVEN_NOT_EXECUTED`). Otherwise the withdrawal becomes `CANCEL_PENDING_PROOF` and the funds stay in `pending_withdrawal` until the proof (→ `REJECTED`) or the execution (→ `FINAL`). A timeout, an expiry by the wall clock, a missing RPC answer, an empty index, a CLI exit code 6/7/8, a CheckTx `ERR_EXPIRED` or a staff decision never release funds. |
+| WD-5 | New withdrawal requests are refused (`WITHDRAWALS_PAUSED`) and approved ones are not signed while reconciliation is failed or escalated (accounting §9.5); requests are accepted and queued while the chain is stalled for > 15 min (queued, not rejected), or when the hot reserve cap is reached (queued until a cold → hot top-up). |
+| WD-6 | **Fee-free final withdrawal of a closing account** (privacy PRV-DL2, SEC-W14): while the member's deletion request is `CLOSING`, a withdrawal of the whole available balance has `fee_waived`, `net = gross`; `fee_reserved` (`min_fee`, + `account_creation_fee` at most once per closing) is reserved from `operator_fees` by a `FEE_WAIVER` posting in the request transaction; at `FINAL` the executed fee goes to `network_fees` and the unused reserve back to `operator_fees`; on `REJECTED` the reserve goes back to `operator_fees`. |
+
+**Withdrawal status × obligation state** (the obligation exists from `APPROVED` on; its states: §11.3):
+
+| Withdrawal | Obligation `cancel_state` | Obligation exec state | Funds (`pending_withdrawal`) | Allowed actions |
+|---|---|---|---|---|
+| `REQUESTED`, `COOLING_OFF` | — (none) | — | locked; **releasable** by cancel | approve; cancel → `REJECTED` |
+| `APPROVED` | `NONE` | `NEVER_SIGNED` | locked; **releasable** | gateway may sign; cancel → obligation `CANCELLED`, withdrawal `REJECTED` |
+| `APPROVED` / `SENT` | `NONE` | `SIGNED` | locked, **not releasable** | broadcast, confirm; cancel → `CANCEL_REQUESTED` / `CANCEL_PENDING_PROOF` |
+| `SENT` | `NONE` | `PROVEN_NOT_EXECUTED` | locked; **releasable** | re-sign with the same nonce; cancel → `CANCELLED` / `REJECTED` |
+| `CANCEL_PENDING_PROOF` | `CANCEL_REQUESTED` | `SIGNED` | locked, **not releasable** | no signing, no broadcast; wait for the proof or the execution |
+| `CANCEL_PENDING_PROOF` | `CANCEL_REQUESTED` | `PROVEN_NOT_EXECUTED` | **releasable** | worker sets `CANCELLED` + `REJECTED` + `WITHDRAWAL_REJECT` (one transaction) |
+| `CANCEL_PENDING_PROOF` → `FINAL` | `CANCEL_REQUESTED` | `EXECUTED` | paid out | `WITHDRAWAL_FINAL`; the member is told the cancel was too late |
+| `SENT` / `CANCEL_PENDING_PROOF` | any | `HALTED` | locked, **not releasable** | incident: a foreign transaction used the nonce; owner procedure (accounting §9.5) |
+| `FINAL` | `NONE` / `CANCEL_REQUESTED` | `EXECUTED` | paid out | none |
+| `REJECTED` | — / `CANCELLED` | `NEVER_SIGNED` / `PROVEN_NOT_EXECUTED` | released | none |
+
+The database enforces the table: `WITHDRAWAL_REJECT` needs the obligation absent or `CANCELLED`, and `CANCELLED`
+needs exec state `NEVER_SIGNED` or `PROVEN_NOT_EXECUTED` (`chain_obligation_cancel_guard`, `posting_check`).
 
 ### 11.3 Chain obligation and intent (gateway)
 
+Every externally settled obligation follows this section: withdrawals, deposit returns, anchors, hot → cold sweeps,
+cold → hot and hot → anchor top-ups, key-rotation migrations. An obligation has immutable terms and two states:
+
+| `obligation_cancel_state` (stored) | Meaning |
+|---|---|
+| `NONE` | live |
+| `CANCEL_REQUESTED` | a cancellation arrived while a signed attempt may still execute: no new nonce, no new signature, no further broadcast; resolves to `CANCELLED` after the proof, or stays (and the obligation completes) if an attempt executes |
+| `CANCELLED` | terminal; no signed transaction capable of execution exists; the funds (or the suspense deposit, or the transfer) are released |
+
+| `obligation_exec_state` (derived from intent and attempts) | Meaning | Release possible? |
+|---|---|---|
+| `NEVER_SIGNED` | no attempt exists (no intent, by the no-hole rule G1) | yes |
+| `SIGNED` | at least one attempt without a non-execution proof (intent `SIGNED`, `BROADCAST`, `UNKNOWN`) | **no** |
+| `PROVEN_NOT_EXECUTED` | every attempt has a proof (intent `NOT_EXECUTED`, or `CANCELLED` after release) | yes |
+| `EXECUTED` | intent `FINAL` | no (paid) |
+| `HALTED` | intent `HALTED` (foreign transaction on the nonce) | no (incident) |
+
 ```mermaid
 stateDiagram-v2
-  [*] --> PLANNED: obligation row (withdrawal, deposit return, anchor, hot→anchor top-up, hot→cold sweep, key-rotation migration)
-  PLANNED --> SIGNED: nonce allocated and persisted; signed bytes persisted
-  SIGNED --> BROADCAST: identical bytes sent (repeatable)
-  BROADCAST --> FINAL: executed(sender, nonce) = our tx_id, code 0
-  BROADCAST --> UNKNOWN: timeout / lost response / not in index
+  [*] --> SIGNED: nonce allocated + attempt signed, verified and persisted in ONE transaction (PLANNED only inside it)
+  SIGNED --> BROADCAST: identical bytes sent (repeatable), only if cancel_state = NONE
+  BROADCAST --> FINAL: executed(sender, nonce) = our yap_tx_id, code 0
+  BROADCAST --> UNKNOWN: timeout / lost response / not in index / CLI exit 6, 7, 8
+  UNKNOWN --> BROADCAST: identical-byte resubmission
   UNKNOWN --> FINAL: found executed
   UNKNOWN --> NOT_EXECUTED: final block with T > expires_at_ms and trusted nonce(sender) ≤ n
   BROADCAST --> NOT_EXECUTED: same proof
-  NOT_EXECUTED --> SIGNED: re-sign the SAME obligation with the SAME nonce and a fresh window
-  UNKNOWN --> HALTED: nonce(sender) > n and our tx_id not executed (foreign transaction)
+  NOT_EXECUTED --> SIGNED: re-sign the SAME obligation with the SAME nonce and a fresh window (cancel_state = NONE only)
+  NOT_EXECUTED --> CANCELLED: obligation CANCELLED; the nonce n is re-bound to the next obligation of the sender
+  UNKNOWN --> HALTED: nonce(sender) > n and our yap_tx_id not executed (foreign transaction)
 ```
 
-Cold → hot top-ups are signed offline with the cold key and **imported** as an obligation with pre-signed bytes
-(the gateway never holds the cold key); they follow the same confirmation rules.
+Also allowed (crash and race paths): `SIGNED → FINAL` (a crash after broadcast before the state was recorded), and
+any non-terminal state → `HALTED`. Terminal: `FINAL`, `HALTED`, `CANCELLED`. `HALTED` stops all signing by that
+sender and pages the operator (key compromise or out-of-band use). A block result with a non-zero code is not
+final while the admission window is open (a failed inclusion does not consume the nonce; the same bytes may still
+succeed). Nothing is ever re-signed with a new nonce for the same obligation. Cold → hot top-ups are signed offline
+with the cold key and **imported** as an attempt with pre-signed bytes (the gateway never holds the cold key); they
+are verified (G2) and follow the same rules.
 
-Also allowed (crash and race paths): `SIGNED → FINAL` (a crash after broadcast before the state was recorded),
-`UNKNOWN → BROADCAST` (identical-byte resubmission), and any non-terminal state → `HALTED`.
+**Non-execution proof** (the only one): a final block on the own node with block time `T > expires_at_ms` of the
+attempt **and** trusted `nonce(sender) ≤ n` read at a height ≥ that block. For an attempt whose nonce was consumed by
+another attempt of the **same** obligation, that attempt is final instead (the obligation is `EXECUTED`). A mempool
+or CheckTx `ERR_EXPIRED`, a CLI "expired", the wall clock or an empty index are never proofs ([pinned
+interface](yapchain-pinned-interface.md) R-4).
 
-`HALTED` stops all signing by that sender and pages the operator (key compromise or out-of-band use). A block
-result with a non-zero code is not final while the admission window is open. Nothing is ever re-signed with a new
-nonce for the same obligation.
+**Identifiers.** Every attempt and every observed transaction carries both `yap_tx_id` (YapChain
+`H_tag("YAP/txid/v1", tx_bytes)`, used with ABCI `/tx` and `/executed`) and `cometbft_tx_hash` (`SHA-256(tx_bytes)`,
+used with CometBFT and `yap network tx|wait`), both derived by YapBet from the stored bytes; they are never
+interchanged (pinned interface R-1, R-2).
+
+**Gateway order and the cancellation lock.** The obligation row is the lock of record. Cancellation (member cancel,
+staff rejection, address revocation, `FEE_INCREASED`, staff cancel of a return or transfer) sets `cancel_state` under
+that row lock, in the same transaction as the withdrawal/deposit change and any release posting. The gateway takes
+the same lock (`gateway_lock_obligation`; the intent and attempt insert triggers take it again through
+`obligation_signing_guard`) and checks `cancel_state = NONE` (and the freezes):
+
+| Step | What | Under the obligation lock? | Durable when |
+|---|---|---|---|
+| G1 | allocate the nonce (`next_nonce`, or the nonce of a `CANCELLED` intent of the sender) and insert the intent | yes, checks `cancel_state` | at the commit of G1–G3 |
+| G2 | sign offline with explicit nonce, fee (gateway ceiling: `min_fee`, or `min_fee + account_creation_fee` for a transfer whose recipient is absent; never above `max_fee`), expiry; read the signed binary file; derive `yap_tx_id`, `cometbft_tx_hash`; decode with the read-only verification decoder and compare every field (chain id, sender, nonce, fee, expiry, op, recipient, amount, memo) with the obligation | yes, checks `cancel_state` | — (a mismatch rolls back G1–G3, deletes the file, alerts and halts that sender: the bytes never reach the database, the journal or a node) |
+| G3 | insert the attempt (bytes, both identifiers, decoded fields, `verified_at`) and commit | yes | commit (G1–G3 are one transaction; an intent never commits without its attempt — no nonce hole) |
+| G4 | append the attempt to the gateway's **append-only journal** and `fsync` | no (journaling is not gated: once bytes exist in the database they are journaled unconditionally, otherwise a restore could forget potentially executable bytes) | fsync |
+| G5 | before **each** broadcast: lock, check `cancel_state = NONE` and `withdrawals_frozen` (except protective transfers), then send the identical bytes | yes (check), the call itself after the check | — |
+
+A cancellation that commits after a G5 check may race one broadcast already in flight; this is harmless because an
+attempt that exists is already counted as potentially executable. The gateway never broadcasts bytes that are not
+both committed (G3) and journaled (G4).
+
+**Crash and restore recovery** (the gateway runs recovery before any new allocation):
+
+| Crash point | State after restart | Recovery |
+|---|---|---|
+| inside G1–G3 (before commit) | nothing in the database; nonce not consumed; bytes (if any) only in a temporary file | delete the file; start again at G1 (re-check `cancel_state`) |
+| after G3, before G4 | attempt in the database, not in the journal; never broadcast | append it to the journal (fsync), then continue at G5 |
+| after G4, before broadcast | attempt committed and journaled | G5: broadcast unless `cancel_state ≠ NONE` (then wait for the proof or the execution) |
+| after broadcast, before recording `BROADCAST` | intent `SIGNED` | re-broadcast identical bytes unless cancelled; confirm by `yap_tx_id`; the watcher may set `FINAL` directly |
+| executed, before the watcher records it | intent `SIGNED`/`BROADCAST`/`UNKNOWN` | the watcher records the block, sets `FINAL`; `chain_ingest` posts |
+| restore: journal entries newer than the database | the journal has attempts (and obligation terms) the restored database lacks | re-import each as obligation + intent + attempt, **potentially executable** (`UNKNOWN`), with the owner-only bypass `yapbet.journal_reimport`; recreate the withdrawal/return records and request postings from the journal; only then resume allocation (accounting §9.6) |
+
+Cancellation of other obligations follows the same states: a deposit **return** that is `CANCEL_REQUESTED` keeps
+blocking attribution of the suspense deposit until `CANCELLED`; a cancelled return may be followed by a new return
+obligation (one open return per deposit). A cancelled **sweep, top-up, anchor or key migration** moves no ledger
+balance (only its fee would, at `FINAL`); while `CANCEL_REQUESTED`, no replacement transfer for the same purpose
+is created, so two transfers can never both execute by accident.
 
 ### 11.4 Welcome grant
 
 `grant:{user}` posting `operator_equity:grant_budget → member` at the user's **first invitation join**, if the
 budget, the per-inviter cap and the daily cap allow, with a signed `yapbet.grant-receipt/1`; otherwise `REFUSED` with a reason shown to the member. Never
 more than one per user (`UNIQUE(user_id)`). A `REFUSED` grant (budget or daily cap) may become `CREDITED` on a
-later claim when the reason has cleared; a refusal for the per-inviter cap or a permanent exclusion is final.
+later claim when the reason has cleared; a refusal for the per-inviter cap or a permanent exclusion is final. A
+member whose account is closing cannot claim (privacy PRV-DL2); grants are frozen with `exposure_frozen`.
+
+| Rule | Statement |
+|---|---|
+| GR-1 | Defaults (grant policy v1, owner D35): 100 YAP per grant, initial budget 10 000 YAP (funded on chain), **daily cap 20 grants = 2 000 YAP per UTC day**, per-inviter cap 20. |
+| GR-2 | **Maximum total grant liability = the funded budget**: Σ granted ≤ Σ `GRANT_BUDGET_FUNDING` + net operator transfers into the budget — every yip of it received on chain first (ACC-2); `grant_budget ≥ 0` is a `CHECK`, so a grant the budget cannot cover fails (`REFUSED`, `BUDGET_EXHAUSTED`), never overdraws. |
+| GR-3 | Atomic and idempotent: grant row and posting in one transaction under the `GRANT_BUDGET` account lock, key `grant:{user_id}`; the `welcome_grant_caps` trigger takes that lock itself and counts the day's and the inviter's credited grants under it (policy current and not paused) — the database, not only the service, enforces the caps. |
+| GR-4 | Granted YAP is ordinary YAP (no second, non-withdrawable class); withdrawals of it follow the ordinary rules, including the first-withdrawal review of new accounts (SEC-W7). The residual risk is stated in [accounting §4.6](accounting-invariants.md#46-welcome-grants-caps-and-abuse). |
 
 **Grant-budget funding.** A transfer to the reserve from the configured faucet address with the configured memo is
 posted `GRANT_BUDGET_FUNDING` into `operator_equity:grant_budget`; anything else from that address goes to suspense.
@@ -434,10 +531,18 @@ posted `GRANT_BUDGET_FUNDING` into `operator_equity:grant_budget`; anything else
 |---|---|---|
 | Withdrawal vs prediction using the same last YAP | member account lock | the second fails `INSUFFICIENT_BALANCE`; no negative balance |
 | Two withdrawal requests | member account lock + idempotency key | both succeed only if the balance and the daily limit allow |
-| Deposit credited twice by two watcher instances | `UNIQUE(deposit.tx_id)` and the cursor row lock | one credit |
+| Deposit credited twice by two watcher instances | `UNIQUE(deposit.yap_tx_id)` and the cursor row lock | one credit |
 | Grant on two parallel sign-up completions | `UNIQUE(grant.user_id)` | one grant |
-| Reconciliation fails while a withdrawal is being approved | freeze flag read under the member lock | approval waits; nothing is signed |
-| Gateway crash after broadcast, before recording | intent row (bytes persisted before broadcast) | on restart: confirm by `tx_id`; never re-sign |
+| Reconciliation fails while a withdrawal is being approved | freeze flag read under the member lock; `obligation_signing_guard` reads it again at signing | approval waits; nothing is signed |
+| Gateway crash after broadcast, before recording | intent row (bytes persisted and journaled before broadcast) | on restart: confirm by `yap_tx_id`; never re-sign |
+| Cancel vs nonce allocation | obligation row lock (G1 takes it; the cancel `UPDATE` takes it) | cancel first: G1 sees `CANCELLED`, allocates nothing; G1 first: the cancel waits for G1–G3 to commit and then finds `SIGNED` → `CANCEL_PENDING_PROOF`. Never a committed nonce without an attempt |
+| Cancel vs signing | same lock (held through G2–G3) | as above; a mismatch in verification rolls back and the cancel then finds `NEVER_SIGNED` |
+| Cancel vs broadcast | G5 check under the lock | no broadcast starts after the cancel committed; one in-flight broadcast is harmless (already potentially executable) |
+| Cancel vs final execution | withdrawal row lock in `chain_ingest` and in the cancel | executed first: cancel refused (`WITHDRAWAL_ALREADY_FINAL`); cancel first: `CANCEL_PENDING_PROOF`, then `FINAL` despite the request |
+| Cancel vs replacement after a proof | obligation row lock | cancel first: `PROVEN_NOT_EXECUTED` → `CANCELLED`, released, no re-sign; re-sign first: `SIGNED` → `CANCEL_PENDING_PROOF` |
+| Staff rejection of an `UNKNOWN` withdrawal | obligation row lock; `chain_obligation_cancel_guard` | `CANCEL_PENDING_PROOF`; released only after the proof; timeouts, expiry by the clock or CLI "unknown" never release |
+| Grant vs grant on the daily cap | `GRANT_BUDGET` account lock (taken by the caps trigger) | the 21st grant of the UTC day is `REFUSED` (`DAILY_CAP`) |
+| Final withdrawal of a closing account vs a late deposit | member account lock | the fee waiver needs the member balance 0 at commit; a deposit credited first makes the request not "whole balance" (normal fee), or the member withdraws again later |
 
 ## 12. Changes from M0.3 and M0.5
 

@@ -30,9 +30,24 @@ END $$;
 CREATE FUNCTION pg_temp.h(x text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT pg_catalog.sha256(convert_to(x, 'UTF8')) $$;
 -- helper: a well-formed testnet address made of one repeated Bech32 character (checksums are the application's job)
 CREATE FUNCTION pg_temp.ad(c text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'tyap1q' || repeat(c, 58) $$;
+-- helpers: deterministic stand-in signed bytes for a label, and their two identifiers (pinned interface R-1)
+CREATE FUNCTION pg_temp.sb(x text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT convert_to(rpad('signed:' || x, 96, '.'), 'UTF8') $$;
+CREATE FUNCTION pg_temp.ytx(x text) RETURNS bytea LANGUAGE sql IMMUTABLE AS
+  $$ SELECT pg_catalog.sha256('\x0b'::bytea || convert_to('YAP/txid/v1', 'UTF8') || pg_temp.sb(x)) $$;
+CREATE FUNCTION pg_temp.ctx(x text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT pg_catalog.sha256(pg_temp.sb(x)) $$;
+-- helper: insert an attempt whose decoded fields are read from its obligation and intent (verification decoder stand-in)
+CREATE FUNCTION pg_temp.att(p_id uuid, p_intent uuid, p_no int, p_label text, p_fee bigint, p_exp bigint,
+                            p_amount_delta bigint DEFAULT 0) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO yapbet.chain_intent_attempt (id, intent_id, attempt_no, yap_tx_id, cometbft_tx_hash, signed_bytes, chain_id, fee,
+         expires_at_ms, tx_sender, tx_nonce, tx_op, tx_recipient, tx_amount, tx_memo, verified_at)
+  SELECT p_id, i.id, p_no, pg_temp.ytx(p_label), pg_temp.ctx(p_label), pg_temp.sb(p_label), 'yapchain-testnet-2', p_fee,
+         p_exp, o.sender, i.nonce, o.op, o.recipient, o.amount + p_amount_delta, o.memo, clock_timestamp()
+    FROM yapbet.chain_intent i JOIN yapbet.chain_obligation o ON o.id = i.obligation_id WHERE i.id = p_intent;
+$$;
 SET client_min_messages = notice;
 
--- Address legend: h = hot reserve, a = anchor, f = testnet faucet, u/v = member wallets, s = stranger, n = new address.
+-- Address legend: h = hot reserve, c = cold reserve, a = anchor, f = testnet faucet, u/v = member wallets, s = stranger,
+-- n = new address.
 
 -- ---------------------------------------------------------------------------------------------------
 -- 0. Deployment bootstrap (owner): network identity and reserve addresses
@@ -42,6 +57,7 @@ INSERT INTO chain_network (chain_id, genesis_hash, protocol_version, address_hrp
   VALUES ('yapchain-testnet-2', pg_temp.h('genesis'), 2, 'tyap', 1000, 1000000, 128, 3600000, 1000000000, 9);
 INSERT INTO reserve_address (address, role, nonce_baseline, next_nonce, balance_cap) VALUES
   (pg_temp.ad('h'), 'HOT', 0, 0, 5000000000),
+  (pg_temp.ad('c'), 'COLD', 0, 0, NULL),
   (pg_temp.ad('a'), 'ANCHOR', 0, 0, NULL);
 
 -- ---------------------------------------------------------------------------------------------------
@@ -87,7 +103,8 @@ INSERT INTO ledger_account (id, kind) VALUES
   ('00000000-0000-7000-8000-0000000001c2', 'SUSPENSE_DEPOSIT'),
   ('00000000-0000-7000-8000-0000000001c3', 'OPERATOR_EQUITY'),
   ('00000000-0000-7000-8000-0000000001c4', 'GRANT_BUDGET'),
-  ('00000000-0000-7000-8000-0000000001c5', 'OPERATOR_FEES');
+  ('00000000-0000-7000-8000-0000000001c5', 'OPERATOR_FEES'),
+  ('00000000-0000-7000-8000-0000000001c6', 'UNCLAIMED');
 INSERT INTO ledger_account (id, kind, user_id) VALUES
   ('00000000-0000-7000-8000-0000000001f1', 'MEMBER', '00000000-0000-7000-8000-000000000001'),
   ('00000000-0000-7000-8000-0000000001f2', 'MEMBER', '00000000-0000-7000-8000-000000000002'),
@@ -106,28 +123,28 @@ SELECT pg_temp.expect_error('a second singleton account (one chain reserve only)
 SELECT pg_temp.expect_error('a second member account for a user (one global balance, D24)',
   $q$ INSERT INTO ledger_account (id, kind, user_id) VALUES (gen_random_uuid(), 'MEMBER', '00000000-0000-7000-8000-000000000001') $q$, '23505');
 SELECT pg_temp.expect_error('app may not write chain observations (no fake deposits)', $q$
-  INSERT INTO chain_tx (tx_id, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce)
-  VALUES (pg_temp.h('fake'), 11, 9, 1700000000000, 'TRANSFER', pg_temp.ad('u'), pg_temp.ad('h'), 999999999, 1000, 7) $q$, '42501');
+  INSERT INTO chain_tx (yap_tx_id, cometbft_tx_hash, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce)
+  VALUES (pg_temp.h('fake'), pg_temp.h('cb:fake'), 11, 9, 1700000000000, 'TRANSFER', pg_temp.ad('u'), pg_temp.ad('h'), 999999999, 1000, 7) $q$, '42501');
 RESET ROLE;
 
 -- ---------------------------------------------------------------------------------------------------
 -- 2. Chain observations, written as yapbet_gateway (chain_watcher): faucet funding and member deposits
 -- ---------------------------------------------------------------------------------------------------
 SET ROLE yapbet_gateway;
-INSERT INTO chain_tx (tx_id, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce, memo) VALUES
-  (pg_temp.h('tx-fund-eq'), 10, 0, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'), 1000000000, 1001000, 0, 'yapbet:fund:equity'),
-  (pg_temp.h('tx-fund-gb'), 10, 1, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'),  500000000, 1000, 1, 'yapbet:fund:grants'),
-  (pg_temp.h('tx-fund-of'), 10, 2, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'),   10000000, 1000, 2, 'yapbet:fund:fees'),
-  (pg_temp.h('tx-d1'),      11, 0, 1700000005000, 'TRANSFER', pg_temp.ad('u'), pg_temp.ad('h'),   25000000, 1000, 0, 'AAAAAAAAAAAAAAAA'),
-  (pg_temp.h('tx-d2'),      11, 1, 1700000005000, 'TRANSFER', pg_temp.ad('v'), pg_temp.ad('h'),   10000000, 1000, 0, 'BBBBBBBBBBBBBBBB'),
-  (pg_temp.h('tx-d3'),      12, 0, 1700000010000, 'TRANSFER', pg_temp.ad('s'), pg_temp.ad('h'),    5000000, 1000, 0, ''),
-  (pg_temp.h('tx-d4'),      12, 1, 1700000010000, 'TRANSFER', pg_temp.ad('v'), pg_temp.ad('h'),    2000000, 1000, 1, 'BBBBBBBBBBBBBBBB');
+INSERT INTO chain_tx (yap_tx_id, cometbft_tx_hash, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce, memo) VALUES
+  (pg_temp.h('tx-fund-eq'), pg_temp.h('cb:tx-fund-eq'), 10, 0, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'), 1000000000, 1001000, 0, 'yapbet:fund:equity'),
+  (pg_temp.h('tx-fund-gb'), pg_temp.h('cb:tx-fund-gb'), 10, 1, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'),  500000000, 1000, 1, 'yapbet:fund:grants'),
+  (pg_temp.h('tx-fund-of'), pg_temp.h('cb:tx-fund-of'), 10, 2, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'),   10000000, 1000, 2, 'yapbet:fund:fees'),
+  (pg_temp.h('tx-d1'), pg_temp.h('cb:tx-d1'),      11, 0, 1700000005000, 'TRANSFER', pg_temp.ad('u'), pg_temp.ad('h'),   25000000, 1000, 0, 'AAAAAAAAAAAAAAAA'),
+  (pg_temp.h('tx-d2'), pg_temp.h('cb:tx-d2'),      11, 1, 1700000005000, 'TRANSFER', pg_temp.ad('v'), pg_temp.ad('h'),   10000000, 1000, 0, 'BBBBBBBBBBBBBBBB'),
+  (pg_temp.h('tx-d3'), pg_temp.h('cb:tx-d3'),      12, 0, 1700000010000, 'TRANSFER', pg_temp.ad('s'), pg_temp.ad('h'),    5000000, 1000, 0, ''),
+  (pg_temp.h('tx-d4'), pg_temp.h('cb:tx-d4'),      12, 1, 1700000010000, 'TRANSFER', pg_temp.ad('v'), pg_temp.ad('h'),    2000000, 1000, 1, 'BBBBBBBBBBBBBBBB');
 UPDATE chain_network SET cursor_height = 12, cursor_block_hash = pg_temp.h('block-12'), cursor_updated_at = now();
 SELECT pg_temp.expect_error('observation that touches no reserve address', $q$
-  INSERT INTO chain_tx (tx_id, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce)
-  VALUES (pg_temp.h('tx-other'), 12, 2, 1700000010000, 'TRANSFER', pg_temp.ad('u'), pg_temp.ad('v'), 5, 1000, 1) $q$, '23514');
+  INSERT INTO chain_tx (yap_tx_id, cometbft_tx_hash, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce)
+  VALUES (pg_temp.h('tx-other'), pg_temp.h('cb:tx-other'), 12, 2, 1700000010000, 'TRANSFER', pg_temp.ad('u'), pg_temp.ad('v'), 5, 1000, 1) $q$, '23514');
 SELECT pg_temp.expect_error('observed transactions are immutable',
-  $q$ UPDATE chain_tx SET amount = amount + 1 WHERE tx_id = pg_temp.h('tx-d1') $q$, '42501');
+  $q$ UPDATE chain_tx SET amount = amount + 1 WHERE yap_tx_id = pg_temp.h('tx-d1') $q$, '42501');
 SELECT pg_temp.expect_error('chain cursor never moves back',
   $q$ UPDATE chain_network SET cursor_height = 11 $q$, '23514');
 SELECT pg_temp.expect_error('gateway may not write ledger postings', $q$
@@ -140,11 +157,11 @@ RESET ROLE;
 -- ---------------------------------------------------------------------------------------------------
 SET ROLE yapbet_app;
 BEGIN;
-INSERT INTO deposit (id, tx_id, purpose, status) VALUES
+INSERT INTO deposit (id, yap_tx_id, purpose, status) VALUES
   ('00000000-0000-7000-8000-000000000d01', pg_temp.h('tx-fund-eq'), 'OPERATOR_EQUITY', 'CREDITED'),
   ('00000000-0000-7000-8000-000000000d02', pg_temp.h('tx-fund-gb'), 'GRANT_BUDGET', 'CREDITED'),
   ('00000000-0000-7000-8000-000000000d03', pg_temp.h('tx-fund-of'), 'OPERATOR_FEES', 'CREDITED');
-INSERT INTO posting (id, kind, idempotency_key, t, deposit_id, chain_tx_id) VALUES
+INSERT INTO posting (id, kind, idempotency_key, t, deposit_id, yap_tx_id) VALUES
   ('00000000-0000-7000-8000-000000000101', 'OPERATOR_FUNDING', 'deposit:fund-eq', now(), '00000000-0000-7000-8000-000000000d01', pg_temp.h('tx-fund-eq')),
   ('00000000-0000-7000-8000-000000000102', 'GRANT_BUDGET_FUNDING', 'deposit:fund-gb', now(), '00000000-0000-7000-8000-000000000d02', pg_temp.h('tx-fund-gb')),
   ('00000000-0000-7000-8000-000000000103', 'OPERATOR_FUNDING', 'deposit:fund-of', now(), '00000000-0000-7000-8000-000000000d03', pg_temp.h('tx-fund-of'));
@@ -158,9 +175,9 @@ INSERT INTO entry (posting_id, account_id, amount) VALUES
 COMMIT;
 
 BEGIN;
-INSERT INTO deposit (id, tx_id, purpose, status, user_id, deposit_code_id) VALUES
+INSERT INTO deposit (id, yap_tx_id, purpose, status, user_id, deposit_code_id) VALUES
   ('00000000-0000-7000-8000-000000000d11', pg_temp.h('tx-d1'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000002c1');
-INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, chain_tx_id) VALUES
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, yap_tx_id) VALUES
   ('00000000-0000-7000-8000-000000000111', 'DEPOSIT_CREDIT', 'deposit:tx-d1', now(), '00000000-0000-7000-8000-000000000001',
    '00000000-0000-7000-8000-000000000d11', pg_temp.h('tx-d1'));
 INSERT INTO entry (posting_id, account_id, amount) VALUES
@@ -169,9 +186,9 @@ INSERT INTO entry (posting_id, account_id, amount) VALUES
 COMMIT;
 
 BEGIN;
-INSERT INTO deposit (id, tx_id, purpose, status, user_id, deposit_code_id) VALUES
+INSERT INTO deposit (id, yap_tx_id, purpose, status, user_id, deposit_code_id) VALUES
   ('00000000-0000-7000-8000-000000000d12', pg_temp.h('tx-d2'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000002', '00000000-0000-7000-8000-0000000002c2');
-INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, chain_tx_id) VALUES
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, yap_tx_id) VALUES
   ('00000000-0000-7000-8000-000000000112', 'DEPOSIT_CREDIT', 'deposit:tx-d2', now(), '00000000-0000-7000-8000-000000000002',
    '00000000-0000-7000-8000-000000000d12', pg_temp.h('tx-d2'));
 INSERT INTO entry (posting_id, account_id, amount) VALUES
@@ -180,9 +197,9 @@ INSERT INTO entry (posting_id, account_id, amount) VALUES
 COMMIT;
 
 BEGIN;   -- no valid code: suspense (accounting §4.2)
-INSERT INTO deposit (id, tx_id, purpose, status) VALUES
+INSERT INTO deposit (id, yap_tx_id, purpose, status) VALUES
   ('00000000-0000-7000-8000-000000000d13', pg_temp.h('tx-d3'), 'MEMBER', 'SUSPENSE');
-INSERT INTO posting (id, kind, idempotency_key, t, deposit_id, chain_tx_id) VALUES
+INSERT INTO posting (id, kind, idempotency_key, t, deposit_id, yap_tx_id) VALUES
   ('00000000-0000-7000-8000-000000000113', 'DEPOSIT_SUSPENSE', 'deposit:tx-d3', now(), '00000000-0000-7000-8000-000000000d13', pg_temp.h('tx-d3'));
 INSERT INTO entry (posting_id, account_id, amount) VALUES
   ('00000000-0000-7000-8000-000000000113', '00000000-0000-7000-8000-0000000001c0', -5000000),
@@ -213,8 +230,8 @@ DO $$
 DECLARE b bigint[];
 BEGIN
   SELECT array_agg(balance ORDER BY id) INTO b FROM ledger_account;
-  -- order: c0 chain_reserve, c1 network_fees, c2 suspense, c3 equity, c4 grant budget, c5 fees, e1, e2, f1, f2, f3
-  IF b <> ARRAY[-1550000000, 0, 5000000, 1000000000, 500000000, 10000000, 100000, 0, 24900000, 10000000, 0]::bigint[] THEN
+  -- order: c0 chain_reserve, c1 network_fees, c2 suspense, c3 equity, c4 grant budget, c5 fees, c6 unclaimed, e1, e2, f1, f2, f3
+  IF b <> ARRAY[-1550000000, 0, 5000000, 1000000000, 500000000, 10000000, 0, 100000, 0, 24900000, 10000000, 0]::bigint[] THEN
     RAISE EXCEPTION 'FAIL balances %', b;
   END IF;
   IF (SELECT sum(balance) FROM ledger_account) <> 0 THEN RAISE EXCEPTION 'FAIL ledger sum'; END IF;
@@ -277,9 +294,9 @@ SELECT pg_temp.expect_error('posting creating YAP: correction drawn on the chain
 $q$, '23514');
 
 SELECT pg_temp.expect_error('posting creating YAP: deposit credit larger than the executed transaction', $q$
-  INSERT INTO deposit (id, tx_id, purpose, status, user_id) VALUES
+  INSERT INTO deposit (id, yap_tx_id, purpose, status, user_id) VALUES
     ('00000000-0000-7000-8000-000000000d14', pg_temp.h('tx-d4'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000002');
-  INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, chain_tx_id) VALUES
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, yap_tx_id) VALUES
     ('00000000-0000-7000-8000-000000000135', 'DEPOSIT_CREDIT', 'deposit:tx-d4', now(), '00000000-0000-7000-8000-000000000002',
      '00000000-0000-7000-8000-000000000d14', pg_temp.h('tx-d4'));
   INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000135', '00000000-0000-7000-8000-0000000001c0', -2000001),
@@ -287,11 +304,11 @@ SELECT pg_temp.expect_error('posting creating YAP: deposit credit larger than th
 $q$, '23514');
 
 SELECT pg_temp.expect_error('deposit credited twice: second deposit row for the same transaction', $q$
-  INSERT INTO deposit (id, tx_id, purpose, status, user_id) VALUES
+  INSERT INTO deposit (id, yap_tx_id, purpose, status, user_id) VALUES
     (gen_random_uuid(), pg_temp.h('tx-d1'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000001') $q$, '23505');
 
 SELECT pg_temp.expect_error('deposit credited twice: second credit posting for the same transaction', $q$
-  INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, chain_tx_id) VALUES
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, yap_tx_id) VALUES
     (gen_random_uuid(), 'DEPOSIT_CREDIT', 'deposit:tx-d1:again', now(), '00000000-0000-7000-8000-000000000001',
      '00000000-0000-7000-8000-000000000d11', pg_temp.h('tx-d1')) $q$, '23505');
 
@@ -301,7 +318,7 @@ SELECT pg_temp.expect_error('deposit credited twice: suspense attribution of an 
      '00000000-0000-7000-8000-000000000d11') $q$, '23505');
 
 SELECT pg_temp.expect_error('deposit marked CREDITED without its posting', $q$
-  INSERT INTO deposit (id, tx_id, purpose, status, user_id) VALUES
+  INSERT INTO deposit (id, yap_tx_id, purpose, status, user_id) VALUES
     (gen_random_uuid(), pg_temp.h('tx-d4'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000002') $q$, '23514');
 
 SELECT pg_temp.expect_error('negative member balance (stake above balance)', $q$
@@ -378,9 +395,9 @@ $q$, '23503');
 
 -- the rejected deposit of tx-d4 is now ingested correctly (otherwise reconciliation would see an unprocessed inflow)
 BEGIN;
-INSERT INTO deposit (id, tx_id, purpose, status, user_id, deposit_code_id) VALUES
+INSERT INTO deposit (id, yap_tx_id, purpose, status, user_id, deposit_code_id) VALUES
   ('00000000-0000-7000-8000-000000000d14', pg_temp.h('tx-d4'), 'MEMBER', 'CREDITED', '00000000-0000-7000-8000-000000000002', '00000000-0000-7000-8000-0000000002c2');
-INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, chain_tx_id) VALUES
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id, yap_tx_id) VALUES
   ('00000000-0000-7000-8000-000000000135', 'DEPOSIT_CREDIT', 'deposit:tx-d4', now(), '00000000-0000-7000-8000-000000000002',
    '00000000-0000-7000-8000-000000000d14', pg_temp.h('tx-d4'));
 INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000135', '00000000-0000-7000-8000-0000000001c0', -2000000),
@@ -454,7 +471,7 @@ SELECT pg_temp.expect_error('a second obligation for the same withdrawal', $q$
   INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, withdrawal_id) VALUES
     (gen_random_uuid(), 'obligation:WITHDRAWAL:x', 'WITHDRAWAL', pg_temp.ad('h'), 'TRANSFER', pg_temp.ad('n'), 3999000, 1001000,
      'yb:w:x', '00000000-0000-7000-8000-0000000003b1') $q$, '23505');
-SELECT pg_temp.expect_error('member cancel after APPROVED (WD-4)', $q$
+SELECT pg_temp.expect_error('reject after APPROVED without cancelling the obligation (ACC-23)', $q$
   UPDATE withdrawal SET status = 'REJECTED', rejected_at = now(), reject_reason = 'MEMBER_CANCELLED'
    WHERE id = '00000000-0000-7000-8000-0000000003b1' $q$, '23514');
 SELECT pg_temp.expect_error('app may not create intents', $q$
@@ -463,29 +480,42 @@ SELECT pg_temp.expect_error('app may not create intents', $q$
 RESET ROLE;
 
 SET ROLE yapbet_gateway;
-BEGIN;   -- bind (sender, nonce) once and persist it before signing
+SELECT pg_temp.expect_error('nonce allocated without a signed attempt (nonce hole at commit)', $q$
+  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b1', pg_temp.ad('h'), 0) $q$, '23514');
+-- one transaction under the obligation lock: allocate (sender, nonce), sign, persist the exact bytes; then (outside the
+-- database) journal append + fsync, then broadcast (state machines §11.3, gateway order G1–G4)
+BEGIN;
+SELECT count(*) FROM gateway_lock_obligation('00000000-0000-7000-8000-0000000004b1');
 SELECT next_nonce FROM reserve_address WHERE address = pg_temp.ad('h') FOR UPDATE;
 INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
   ('00000000-0000-7000-8000-0000000005b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.ad('h'), 0);
 UPDATE reserve_address SET next_nonce = 1 WHERE address = pg_temp.ad('h');
-COMMIT;
-SELECT pg_temp.expect_error('intent (sender, nonce) duplicate', $q$
-  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
-    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b2', pg_temp.ad('h'), 0) $q$, '23505');
-SELECT pg_temp.expect_error('a second intent for the same obligation', $q$
-  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
-    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b1', pg_temp.ad('h'), 5) $q$, '23505');
-BEGIN;   -- sign: exact bytes persisted before any broadcast
-INSERT INTO chain_intent_attempt (id, intent_id, attempt_no, tx_id, signed_bytes, chain_id, fee, expires_at_ms) VALUES
-  ('00000000-0000-7000-8000-0000000006b1', '00000000-0000-7000-8000-0000000005b1', 1, pg_temp.h('tx-w1'),
-   decode(repeat('ab', 120), 'hex'), 'yapchain-testnet-2', 1000, 1700003600000);
+SELECT pg_temp.expect_error('decoded signed transaction differs from the obligation (amount)', $q$
+  SELECT pg_temp.att(gen_random_uuid(), '00000000-0000-7000-8000-0000000005b1', 1, 'tx-w1-bad', 1000, 1700003600000, 1) $q$, '23514');
+SELECT pg_temp.expect_error('fee outside the gateway limits (not min_fee or min_fee + creation)', $q$
+  SELECT pg_temp.att(gen_random_uuid(), '00000000-0000-7000-8000-0000000005b1', 1, 'tx-w1-fee', 2000, 1700003600000) $q$, '23514');
+SELECT pg_temp.expect_error('yap_tx_id that is not H_tag(YAP/txid/v1, bytes)', $q$
+  INSERT INTO chain_intent_attempt (id, intent_id, attempt_no, yap_tx_id, cometbft_tx_hash, signed_bytes, chain_id, fee,
+     expires_at_ms, tx_sender, tx_nonce, tx_op, tx_recipient, tx_amount, tx_memo, verified_at)
+  VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000005b1', 1, pg_temp.ctx('tx-w1'), pg_temp.ctx('tx-w1'),
+     pg_temp.sb('tx-w1'), 'yapchain-testnet-2', 1000, 1700003600000, pg_temp.ad('h'), 0, 'TRANSFER', pg_temp.ad('n'),
+     3999000, 'yb:w:7Q2K', now()) $q$, '23514');
+SELECT pg_temp.att('00000000-0000-7000-8000-0000000006b1', '00000000-0000-7000-8000-0000000005b1', 1, 'tx-w1', 1000, 1700003600000);
 UPDATE chain_intent SET status = 'SIGNED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b1';
 COMMIT;
+SELECT pg_temp.expect_error('a used nonce for another obligation (no live duplicate, no gap)', $q$
+  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b2', pg_temp.ad('h'), 0) $q$, '23514');
+SELECT pg_temp.expect_error('a nonce above the allocator (gap)', $q$
+  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b2', pg_temp.ad('h'), 5) $q$, '23514');
+SELECT pg_temp.expect_error('a second intent for the same obligation', $q$
+  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b1', pg_temp.ad('h'), 1) $q$, '23505');
 UPDATE chain_intent SET status = 'BROADCAST', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b1';
 SELECT pg_temp.expect_error('re-signing while the first attempt is not proven unexecuted', $q$
-  INSERT INTO chain_intent_attempt (id, intent_id, attempt_no, tx_id, signed_bytes, chain_id, fee, expires_at_ms) VALUES
-    (gen_random_uuid(), '00000000-0000-7000-8000-0000000005b1', 2, pg_temp.h('tx-w1-b'), decode(repeat('cd', 120), 'hex'),
-     'yapchain-testnet-2', 1000, 1700007200000) $q$, '23514');
+  SELECT pg_temp.att(gen_random_uuid(), '00000000-0000-7000-8000-0000000005b1', 2, 'tx-w1-b', 1000, 1700007200000) $q$, '23514');
 SELECT pg_temp.expect_error('NOT_EXECUTED without a non-execution proof', $q$
   UPDATE chain_intent SET status = 'NOT_EXECUTED' WHERE id = '00000000-0000-7000-8000-0000000005b1' $q$, '23514');
 SELECT pg_temp.expect_error('a proof whose block is not later than the expiry', $q$
@@ -498,10 +528,10 @@ SELECT pg_temp.expect_error('the gateway cannot lift a freeze', $q$
   INSERT INTO system_flag (name, active, reason, set_by) VALUES ('withdrawals_frozen', false, 'lift', 'gateway') $q$, '42501');
 INSERT INTO system_flag (name, active, reason, set_by) VALUES ('withdrawals_frozen', true, 'smoke: raise works', 'gateway');
 -- the watcher sees the executed transfer in block 20 and the intent becomes FINAL
-INSERT INTO chain_tx (tx_id, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce, memo) VALUES
-  (pg_temp.h('tx-w1'), 20, 0, 1700000100000, 'TRANSFER', pg_temp.ad('h'), pg_temp.ad('n'), 3999000, 1000, 0, 'yb:w:7Q2K');
+INSERT INTO chain_tx (yap_tx_id, cometbft_tx_hash, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce, memo) VALUES
+  (pg_temp.ytx('tx-w1'), pg_temp.ctx('tx-w1'), 20, 0, 1700000100000, 'TRANSFER', pg_temp.ad('h'), pg_temp.ad('n'), 3999000, 1000, 0, 'yb:w:7Q2K');
 UPDATE chain_network SET cursor_height = 20, cursor_block_hash = pg_temp.h('block-20'), cursor_updated_at = now();
-UPDATE chain_intent SET status = 'FINAL', final_tx_id = pg_temp.h('tx-w1'), updated_at = now()
+UPDATE chain_intent SET status = 'FINAL', final_yap_tx_id = pg_temp.ytx('tx-w1'), updated_at = now()
  WHERE id = '00000000-0000-7000-8000-0000000005b1';
 SELECT pg_temp.expect_error('a FINAL intent is terminal', $q$
   UPDATE chain_intent SET status = 'HALTED', halted_reason = 'x' WHERE id = '00000000-0000-7000-8000-0000000005b1' $q$, '23514');
@@ -516,9 +546,9 @@ SELECT pg_temp.expect_error('app may not change intents',
 SELECT pg_temp.expect_error('withdrawal final: network fee entry differs from the executed fee', $q$
   UPDATE withdrawal SET status = 'SENT', sent_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b1';
   UPDATE withdrawal SET status = 'FINAL', final_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b1';
-  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, chain_tx_id) VALUES
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, yap_tx_id) VALUES
     ('00000000-0000-7000-8000-000000000152', 'WITHDRAWAL_FINAL', 'withdrawal:00000000-0000-7000-8000-0000000003b1:final', now(),
-     '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.h('tx-w1'));
+     '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.ytx('tx-w1'));
   INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001d1', -5000000),
                            ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001c0', 3999000),
                            ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001c1', 1001000);
@@ -526,9 +556,9 @@ $q$, '23514');
 SELECT pg_temp.expect_error('withdrawal final without the network-fee entry (shape)', $q$
   UPDATE withdrawal SET status = 'SENT', sent_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b1';
   UPDATE withdrawal SET status = 'FINAL', final_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b1';
-  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, chain_tx_id) VALUES
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, yap_tx_id) VALUES
     ('00000000-0000-7000-8000-000000000152', 'WITHDRAWAL_FINAL', 'withdrawal:00000000-0000-7000-8000-0000000003b1:final', now(),
-     '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.h('tx-w1'));
+     '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.ytx('tx-w1'));
   INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001d1', -5000000),
                            ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001c0', 5000000);
 $q$, '23514');
@@ -541,18 +571,18 @@ SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000
   '00000000-0000-7000-8000-0000000001d1','00000000-0000-7000-8000-0000000001f1']::uuid[]);
 UPDATE withdrawal SET status = 'SENT', sent_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b1';
 UPDATE withdrawal SET status = 'FINAL', final_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b1';
-INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, chain_tx_id) VALUES
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, yap_tx_id) VALUES
   ('00000000-0000-7000-8000-000000000152', 'WITHDRAWAL_FINAL', 'withdrawal:00000000-0000-7000-8000-0000000003b1:final', now(),
-   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.h('tx-w1'));
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.ytx('tx-w1'));
 INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001d1', -5000000),
                          ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001c0', 3999000),
                          ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001c1', 1000),
                          ('00000000-0000-7000-8000-000000000152', '00000000-0000-7000-8000-0000000001f1', 1000000);
 COMMIT;
 SELECT pg_temp.expect_error('duplicate payout: a second final posting for the withdrawal', $q$
-  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, chain_tx_id) VALUES
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id, obligation_id, yap_tx_id) VALUES
     (gen_random_uuid(), 'WITHDRAWAL_FINAL', 'withdrawal:again', now(), '00000000-0000-7000-8000-000000000001',
-     '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.h('tx-w1')) $q$, '23505');
+     '00000000-0000-7000-8000-0000000003b1', '00000000-0000-7000-8000-0000000004b1', pg_temp.ytx('tx-w1')) $q$, '23505');
 DO $$
 BEGIN
   IF (SELECT balance FROM ledger_account WHERE id = '00000000-0000-7000-8000-0000000001d1') <> 0
@@ -562,6 +592,345 @@ BEGIN
   END IF;
   RAISE NOTICE 'ok   withdrawal final: pending 0, member got the unused surcharge back, network fee 1000';
 END $$;
+
+-- ---------------------------------------------------------------------------------------------------
+-- 7b. Cancellation of chain obligations (state machines §11.2/§11.3, ACC-23): no release from an ambiguous
+--     obligation; cancel and signing serialised by the obligation row lock; grant caps; freezes
+-- ---------------------------------------------------------------------------------------------------
+-- w2: approved, cancelled by the member before anything was signed (NEVER_SIGNED) -> released at once
+BEGIN;
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001f1']::uuid[]);
+INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, requested_at) VALUES
+  ('00000000-0000-7000-8000-0000000003b2', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003a1',
+   pg_temp.ad('n'), 2000000, 1000, 1999000, now());
+INSERT INTO ledger_account (id, kind, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-0000000001d2', 'PENDING_WITHDRAWAL', '00000000-0000-7000-8000-0000000003b2');
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-000000000153', 'WITHDRAWAL_REQUEST', 'withdrawal:00000000-0000-7000-8000-0000000003b2:request', now(),
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b2');
+INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000153', '00000000-0000-7000-8000-0000000001f1', -2000000),
+                         ('00000000-0000-7000-8000-000000000153', '00000000-0000-7000-8000-0000000001d2', 2000000);
+COMMIT;
+UPDATE withdrawal SET status = 'APPROVED', approved_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b2';
+INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-0000000004b3', 'obligation:WITHDRAWAL:00000000-0000-7000-8000-0000000003b2', 'WITHDRAWAL',
+   pg_temp.ad('h'), 'TRANSFER', pg_temp.ad('n'), 1999000, 1000, 'yb:w:w2', '00000000-0000-7000-8000-0000000003b2');
+SELECT pg_temp.expect_error('release posting while the obligation is not cancelled (ACC-23)', $q$
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+    ('00000000-0000-7000-8000-000000000154', 'WITHDRAWAL_REJECT', 'withdrawal:00000000-0000-7000-8000-0000000003b2:reject', now(),
+     '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b2');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000154', '00000000-0000-7000-8000-0000000001d2', -2000000),
+                           ('00000000-0000-7000-8000-000000000154', '00000000-0000-7000-8000-0000000001f1', 2000000);
+$q$, '23514');
+SELECT pg_temp.expect_error('cancel request without signed bytes must cancel directly', $q$
+  UPDATE chain_obligation SET cancel_state = 'CANCEL_REQUESTED', cancel_reason = 'MEMBER_CANCELLED', cancel_requested_at = now()
+   WHERE id = '00000000-0000-7000-8000-0000000004b3' $q$, '23514');
+BEGIN;   -- member cancel: withdrawal lock, obligation lock (the gateway's lock of record), release in one transaction
+SELECT id FROM withdrawal WHERE id = '00000000-0000-7000-8000-0000000003b2' FOR UPDATE;
+SELECT id FROM chain_obligation WHERE id = '00000000-0000-7000-8000-0000000004b3' FOR UPDATE;
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001d2','00000000-0000-7000-8000-0000000001f1']::uuid[]);
+UPDATE chain_obligation SET cancel_state = 'CANCELLED', cancel_reason = 'MEMBER_CANCELLED', cancel_requested_at = now(),
+       cancelled_at = now(), cancel_actor_user_id = '00000000-0000-7000-8000-000000000001'
+ WHERE id = '00000000-0000-7000-8000-0000000004b3';
+UPDATE withdrawal SET status = 'REJECTED', rejected_at = now(), reject_reason = 'MEMBER_CANCELLED'
+ WHERE id = '00000000-0000-7000-8000-0000000003b2';
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-000000000154', 'WITHDRAWAL_REJECT', 'withdrawal:00000000-0000-7000-8000-0000000003b2:reject', now(),
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b2');
+INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000154', '00000000-0000-7000-8000-0000000001d2', -2000000),
+                         ('00000000-0000-7000-8000-000000000154', '00000000-0000-7000-8000-0000000001f1', 2000000);
+COMMIT;
+SELECT pg_temp.expect_error('a cancelled obligation cannot be revived',
+  $q$ UPDATE chain_obligation SET cancel_state = 'NONE', cancel_reason = NULL, cancel_requested_at = NULL, cancelled_at = NULL
+       WHERE id = '00000000-0000-7000-8000-0000000004b3' $q$, '23514');
+SELECT pg_temp.expect_error('obligation terms are immutable',
+  $q$ UPDATE chain_obligation SET amount = amount + 1 WHERE id = '00000000-0000-7000-8000-0000000004b3' $q$, '42501');
+RESET ROLE;
+SET ROLE yapbet_gateway;
+SELECT pg_temp.expect_error('gateway allocates a nonce for a cancelled obligation', $q$
+  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b3', pg_temp.ad('h'), 1) $q$, '23514');
+RESET ROLE;
+
+-- w3: signed attempt, outcome UNKNOWN; staff rejects -> CANCEL_PENDING_PROOF; release only after the proof
+SET ROLE yapbet_app;
+BEGIN;
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001f1']::uuid[]);
+INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, requested_at) VALUES
+  ('00000000-0000-7000-8000-0000000003b3', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003a1',
+   pg_temp.ad('n'), 3000000, 1000, 2999000, now());
+INSERT INTO ledger_account (id, kind, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-0000000001d3', 'PENDING_WITHDRAWAL', '00000000-0000-7000-8000-0000000003b3');
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-000000000155', 'WITHDRAWAL_REQUEST', 'withdrawal:00000000-0000-7000-8000-0000000003b3:request', now(),
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b3');
+INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000155', '00000000-0000-7000-8000-0000000001f1', -3000000),
+                         ('00000000-0000-7000-8000-000000000155', '00000000-0000-7000-8000-0000000001d3', 3000000);
+COMMIT;
+UPDATE withdrawal SET status = 'APPROVED', approved_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b3';
+INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-0000000004b4', 'obligation:WITHDRAWAL:00000000-0000-7000-8000-0000000003b3', 'WITHDRAWAL',
+   pg_temp.ad('h'), 'TRANSFER', pg_temp.ad('n'), 2999000, 1000, 'yb:w:w3', '00000000-0000-7000-8000-0000000003b3');
+RESET ROLE;
+SET ROLE yapbet_gateway;
+BEGIN;
+SELECT count(*) FROM gateway_lock_obligation('00000000-0000-7000-8000-0000000004b4');
+SELECT next_nonce FROM reserve_address WHERE address = pg_temp.ad('h') FOR UPDATE;
+INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+  ('00000000-0000-7000-8000-0000000005b4', '00000000-0000-7000-8000-0000000004b4', pg_temp.ad('h'), 1);
+UPDATE reserve_address SET next_nonce = 2 WHERE address = pg_temp.ad('h');
+SELECT pg_temp.att('00000000-0000-7000-8000-0000000006b4', '00000000-0000-7000-8000-0000000005b4', 1, 'tx-w3', 1000, 1700003600000);
+UPDATE chain_intent SET status = 'SIGNED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b4';
+COMMIT;
+UPDATE chain_intent SET status = 'BROADCAST', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b4';
+UPDATE chain_intent SET status = 'UNKNOWN', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b4';
+RESET ROLE;
+SET ROLE yapbet_app;
+SELECT pg_temp.expect_error('staff rejection of an UNKNOWN withdrawal releases nothing (ACC-23)', $q$
+  UPDATE chain_obligation SET cancel_state = 'CANCELLED', cancel_reason = 'STAFF_REJECTED', cancel_requested_at = now(),
+         cancelled_at = now() WHERE id = '00000000-0000-7000-8000-0000000004b4' $q$, '23514');
+SELECT pg_temp.expect_error('withdrawal REJECTED while its attempt may still execute', $q$
+  UPDATE withdrawal SET status = 'REJECTED', rejected_at = now(), reject_reason = 'STAFF_REJECTED'
+   WHERE id = '00000000-0000-7000-8000-0000000003b3' $q$, '23514');
+SELECT pg_temp.expect_error('CANCEL_PENDING_PROOF without the obligation cancel request', $q$
+  UPDATE withdrawal SET status = 'CANCEL_PENDING_PROOF', cancel_requested_at = now(), cancel_reason = 'STAFF_REJECTED'
+   WHERE id = '00000000-0000-7000-8000-0000000003b3' $q$, '23514');
+BEGIN;   -- staff rejection after signing: stop broadcasting, wait for proof or execution
+SELECT id FROM withdrawal WHERE id = '00000000-0000-7000-8000-0000000003b3' FOR UPDATE;
+SELECT id FROM chain_obligation WHERE id = '00000000-0000-7000-8000-0000000004b4' FOR UPDATE;
+UPDATE chain_obligation SET cancel_state = 'CANCEL_REQUESTED', cancel_reason = 'STAFF_REJECTED', cancel_requested_at = now(),
+       cancel_actor_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-0000000004b4';
+UPDATE withdrawal SET status = 'CANCEL_PENDING_PROOF', cancel_requested_at = now(), cancel_reason = 'STAFF_REJECTED'
+ WHERE id = '00000000-0000-7000-8000-0000000003b3';
+COMMIT;
+SELECT pg_temp.expect_error('release posting while CANCEL_PENDING_PROOF', $q$
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+    ('00000000-0000-7000-8000-000000000156', 'WITHDRAWAL_REJECT', 'withdrawal:00000000-0000-7000-8000-0000000003b3:reject', now(),
+     '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b3');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000156', '00000000-0000-7000-8000-0000000001d3', -3000000),
+                           ('00000000-0000-7000-8000-000000000156', '00000000-0000-7000-8000-0000000001f1', 3000000);
+$q$, '23514');
+RESET ROLE;
+SET ROLE yapbet_gateway;
+-- the proof: final block later than the expiry, nonce(hot) = 1 <= 1
+UPDATE chain_intent_attempt SET proof_height = 31, proof_block_time_ms = 1700003600001, proof_nonce = 1, proven_at = now()
+ WHERE id = '00000000-0000-7000-8000-0000000006b4';
+UPDATE chain_intent SET status = 'NOT_EXECUTED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b4';
+SELECT pg_temp.expect_error('replacement attempt after the cancel request', $q$
+  SELECT pg_temp.att(gen_random_uuid(), '00000000-0000-7000-8000-0000000005b4', 2, 'tx-w3-b', 1000, 1700007200000) $q$, '23514');
+SELECT pg_temp.expect_error('intent CANCELLED before its obligation is CANCELLED', $q$
+  UPDATE chain_intent SET status = 'CANCELLED' WHERE id = '00000000-0000-7000-8000-0000000005b4' $q$, '23514');
+RESET ROLE;
+SET ROLE yapbet_app;
+BEGIN;   -- proven not executed: obligation CANCELLED, withdrawal REJECTED, pending released
+SELECT id FROM withdrawal WHERE id = '00000000-0000-7000-8000-0000000003b3' FOR UPDATE;
+SELECT id FROM chain_obligation WHERE id = '00000000-0000-7000-8000-0000000004b4' FOR UPDATE;
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001d3','00000000-0000-7000-8000-0000000001f1']::uuid[]);
+UPDATE chain_obligation SET cancel_state = 'CANCELLED', cancelled_at = now() WHERE id = '00000000-0000-7000-8000-0000000004b4';
+UPDATE withdrawal SET status = 'REJECTED', rejected_at = now(), reject_reason = 'STAFF_REJECTED'
+ WHERE id = '00000000-0000-7000-8000-0000000003b3';
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-000000000156', 'WITHDRAWAL_REJECT', 'withdrawal:00000000-0000-7000-8000-0000000003b3:reject', now(),
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003b3');
+INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000156', '00000000-0000-7000-8000-0000000001d3', -3000000),
+                         ('00000000-0000-7000-8000-000000000156', '00000000-0000-7000-8000-0000000001f1', 3000000);
+COMMIT;
+RESET ROLE;
+SET ROLE yapbet_gateway;
+-- the unused nonce 1 is not a hole: the intent becomes CANCELLED and nonce 1 is re-bound to the next obligation
+UPDATE chain_intent SET status = 'CANCELLED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b4';
+BEGIN;
+SELECT count(*) FROM gateway_lock_obligation('00000000-0000-7000-8000-0000000004b2');
+SELECT next_nonce FROM reserve_address WHERE address = pg_temp.ad('h') FOR UPDATE;
+INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+  ('00000000-0000-7000-8000-0000000005b2', '00000000-0000-7000-8000-0000000004b2', pg_temp.ad('h'), 1);
+SELECT pg_temp.att('00000000-0000-7000-8000-0000000006b2', '00000000-0000-7000-8000-0000000005b2', 1, 'tx-topup-anchor', 1001000, 1700007200000);
+UPDATE chain_intent SET status = 'SIGNED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b2';
+COMMIT;
+RESET ROLE;
+DO $$
+BEGIN
+  IF (SELECT balance FROM ledger_account WHERE id = '00000000-0000-7000-8000-0000000001f1') <> 20900000
+     OR (SELECT balance FROM ledger_account WHERE id IN ('00000000-0000-7000-8000-0000000001d2')) <> 0
+     OR (SELECT balance FROM ledger_account WHERE id IN ('00000000-0000-7000-8000-0000000001d3')) <> 0
+     OR yapbet.obligation_exec_state_of('00000000-0000-7000-8000-0000000004b4') <> 'PROVEN_NOT_EXECUTED'
+     OR yapbet.obligation_exec_state_of('00000000-0000-7000-8000-0000000004b3') <> 'NEVER_SIGNED' THEN
+    RAISE EXCEPTION 'FAIL cancellation balances or states';
+  END IF;
+  RAISE NOTICE 'ok   cancelled withdrawals released only when NEVER_SIGNED or PROVEN_NOT_EXECUTED; nonce 1 re-bound';
+END $$;
+
+-- deposit return: an open return blocks attribution; cancelled before signing -> attribution allowed
+SET ROLE yapbet_app;
+INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, deposit_id, created_by_user_id) VALUES
+  ('00000000-0000-7000-8000-0000000004b5', 'obligation:DEPOSIT_RETURN:00000000-0000-7000-8000-000000000d13:1', 'DEPOSIT_RETURN',
+   pg_temp.ad('h'), 'TRANSFER', pg_temp.ad('s'), 4999000, 1000, 'yb:r:d13', '00000000-0000-7000-8000-000000000d13',
+   '00000000-0000-7000-8000-000000000009');
+SELECT pg_temp.expect_error('a second open return for the same deposit', $q$
+  INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, deposit_id, created_by_user_id) VALUES
+    (gen_random_uuid(), 'obligation:DEPOSIT_RETURN:00000000-0000-7000-8000-000000000d13:2', 'DEPOSIT_RETURN',
+     pg_temp.ad('h'), 'TRANSFER', pg_temp.ad('s'), 4999000, 1000, 'yb:r:d13b', '00000000-0000-7000-8000-000000000d13',
+     '00000000-0000-7000-8000-000000000009') $q$, '23505');
+SELECT pg_temp.expect_error('attribution while a return obligation is open', $q$
+  UPDATE deposit SET status = 'CREDITED', user_id = '00000000-0000-7000-8000-000000000002',
+         attributed_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000d13';
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id) VALUES
+    ('00000000-0000-7000-8000-000000000157', 'DEPOSIT_CREDIT', 'deposit:tx-d3:attribute', now(),
+     '00000000-0000-7000-8000-000000000002', '00000000-0000-7000-8000-000000000d13');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000157', '00000000-0000-7000-8000-0000000001c2', -5000000),
+                           ('00000000-0000-7000-8000-000000000157', '00000000-0000-7000-8000-0000000001f2', 5000000);
+$q$, '23514');
+BEGIN;
+SELECT id FROM deposit WHERE id = '00000000-0000-7000-8000-000000000d13' FOR UPDATE;
+SELECT id FROM chain_obligation WHERE id = '00000000-0000-7000-8000-0000000004b5' FOR UPDATE;
+UPDATE chain_obligation SET cancel_state = 'CANCELLED', cancel_reason = 'STAFF_CANCELLED', cancel_requested_at = now(),
+       cancelled_at = now(), cancel_actor_user_id = '00000000-0000-7000-8000-000000000009'
+ WHERE id = '00000000-0000-7000-8000-0000000004b5';
+UPDATE deposit SET status = 'CREDITED', user_id = '00000000-0000-7000-8000-000000000002',
+       attributed_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000d13';
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001c2','00000000-0000-7000-8000-0000000001f2']::uuid[]);
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, deposit_id) VALUES
+  ('00000000-0000-7000-8000-000000000157', 'DEPOSIT_CREDIT', 'deposit:tx-d3:attribute', now(),
+   '00000000-0000-7000-8000-000000000002', '00000000-0000-7000-8000-000000000d13');
+INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000157', '00000000-0000-7000-8000-0000000001c2', -5000000),
+                         ('00000000-0000-7000-8000-000000000157', '00000000-0000-7000-8000-0000000001f2', 5000000);
+COMMIT;
+
+-- hot -> cold sweep: protective transfers may still be signed while withdrawals are frozen; withdrawals may not
+INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, transfer_purpose, created_by_user_id) VALUES
+  ('00000000-0000-7000-8000-0000000004b6', 'obligation:RESERVE_TRANSFER:sweep-1', 'RESERVE_TRANSFER',
+   pg_temp.ad('h'), 'TRANSFER', pg_temp.ad('c'), 1000000000, 1001000, 'yb:r:s1', 'SWEEP_TO_COLD', '00000000-0000-7000-8000-000000000009');
+RESET ROLE;
+INSERT INTO system_flag (name, active, reason, cause, set_by) VALUES ('withdrawals_frozen', true, 'smoke: shortfall', 'RESERVE_SHORTFALL', 'gateway')
+  ON CONFLICT (name) DO UPDATE SET active = true, reason = excluded.reason, cause = excluded.cause, set_at = clock_timestamp();
+SET ROLE yapbet_gateway;
+SELECT pg_temp.expect_error('signing a withdrawal while withdrawals are frozen', $q$
+  INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b1', pg_temp.ad('h'), 2) $q$, '23514');
+BEGIN;
+SELECT count(*) FROM gateway_lock_obligation('00000000-0000-7000-8000-0000000004b6');
+SELECT next_nonce FROM reserve_address WHERE address = pg_temp.ad('h') FOR UPDATE;
+INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
+  ('00000000-0000-7000-8000-0000000005b6', '00000000-0000-7000-8000-0000000004b6', pg_temp.ad('h'), 2);
+UPDATE reserve_address SET next_nonce = 3 WHERE address = pg_temp.ad('h');
+SELECT pg_temp.att('00000000-0000-7000-8000-0000000006b6', '00000000-0000-7000-8000-0000000005b6', 1, 'tx-sweep-1', 1000, 1700007200000);
+UPDATE chain_intent SET status = 'SIGNED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b6';
+COMMIT;
+SELECT pg_temp.expect_error('the gateway cannot lift a shortfall freeze, even after a PASS', $q$
+  INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
+                                   result, explained_low, explained_high)
+    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), true, 31, 1, 1, 'PASS', 1, 1);
+  UPDATE system_flag SET active = false, reason = 'pass', set_by = 'gateway' WHERE name = 'withdrawals_frozen' $q$, '42501');
+SELECT pg_temp.expect_error('a PASS run whose totals differ', $q$
+  INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
+                                   result, explained_low, explained_high)
+    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), true, 31, 2, 1, 'PASS', 1, 1) $q$, '23514');
+SELECT pg_temp.expect_error('a SURPLUS run inside the explained range', $q$
+  INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
+                                   result, explained_low, explained_high)
+    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), false, 31, 5, 5, 'SURPLUS', 5, 5) $q$, '23514');
+-- escalated INCONCLUSIVE: exposure frozen with cause RECONCILE_STALLED; the gateway lifts it only after a later PASS
+INSERT INTO system_flag (name, active, reason, cause, set_by) VALUES ('exposure_frozen', true, 'smoke: 6 inconclusive runs', 'RECONCILE_STALLED', 'gateway');
+SELECT pg_temp.expect_error('lifting a stalled-reconciliation freeze without a later PASS', $q$
+  UPDATE system_flag SET active = false, reason = 'no pass yet', set_by = 'gateway' WHERE name = 'exposure_frozen' $q$, '42501');
+RESET ROLE;
+SET ROLE yapbet_app;
+SELECT pg_temp.expect_error('new stake while exposure is frozen (commit-time backstop)', $q$
+  INSERT INTO market_position VALUES ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000002',
+    '00000000-0000-7000-8000-0000000000c1', 'NO', 1, 1, 'pmid-b3', now());
+  INSERT INTO prediction VALUES ('00000000-0000-7000-8000-000000000207', '00000000-0000-7000-8000-0000000000a2',
+    '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 1, now(), 'NO', 50000);
+  INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id, prediction_id, user_id) VALUES
+    ('00000000-0000-7000-8000-000000000158', 'STAKE', 'k158', now(), '00000000-0000-7000-8000-0000000000c1',
+     '00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000207', '00000000-0000-7000-8000-000000000002');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000158', '00000000-0000-7000-8000-0000000001f2', -50000),
+                           ('00000000-0000-7000-8000-000000000158', '00000000-0000-7000-8000-0000000001e2', 50000);
+$q$, '23514');
+RESET ROLE;
+SET ROLE yapbet_gateway;
+INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
+                                 result, explained_low, explained_high)
+  VALUES ('00000000-0000-7000-8000-0000000009a1', 'RESERVE', clock_timestamp(), clock_timestamp(), true, 32, 7, 7, 'PASS', 7, 7);
+UPDATE system_flag SET active = false, reason = 'smoke: lifted by a PASS', set_by = 'gateway' WHERE name = 'exposure_frozen';
+RESET ROLE;
+UPDATE system_flag SET active = false, reason = 'smoke: lifted by the operator after a PASS', set_by = 'yapbet-admin'
+ WHERE name = 'withdrawals_frozen';
+
+-- grants: daily cap, inviter cap and budget enforced by the database
+SET ROLE yapbet_app;
+INSERT INTO grant_policy (version, grant_amount, per_inviter_cap, daily_cap, created_by_user_id)
+  VALUES (2, 100000000, 20, 1, '00000000-0000-7000-8000-000000000009');
+SELECT pg_temp.expect_error('grant above the daily cap (one already credited today)', $q$
+  INSERT INTO welcome_grant (id, user_id, invitation_id, inviter_user_id, policy_version, amount, status, t, credited_at) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-000000000002', gen_random_uuid(), '00000000-0000-7000-8000-000000000003',
+     2, 100000000, 'CREDITED', now(), now()) $q$, '23514');
+SELECT pg_temp.expect_error('grant under an old policy version', $q$
+  INSERT INTO welcome_grant (id, user_id, invitation_id, inviter_user_id, policy_version, amount, status, t, credited_at) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-000000000002', gen_random_uuid(), '00000000-0000-7000-8000-000000000003',
+     1, 100000000, 'CREDITED', now(), now()) $q$, '23514');
+INSERT INTO grant_policy (version, grant_amount, per_inviter_cap, daily_cap, created_by_user_id)
+  VALUES (3, 100000000, 1, 20, '00000000-0000-7000-8000-000000000009');
+SELECT pg_temp.expect_error('grant above the per-inviter cap', $q$
+  INSERT INTO welcome_grant (id, user_id, invitation_id, inviter_user_id, policy_version, amount, status, t, credited_at) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-000000000002', gen_random_uuid(), '00000000-0000-7000-8000-000000000001',
+     3, 100000000, 'CREDITED', now(), now()) $q$, '23514');
+INSERT INTO grant_policy (version, grant_amount, per_inviter_cap, daily_cap, created_by_user_id)
+  VALUES (4, 1000000000, 20, 20, '00000000-0000-7000-8000-000000000009');
+SELECT pg_temp.expect_error('grant larger than the funded budget (no overdraft)', $q$
+  INSERT INTO welcome_grant (id, user_id, invitation_id, inviter_user_id, policy_version, amount, status, t, credited_at) VALUES
+    ('00000000-0000-7000-8000-000000000e02', '00000000-0000-7000-8000-000000000002', gen_random_uuid(),
+     '00000000-0000-7000-8000-000000000003', 4, 1000000000, 'CREDITED', now(), now());
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, grant_id) VALUES
+    ('00000000-0000-7000-8000-000000000159', 'GRANT', 'grant:00000000-0000-7000-8000-000000000002', now(),
+     '00000000-0000-7000-8000-000000000002', '00000000-0000-7000-8000-000000000e02');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000159', '00000000-0000-7000-8000-0000000001c4', -1000000000),
+                           ('00000000-0000-7000-8000-000000000159', '00000000-0000-7000-8000-0000000001f2', 1000000000);
+$q$, '23514');
+
+-- account deletion by closing (privacy PRV-DL2, PRV-DL10): fee-free final withdrawal; no sweep without FORFEIT
+INSERT INTO withdrawal_address (id, user_id, address) VALUES
+  ('00000000-0000-7000-8000-0000000003a3', '00000000-0000-7000-8000-000000000003', pg_temp.ad('u'));
+SELECT pg_temp.expect_error('fee waiver for an account that is not closing (WD-6)', $q$
+  INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, fee_waived, requested_at) VALUES
+    ('00000000-0000-7000-8000-0000000003b4', '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-0000000003a3',
+     pg_temp.ad('u'), 100000000, 1000, 100000000, true, now());
+  INSERT INTO ledger_account (id, kind, withdrawal_id) VALUES
+    ('00000000-0000-7000-8000-0000000001d4', 'PENDING_WITHDRAWAL', '00000000-0000-7000-8000-0000000003b4');
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+    ('00000000-0000-7000-8000-000000000160', 'WITHDRAWAL_REQUEST', 'withdrawal:b4:request', now(),
+     '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-0000000003b4'),
+    ('00000000-0000-7000-8000-000000000163', 'FEE_WAIVER', 'withdrawal:b4:fee-waiver', now(),
+     '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-0000000003b4');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000160', '00000000-0000-7000-8000-0000000001f3', -100000000),
+                           ('00000000-0000-7000-8000-000000000160', '00000000-0000-7000-8000-0000000001d4', 100000000),
+                           ('00000000-0000-7000-8000-000000000163', '00000000-0000-7000-8000-0000000001c5', -1000),
+                           ('00000000-0000-7000-8000-000000000163', '00000000-0000-7000-8000-0000000001d4', 1000);
+$q$, '23514');
+INSERT INTO deletion_request (user_id, requested_at) VALUES ('00000000-0000-7000-8000-000000000003', now());
+BEGIN;   -- the final withdrawal of the whole balance while CLOSING: the operator reserves the fee (FEE_WAIVER)
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001c5','00000000-0000-7000-8000-0000000001f3']::uuid[]);
+INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, fee_waived, requested_at) VALUES
+  ('00000000-0000-7000-8000-0000000003b4', '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-0000000003a3',
+   pg_temp.ad('u'), 100000000, 1000, 100000000, true, now());
+INSERT INTO ledger_account (id, kind, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-0000000001d4', 'PENDING_WITHDRAWAL', '00000000-0000-7000-8000-0000000003b4');
+INSERT INTO posting (id, kind, idempotency_key, t, user_id, withdrawal_id) VALUES
+  ('00000000-0000-7000-8000-000000000160', 'WITHDRAWAL_REQUEST', 'withdrawal:b4:request', now(),
+   '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-0000000003b4'),
+  ('00000000-0000-7000-8000-000000000163', 'FEE_WAIVER', 'withdrawal:b4:fee-waiver', now(),
+   '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-0000000003b4');
+INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000160', '00000000-0000-7000-8000-0000000001f3', -100000000),
+                         ('00000000-0000-7000-8000-000000000160', '00000000-0000-7000-8000-0000000001d4', 100000000),
+                         ('00000000-0000-7000-8000-000000000163', '00000000-0000-7000-8000-0000000001c5', -1000),
+                         ('00000000-0000-7000-8000-000000000163', '00000000-0000-7000-8000-0000000001d4', 1000);
+COMMIT;
+SELECT pg_temp.expect_error('release to unclaimed without an acknowledged FORFEIT', $q$
+  INSERT INTO posting (id, kind, idempotency_key, t, user_id) VALUES
+    ('00000000-0000-7000-8000-000000000164', 'UNCLAIMED_SWEEP', 'unclaimed:bob:forfeit', now(), '00000000-0000-7000-8000-000000000002');
+  INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000164', '00000000-0000-7000-8000-0000000001f2', -1000),
+                           ('00000000-0000-7000-8000-000000000164', '00000000-0000-7000-8000-0000000001c6', 1000);
+$q$, '23514');
+
 
 -- ---------------------------------------------------------------------------------------------------
 -- 8. Privileges: yapbet_app cannot change or delete facts or balances
@@ -736,6 +1105,8 @@ SELECT pg_temp.expect_error('community purge cannot delete ledger postings', $q$
   DELETE FROM posting WHERE community_id = '00000000-0000-7000-8000-0000000000c1' $q$, '42501');
 SELECT pg_temp.expect_error('owner DELETE deposit (trigger)', $q$ DELETE FROM deposit $q$, '42501');
 SELECT pg_temp.expect_error('owner rewrites an observed transaction (trigger)', $q$ UPDATE chain_tx SET fee = 0 $q$, '42501');
+SELECT pg_temp.expect_error('owner rewrites obligation terms (trigger)', $q$ UPDATE chain_obligation SET amount = amount + 1 $q$, '23000');
+SELECT pg_temp.expect_error('owner deletes an obligation (trigger)', $q$ DELETE FROM chain_obligation $q$, '42501');
 
 SET ROLE yapbet_maintenance;
 UPDATE evidence_item SET note = NULL, erased_at = now() WHERE id = '00000000-0000-7000-8000-000000000501';
@@ -778,7 +1149,7 @@ BEGIN
   IF onchain <> mirror OR mirror <> liabilities THEN
     RAISE EXCEPTION 'FAIL reserve identity: on chain %, mirror %, liabilities + operator funds %', onchain, mirror, liabilities;
   END IF;
-  IF EXISTS (SELECT 1 FROM chain_tx t WHERE NOT EXISTS (SELECT 1 FROM posting p WHERE p.chain_tx_id = t.tx_id)) THEN
+  IF EXISTS (SELECT 1 FROM chain_tx t WHERE NOT EXISTS (SELECT 1 FROM posting p WHERE p.yap_tx_id = t.yap_tx_id)) THEN
     RAISE EXCEPTION 'FAIL ACC-15 an executed reserve transaction has no posting';
   END IF;
   RAISE NOTICE 'ok   invariant queries clean; reserve identity % = % = %', onchain, mirror, liabilities;

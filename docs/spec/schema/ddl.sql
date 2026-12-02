@@ -56,8 +56,12 @@ CREATE DOMAIN staff_role         AS text CHECK (VALUE IN ('OPERATOR','MODERATOR'
 CREATE DOMAIN membership_status  AS text CHECK (VALUE IN ('ACTIVE','LEFT','REMOVED'));
 CREATE DOMAIN user_status        AS text CHECK (VALUE IN ('ACTIVE','SUSPENDED','DELETION_PENDING','DELETED'));
 CREATE DOMAIN deposit_status     AS text CHECK (VALUE IN ('SEEN','CREDITED','SUSPENSE','RETURNED'));
-CREATE DOMAIN withdrawal_status  AS text CHECK (VALUE IN ('REQUESTED','COOLING_OFF','APPROVED','SENT','FINAL','REJECTED'));
-CREATE DOMAIN intent_status      AS text CHECK (VALUE IN ('PLANNED','SIGNED','BROADCAST','UNKNOWN','FINAL','NOT_EXECUTED','HALTED'));
+CREATE DOMAIN withdrawal_status  AS text CHECK (VALUE IN ('REQUESTED','COOLING_OFF','APPROVED','SENT','CANCEL_PENDING_PROOF','FINAL','REJECTED'));
+CREATE DOMAIN intent_status      AS text CHECK (VALUE IN ('PLANNED','SIGNED','BROADCAST','UNKNOWN','FINAL','NOT_EXECUTED','HALTED','CANCELLED'));
+CREATE DOMAIN obligation_cancel_state AS text CHECK (VALUE IN ('NONE','CANCEL_REQUESTED','CANCELLED'));
+-- derived, never stored: what the chain may still do with an obligation (obligation_exec_state_of(), state machines §11.3)
+CREATE DOMAIN obligation_exec_state   AS text CHECK (VALUE IN ('NEVER_SIGNED','SIGNED','PROVEN_NOT_EXECUTED','EXECUTED','HALTED'));
+CREATE DOMAIN reconcile_result   AS text CHECK (VALUE IN ('PASS','INCONCLUSIVE','SHORTFALL','SURPLUS'));
 CREATE DOMAIN address_status     AS text CHECK (VALUE IN ('UNVERIFIED','VERIFIED','REVOKED'));
 CREATE DOMAIN grant_status       AS text CHECK (VALUE IN ('CREDITED','REFUSED'));
 -- schema-local (database-design.md §3.2; listed in accounting-invariants.md §2 and §4.2)
@@ -67,7 +71,7 @@ CREATE DOMAIN account_kind       AS text CHECK (VALUE IN ('MEMBER','MARKET_ESCRO
 CREATE DOMAIN posting_kind       AS text CHECK (VALUE IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT',
   'GRANT_BUDGET_FUNDING','OPERATOR_FUNDING','OPERATOR_TRANSFER','STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT',
   'CHALLENGE_RELEASE','SETTLEMENT','REFUND','WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','ANCHOR_FEE',
-  'RESERVE_TRANSFER_FEE','RESERVE_LOSS','CORRECTION','UNCLAIMED_SWEEP','UNCLAIMED_CLAIM'));
+  'RESERVE_TRANSFER_FEE','RESERVE_LOSS','CORRECTION','UNCLAIMED_SWEEP','UNCLAIMED_CLAIM','FEE_WAIVER'));
 CREATE DOMAIN ambiguity_rule     AS text CHECK (VALUE IN ('RESOLVER_DECIDES','INVALID'));
 CREATE DOMAIN evidence_kind      AS text CHECK (VALUE IN ('LINK','NOTE','IMAGE'));
 CREATE DOMAIN decider_step       AS text CHECK (VALUE IN ('NAMED_REVIEWER','ADMIN','VOTE','ARBITER','NOMINEE'));
@@ -786,6 +790,7 @@ CREATE TABLE chain_network (                      -- singleton: expected network
   max_memo_bytes        integer NOT NULL CHECK (max_memo_bytes BETWEEN 16 AND 128),
   max_tx_ttl_ms         bigint NOT NULL CHECK (max_tx_ttl_ms > 0),               -- 3 600 000
   second_node_threshold yip NOT NULL,                                          -- DEP-4: deposits ≥ this need a second node
+  gateway_fee_ceiling   yip NOT NULL DEFAULT 1001000,                          -- R-3: no attempt above this fee (min_fee + creation)
   cursor_height         bigint NOT NULL CHECK (cursor_height >= 0),            -- last block fully recorded by chain_watcher
   cursor_block_hash     sha256,
   cursor_updated_at     timestamptz
@@ -829,7 +834,11 @@ CREATE TRIGGER reserve_address_immutable BEFORE UPDATE ON reserve_address
 -- A transaction that appears in a block with a non-zero code is not recorded here (it moved nothing and its bytes
 -- may still execute later while the window is open); the gateway keeps such sightings in its logs only.
 CREATE TABLE chain_tx (
-  tx_id                    sha256 PRIMARY KEY,               -- H_tag("YAP/txid/v1", tx_bytes)
+  -- the two identifiers of one transaction (pinned interface R-1): never interchangeable, never compared with each other.
+  -- Stored as 32 bytes (the sha256 domain fixes the length; hex renderings are lower-case via encode(..., 'hex'), and
+  -- CometBFT's upper-case hex is decoded case-insensitively before lookup or insert).
+  yap_tx_id                sha256 PRIMARY KEY,               -- YapChain id: H_tag("YAP/txid/v1", tx_bytes); ABCI /tx, /executed
+  cometbft_tx_hash         sha256 NOT NULL UNIQUE,           -- SHA-256(tx_bytes); CometBFT /tx, `yap network tx|wait`
   height                   bigint NOT NULL CHECK (height >= 1),
   tx_index                 integer NOT NULL CHECK (tx_index >= 0),
   block_time_ms            bigint NOT NULL CHECK (block_time_ms > 0),   -- consensus time; never compared with deadlines
@@ -852,7 +861,7 @@ CREATE FUNCTION chain_tx_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NOT EXISTS (SELECT 1 FROM reserve_address WHERE address IN (NEW.sender, NEW.recipient)) THEN
-      RAISE EXCEPTION 'chain_tx % touches no reserve address', encode(NEW.tx_id, 'hex') USING ERRCODE = 'check_violation';
+      RAISE EXCEPTION 'chain_tx % touches no reserve address', encode(NEW.yap_tx_id, 'hex') USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
   END IF;
@@ -891,11 +900,11 @@ CREATE TABLE withdrawal_address (                 -- REQ-W3
   status                   address_status NOT NULL DEFAULT 'UNVERIFIED',
   created_at               timestamptz NOT NULL DEFAULT clock_timestamp(),
   verified_at              timestamptz,
-  verified_by_tx_id        sha256 REFERENCES chain_tx(tx_id),      -- the deposit from this address that verified it
+  verified_by_yap_tx_id        sha256 REFERENCES chain_tx(yap_tx_id),      -- the deposit from this address that verified it
   revoked_at               timestamptz,
   UNIQUE (user_id, address),
   UNIQUE (id, user_id, address),
-  CHECK ((status = 'VERIFIED') = (verified_at IS NOT NULL AND verified_by_tx_id IS NOT NULL) OR status = 'REVOKED'),
+  CHECK ((status = 'VERIFIED') = (verified_at IS NOT NULL AND verified_by_yap_tx_id IS NOT NULL) OR status = 'REVOKED'),
   CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL))
 );
 -- an address can be VERIFIED for one user only, otherwise suspense attribution by sender would be ambiguous
@@ -906,7 +915,7 @@ COMMENT ON COLUMN withdrawal_address.label IS 'PD: NULL at account deletion; the
 
 CREATE TABLE deposit (                            -- one row per executed inbound transfer to a reserve address (DEP-1, DEP-2)
   id                     uuid PRIMARY KEY,
-  tx_id                  sha256 NOT NULL UNIQUE REFERENCES chain_tx(tx_id),
+  yap_tx_id                  sha256 NOT NULL UNIQUE REFERENCES chain_tx(yap_tx_id),
   purpose                text NOT NULL CHECK (purpose IN ('MEMBER','GRANT_BUDGET','OPERATOR_FEES','OPERATOR_EQUITY')),
   status                 deposit_status NOT NULL,
   user_id                uuid REFERENCES app_user(id),
@@ -925,7 +934,7 @@ DECLARE
   tx chain_tx%ROWTYPE;
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    SELECT * INTO tx FROM chain_tx WHERE tx_id = NEW.tx_id;
+    SELECT * INTO tx FROM chain_tx WHERE yap_tx_id = NEW.yap_tx_id;
     IF tx.op <> 'TRANSFER' OR NOT EXISTS (SELECT 1 FROM reserve_address WHERE address = tx.recipient)
        OR EXISTS (SELECT 1 FROM reserve_address WHERE address = tx.sender) THEN
       RAISE EXCEPTION 'deposit %: not an inbound transfer from outside the reserve', NEW.id USING ERRCODE = 'check_violation';
@@ -946,7 +955,7 @@ BEGIN
 END $$;
 CREATE TRIGGER deposit_guard BEFORE INSERT OR UPDATE ON deposit FOR EACH ROW EXECUTE FUNCTION deposit_guard();
 CREATE TRIGGER deposit_immutable BEFORE UPDATE ON deposit
-  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','tx_id','purpose','created_at');
+  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','yap_tx_id','purpose','created_at');
 
 CREATE TABLE withdrawal (                         -- REQ-W4, WD-1…WD-5
   id                 uuid PRIMARY KEY,
@@ -956,6 +965,9 @@ CREATE TABLE withdrawal (                         -- REQ-W4, WD-1…WD-5
   gross              yip NOT NULL,                 -- debited from the member at REQUESTED
   fee_reserved       yip NOT NULL CHECK (fee_reserved >= 1),   -- min_fee (+ account_creation_fee if the address did not exist)
   net                yip NOT NULL CHECK (net >= 1),            -- sent to the address; ≥ 1 yip (WD-2)
+  -- fee-free final withdrawal of a CLOSING account (WD-6, SEC-W14): the operator reserves fee_reserved from
+  -- operator_fees (FEE_WAIVER posting at the request) and net = gross; unused reserve returns to operator_fees
+  fee_waived         boolean NOT NULL DEFAULT false,
   status             withdrawal_status NOT NULL DEFAULT 'REQUESTED',
   requested_at       timestamptz NOT NULL,
   cooling_off_until  timestamptz,
@@ -963,36 +975,64 @@ CREATE TABLE withdrawal (                         -- REQ-W4, WD-1…WD-5
   sent_at            timestamptz,
   final_at           timestamptz,
   rejected_at        timestamptz,
-  reject_reason      text CHECK (reject_reason IN ('MEMBER_CANCELLED','STAFF_REJECTED','ADDRESS_REVOKED')),
+  reject_reason      text CHECK (reject_reason IN ('MEMBER_CANCELLED','STAFF_REJECTED','ADDRESS_REVOKED','FEE_INCREASED')),
+  -- a cancellation requested after an attempt was signed (CANCEL_PENDING_PROOF): set once, kept if the attempt executes
+  cancel_requested_at timestamptz,
+  cancel_reason      text CHECK (cancel_reason IN ('MEMBER_CANCELLED','STAFF_REJECTED','ADDRESS_REVOKED','FEE_INCREASED')),
   FOREIGN KEY (address_id, user_id, address) REFERENCES withdrawal_address(id, user_id, address),
-  CHECK (gross = net + fee_reserved),
+  CHECK (gross = net + CASE WHEN fee_waived THEN 0 ELSE fee_reserved END),
   CHECK ((status = 'REJECTED') = (rejected_at IS NOT NULL AND reject_reason IS NOT NULL)),
+  CHECK ((cancel_requested_at IS NULL) = (cancel_reason IS NULL)),
+  CHECK (status <> 'CANCEL_PENDING_PROOF' OR cancel_requested_at IS NOT NULL),
+  CHECK (cancel_reason IS NULL OR reject_reason IS NULL OR reject_reason = cancel_reason),
   CHECK (status <> 'COOLING_OFF' OR cooling_off_until IS NOT NULL),
-  CHECK (status NOT IN ('APPROVED','SENT','FINAL') OR approved_at IS NOT NULL),
+  CHECK (status NOT IN ('APPROVED','SENT','CANCEL_PENDING_PROOF','FINAL') OR approved_at IS NOT NULL),
   CHECK (status NOT IN ('SENT','FINAL') OR sent_at IS NOT NULL),
   CHECK ((status = 'FINAL') = (final_at IS NOT NULL))
 );
 CREATE INDEX withdrawal_user_idx ON withdrawal (user_id, requested_at);
-CREATE INDEX withdrawal_open_idx ON withdrawal (status) WHERE status NOT IN ('FINAL','REJECTED');
+CREATE INDEX withdrawal_open_idx ON withdrawal (status) WHERE status NOT IN ('FINAL','REJECTED');   -- incl. CANCEL_PENDING_PROOF
+-- Transitions of state machines §11.2. Once an obligation exists (APPROVED onwards), a cancellation is decided by the
+-- obligation's cancel state, which only chain_obligation_cancel_guard() can set (ACC-23: no release from an
+-- ambiguous obligation): REJECTED needs the obligation CANCELLED; CANCEL_PENDING_PROOF needs CANCEL_REQUESTED.
 CREATE FUNCTION withdrawal_transition_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  cs text;
 BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (OLD.status, NEW.status) IN (
        ('REQUESTED','COOLING_OFF'), ('REQUESTED','APPROVED'), ('REQUESTED','REJECTED'),
-       ('COOLING_OFF','APPROVED'), ('COOLING_OFF','REJECTED'), ('APPROVED','SENT'), ('SENT','FINAL')) THEN
+       ('COOLING_OFF','APPROVED'), ('COOLING_OFF','REJECTED'), ('APPROVED','SENT'), ('SENT','FINAL'),
+       ('APPROVED','REJECTED'), ('SENT','REJECTED'), ('APPROVED','CANCEL_PENDING_PROOF'), ('SENT','CANCEL_PENDING_PROOF'),
+       ('CANCEL_PENDING_PROOF','REJECTED'), ('CANCEL_PENDING_PROOF','FINAL')) THEN
     RAISE EXCEPTION 'illegal withdrawal transition % -> %', OLD.status, NEW.status USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.cancel_requested_at IS NOT NULL AND (NEW.cancel_requested_at IS DISTINCT FROM OLD.cancel_requested_at
+                                              OR NEW.cancel_reason IS DISTINCT FROM OLD.cancel_reason) THEN
+    RAISE EXCEPTION 'withdrawal %: a cancellation request is recorded once', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN ('REJECTED','CANCEL_PENDING_PROOF')
+     AND OLD.status IN ('APPROVED','SENT','CANCEL_PENDING_PROOF') THEN
+    SELECT cancel_state INTO cs FROM chain_obligation WHERE withdrawal_id = OLD.id;
+    IF (NEW.status = 'REJECTED' AND cs IS DISTINCT FROM 'CANCELLED')
+       OR (NEW.status = 'CANCEL_PENDING_PROOF' AND cs IS DISTINCT FROM 'CANCEL_REQUESTED') THEN
+      RAISE EXCEPTION 'withdrawal %: % needs its obligation % (found %)', OLD.id, NEW.status,
+        CASE NEW.status WHEN 'REJECTED' THEN 'CANCELLED' ELSE 'CANCEL_REQUESTED' END, coalesce(cs, 'none')
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   RETURN NEW;
 END $$;
 CREATE TRIGGER withdrawal_transition BEFORE UPDATE ON withdrawal
   FOR EACH ROW EXECUTE FUNCTION withdrawal_transition_guard();
 CREATE TRIGGER withdrawal_immutable BEFORE UPDATE ON withdrawal
-  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','address_id','address','gross','fee_reserved','net','requested_at');
+  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','address_id','address','gross','fee_reserved','net','requested_at',
+    'fee_waived');
 
 CREATE TABLE grant_policy (                       -- fact: versioned welcome-grant parameters (REQ-W5, D35)
   version             integer PRIMARY KEY CHECK (version >= 1),
   grant_amount        yip NOT NULL CHECK (grant_amount >= 1),         -- default 100 YAP = 100 000 000 yip
-  per_inviter_cap     integer NOT NULL CHECK (per_inviter_cap BETWEEN 0 AND 1000),
-  daily_cap           integer NOT NULL CHECK (daily_cap BETWEEN 0 AND 100000),
+  per_inviter_cap     integer NOT NULL CHECK (per_inviter_cap BETWEEN 0 AND 1000),   -- default 20 grants per inviter
+  daily_cap           integer NOT NULL CHECK (daily_cap BETWEEN 0 AND 100000),       -- default 20 grants per UTC day
   paused              boolean NOT NULL DEFAULT false,
   created_by_user_id  uuid NOT NULL REFERENCES app_user(id),
   created_at          timestamptz NOT NULL DEFAULT clock_timestamp()
@@ -1026,6 +1066,34 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER welcome_grant_guard BEFORE UPDATE ON welcome_grant FOR EACH ROW EXECUTE FUNCTION welcome_grant_guard();
+-- Caps (state machines §11.4, accounting §4.6): a grant becomes CREDITED only under the GRANT_BUDGET account lock
+-- (taken here, so every crediting transaction is serialised even if the service forgot to lock), with the current
+-- policy, not paused, below the daily cap (UTC day of credited_at) and the per-inviter cap. The budget itself can
+-- never be overdrawn: the GRANT posting fails on the balance CHECK.
+CREATE FUNCTION welcome_grant_caps() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = yapbet AS $$
+DECLARE
+  pol grant_policy%ROWTYPE; day_n int; inviter_n int;
+BEGIN
+  IF NEW.status <> 'CREDITED' OR (TG_OP = 'UPDATE' AND OLD.status = 'CREDITED') THEN
+    RETURN NEW;
+  END IF;
+  PERFORM 1 FROM ledger_account WHERE kind = 'GRANT_BUDGET' FOR UPDATE;
+  SELECT * INTO pol FROM grant_policy WHERE version = NEW.policy_version;
+  IF pol.version IS DISTINCT FROM (SELECT max(version) FROM grant_policy) OR pol.paused OR NEW.amount <> pol.grant_amount THEN
+    RAISE EXCEPTION 'grant for %: not the current, unpaused grant policy', NEW.user_id USING ERRCODE = 'check_violation';
+  END IF;
+  SELECT count(*) INTO day_n FROM welcome_grant g
+   WHERE g.status = 'CREDITED' AND g.id <> NEW.id
+     AND (g.credited_at AT TIME ZONE 'UTC')::date = (NEW.credited_at AT TIME ZONE 'UTC')::date;
+  SELECT count(*) INTO inviter_n FROM welcome_grant g
+   WHERE g.status = 'CREDITED' AND g.id <> NEW.id AND g.inviter_user_id = NEW.inviter_user_id;
+  IF day_n >= pol.daily_cap OR inviter_n >= pol.per_inviter_cap THEN
+    RAISE EXCEPTION 'grant for %: daily cap (% of %) or inviter cap (% of %) reached', NEW.user_id,
+      day_n, pol.daily_cap, inviter_n, pol.per_inviter_cap USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER welcome_grant_caps BEFORE INSERT OR UPDATE ON welcome_grant FOR EACH ROW EXECUTE FUNCTION welcome_grant_caps();
 CREATE TRIGGER welcome_grant_immutable BEFORE UPDATE ON welcome_grant
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','invitation_id','inviter_user_id');
 
@@ -1041,7 +1109,7 @@ CREATE TABLE log_anchor (                         -- fact: daily anchor of all c
 -- ----------------------------------------------------------------------------------------------------------
 -- 10. Chain obligations (app) and intents/attempts (gateway): obligation-level exactly-once (state machines §11.3)
 -- ----------------------------------------------------------------------------------------------------------
-CREATE TABLE chain_obligation (                   -- fact: one economic obligation to move YAP on chain
+CREATE TABLE chain_obligation (                   -- one economic obligation to move YAP on chain: immutable terms + cancel state
   id                  uuid PRIMARY KEY,
   key                 text NOT NULL UNIQUE CHECK (key ~ '^obligation:(WITHDRAWAL|DEPOSIT_RETURN|ANCHOR|RESERVE_TRANSFER):'),
   kind                text NOT NULL CHECK (kind IN ('WITHDRAWAL','DEPOSIT_RETURN','ANCHOR','RESERVE_TRANSFER')),
@@ -1051,15 +1119,25 @@ CREATE TABLE chain_obligation (                   -- fact: one economic obligati
   amount              yip NOT NULL CHECK (amount >= 1),      -- transfer amount (net) or burn amount
   max_fee             yip NOT NULL CHECK (max_fee >= 1),     -- the gateway never signs a higher fee
   memo                bytea NOT NULL CHECK (octet_length(memo) BETWEEN 1 AND 128),   -- random obligation reference (no PD)
-  withdrawal_id       uuid UNIQUE REFERENCES withdrawal(id),
-  deposit_id          uuid UNIQUE REFERENCES deposit(id),
-  anchor_id           uuid UNIQUE REFERENCES log_anchor(id),
+  withdrawal_id       uuid UNIQUE REFERENCES withdrawal(id),     -- a withdrawal has one obligation, ever
+  deposit_id          uuid REFERENCES deposit(id),               -- one open return per deposit (partial unique below)
+  anchor_id           uuid REFERENCES log_anchor(id),            -- one open anchor per period (partial unique below)
   -- RESERVE_TRANSFER only: why YAP moves between two reserve addresses (yapchain-first §5.3)
   transfer_purpose    text CHECK (transfer_purpose IN ('SWEEP_TO_COLD','TOP_UP_HOT','TOP_UP_ANCHOR','KEY_MIGRATION')),
   signed_offline      boolean NOT NULL DEFAULT false,         -- cold key: bytes signed offline, imported by the gateway
   created_by_user_id  uuid REFERENCES app_user(id),          -- staff, for returns and reserve transfers
   created_at          timestamptz NOT NULL DEFAULT clock_timestamp(),
+  -- cancellation (state machines §11.3): set by yapbet_app under this row's lock; the gateway checks it under the
+  -- same lock before allocating a nonce and before signing (obligation_signing_guard) and before each broadcast
+  cancel_state        obligation_cancel_state NOT NULL DEFAULT 'NONE',
+  cancel_reason       text CHECK (cancel_reason IN ('MEMBER_CANCELLED','STAFF_REJECTED','ADDRESS_REVOKED','FEE_INCREASED',
+                                                    'STAFF_CANCELLED')),
+  cancel_requested_at timestamptz,
+  cancelled_at        timestamptz,
+  cancel_actor_user_id uuid REFERENCES app_user(id),         -- the member (own withdrawal) or the staff member
   UNIQUE (id, sender),
+  CHECK ((cancel_state = 'NONE') = (cancel_requested_at IS NULL AND cancel_reason IS NULL)),
+  CHECK ((cancel_state = 'CANCELLED') = (cancelled_at IS NOT NULL)),
   CHECK ((kind = 'RESERVE_TRANSFER') = (transfer_purpose IS NOT NULL)),
   CHECK ((op = 'BURN') = (recipient IS NULL)),
   CHECK ((op = 'BURN') = (kind = 'ANCHOR')),
@@ -1099,7 +1177,7 @@ BEGIN
     END IF;
   ELSIF NEW.kind = 'DEPOSIT_RETURN' THEN
     SELECT * INTO d FROM deposit WHERE id = NEW.deposit_id;
-    SELECT * INTO tx FROM chain_tx WHERE tx_id = d.tx_id;
+    SELECT * INTO tx FROM chain_tx WHERE yap_tx_id = d.yap_tx_id;
     IF d.status <> 'SUSPENSE' OR NEW.recipient <> tx.sender OR NEW.amount + NEW.max_fee <> tx.amount THEN
       RAISE EXCEPTION 'obligation % does not match suspense deposit %', NEW.key, d.id USING ERRCODE = 'check_violation';
     END IF;
@@ -1108,6 +1186,13 @@ BEGIN
 END $$;
 CREATE TRIGGER chain_obligation_guard BEFORE INSERT ON chain_obligation
   FOR EACH ROW EXECUTE FUNCTION chain_obligation_guard();
+CREATE UNIQUE INDEX chain_obligation_return_open_uq ON chain_obligation (deposit_id)
+  WHERE deposit_id IS NOT NULL AND cancel_state <> 'CANCELLED';
+CREATE UNIQUE INDEX chain_obligation_anchor_open_uq ON chain_obligation (anchor_id)
+  WHERE anchor_id IS NOT NULL AND cancel_state <> 'CANCELLED';
+CREATE TRIGGER chain_obligation_immutable BEFORE UPDATE ON chain_obligation
+  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','key','kind','sender','op','recipient','amount','max_fee','memo',
+    'withdrawal_id','deposit_id','anchor_id','transfer_purpose','signed_offline','created_by_user_id','created_at');
 
 CREATE TABLE chain_intent (                       -- one per obligation; (sender, nonce) bound once (A7, M0.3 §6.3)
   id              uuid PRIMARY KEY,
@@ -1115,27 +1200,121 @@ CREATE TABLE chain_intent (                       -- one per obligation; (sender
   sender          tyap_address NOT NULL,
   nonce           bigint NOT NULL CHECK (nonce >= 0),
   status          intent_status NOT NULL DEFAULT 'PLANNED',
-  final_tx_id     sha256 UNIQUE REFERENCES chain_tx(tx_id),
+  final_yap_tx_id     sha256 UNIQUE REFERENCES chain_tx(yap_tx_id),
   halted_reason   text CHECK (length(halted_reason) BETWEEN 1 AND 2000),
   created_at      timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at      timestamptz NOT NULL DEFAULT clock_timestamp(),
-  UNIQUE (sender, nonce),
   FOREIGN KEY (obligation_id, sender) REFERENCES chain_obligation(id, sender),
-  CHECK ((status = 'FINAL') = (final_tx_id IS NOT NULL)),
+  CHECK ((status = 'FINAL') = (final_yap_tx_id IS NOT NULL)),
   CHECK ((status = 'HALTED') = (halted_reason IS NOT NULL))
 );
-CREATE INDEX chain_intent_open_idx ON chain_intent (sender, nonce) WHERE status NOT IN ('FINAL','HALTED');
+CREATE INDEX chain_intent_open_idx ON chain_intent (sender, nonce) WHERE status NOT IN ('FINAL','HALTED','CANCELLED');
+-- one live intent per (sender, nonce); the nonce of a CANCELLED intent (obligation cancelled after every attempt was
+-- proven not executed, so it can never be consumed by those bytes) is re-bound to the next obligation of the sender
+CREATE UNIQUE INDEX chain_intent_nonce_uq ON chain_intent (sender, nonce) WHERE status <> 'CANCELLED';
+
+-- What the chain may still do with an obligation (derived; README obligation_exec_state). NEVER_SIGNED: no signed
+-- bytes exist; SIGNED: at least one attempt may still execute; PROVEN_NOT_EXECUTED: every attempt carries a
+-- non-execution proof (intent NOT_EXECUTED); EXECUTED: intent FINAL; HALTED: a foreign transaction used the nonce.
+CREATE FUNCTION obligation_exec_state_of(p_obligation uuid) RETURNS obligation_exec_state
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = yapbet AS $$
+BEGIN
+  RETURN (SELECT CASE WHEN i.id IS NULL OR NOT EXISTS (SELECT 1 FROM chain_intent_attempt x WHERE x.intent_id = i.id) THEN 'NEVER_SIGNED'
+              WHEN i.status = 'FINAL'        THEN 'EXECUTED'
+              WHEN i.status = 'HALTED'       THEN 'HALTED'
+              WHEN i.status IN ('NOT_EXECUTED','CANCELLED') THEN 'PROVEN_NOT_EXECUTED'
+              ELSE 'SIGNED' END::obligation_exec_state
+    FROM (SELECT p_obligation AS oid) o LEFT JOIN chain_intent i ON i.obligation_id = o.oid);
+END $$;
+
+-- The gateway's lock of record on an obligation (it has no UPDATE right on chain_obligation, so it cannot use
+-- SELECT ... FOR UPDATE directly). Held while allocating the nonce and signing, and while checking before a broadcast.
+CREATE FUNCTION gateway_lock_obligation(p_obligation uuid) RETURNS SETOF chain_obligation
+LANGUAGE sql SECURITY DEFINER SET search_path = yapbet AS $$
+  SELECT * FROM chain_obligation WHERE id = p_obligation FOR UPDATE;
+$$;
+
+-- Called by the intent and attempt insert triggers: takes the obligation lock and refuses new signed bytes for a
+-- cancelled (or cancel-requested) obligation, and anything but protective reserve transfers while withdrawals are
+-- frozen. Restore tooling re-importing journal entries (bytes that already exist) bypasses both checks with
+-- SET yapbet.journal_reimport = 'on' as the owner (accounting §9.6).
+CREATE FUNCTION obligation_signing_guard(p_obligation uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = yapbet AS $$
+DECLARE
+  ob chain_obligation%ROWTYPE;
+BEGIN
+  SELECT * INTO ob FROM chain_obligation WHERE id = p_obligation FOR UPDATE;
+  IF current_setting('yapbet.journal_reimport', true) = 'on' AND pg_has_role(session_user, 'yapbet_owner', 'MEMBER') THEN
+    RETURN;
+  END IF;
+  IF ob.cancel_state <> 'NONE' THEN
+    RAISE EXCEPTION 'obligation % is %: no nonce, no signature', ob.key, ob.cancel_state USING ERRCODE = 'check_violation';
+  END IF;
+  IF EXISTS (SELECT 1 FROM system_flag WHERE name = 'withdrawals_frozen' AND active)
+     AND NOT (ob.kind = 'RESERVE_TRANSFER' AND ob.transfer_purpose IN ('SWEEP_TO_COLD','KEY_MIGRATION')) THEN
+    RAISE EXCEPTION 'obligation %: signing is frozen (withdrawals_frozen)', ob.key USING ERRCODE = 'check_violation';
+  END IF;
+END $$;
+
+-- Cancellation of an obligation (state machines §11.3, ACC-23). CANCELLED (funds or the suspense deposit released)
+-- only when no signed transaction capable of execution exists: NEVER_SIGNED or PROVEN_NOT_EXECUTED. With a signed,
+-- unproven attempt only CANCEL_REQUESTED is possible (stop broadcasting, wait for the proof or the execution).
+-- An executed obligation cannot be cancelled. The row lock taken by this UPDATE is the lock the gateway's
+-- obligation_signing_guard() takes, so a cancel and a new signature are serialised.
+CREATE FUNCTION chain_obligation_cancel_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  es text;
+BEGIN
+  IF NEW.cancel_state IS NOT DISTINCT FROM OLD.cancel_state THEN
+    IF NEW.cancel_reason IS DISTINCT FROM OLD.cancel_reason OR NEW.cancel_requested_at IS DISTINCT FROM OLD.cancel_requested_at
+       OR NEW.cancelled_at IS DISTINCT FROM OLD.cancelled_at OR NEW.cancel_actor_user_id IS DISTINCT FROM OLD.cancel_actor_user_id THEN
+      RAISE EXCEPTION 'obligation %: cancellation fields change only with the cancel state', OLD.key USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NOT (OLD.cancel_state, NEW.cancel_state) IN (('NONE','CANCEL_REQUESTED'), ('NONE','CANCELLED'), ('CANCEL_REQUESTED','CANCELLED')) THEN
+    RAISE EXCEPTION 'illegal obligation cancel transition % -> %', OLD.cancel_state, NEW.cancel_state USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.cancel_state = 'CANCEL_REQUESTED' AND (NEW.cancel_reason IS DISTINCT FROM OLD.cancel_reason
+       OR NEW.cancel_requested_at IS DISTINCT FROM OLD.cancel_requested_at) THEN
+    RAISE EXCEPTION 'obligation %: the cancellation request is recorded once', OLD.key USING ERRCODE = 'check_violation';
+  END IF;
+  es := obligation_exec_state_of(OLD.id);
+  IF NEW.cancel_state = 'CANCELLED' AND es NOT IN ('NEVER_SIGNED','PROVEN_NOT_EXECUTED') THEN
+    RAISE EXCEPTION 'obligation % is %: no release from an ambiguous obligation (ACC-23)', OLD.key, es
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.cancel_state = 'CANCEL_REQUESTED' AND es NOT IN ('SIGNED','HALTED') THEN
+    RAISE EXCEPTION 'obligation % is %: cancel directly (nothing to prove) or not at all (executed)', OLD.key, es
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER chain_obligation_cancel BEFORE UPDATE ON chain_obligation
+  FOR EACH ROW EXECUTE FUNCTION chain_obligation_cancel_guard();
 
 CREATE TABLE chain_intent_attempt (               -- fact (+ set-once proof): one signature of the intent, same nonce
   id                   uuid PRIMARY KEY,
   intent_id            uuid NOT NULL REFERENCES chain_intent(id),
   attempt_no           smallint NOT NULL CHECK (attempt_no >= 1),
-  tx_id                sha256 NOT NULL UNIQUE,
+  -- both identifiers, derived by YapBet from the stored bytes (R-1, R-2) and checked here against the bytes
+  yap_tx_id            sha256 NOT NULL UNIQUE,              -- H_tag("YAP/txid/v1", signed_bytes)
+  cometbft_tx_hash     sha256 NOT NULL UNIQUE,              -- SHA-256(signed_bytes)
   signed_bytes         bytea NOT NULL CHECK (octet_length(signed_bytes) BETWEEN 64 AND 4096),  -- persisted BEFORE broadcast
   chain_id             text NOT NULL,
   fee                  yip NOT NULL CHECK (fee >= 1),
   expires_at_ms        bigint NOT NULL CHECK (expires_at_ms > 0),
   signed_at            timestamptz NOT NULL DEFAULT clock_timestamp(),
+  -- fields decoded from signed_bytes by the read-only verification decoder (R-3, R-5) BEFORE the row is written; the
+  -- insert trigger compares them with the obligation and the intent. A mismatch means the attempt is never written,
+  -- journaled or broadcast (the signing transaction rolls back, the bytes are destroyed, the sender's signing halts).
+  tx_sender            tyap_address NOT NULL,
+  tx_nonce             bigint NOT NULL CHECK (tx_nonce >= 0),
+  tx_op                text NOT NULL CHECK (tx_op IN ('TRANSFER','BURN')),
+  tx_recipient         tyap_address,
+  tx_amount            yip NOT NULL,
+  tx_memo              bytea NOT NULL,
+  verified_at          timestamptz NOT NULL,                -- verification of the decoded bytes, before any broadcast
   -- non-execution proof (protocol rule): final block with time > expires_at_ms and trusted nonce(sender) <= intent.nonce
   proof_height         bigint CHECK (proof_height >= 1),
   proof_block_time_ms  bigint,
@@ -1144,7 +1323,9 @@ CREATE TABLE chain_intent_attempt (               -- fact (+ set-once proof): on
   UNIQUE (intent_id, attempt_no),
   CHECK ((proof_height IS NULL) = (proof_block_time_ms IS NULL) AND (proof_height IS NULL) = (proof_nonce IS NULL)
          AND (proof_height IS NULL) = (proven_at IS NULL)),
-  CHECK (proof_block_time_ms IS NULL OR proof_block_time_ms > expires_at_ms)
+  CHECK (proof_block_time_ms IS NULL OR proof_block_time_ms > expires_at_ms),
+  CHECK (cometbft_tx_hash = pg_catalog.sha256(signed_bytes)),
+  CHECK (yap_tx_id = pg_catalog.sha256('\x0b'::bytea || convert_to('YAP/txid/v1', 'UTF8') || signed_bytes))
 );
 COMMENT ON COLUMN chain_intent_attempt.signed_bytes IS 'Not readable by yapbet_app or yapbet_readonly (column grants; database-design.md §5)';
 
@@ -1157,6 +1338,7 @@ BEGIN
   END IF;
   SELECT * INTO it FROM chain_intent WHERE id = NEW.intent_id;
   IF TG_OP = 'INSERT' THEN
+    PERFORM obligation_signing_guard(it.obligation_id);     -- obligation lock; not cancelled; not frozen
     SELECT * INTO ob FROM chain_obligation WHERE id = it.obligation_id;
     SELECT coalesce(max(attempt_no), 0), count(*) FILTER (WHERE proof_height IS NULL)
       INTO last_no, unproven FROM chain_intent_attempt WHERE intent_id = NEW.intent_id;
@@ -1164,8 +1346,18 @@ BEGIN
       RAISE EXCEPTION 'intent %: a new signature requires every earlier attempt proven not executed', it.id
         USING ERRCODE = 'check_violation';
     END IF;
-    IF NEW.fee > ob.max_fee OR NEW.chain_id <> (SELECT chain_id FROM chain_network) THEN
-      RAISE EXCEPTION 'attempt % exceeds the obligation fee or names another network', NEW.id USING ERRCODE = 'check_violation';
+    -- gateway fee limits (R-3): exactly min_fee, or min_fee + account_creation_fee for a transfer that may create
+    -- its recipient; never above the obligation's max_fee or the configured ceiling
+    IF NEW.fee > ob.max_fee OR NEW.chain_id <> (SELECT chain_id FROM chain_network)
+       OR NEW.fee > (SELECT gateway_fee_ceiling FROM chain_network)
+       OR NOT (NEW.fee = (SELECT min_fee FROM chain_network)
+               OR (ob.op = 'TRANSFER' AND NEW.fee = (SELECT min_fee + account_creation_fee FROM chain_network))) THEN
+      RAISE EXCEPTION 'attempt %: fee % outside the gateway limits or another network', NEW.id, NEW.fee USING ERRCODE = 'check_violation';
+    END IF;
+    -- the decoded signed transaction must be exactly the obligation (R-3)
+    IF NEW.tx_sender <> it.sender OR NEW.tx_nonce <> it.nonce OR NEW.tx_op <> ob.op
+       OR NEW.tx_recipient IS DISTINCT FROM ob.recipient OR NEW.tx_amount <> ob.amount OR NEW.tx_memo <> ob.memo THEN
+      RAISE EXCEPTION 'attempt %: decoded transaction differs from obligation %', NEW.id, ob.key USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
   END IF;
@@ -1191,11 +1383,19 @@ DECLARE
   tx chain_tx%ROWTYPE; unproven int; attempts int;
 BEGIN
   IF TG_OP = 'INSERT' THEN
+    PERFORM obligation_signing_guard(NEW.obligation_id);    -- nonce allocation under the obligation lock
     IF NEW.status <> 'PLANNED' THEN
       RAISE EXCEPTION 'intents start PLANNED' USING ERRCODE = 'check_violation';
     END IF;
     IF NEW.nonce < (SELECT nonce_baseline FROM reserve_address WHERE address = NEW.sender) THEN
       RAISE EXCEPTION 'nonce % below the baseline of %', NEW.nonce, NEW.sender USING ERRCODE = 'check_violation';
+    END IF;
+    -- no gaps: either the allocator's next nonce, or the nonce of a CANCELLED intent being re-bound
+    IF NEW.nonce > (SELECT next_nonce FROM reserve_address WHERE address = NEW.sender)
+       OR (NEW.nonce < (SELECT next_nonce FROM reserve_address WHERE address = NEW.sender)
+           AND NOT EXISTS (SELECT 1 FROM chain_intent c WHERE c.sender = NEW.sender AND c.nonce = NEW.nonce AND c.status = 'CANCELLED')) THEN
+      RAISE EXCEPTION 'nonce % of % is neither the next nonce nor the nonce of a cancelled intent', NEW.nonce, NEW.sender
+        USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
   END IF;
@@ -1206,15 +1406,19 @@ BEGIN
      OR NEW.created_at <> OLD.created_at THEN
     RAISE EXCEPTION 'intent %: obligation, sender and nonce are bound once', OLD.id USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF OLD.status IN ('FINAL','HALTED') AND to_jsonb(NEW) - 'updated_at' IS DISTINCT FROM to_jsonb(OLD) - 'updated_at' THEN
+  IF OLD.status IN ('FINAL','HALTED','CANCELLED') AND to_jsonb(NEW) - 'updated_at' IS DISTINCT FROM to_jsonb(OLD) - 'updated_at' THEN
     RAISE EXCEPTION 'intent % is terminal (%)', OLD.id, OLD.status USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT ((OLD.status, NEW.status) IN (
        ('PLANNED','SIGNED'), ('SIGNED','BROADCAST'), ('SIGNED','FINAL'), ('BROADCAST','FINAL'), ('BROADCAST','UNKNOWN'),
        ('UNKNOWN','BROADCAST'), ('UNKNOWN','FINAL'), ('BROADCAST','NOT_EXECUTED'), ('UNKNOWN','NOT_EXECUTED'),
-       ('NOT_EXECUTED','SIGNED'))
+       ('NOT_EXECUTED','SIGNED'), ('NOT_EXECUTED','CANCELLED'))
        OR NEW.status = 'HALTED') THEN
     RAISE EXCEPTION 'illegal intent transition % -> %', OLD.status, NEW.status USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status = 'CANCELLED' AND OLD.status <> 'CANCELLED'
+     AND (SELECT cancel_state FROM chain_obligation WHERE id = OLD.obligation_id) <> 'CANCELLED' THEN
+    RAISE EXCEPTION 'intent %: CANCELLED only after its obligation is CANCELLED', OLD.id USING ERRCODE = 'check_violation';
   END IF;
   SELECT count(*), count(*) FILTER (WHERE proof_height IS NULL) INTO attempts, unproven
     FROM chain_intent_attempt WHERE intent_id = OLD.id;
@@ -1225,9 +1429,9 @@ BEGIN
     RAISE EXCEPTION 'intent %: NOT_EXECUTED needs a proof for every attempt', OLD.id USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.status = 'FINAL' AND OLD.status <> 'FINAL' THEN
-    SELECT * INTO tx FROM chain_tx WHERE tx_id = NEW.final_tx_id;
+    SELECT * INTO tx FROM chain_tx WHERE yap_tx_id = NEW.final_yap_tx_id;
     IF tx.sender <> NEW.sender OR tx.nonce <> NEW.nonce
-       OR NOT EXISTS (SELECT 1 FROM chain_intent_attempt WHERE intent_id = OLD.id AND tx_id = NEW.final_tx_id) THEN
+       OR NOT EXISTS (SELECT 1 FROM chain_intent_attempt WHERE intent_id = OLD.id AND yap_tx_id = NEW.final_yap_tx_id) THEN
       RAISE EXCEPTION 'intent %: final tx is not one of its own attempts at (sender, nonce)', OLD.id USING ERRCODE = 'check_violation';
     END IF;
   END IF;
@@ -1235,6 +1439,19 @@ BEGIN
 END $$;
 CREATE TRIGGER chain_intent_guard BEFORE INSERT OR UPDATE OR DELETE ON chain_intent
   FOR EACH ROW EXECUTE FUNCTION chain_intent_guard();
+-- No nonce hole: an intent (a bound nonce) is committed only together with its first signed attempt, so a
+-- cancellation can never leave an allocated but unsigned nonce that would block every later transaction of the
+-- sender (state machines §11.3, gateway order).
+CREATE FUNCTION chain_intent_has_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM chain_intent_attempt WHERE intent_id = NEW.id) THEN
+    RAISE EXCEPTION 'intent % (nonce %) committed without a signed attempt (nonce hole)', NEW.id, NEW.nonce
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER chain_intent_has_attempt AFTER INSERT ON chain_intent
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chain_intent_has_attempt();
 
 -- ----------------------------------------------------------------------------------------------------------
 -- 11. Ledger and settlement (accounting-invariants.md). One asset (YAP), global member balances.
@@ -1328,7 +1545,7 @@ CREATE TABLE posting (                             -- fact
   withdrawal_id    uuid REFERENCES withdrawal(id),
   grant_id         uuid UNIQUE REFERENCES welcome_grant(id),
   obligation_id    uuid UNIQUE REFERENCES chain_obligation(id),   -- one fulfilment per obligation
-  chain_tx_id      sha256 UNIQUE REFERENCES chain_tx(tx_id),      -- one posting per executed reserve transaction
+  yap_tx_id      sha256 UNIQUE REFERENCES chain_tx(yap_tx_id),      -- one posting per executed reserve transaction
   actor_user_id    uuid REFERENCES app_user(id),      -- staff, for OPERATOR_TRANSFER and RESERVE_LOSS
   reason           text CHECK (length(reason) BETWEEN 20 AND 2000),
   created_txid     xid8 NOT NULL DEFAULT pg_current_xact_id(),
@@ -1343,15 +1560,15 @@ CREATE TABLE posting (                             -- fact
   CHECK ((kind IN ('CHALLENGE_LOCK','CHALLENGE_ACCEPT','CHALLENGE_RELEASE')) <= (challenge_id IS NOT NULL)),
   CHECK ((kind IN ('STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT','CHALLENGE_RELEASE','SETTLEMENT','REFUND')) = (community_id IS NOT NULL)),
   CHECK ((kind IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT_BUDGET_FUNDING','OPERATOR_FUNDING')) = (deposit_id IS NOT NULL)),
-  CHECK ((kind IN ('WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT')) = (withdrawal_id IS NOT NULL)),
+  CHECK ((kind IN ('WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','FEE_WAIVER')) = (withdrawal_id IS NOT NULL)),
   CHECK ((kind IN ('DEPOSIT_RETURN','WITHDRAWAL_FINAL','ANCHOR_FEE','RESERVE_TRANSFER_FEE')) = (obligation_id IS NOT NULL)),
   -- every posting that moves YAP across the reserve boundary names the executed chain transaction (ACC-15)
   CHECK ((kind IN ('DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT_BUDGET_FUNDING','OPERATOR_FUNDING','WITHDRAWAL_FINAL',
-                   'ANCHOR_FEE','RESERVE_TRANSFER_FEE','RESERVE_LOSS')) <= (chain_tx_id IS NOT NULL)),
-  CHECK (chain_tx_id IS NULL OR kind IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT_BUDGET_FUNDING',
+                   'ANCHOR_FEE','RESERVE_TRANSFER_FEE','RESERVE_LOSS')) <= (yap_tx_id IS NOT NULL)),
+  CHECK (yap_tx_id IS NULL OR kind IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT_BUDGET_FUNDING',
                    'OPERATOR_FUNDING','WITHDRAWAL_FINAL','ANCHOR_FEE','RESERVE_TRANSFER_FEE','RESERVE_LOSS')),
   CHECK ((kind IN ('DEPOSIT_CREDIT','GRANT','STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT','CHALLENGE_RELEASE',
-                   'WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','CORRECTION','UNCLAIMED_SWEEP',
+                   'WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','FEE_WAIVER','CORRECTION','UNCLAIMED_SWEEP',
                    'UNCLAIMED_CLAIM')) = (user_id IS NOT NULL)),
   CHECK ((kind IN ('OPERATOR_TRANSFER','RESERVE_LOSS','UNCLAIMED_CLAIM')) = (actor_user_id IS NOT NULL AND reason IS NOT NULL))
 );
@@ -1365,6 +1582,7 @@ CREATE UNIQUE INDEX posting_deposit_return_uq   ON posting (deposit_id) WHERE ki
 CREATE UNIQUE INDEX posting_deposit_funding_uq  ON posting (deposit_id) WHERE kind IN ('GRANT_BUDGET_FUNDING','OPERATOR_FUNDING');
 CREATE UNIQUE INDEX posting_withdrawal_req_uq   ON posting (withdrawal_id) WHERE kind = 'WITHDRAWAL_REQUEST';
 CREATE UNIQUE INDEX posting_withdrawal_end_uq   ON posting (withdrawal_id) WHERE kind IN ('WITHDRAWAL_FINAL','WITHDRAWAL_REJECT');
+CREATE UNIQUE INDEX posting_withdrawal_waiver_uq ON posting (withdrawal_id) WHERE kind = 'FEE_WAIVER';
 
 CREATE TABLE entry (                               -- fact
   posting_id     uuid NOT NULL REFERENCES posting(id),
@@ -1448,7 +1666,7 @@ BEGIN
     RAISE EXCEPTION 'posting % (%) touches an account of another item, member or withdrawal', p.id, p.kind USING ERRCODE = 'check_violation';
   END IF;
   shape_ok := CASE p.kind
-      WHEN 'DEPOSIT_CREDIT'       THEN n = 2 AND mem_pos = 1 AND ((cr_neg = 1 AND p.chain_tx_id IS NOT NULL) OR (sus_neg = 1 AND p.chain_tx_id IS NULL))
+      WHEN 'DEPOSIT_CREDIT'       THEN n = 2 AND mem_pos = 1 AND ((cr_neg = 1 AND p.yap_tx_id IS NOT NULL) OR (sus_neg = 1 AND p.yap_tx_id IS NULL))
       WHEN 'DEPOSIT_SUSPENSE'     THEN n = 2 AND cr_neg = 1 AND sus_pos = 1
       WHEN 'DEPOSIT_RETURN'       THEN n = 3 AND sus_neg = 1 AND cr_pos = 1 AND nf_pos = 1
       WHEN 'GRANT'                THEN n = 2 AND gb_neg = 1 AND mem_pos = 1
@@ -1462,8 +1680,10 @@ BEGIN
       WHEN 'SETTLEMENT'           THEN mkt_neg + ch_neg = 1 AND mem_pos = n - 1
       WHEN 'REFUND'               THEN mkt_neg + ch_neg = 1 AND mem_pos = n - 1
       WHEN 'WITHDRAWAL_REQUEST'   THEN n = 2 AND mem_neg = 1 AND pw_pos = 1
-      WHEN 'WITHDRAWAL_FINAL'     THEN pw_neg = 1 AND cr_pos = 1 AND nf_pos = 1 AND mem_neg = 0 AND mem_pos <= 1 AND n = 3 + mem_pos
-      WHEN 'WITHDRAWAL_REJECT'    THEN n = 2 AND pw_neg = 1 AND mem_pos = 1
+      WHEN 'WITHDRAWAL_FINAL'     THEN pw_neg = 1 AND cr_pos = 1 AND nf_pos = 1 AND mem_neg = 0 AND mem_pos + of_pos <= 1
+                                       AND n = 3 + mem_pos + of_pos
+      WHEN 'WITHDRAWAL_REJECT'    THEN pw_neg = 1 AND mem_pos = 1 AND of_pos <= 1 AND n = 2 + of_pos
+      WHEN 'FEE_WAIVER'           THEN n = 2 AND of_neg = 1 AND pw_pos = 1
       WHEN 'ANCHOR_FEE'           THEN n = 2 AND of_neg = 1 AND nf_pos = 1
       WHEN 'RESERVE_TRANSFER_FEE' THEN n = 2 AND of_neg = 1 AND nf_pos = 1
       WHEN 'RESERVE_LOSS'         THEN (oe_neg + gb_neg + of_neg) = 1 AND cr_pos + nf_pos BETWEEN 1 AND 2 AND n = 1 + cr_pos + nf_pos
@@ -1476,16 +1696,16 @@ BEGIN
   END IF;
 
   -- facts behind the amounts
-  IF p.chain_tx_id IS NOT NULL THEN SELECT * INTO tx FROM chain_tx WHERE tx_id = p.chain_tx_id; END IF;
+  IF p.yap_tx_id IS NOT NULL THEN SELECT * INTO tx FROM chain_tx WHERE yap_tx_id = p.yap_tx_id; END IF;
   IF p.deposit_id IS NOT NULL THEN
     SELECT * INTO d FROM deposit WHERE id = p.deposit_id;
-    SELECT * INTO dtx FROM chain_tx WHERE tx_id = d.tx_id;
+    SELECT * INTO dtx FROM chain_tx WHERE yap_tx_id = d.yap_tx_id;
   END IF;
   IF p.withdrawal_id IS NOT NULL THEN SELECT * INTO w FROM withdrawal WHERE id = p.withdrawal_id; END IF;
   IF p.obligation_id IS NOT NULL THEN
     SELECT * INTO ob FROM chain_obligation WHERE id = p.obligation_id;
     SELECT * INTO it FROM chain_intent WHERE obligation_id = p.obligation_id;
-    IF it.status IS DISTINCT FROM 'FINAL' OR it.final_tx_id IS DISTINCT FROM p.chain_tx_id THEN
+    IF it.status IS DISTINCT FROM 'FINAL' OR it.final_yap_tx_id IS DISTINCT FROM p.yap_tx_id THEN
       ok := false; why := 'obligation not FINAL with this transaction';
     ELSIF tx.fee > ob.max_fee OR tx.amount <> ob.amount OR tx.recipient IS DISTINCT FROM ob.recipient THEN
       ok := false; why := 'executed transaction differs from the obligation';
@@ -1494,25 +1714,28 @@ BEGIN
 
   CASE p.kind
     WHEN 'DEPOSIT_CREDIT' THEN
-      IF d.purpose <> 'MEMBER' OR d.status <> 'CREDITED' OR d.user_id IS DISTINCT FROM p.user_id OR a_mem <> dtx.amount THEN
+      IF EXISTS (SELECT 1 FROM app_user u WHERE u.id = p.user_id AND u.status = 'DELETED') THEN
+        ok := false; why := 'no credit to an executed deletion: deposits with its old code go to suspense (PRV-DL2)';
+      ELSIF d.purpose <> 'MEMBER' OR d.status <> 'CREDITED' OR d.user_id IS DISTINCT FROM p.user_id OR a_mem <> dtx.amount THEN
         ok := false; why := 'credit differs from the deposit';
-      ELSIF p.chain_tx_id IS NOT NULL AND p.chain_tx_id <> d.tx_id THEN
+      ELSIF p.yap_tx_id IS NOT NULL AND p.yap_tx_id <> d.yap_tx_id THEN
         ok := false; why := 'credit names another transaction';
-      ELSIF p.chain_tx_id IS NULL AND (NOT EXISTS (SELECT 1 FROM posting q WHERE q.deposit_id = d.id AND q.kind = 'DEPOSIT_SUSPENSE')
-                                       OR EXISTS (SELECT 1 FROM chain_obligation o WHERE o.deposit_id = d.id)) THEN
-        ok := false; why := 'attribution needs a suspense arrival and no return obligation';
+      ELSIF p.yap_tx_id IS NULL AND (NOT EXISTS (SELECT 1 FROM posting q WHERE q.deposit_id = d.id AND q.kind = 'DEPOSIT_SUSPENSE')
+                                       OR EXISTS (SELECT 1 FROM chain_obligation o WHERE o.deposit_id = d.id
+                                                     AND o.cancel_state <> 'CANCELLED')) THEN
+        ok := false; why := 'attribution needs a suspense arrival and no return obligation that is not CANCELLED (ACC-23)';
       END IF;
     WHEN 'DEPOSIT_SUSPENSE' THEN
-      IF d.purpose <> 'MEMBER' OR d.status <> 'SUSPENSE' OR p.chain_tx_id <> d.tx_id OR a_sus <> dtx.amount THEN
+      IF d.purpose <> 'MEMBER' OR d.status <> 'SUSPENSE' OR p.yap_tx_id <> d.yap_tx_id OR a_sus <> dtx.amount THEN
         ok := false; why := 'suspense arrival differs from the deposit';
       END IF;
     WHEN 'GRANT_BUDGET_FUNDING' THEN
-      IF d.purpose <> 'GRANT_BUDGET' OR p.chain_tx_id <> d.tx_id OR a_op <> dtx.amount THEN
+      IF d.purpose <> 'GRANT_BUDGET' OR p.yap_tx_id <> d.yap_tx_id OR a_op <> dtx.amount THEN
         ok := false; why := 'funding differs from the deposit';
       END IF;
     WHEN 'OPERATOR_FUNDING' THEN
       IF NOT ((d.purpose = 'OPERATOR_FEES' AND of_pos = 1) OR (d.purpose = 'OPERATOR_EQUITY' AND oe_pos = 1))
-         OR p.chain_tx_id <> d.tx_id OR a_op <> dtx.amount THEN
+         OR p.yap_tx_id <> d.yap_tx_id OR a_op <> dtx.amount THEN
         ok := false; why := 'funding differs from the deposit';
       END IF;
     WHEN 'DEPOSIT_RETURN' THEN
@@ -1528,13 +1751,35 @@ BEGIN
     WHEN 'WITHDRAWAL_REQUEST' THEN
       IF w.user_id <> p.user_id OR a_pw <> w.gross THEN ok := false; why := 'request differs from the withdrawal'; END IF;
     WHEN 'WITHDRAWAL_FINAL' THEN
-      IF w.status <> 'FINAL' OR ob.withdrawal_id IS DISTINCT FROM w.id OR -a_pw <> w.gross OR a_cr <> tx.amount
-         OR tx.amount <> w.net OR a_nf <> tx.fee OR a_mem <> w.gross - w.net - tx.fee THEN
-        ok := false; why := coalesce(nullif(why, ''), 'final posting differs from withdrawal or transaction (WD-2, WD-3)');
+      -- ordinary: pending gross -> net + executed fee + unused surcharge back to the member (WD-3);
+      -- fee waived (WD-6): pending gross + fee_reserved -> net + executed fee + unused reserve back to operator_fees
+      IF w.status <> 'FINAL' OR ob.withdrawal_id IS DISTINCT FROM w.id OR a_cr <> tx.amount OR tx.amount <> w.net OR a_nf <> tx.fee
+         OR (NOT w.fee_waived AND (-a_pw <> w.gross OR a_mem <> w.gross - w.net - tx.fee OR of_pos <> 0))
+         OR (w.fee_waived AND (-a_pw <> w.gross + w.fee_reserved OR a_mem <> 0
+                               OR a_op <> w.fee_reserved - tx.fee)) THEN
+        ok := false; why := coalesce(nullif(why, ''), 'final posting differs from withdrawal or transaction (WD-2, WD-3, WD-6)');
+      END IF;
+    WHEN 'FEE_WAIVER' THEN
+      -- WD-6: only for a withdrawal of a CLOSING account that takes its whole available balance (member balance 0 at
+      -- commit); the account-creation surcharge is waived at most once per closing
+      IF NOT w.fee_waived OR w.user_id <> p.user_id OR a_pw <> w.fee_reserved
+         OR NOT EXISTS (SELECT 1 FROM deletion_request r WHERE r.user_id = w.user_id AND r.phase = 'CLOSING'
+                          AND r.cancelled_at IS NULL AND r.executed_at IS NULL)
+         OR (SELECT balance FROM ledger_account WHERE kind = 'MEMBER' AND user_id = w.user_id) <> 0
+         OR (w.fee_reserved > (SELECT min_fee FROM chain_network)
+             AND EXISTS (SELECT 1 FROM withdrawal x WHERE x.user_id = w.user_id AND x.id <> w.id AND x.fee_waived
+                           AND x.fee_reserved > (SELECT min_fee FROM chain_network) AND x.status <> 'REJECTED'
+                           AND x.requested_at >= (SELECT r.requested_at FROM deletion_request r WHERE r.user_id = w.user_id))) THEN
+        ok := false; why := 'fee waiver only for the final withdrawal of a CLOSING account (WD-6, SEC-W14)';
       END IF;
     WHEN 'WITHDRAWAL_REJECT' THEN
-      IF w.status <> 'REJECTED' OR a_mem <> w.gross OR EXISTS (SELECT 1 FROM chain_obligation o WHERE o.withdrawal_id = w.id) THEN
-        ok := false; why := 'reject needs status REJECTED and no obligation (WD-4)';
+      -- ACC-23: release only if no signed transaction capable of execution exists for the obligation;
+      -- a waived fee reserve goes back to operator_fees
+      IF w.status <> 'REJECTED' OR a_mem <> w.gross OR a_op <> (CASE WHEN w.fee_waived THEN w.fee_reserved ELSE 0 END)
+         OR EXISTS (SELECT 1 FROM chain_obligation o WHERE o.withdrawal_id = w.id
+                       AND (o.cancel_state <> 'CANCELLED'
+                            OR obligation_exec_state_of(o.id) NOT IN ('NEVER_SIGNED','PROVEN_NOT_EXECUTED'))) THEN
+        ok := false; why := 'reject needs status REJECTED and no obligation, or a CANCELLED one that is NEVER_SIGNED or PROVEN_NOT_EXECUTED (WD-4, ACC-23)';
       END IF;
     WHEN 'ANCHOR_FEE' THEN
       IF ob.kind <> 'ANCHOR' OR tx.op <> 'BURN' OR a_nf <> tx.fee + tx.amount THEN
@@ -1547,7 +1792,7 @@ BEGIN
     WHEN 'RESERVE_LOSS' THEN
       IF NOT EXISTS (SELECT 1 FROM reserve_address WHERE address = tx.sender)
          OR EXISTS (SELECT 1 FROM reserve_address WHERE address = tx.recipient)
-         OR EXISTS (SELECT 1 FROM chain_intent i WHERE i.final_tx_id = tx.tx_id)
+         OR EXISTS (SELECT 1 FROM chain_intent i WHERE i.final_yap_tx_id = tx.yap_tx_id)
          OR a_cr <> (CASE WHEN tx.op = 'TRANSFER' THEN tx.amount ELSE 0 END)
          OR a_nf <> tx.fee + (CASE WHEN tx.op = 'BURN' THEN tx.amount ELSE 0 END) THEN
         ok := false; why := 'a loss is a foreign outbound reserve transaction, recorded at its exact amounts';
@@ -1556,12 +1801,21 @@ BEGIN
       SELECT * INTO cor FROM correction WHERE id = p.correction_id;
       IF cor.user_id <> p.user_id OR a_mem <> cor.amount THEN ok := false; why := 'correction posting differs from the correction'; END IF;
     WHEN 'UNCLAIMED_SWEEP' THEN
-      -- the member's own forfeiture at deletion (SEC-W14), or a later credit to a deleted account (accounting §8a)
-      IF NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p.user_id AND u.status IN ('DELETION_PENDING','DELETED')) THEN
-        ok := false; why := 'only the balance of an account being deleted or deleted moves to unclaimed';
+      -- only the member's explicit FORFEIT opt-in (PRV-DL10, accounting §10), once the grace period started;
+      -- nothing moves to unclaimed by default and nothing is swept later (positions settle before the grace period)
+      IF NOT EXISTS (SELECT 1 FROM deletion_request r JOIN app_user u ON u.id = r.user_id
+                      WHERE r.user_id = p.user_id AND r.remainder_handling = 'FORFEIT' AND r.forfeit_acknowledged_at IS NOT NULL
+                        AND r.phase = 'PENDING' AND r.cancelled_at IS NULL AND u.status IN ('DELETION_PENDING','DELETED')) THEN
+        ok := false; why := 'only an acknowledged FORFEIT of an account in its grace period moves to unclaimed';
       END IF;
     ELSE NULL;
   END CASE;
+  -- backstop of the exposure freeze (accounting §9.5): read at commit, so a request that checked the flag earlier
+  -- cannot slip a new stake, challenge lock/acceptance or grant past a freeze committed meanwhile
+  IF ok AND p.kind IN ('STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT','GRANT')
+     AND EXISTS (SELECT 1 FROM system_flag WHERE name = 'exposure_frozen' AND active) THEN
+    ok := false; why := 'exposure_frozen: no new stakes, challenge locks or acceptances, or grants';
+  END IF;
   IF NOT ok THEN
     RAISE EXCEPTION 'posting % (%) rejected: %', p.id, p.kind, why USING ERRCODE = 'check_violation';
   END IF;
@@ -1708,7 +1962,8 @@ BEGIN
     good := k @> ARRAY['WITHDRAWAL_REQUEST'] AND CASE
       WHEN st = 'FINAL'    THEN k @> ARRAY['WITHDRAWAL_FINAL'] AND bal = 0
       WHEN st = 'REJECTED' THEN k @> ARRAY['WITHDRAWAL_REJECT'] AND bal = 0
-      ELSE cardinality(k) = 1 AND bal = gross END;
+      ELSE k <@ ARRAY['WITHDRAWAL_REQUEST','FEE_WAIVER']
+           AND bal = gross + (SELECT CASE WHEN fee_waived THEN fee_reserved ELSE 0 END FROM withdrawal WHERE id = NEW.id) END;
   ELSE  -- welcome_grant
     SELECT status INTO st FROM welcome_grant WHERE id = NEW.id;
     good := (st = 'CREDITED') = EXISTS (SELECT 1 FROM posting WHERE grant_id = NEW.id);
@@ -2005,17 +2260,34 @@ CREATE TABLE job_item_failure (                    -- worker bookkeeping for poi
 );
 
 CREATE TABLE system_flag (                         -- freezes (accounting-invariants §7, §9.5)
-  name        text PRIMARY KEY CHECK (name IN ('settlement_frozen','withdrawals_frozen')),
+  name        text PRIMARY KEY CHECK (name IN ('settlement_frozen','withdrawals_frozen','exposure_frozen')),
   active      boolean NOT NULL,
   reason      text NOT NULL,
+  -- why it was raised: INVARIANT (ledger check), RESERVE_SHORTFALL, RECONCILE_STALLED (escalated INCONCLUSIVE or
+  -- SURPLUS without a PASS), MANUAL. Only RECONCILE_STALLED is lifted by the gateway, and only by a PASS.
+  cause       text NOT NULL DEFAULT 'MANUAL' CHECK (cause IN ('INVARIANT','RESERVE_SHORTFALL','RECONCILE_STALLED','MANUAL')),
   set_at      timestamptz NOT NULL DEFAULT clock_timestamp(),
   set_by      text NOT NULL
 );
--- The gateway may raise a freeze but never lift one; lifting is a manual operator action (yapbet-admin).
+-- The gateway may raise a freeze; it may lift one only if the freeze was raised for RECONCILE_STALLED and the latest
+-- reserve run, started after the freeze was set, is a PASS (accounting §9.4 step 6). It may never downgrade an
+-- active freeze's cause. Every other lift is a manual operator action (yapbet-admin) after a PASS.
 CREATE FUNCTION system_flag_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  last_result text; last_started timestamptz;
 BEGIN
+  IF current_user = 'yapbet_gateway' AND TG_OP = 'UPDATE' AND OLD.active AND NEW.active
+     AND OLD.cause <> 'RECONCILE_STALLED' AND NEW.cause IS DISTINCT FROM OLD.cause THEN
+    RAISE EXCEPTION 'the chain gateway cannot change the cause of an active % freeze (%)', OLD.name, OLD.cause
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
   IF current_user = 'yapbet_gateway' AND NOT NEW.active THEN
-    RAISE EXCEPTION 'the chain gateway cannot lift %', NEW.name USING ERRCODE = 'insufficient_privilege';
+    SELECT r.result, r.started_at INTO last_result, last_started
+      FROM invariant_check_run r WHERE r.kind = 'RESERVE' ORDER BY r.finished_at DESC, r.id DESC LIMIT 1;
+    IF TG_OP = 'INSERT' OR OLD.cause <> 'RECONCILE_STALLED' OR NOT OLD.active
+       OR last_result IS DISTINCT FROM 'PASS' OR last_started <= OLD.set_at THEN
+      RAISE EXCEPTION 'the chain gateway cannot lift %', NEW.name USING ERRCODE = 'insufficient_privilege';
+    END IF;
   END IF;
   RETURN NEW;
 END $$;
@@ -2033,13 +2305,25 @@ CREATE TABLE invariant_check_run (                 -- fact: ledger invariant run
   kind            text NOT NULL DEFAULT 'INVARIANT' CHECK (kind IN ('INVARIANT','RESERVE')),
   started_at      timestamptz NOT NULL,
   finished_at     timestamptz NOT NULL,
-  ok              boolean,                           -- NULL = inconclusive reserve run (no consistent cut), never freezes
+  ok              boolean,                           -- RESERVE: true = PASS, false = SHORTFALL/SURPLUS, NULL = INCONCLUSIVE
   failures        jsonb NOT NULL DEFAULT '[]'::jsonb,
   cut_height      bigint CHECK (cut_height >= 1),    -- RESERVE: the height H of the cut (accounting §9.4)
   chain_balance   yip,                               -- RESERVE: Σ on-chain balances of the reserve set at H
   mirror_balance  bigint,                            -- RESERVE: −(chain_reserve + network_fees) as of H
-  CHECK (kind = 'RESERVE' OR (ok IS NOT NULL AND cut_height IS NULL AND chain_balance IS NULL AND mirror_balance IS NULL)),
-  CHECK (kind = 'INVARIANT' OR ok IS NULL OR (cut_height IS NOT NULL AND chain_balance IS NOT NULL AND mirror_balance IS NOT NULL))
+  result          reconcile_result,                  -- RESERVE: PASS, INCONCLUSIVE, SHORTFALL, SURPLUS (accounting §9.4)
+  explained_low   bigint,                            -- RESERVE: lowest on-chain total the ledger + in-flight txs explain
+  explained_high  bigint,                            -- RESERVE: highest; NULL = unbounded (unobserved blocks may hold inflows)
+  CHECK (kind = 'RESERVE' OR (ok IS NOT NULL AND cut_height IS NULL AND chain_balance IS NULL AND mirror_balance IS NULL
+                              AND result IS NULL AND explained_low IS NULL AND explained_high IS NULL)),
+  CHECK (kind = 'INVARIANT' OR result IS NOT NULL),
+  CHECK (result IS NULL OR ok IS NOT DISTINCT FROM CASE result WHEN 'PASS' THEN true WHEN 'INCONCLUSIVE' THEN NULL ELSE false END),
+  CHECK (result IS NULL OR result = 'INCONCLUSIVE'
+         OR (cut_height IS NOT NULL AND chain_balance IS NOT NULL AND mirror_balance IS NOT NULL AND explained_low IS NOT NULL)),
+  CHECK (result IS DISTINCT FROM 'PASS' OR (chain_balance = mirror_balance AND explained_low = mirror_balance
+                                            AND explained_high = mirror_balance)),
+  CHECK (result IS DISTINCT FROM 'SHORTFALL' OR chain_balance < explained_low OR failures <> '[]'::jsonb),
+  CHECK (result IS DISTINCT FROM 'SURPLUS' OR (explained_high IS NOT NULL AND chain_balance > explained_high)),
+  CHECK (explained_high IS NULL OR explained_low IS NULL OR explained_low <= explained_high)
 );
 CREATE FUNCTION check_run_writer_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -2058,6 +2342,11 @@ CREATE TABLE reserve_report (                      -- fact: daily signed reserve
   cut_height          bigint NOT NULL CHECK (cut_height >= 1),
   body                bytea NOT NULL,                  -- JCS bytes of the report (canonical-formats.md)
   liabilities_root    sha256 NOT NULL,                 -- Merkle root over reserve_report_line leaves
+  -- PRV-Y13a: merged totals only; members = Σ member accounts + escrows + pending withdrawals + operator_equity:unclaimed
+  members_total       yip NOT NULL,
+  suspense_total      yip NOT NULL,
+  line_count          integer NOT NULL CHECK (line_count >= 1),   -- real balance lines (cohort minimums: 5 members, 10 public)
+  publication         text NOT NULL CHECK (publication IN ('MEMBERS','PUBLIC')),
   key_id              text NOT NULL REFERENCES signing_key(key_id),
   signature           bytea NOT NULL CHECK (octet_length(signature) = 64),
   created_at          timestamptz NOT NULL DEFAULT clock_timestamp()
@@ -2106,14 +2395,36 @@ CREATE TABLE community_closure_record (            -- PRV-CC3: kept after the co
   final_head_hash   sha256
 );
 
-CREATE TABLE deletion_request (
+CREATE TABLE deletion_request (                   -- privacy PRV-DL1/DL2/DL10; app_user.status = DELETION_PENDING in both phases
   user_id        uuid PRIMARY KEY REFERENCES app_user(id),
   requested_at   timestamptz NOT NULL,
-  effective_at   timestamptz NOT NULL,              -- requested_at + 7 days (REQ-V3)
+  -- CLOSING: participation stops, items settle, the member withdraws (fee-free final withdrawal, WD-6);
+  -- PENDING: the 7-day grace period, started automatically when nothing is locked or pending and only the chosen
+  -- remainder (or nothing) is left; a credit during grace with WITHDRAW returns the request to CLOSING
+  phase          text NOT NULL DEFAULT 'CLOSING' CHECK (phase IN ('CLOSING','PENDING')),
+  remainder_handling text NOT NULL DEFAULT 'WITHDRAW' CHECK (remainder_handling IN ('WITHDRAW','KEEP_CLAIMABLE','FORFEIT')),
+  forfeit_acknowledged_at timestamptz,
+  grace_started_at timestamptz,
+  effective_at   timestamptz,                       -- grace_started_at + 7 days (REQ-V3)
   cancelled_at   timestamptz,
   executed_at    timestamptz,
-  CHECK (effective_at >= requested_at + interval '7 days'),
+  CHECK ((phase = 'PENDING') = (grace_started_at IS NOT NULL)),
+  CHECK ((grace_started_at IS NULL) = (effective_at IS NULL)),
+  CHECK (effective_at IS NULL OR effective_at = grace_started_at + interval '7 days'),
+  CHECK (remainder_handling <> 'FORFEIT' OR forfeit_acknowledged_at IS NOT NULL),
+  CHECK (executed_at IS NULL OR phase = 'PENDING'),
   CHECK (cancelled_at IS NULL OR executed_at IS NULL)
+);
+
+-- KEEP_CLAIMABLE (PRV-DB2, privacy §5 row 39): the kept amount stays in the tombstone's member account; this row lets a
+-- former member claim it with the one-time claim code or by proving control of the same email address
+CREATE TABLE unclaimed_claim_record (
+  user_id          uuid PRIMARY KEY REFERENCES app_user(id),   -- the tombstone
+  claim_code_hmac  sha256 NOT NULL,                  -- HMAC(claim key, one-time claim code shown once to the member)
+  email_hmac       sha256 NOT NULL,                  -- HMAC(claim key, normalised former email address)
+  claim_key_version integer NOT NULL CHECK (claim_key_version >= 1),
+  created_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
+  claimed_at       timestamptz
 );
 
 -- ----------------------------------------------------------------------------------------------------------
@@ -2128,7 +2439,7 @@ DECLARE
     'settlement','settlement_line','forecast_score','log_entry','private_leaf','signed_head','receipt',
     'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint'];
   -- ledger, wallet and chain facts: never updated by anyone, never deleted (not even by a community purge)
-  ledger_facts text[] := ARRAY['posting','entry','correction','chain_obligation','grant_policy','log_anchor',
+  ledger_facts text[] := ARRAY['posting','entry','correction','grant_policy','log_anchor',
     'reserve_report','reserve_report_line'];
 BEGIN
   FOREACH t IN ARRAY facts LOOP
@@ -2145,12 +2456,12 @@ BEGIN
   END LOOP;
   -- guarded state tables of the ledger and chain: rows are never deleted or truncated
   FOREACH t IN ARRAY ARRAY['ledger_account','deposit','withdrawal','welcome_grant','withdrawal_address','deposit_code',
-                           'chain_tx','chain_intent','reserve_address','chain_network'] LOOP
+                           'chain_tx','chain_intent','reserve_address','chain_network','chain_obligation'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION forbid_fact_mutation()',
                    t || '_no_truncate', t);
   END LOOP;
   FOREACH t IN ARRAY ARRAY['deposit','withdrawal','welcome_grant','withdrawal_address','deposit_code','reserve_address',
-                           'chain_network'] LOOP
+                           'chain_network','chain_obligation'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation(''ledger'')',
                    t || '_no_delete', t);
   END LOOP;
@@ -2174,7 +2485,8 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA yapbet FROM PUBLIC;
 GRANT SELECT ON ALL TABLES IN SCHEMA yapbet TO yapbet_readonly, yapbet_app, yapbet_maintenance;
 -- signed transaction bytes are readable only by the gateway (and the owner): column grants
 REVOKE SELECT ON chain_intent_attempt FROM yapbet_readonly, yapbet_app, yapbet_maintenance;
-GRANT SELECT (id, intent_id, attempt_no, tx_id, chain_id, fee, expires_at_ms, signed_at, proof_height,
+GRANT SELECT (id, intent_id, attempt_no, yap_tx_id, cometbft_tx_hash, chain_id, fee, expires_at_ms, signed_at,
+  tx_sender, tx_nonce, tx_op, tx_recipient, tx_amount, tx_memo, verified_at, proof_height,
   proof_block_time_ms, proof_nonce, proven_at) ON chain_intent_attempt TO yapbet_readonly, yapbet_app, yapbet_maintenance;
 
 -- (a) facts: INSERT only
@@ -2184,8 +2496,10 @@ GRANT INSERT ON community_policy, invitation_use, market_rules, market_position,
   log_entry, private_leaf, signed_head, receipt, moderation_action, invariant_check_run, audit_event,
   chain_obligation, grant_policy, log_anchor, reserve_report, reserve_report_line
   TO yapbet_app;
+-- chain_obligation: terms are immutable; the app may set the cancellation columns (guarded by chain_obligation_cancel)
+GRANT UPDATE (cancel_state, cancel_reason, cancel_requested_at, cancelled_at, cancel_actor_user_id) ON chain_obligation TO yapbet_app;
 GRANT INSERT (id, kind, idempotency_key, asset, t, community_id, market_id, challenge_id, prediction_id, correction_id,
-  user_id, deposit_id, withdrawal_id, grant_id, obligation_id, chain_tx_id, actor_user_id, reason)
+  user_id, deposit_id, withdrawal_id, grant_id, obligation_id, yap_tx_id, actor_user_id, reason)
   ON posting TO yapbet_app;                                                  -- not created_txid
 GRANT INSERT (id, kind, asset, user_id, community_id, market_id, challenge_id, withdrawal_id, created_at)
   ON ledger_account TO yapbet_app;                                           -- not balance; no UPDATE at all
@@ -2198,6 +2512,7 @@ GRANT INSERT, UPDATE ON app_user, staff_grant, community, membership, invitation
   deposit_code, withdrawal_address, deposit, withdrawal, welcome_grant
   TO yapbet_app;
 GRANT INSERT ON membership_cmid, hidden_content, audit_checkpoint, csp_report, deletion_journal TO yapbet_app;
+GRANT INSERT, UPDATE ON unclaimed_claim_record TO yapbet_app;
 
 -- (c) ephemeral: DELETE allowed
 GRANT INSERT, UPDATE, DELETE ON idempotency_record TO yapbet_app;
@@ -2218,7 +2533,7 @@ GRANT UPDATE (blob_key, status) ON data_export TO yapbet_maintenance;
 GRANT UPDATE (label) ON withdrawal_address TO yapbet_maintenance;
 GRANT DELETE ON audit_event, outbox_message, notification, user_session, login_request, passkey_credential,
   webauthn_challenge, idempotency_record, data_export, rate_counter, review_request, report, invitation_use,
-  invitation, challenge_block, csp_report, deletion_journal TO yapbet_maintenance;
+  invitation, challenge_block, csp_report, deletion_journal, unclaimed_claim_record TO yapbet_maintenance;
 GRANT INSERT ON audit_checkpoint, deletion_journal TO yapbet_maintenance;
 
 -- (e) chain gateway: reads what it needs to sign, enforce limits and reconcile; writes only chain observations,
@@ -2229,7 +2544,7 @@ GRANT SELECT ON chain_network, reserve_address, chain_tx, chain_obligation, chai
   TO yapbet_gateway;
 GRANT INSERT ON chain_tx, chain_intent, chain_intent_attempt, invariant_check_run, worker_heartbeat TO yapbet_gateway;
 GRANT UPDATE (second_node_confirmed_at) ON chain_tx TO yapbet_gateway;
-GRANT UPDATE (status, final_tx_id, halted_reason, updated_at) ON chain_intent TO yapbet_gateway;
+GRANT UPDATE (status, final_yap_tx_id, halted_reason, updated_at) ON chain_intent TO yapbet_gateway;
 GRANT UPDATE (proof_height, proof_block_time_ms, proof_nonce, proven_at) ON chain_intent_attempt TO yapbet_gateway;
 GRANT UPDATE (cursor_height, cursor_block_hash, cursor_updated_at) ON chain_network TO yapbet_gateway;
 GRANT UPDATE (next_nonce) ON reserve_address TO yapbet_gateway;
@@ -2237,6 +2552,8 @@ GRANT INSERT, UPDATE ON system_flag TO yapbet_gateway;                       -- 
 GRANT SELECT, UPDATE (beat_at) ON worker_heartbeat TO yapbet_gateway;
 
 GRANT EXECUTE ON FUNCTION ledger_lock_accounts(uuid[]) TO yapbet_app;
+GRANT EXECUTE ON FUNCTION gateway_lock_obligation(uuid), obligation_signing_guard(uuid) TO yapbet_gateway;
+GRANT EXECUTE ON FUNCTION obligation_exec_state_of(uuid) TO yapbet_app, yapbet_gateway, yapbet_readonly, yapbet_maintenance;
 
 ALTER ROLE yapbet_app      SET search_path = yapbet;
 ALTER ROLE yapbet_gateway  SET search_path = yapbet;

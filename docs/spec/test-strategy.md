@@ -201,7 +201,12 @@ community where member X predicted:
 The exact rule list comes from [privacy requirements](privacy-requirements.md); every `PRV-*` rule gets at least one
 `T-PRV` test. `T-PRV-09` … `T-PRV-15` (aggregate batching, reviewer and vote rules, pseudonyms, exports, deletion,
 retention, notification sets) are defined in
-[privacy requirements §11](privacy-requirements.md#11-acceptance-tests-privacy) and belong to this layer.
+[privacy requirements §11](privacy-requirements.md#11-acceptance-tests-privacy) and belong to this layer, as do the
+updated `T-PRV-13` (deletion by closing), `T-PRV-21` and `T-PRV-22` (account deletion with YAP: fee-free final
+withdrawal, `KEEP_CLAIMABLE`, opt-in `FORFEIT`, deposits after execution to suspense; ledger side in vector `LED-17`)
+and `T-SEC-44` (public reserve reads without a session: address publication, reserve status `PASS` / `INCONCLUSIVE` /
+`SHORTFALL` / `SURPLUS`, reports with `publication = PUBLIC` only, merged totals, cohort minimums) from
+[auth and security](auth-and-security.md).
 
 ### 3.7 L9 Browser E2E (`T-E2E`) and L10 accessibility (`T-A11Y`)
 
@@ -272,9 +277,13 @@ transaction bytes outside the allowed fields; the application container has no a
 
 ### 3.13 Chain conformance (`T-CHAIN-CONF`) and gateway tests (`T-GW`)
 
-The ledger-side chain and concurrency cases **T-CHAIN-01…14** and **T-CONC-21…27** (gateway crash points, ambiguous
-broadcast, expiry with nonce proof, foreign nonce → `HALTED`, chain stall, double observation, restore with later
-deposits, and the YAP races of [state machines §11.5](domain-state-machines.md#11-yap-flows-deposits-withdrawals-chain-intents-grants))
+The ledger-side chain, crash and concurrency cases **T-CHAIN-01…24**, **T-CRASH-12…18** and **T-CONC-21…37**
+(gateway crash points around signing, journal and broadcast, ambiguous broadcast, expiry with nonce proof, CheckTx
+`ERR_EXPIRED` not a proof, both transaction identifiers, gateway fee ceiling and decoded-bytes verification, foreign
+nonce → `HALTED`, chain stall, double observation, restore with later deposits and with journal entries newer than the
+database, cancellation of withdrawals, returns and sweeps against nonce allocation, signing, broadcast, execution and
+replacement, nonce re-binding, consistent reconciliation cuts, `INCONCLUSIVE` bounds, `SURPLUS`, `SHORTFALL`,
+escalation and the freeze table, grant caps, the fee-free final withdrawal, and the YAP races of [state machines §11.5](domain-state-machines.md#11-yap-flows-deposits-withdrawals-chain-intents-grants))
 are defined in [concurrency cases](vectors/economics/concurrency-cases.md) and run in L4 (PostgreSQL + C1) and, where
 they involve the chain, again in L17 (C2).
 

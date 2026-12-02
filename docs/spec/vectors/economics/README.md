@@ -17,9 +17,11 @@ stops if the two disagree. Concurrency, crash and chain acceptance cases are pro
 | [cutoff-settlement.json](cutoff-settlement.json) | `yapbet.vectors.economics.pool-settlement/2` | 68 (8 `CUT-E*`, 60 `CUT-R*`) | the same format with `event_time_us` set (late predictions refunded, not scored) |
 | [challenge-settlement.json](challenge-settlement.json) | `yapbet.vectors.economics.challenge-settlement/2` | 166 (16 `CH-E*`, 150 `CH-R*`) | two-person challenge lifecycle and settlement |
 | [placement-checks.json](placement-checks.json) | `yapbet.vectors.economics.placement-checks/2` | 8 `PLC-*` | accept/reject of prediction attempts: cap, balance, side, minimum, close boundary |
-| [ledger-flows.json](ledger-flows.json) | `yapbet.vectors.economics.ledger-flows/1` | 17 `LED-*` | deposits, suspense, returns, funding, grants, stakes, settlement, withdrawals (with and without account creation), rejections, corrections, anchors, losses, deletion; reserve identity before and after every step |
+| [ledger-flows.json](ledger-flows.json) | `yapbet.vectors.economics.ledger-flows/2` | 26 `LED-*` | every posting example of [accounting §9.8](../../accounting-invariants.md#98-posting-examples): deposits, suspense, returns, funding, grants and caps, stakes, challenges, settlement, refunds, withdrawals (with and without account creation, fee waived), cancellations (never signed, pending proof, executed despite cancel), reserve transfers, corrections, anchors, losses, closing deletion; reserve identity and reconciliation result before and after every step |
 
-Schema version 2 (M0.5.1) differs from 1 (M0.5) only in units (yip instead of points), policy values
+Ledger flows schema version 2 (M0.5.1 corrections) adds the `cold` address, `explained_low` / `explained_high`, the
+reconciliation results `PASS` / `INCONCLUSIVE` / `SHORTFALL` / `SURPLUS` (was `OK` / `INCONCLUSIVE` / `FAILED`) and
+`LED-18`…`LED-26`; `LED-17` became the closing workflow. Settlement schema version 2 (M0.5.1) differs from 1 (M0.5) only in units (yip instead of points), policy values
 (`min_stake` 10 000, `stake_cap` 25 000 000), account names (`chain_reserve`, `market:mk`, `challenge:ch`),
 funding postings (`DEPOSIT_CREDIT` instead of `ALLOWANCE`) and `gets_residual_yip` (was `gets_residual_point`).
 
@@ -31,7 +33,7 @@ git diff --exit-code -- docs/spec/vectors/economics/
 ```
 
 The output is byte-identical on every run (fixed seed `20261202`, insertion-ordered JSON, `indent=1`, ASCII).
-SHA-256 of the files at M0.5.1:
+SHA-256 of the files at M0.5.1 (ledger flows after the M0.5.1 corrections; the settlement files are unchanged):
 
 | File | SHA-256 |
 |---|---|
@@ -39,7 +41,7 @@ SHA-256 of the files at M0.5.1:
 | `cutoff-settlement.json` | `b0e81682f46c1db0aad839fc0815f1130b5a2c51fc5d3013e8bc2138ea5651a6` |
 | `challenge-settlement.json` | `4cdb587bdc87dcf3bbff5943eabf2647c0678b81a616403d976187d1ed2c57c2` |
 | `placement-checks.json` | `2fb21f92c36f7fe7d49f6d2cc690b00454126a9b926103ee2622f9119ae90d2d` |
-| `ledger-flows.json` | `914edaf077b3f6f7e39d57ac6670c82811679980a34f690bb08742e295a97fac` |
+| `ledger-flows.json` | `20e422a764eb3ec3dcb8cdef8bb185c70162ba0bc36a8cfe906dd136a2a7bde1` |
 
 Besides comparing reference and independent results, the generator asserts every claim a hand-picked title makes
 (e.g. "residual 2 yip", who receives the residual, the settlement reason), that no escrow keeps a residual, that every
@@ -95,8 +97,17 @@ stored amount fits `BIGINT`, and in the ledger flows that the double-entry ident
 | `LED-13` | hot → anchor top-up (creation surcharge) and a daily anchor `Burn{1 yip}` |
 | `LED-14` | attempts to create YAP rejected |
 | `LED-15` | one balance across communities: the second community's stake fails when the first used the YAP |
-| `LED-16` | foreign transaction from the hot address: reconciliation `FAILED`, freeze, owner records `RESERVE_LOSS` |
-| `LED-17` | account deletion: forfeiture and a later settlement credit move to `operator_equity:unclaimed` |
+| `LED-16` | foreign transaction from the hot address: reconciliation `SHORTFALL`, freeze, owner records `RESERVE_LOSS` |
+| `LED-17` | account deletion by closing: the open position settles to the member, fee-free final withdrawal (`FEE_WAIVER`, surcharge waived once), a late deposit credited, opt-in `FORFEIT` of the remainder to `operator_equity:unclaimed`, a deposit after execution to suspense |
+| `LED-18` | challenge lock, acceptance with partial release (`A` = 416 666), settlement — replayed from the reference-checked challenge case |
+| `LED-19` | refunds: event-void pool settlement (`REFUND`, reference + independent check) and a declined challenge (`CHALLENGE_RELEASE`) |
+| `LED-20` | approved withdrawal cancelled before signing (`NEVER_SIGNED`): released at once |
+| `LED-21` | staff rejection of an `UNKNOWN` withdrawal: `CANCEL_PENDING_PROOF`; timeout, wall-clock expiry, CLI "unknown", CheckTx `ERR_EXPIRED` release nothing; released after the proof; nonce re-bound |
+| `LED-22` | cancel requested, the signed attempt executes: `FINAL` despite the cancel |
+| `LED-23` | hot → cold sweep (creates cold), cold → hot top-up, cancelled sweep: only fees move; member liabilities identical (ACC-24) |
+| `LED-24` | suspense return cancelled while pending proof, then attribution |
+| `LED-25` | reconciliation: `INCONCLUSIVE` with bounds above the watcher cursor, unposted `INCONCLUSIVE`, `SURPLUS` from a missed inflow, `SHORTFALL` from an unexplained nonce advance, `PASS` after `RESERVE_LOSS` |
+| `LED-26` | grant budget 10 000 YAP, 20 grants on day 1 (2 000 YAP), the 21st refused `DAILY_CAP` and credited on day 2, per-inviter cap 20 → `INVITER_CAP` |
 
 ## Format
 
@@ -169,20 +180,26 @@ closed → side → minimum → cap → balance. A rejected attempt consumes no 
 `height`, `op`, `from`, `to`, `amount`, `fee`; inbound fees are paid by the sender outside R); `postings` (kind, key,
 entries — in application order); `rejected` (attempted postings with the expected rule: `DUPLICATE_KEY`,
 `UNBALANCED`, `SHAPE`, `NEGATIVE_BALANCE`, or the application rules `NET_TOO_SMALL`, `BUDGET_EXHAUSTED`,
-`AMOUNT_MISMATCH`; nothing of a rejected posting is applied); `state` (expected statuses of deposits, withdrawals,
-intents, grants, flags); `balances_after` (non-zero ledger balances); `reserve_before` and `reserve_after`:
+`DAILY_CAP`, `INVITER_CAP`, `AMOUNT_MISMATCH`, `AMBIGUOUS_OBLIGATION`; nothing of a rejected posting is applied);
+`state` (expected statuses of deposits, withdrawals, obligations (`obligation_cancel_state`, `obligation_exec_state`),
+intents, grants, deletion requests, flags); `balances_after` (non-zero ledger balances); `reserve_before` and
+`reserve_after`. Chain events may carry `watcher`: `NOT_YET_OBSERVED` (executed above the watcher cursor) or `MISSED`
+(below the cursor but not recorded — a watcher defect):
 
 | Field | Meaning |
 |---|---|
-| `on_chain`, `on_chain_total` | balances of the reserve addresses (`hot`, `anchor`) after the step's chain events |
+| `on_chain`, `on_chain_total` | balances of the reserve addresses (`hot`, `cold`, `anchor`) after the step's chain events |
 | `mirror` | `−(chain_reserve + network_fees)` |
 | `liabilities_and_operator_funds` | members, escrow, pending withdrawals, suspense, operator fees, operator equity (incl. grant budget and unclaimed); their sum always equals `mirror` (double entry) |
-| `unprocessed_txs` | executed transactions without their posting yet |
-| `reconciliation` | `OK` (identity holds), `INCONCLUSIVE` (an executed own transaction is not yet ingested — the cut is incomplete, [accounting §9.3](../../accounting-invariants.md#93-in-flight-intents-when-the-ledger-moves)), `FAILED` (an executed reserve transaction maps to no obligation, or the totals differ) |
+| `unprocessed_txs` | executed transactions without their posting yet (observed, unobserved or missed) |
+| `explained_low`, `explained_high` | the on-chain total the ledger plus in-flight transactions can explain ([accounting §9.4](../../accounting-invariants.md#94-reconciliation-procedure-reserve_reconcile)); `explained_high` is `null` (unbounded) when blocks above the watcher cursor may hold inflows |
+| `reconciliation` | `PASS` (identity holds, nothing pending), `INCONCLUSIVE` (on chain within the explained range but something is unposted or unobserved), `SHORTFALL` (below `explained_low`, a foreign outbound transaction or an unexplained nonce advance), `SURPLUS` (above a bounded `explained_high`) |
 
 Mapping of rule names to the database: `DUPLICATE_KEY` → `23505`; `UNBALANCED`, `SHAPE`, `NEGATIVE_BALANCE`,
-`AMOUNT_MISMATCH` → `23514` from `posting_check()` or the balance `CHECK`; `NET_TOO_SMALL` → `CHECK (net >= 1)` on
-`withdrawal` (and the API's `VALIDATION_FAILED`); `BUDGET_EXHAUSTED` → a `REFUSED` grant row, no posting.
+`AMOUNT_MISMATCH`, `AMBIGUOUS_OBLIGATION` → `23514` from `posting_check()`, `chain_obligation_cancel_guard` or the
+balance `CHECK`; `NET_TOO_SMALL` → `CHECK (net >= 1)` on `withdrawal` (and the API's `VALIDATION_FAILED`);
+`BUDGET_EXHAUSTED`, `DAILY_CAP`, `INVITER_CAP` → a `REFUSED` grant row, no posting (the `welcome_grant_caps`
+trigger rejects a `CREDITED` row beyond a cap).
 
 ## How an implementation must use the vectors
 

@@ -1,6 +1,6 @@
 # YapBet MVP Specification (M0.5, realigned in M0.5.1)
 
-Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Implementation-ready specification of the
+Status: **ACCEPTED (M0.5.1, YapChain-first, 2026-12-02)**, with corrections A–F. Implementation-ready specification of the
 YapBet MVP on **native YapChain testnet YAP**, following the [YapChain-first architecture](../architecture/yapchain-first.md)
 (Model A: reserve-backed YAP ledger with a self-custody exit). M0.5 described a points-based MVP; the owner rejected
 that direction on 2026-12-02. What changed and why: [M0.5.1 report](../research/m0.5.1-yapchain-first-report.md);
@@ -36,6 +36,7 @@ automated tests.
 | 11 | [Test and acceptance strategy](test-strategy.md) | Test layers, acceptance suites, concurrency and crash cases, CI |
 | 12 | [Deployment and operations](deployment-and-operations.md) | Closed-alpha profile, TLS, health, logs, monitoring, backups, restore, upgrade, rollback |
 | 13 | [M1 implementation roadmap](m1-roadmap.md) | YapChain-first M1.1–M1.13 with scope, deliverables, dependencies, non-goals, acceptance, tests, stop conditions |
+| 14 | [YapChain interface at the pin](yapchain-pinned-interface.md) | Verified nonce, expiry, non-execution proof, execution lookups, identifiers, fees, CLI output and gaps at YapChain `093927a` |
 | — | [Decisions](decisions.md) | Decision table for the MVP: recommended defaults, alternatives, consequences, owner approval needed |
 
 Machine-readable artefacts: [`openapi/`](openapi/), [`schemas/`](schemas/), [`schema/ddl.sql`](schema/ddl.sql),
@@ -98,8 +99,13 @@ Exact encodings: [canonical formats §3](canonical-formats.md#3-identifiers-and-
 | `membership_status` | `ACTIVE`, `LEFT`, `REMOVED` |
 | `user_status` | `ACTIVE`, `SUSPENDED`, `DELETION_PENDING`, `DELETED` |
 | `deposit_status` | `SEEN` (final block, code 0, not yet attributed), `CREDITED`, `SUSPENSE`, `RETURNED` |
-| `withdrawal_status` | `REQUESTED`, `COOLING_OFF`, `APPROVED`, `SENT`, `FINAL`, `REJECTED` |
-| `intent_status` (chain gateway) | `PLANNED`, `SIGNED`, `BROADCAST`, `UNKNOWN`, `FINAL`, `NOT_EXECUTED`, `HALTED` |
+| `withdrawal_status` | `REQUESTED`, `COOLING_OFF`, `APPROVED`, `SENT`, `CANCEL_PENDING_PROOF`, `FINAL`, `REJECTED` |
+| `intent_status` (chain gateway) | `PLANNED` (only inside the allocating transaction), `SIGNED`, `BROADCAST`, `UNKNOWN`, `FINAL`, `NOT_EXECUTED`, `HALTED`, `CANCELLED` |
+| `obligation_cancel_state` | `NONE`, `CANCEL_REQUESTED`, `CANCELLED` |
+| `obligation_exec_state` (derived, not stored) | `NEVER_SIGNED`, `SIGNED`, `PROVEN_NOT_EXECUTED`, `EXECUTED`, `HALTED` |
+| `reconcile_result` | `PASS`, `INCONCLUSIVE`, `SHORTFALL`, `SURPLUS` |
+| `deletion_phase` (`deletion_request.phase`; the API's `AccountDeletion.status`) | `CLOSING`, `PENDING` |
+| `remainder_handling` | `WITHDRAW`, `KEEP_CLAIMABLE`, `FORFEIT` |
 | `address_status` | `UNVERIFIED`, `VERIFIED` (a deposit from it arrived), `REVOKED` |
 | `grant_status` | `CREDITED`, `REFUSED` (budget or limits) |
 | `prediction_result` (derived) | `WON`, `LOST`, `REFUNDED`, `LATE_REFUNDED`; the API adds `PENDING` before settlement |
@@ -111,7 +117,7 @@ Ledger enums (exact lists in [accounting invariants](accounting-invariants.md)):
 | Enum | Values |
 |---|---|
 | `account_kind` | `MEMBER`, `MARKET_ESCROW`, `CHALLENGE_ESCROW`, `PENDING_WITHDRAWAL`, `SUSPENSE_DEPOSIT`, `OPERATOR_EQUITY`, `GRANT_BUDGET`, `UNCLAIMED`, `OPERATOR_FEES`, `NETWORK_FEES`, `CHAIN_RESERVE` |
-| `posting_kind` | `DEPOSIT_CREDIT`, `DEPOSIT_SUSPENSE`, `DEPOSIT_RETURN`, `GRANT`, `GRANT_BUDGET_FUNDING`, `OPERATOR_FUNDING`, `OPERATOR_TRANSFER`, `STAKE`, `CHALLENGE_LOCK`, `CHALLENGE_ACCEPT`, `CHALLENGE_RELEASE`, `SETTLEMENT`, `REFUND`, `WITHDRAWAL_REQUEST`, `WITHDRAWAL_FINAL`, `WITHDRAWAL_REJECT`, `ANCHOR_FEE`, `RESERVE_TRANSFER_FEE`, `RESERVE_LOSS`, `CORRECTION`, `UNCLAIMED_SWEEP`, `UNCLAIMED_CLAIM` |
+| `posting_kind` | `DEPOSIT_CREDIT`, `DEPOSIT_SUSPENSE`, `DEPOSIT_RETURN`, `GRANT`, `GRANT_BUDGET_FUNDING`, `OPERATOR_FUNDING`, `OPERATOR_TRANSFER`, `STAKE`, `CHALLENGE_LOCK`, `CHALLENGE_ACCEPT`, `CHALLENGE_RELEASE`, `SETTLEMENT`, `REFUND`, `WITHDRAWAL_REQUEST`, `WITHDRAWAL_FINAL`, `WITHDRAWAL_REJECT`, `FEE_WAIVER`, `ANCHOR_FEE`, `RESERVE_TRANSFER_FEE`, `RESERVE_LOSS`, `CORRECTION`, `UNCLAIMED_SWEEP`, `UNCLAIMED_CLAIM` |
 
 Other storage-level enums (`asset` = `YAP`, `evidence_kind`, `decider_step`, …) are defined in the
 [DDL](schema/ddl.sql) and [accounting invariants](accounting-invariants.md); a community's closure is the

@@ -39,7 +39,7 @@ Asset: every account and posting has `asset = 'YAP'` (single asset, A12); amount
 | `operator_equity:grant_budget` | `GRANT_BUDGET` | singleton (sub-account of operator equity) | ≥ 0 | operator funds earmarked for welcome grants | baseline migration |
 | `operator_equity:unclaimed` | `UNCLAIMED` | singleton (sub-account of operator equity) | ≥ 0 | balances of deleted accounts, held claimable (§10) | baseline migration |
 | `operator_fees` | `OPERATOR_FEES` | singleton | ≥ 0 | operator funds earmarked for network fees (anchors, reserve transfers) | baseline migration |
-| `network_fees` | `NETWORK_FEES` | singleton | ≥ 0, only grows | asset-side sink: cumulative YAP the reserve paid to the network | baseline migration |
+| `network_fees` | `NETWORK_FEES` | singleton | ≥ 0, only grows | contra (asset mirror, credit balance): cumulative YAP the reserve paid to the network — fees, burned creation surcharges, anchor burns (derivation §9.2) | baseline migration |
 | `chain_reserve` | `CHAIN_RESERVE` | singleton | **≤ 0** — the only account allowed negative | contra (asset mirror): −(YAP received by the reserve − YAP the reserve sent to counterparties) | baseline migration |
 
 - **Asset mirror.** `chain_reserve` and `network_fees` together mirror the on-chain reserve:
@@ -94,7 +94,9 @@ obligation-level at-most-once semantics (§9.3, [state machines §11.3](domain-s
 `operator_fees` is a float of operator YAP that pays every network fee YapBet itself incurs: anchors (`Burn{1 yip}`
 + 1 000 yip), reserve transfers (1 000 yip, + 1 000 000 yip once to create a new reserve address). It is funded by
 faucet transfers (`OPERATOR_FUNDING`) or from `operator_equity` (`OPERATOR_TRANSFER`). Fees of member withdrawals
-and deposit returns are deducted from the amount sent (WD-2), never paid from `operator_fees`. If `operator_fees` is
+and deposit returns are deducted from the amount sent (WD-2), never paid from `operator_fees` — except the fee-free
+final withdrawal of a closing account (WD-6), whose fee `operator_fees` reserves by a `FEE_WAIVER` posting in the
+request transaction (so the later `FINAL` posting cannot fail for lack of float). If `operator_fees` is
 too small, the posting fails on `balance ≥ 0`; the gateway checks the float before signing an operator-paid
 obligation and alerts below a threshold (anchors then queue, nothing else stops).
 
@@ -130,7 +132,7 @@ skipping it would break the reserve identity. Settlement arithmetic uses unbound
 | Own accounts only | escrow entries belong to the posting's market/challenge; pending entries to its withdrawal; member entries of single-member kinds to the posting's `user_id` | `posting_check()` |
 | Shape per kind | the accounts and signs of §4.2 | `posting_check()` |
 | Backed by facts | amounts equal the facts behind them: a deposit credit = the executed transaction's amount; a withdrawal final = net and fee of the executed transaction; a grant = the grant row; a correction = the correction row | `posting_check()` reads `chain_tx`, `deposit`, `withdrawal`, `chain_obligation`, `chain_intent`, `welcome_grant`, `correction` |
-| Chain boundary | a posting touching `chain_reserve` or `network_fees` names exactly one executed chain transaction (`chain_tx_id`, unique across postings) | `CHECK`s and `UNIQUE (chain_tx_id)` |
+| Chain boundary | a posting touching `chain_reserve` or `network_fees` names exactly one executed chain transaction (`yap_tx_id`, unique across postings) | `CHECK`s and `UNIQUE (yap_tx_id)` |
 | Keyed | `idempotency_key` is unique; one effect has one key (§4.3) | `UNIQUE (idempotency_key)` and per-reference partial unique indexes |
 | Balance effect | every entry changes its account's cached balance in the same statement; a negative balance (or a positive `chain_reserve`) aborts the statement | `entry_apply` trigger + `CHECK`s on `ledger_account` |
 
@@ -142,7 +144,7 @@ cannot insert the executed transaction a credit must match), and a compromised g
 ### 4.2 Posting kinds
 
 "Debit" = negative entry, "credit" = positive entry. "Chain tx" = the posting names an executed transaction
-(`chain_tx_id`). "Boundary" = the posting changes the total YapBet holds (it crosses the reserve boundary); all
+(`yap_tx_id`). "Boundary" = the posting changes the total YapBet holds (it crosses the reserve boundary); all
 other kinds redistribute inside the ledger.
 
 | `posting_kind` | Debit | Credit | Entries | Chain tx | Boundary | Written by |
@@ -161,13 +163,14 @@ other kinds redistribute inside the ledger.
 | `SETTLEMENT` | one escrow | ≥ 1 `member:*` | 1 + members paid | no | — | settlement with `settlement_kind = WINNER` |
 | `REFUND` | one escrow | ≥ 1 `member:*` | 1 + members paid | no | — | settlement `ONE_SIDED_REFUND`, `NO_STAKES` (late refunds), `EVENT_VOID`; H6 mutual cancel |
 | `WITHDRAWAL_REQUEST` | `member:{user}` (gross) | `pending_withdrawal:{id}` | 2 | no | — | WD-1 |
-| `WITHDRAWAL_FINAL` | `pending_withdrawal:{id}` (gross) | `chain_reserve` (net) + `network_fees` (fee of the executed tx) [+ `member:{user}` (gross − net − fee, if > 0)] | 3 or 4 | yes | out | WD-3, at intent `FINAL` |
-| `WITHDRAWAL_REJECT` | `pending_withdrawal:{id}` | `member:{user}` | 2 | no | — | WD-4 (`REQUESTED`/`COOLING_OFF` → `REJECTED`; no obligation exists) |
+| `WITHDRAWAL_FINAL` | `pending_withdrawal:{id}` (gross; + `fee_reserved` if fee waived) | `chain_reserve` (net) + `network_fees` (fee of the executed tx) [+ `member:{user}` (gross − net − fee, if > 0), or, fee waived, `operator_fees` (fee_reserved − fee, if > 0)] | 3 or 4 | yes | out | WD-3, WD-6, at intent `FINAL` |
+| `WITHDRAWAL_REJECT` | `pending_withdrawal:{id}` | `member:{user}` (gross) [+ `operator_fees` (fee_reserved) if fee waived] | 2 or 3 | no | — | WD-4: no obligation, or an obligation `CANCELLED` with exec state `NEVER_SIGNED` / `PROVEN_NOT_EXECUTED` (ACC-23) |
+| `FEE_WAIVER` | `operator_fees` (fee_reserved) | `pending_withdrawal:{id}` | 2 | no | — | WD-6: final withdrawal of a `CLOSING` account, in the request transaction |
 | `ANCHOR_FEE` | `operator_fees` | `network_fees` (fee + burned amount) | 2 | yes | out | anchor obligation FINAL |
 | `RESERVE_TRANSFER_FEE` | `operator_fees` | `network_fees` (fee, incl. a creation surcharge) | 2 | yes | out | hot↔cold, hot→anchor, key-migration transfer FINAL (the amount stays in R) |
 | `RESERVE_LOSS` | one operator account | `chain_reserve` (amount sent) and/or `network_fees` (fee, burn) | 2–3 | yes (a **foreign** reserve tx) | out | owner decision after an incident (§9.5); `actor_user_id`, `reason` |
 | `CORRECTION` | `operator_equity` | `member:{user}` | 2 | no | — | operator correction (§8) |
-| `UNCLAIMED_SWEEP` | `member:{user}` | `operator_equity:unclaimed` | 2 | no | — | account deletion (§10): forfeiture, and later credits to a deleted account |
+| `UNCLAIMED_SWEEP` | `member:{user}` | `operator_equity:unclaimed` | 2 | no | — | account deletion (§10): only an acknowledged `FORFEIT`, at the start of the grace period |
 | `UNCLAIMED_CLAIM` | `operator_equity:unclaimed` | `member:{user}` | 2 | no | — | a claim granted under D26′ (§10); `actor_user_id`, `reason` |
 
 The kinds that may **debit a member** are exactly: `STAKE`, `CHALLENGE_LOCK`, `CHALLENGE_ACCEPT` (the member's own
@@ -180,29 +183,29 @@ a settlement with `total = 0` writes no posting.
 
 | Effect | Key | Note |
 |---|---|---|
-| Deposit arrival (`DEPOSIT_CREDIT`, `DEPOSIT_SUSPENSE`, `GRANT_BUDGET_FUNDING`, `OPERATOR_FUNDING`) | `deposit:{tx_id}` | plus `UNIQUE (deposit.tx_id)` and `UNIQUE (posting.chain_tx_id)`: one arrival per executed transaction, whichever path |
-| Suspense attribution | `deposit:{tx_id}:attribute` | plus `UNIQUE (deposit_id) WHERE kind = 'DEPOSIT_CREDIT'`: a deposit is credited to a member at most once in total |
-| Suspense return | `deposit:{tx_id}:return` | once; excludes attribution (a return obligation blocks attribution) |
+| Deposit arrival (`DEPOSIT_CREDIT`, `DEPOSIT_SUSPENSE`, `GRANT_BUDGET_FUNDING`, `OPERATOR_FUNDING`) | `deposit:{yap_tx_id}` | plus `UNIQUE (deposit.yap_tx_id)` and `UNIQUE (posting.yap_tx_id)`: one arrival per executed transaction, whichever path |
+| Suspense attribution | `deposit:{yap_tx_id}:attribute` | plus `UNIQUE (deposit_id) WHERE kind = 'DEPOSIT_CREDIT'`: a deposit is credited to a member at most once in total |
+| Suspense return | `deposit:{yap_tx_id}:return` | once; excludes attribution (a return obligation blocks attribution) |
 | Welcome grant | `grant:{user_id}` | plus `UNIQUE (welcome_grant.user_id)`, `UNIQUE (posting.grant_id)` |
 | Stake | `stake:{prediction_id}` | |
 | Challenge lock / accept / release / settle | `challenge:{id}:lock`, `:accept`, `:release`, `:settle` | at most one release (either `a − A` at H2 or `a` at H3/H4/H5) and one terminal movement |
 | Market settlement | `settle:{market_id}` | plus `UNIQUE (settlement.market_id)` |
-| Withdrawal | `withdrawal:{id}:request`, `withdrawal:{id}:final`, `withdrawal:{id}:reject` | plus `UNIQUE (withdrawal_id)` per request and per terminal posting |
+| Withdrawal | `withdrawal:{id}:request`, `withdrawal:{id}:fee-waiver`, `withdrawal:{id}:final`, `withdrawal:{id}:reject` | plus `UNIQUE (withdrawal_id)` per request, per waiver and per terminal posting |
 | Anchor fee, reserve-transfer fee | the obligation key (`obligation:ANCHOR:{period}`, `obligation:RESERVE_TRANSFER:{ref}`) | plus `UNIQUE (posting.obligation_id)`: one fulfilment per obligation |
-| Reserve loss | `loss:{tx_id}` | |
+| Reserve loss | `loss:{yap_tx_id}` | |
 | Operator transfer | `operator-transfer:{id}` | |
 | Correction | `correction:{correction_id}` | |
-| Unclaimed sweep | `unclaimed:{user_id}:deletion`; `unclaimed:{user_id}:{key of the credit posting}` for a later credit | |
+| Unclaimed sweep | `unclaimed:{user_id}:forfeit` | once per deletion |
 | Unclaimed claim | `unclaimed-claim:{claim_id}` | |
 
-`{tx_id}` is the lower-case hex of the 32-byte YapChain transaction id; UUIDs are lower-case canonical text. A key
+`{yap_tx_id}` is the lower-case hex of the 32-byte YapChain transaction id; UUIDs are lower-case canonical text. A key
 collision raises `23505`; the service treats it as "already applied" only after re-reading the existing posting and
 checking that it is the same effect (same kind, same entries); any difference is an internal error and is alerted.
 
 ### 4.4 Deposit attribution
 
 Applied by the deposit-ingestion job to every executed (code 0) inbound transfer to a reserve address from outside
-R, in block order, exactly once per `tx_id` ([state machines §11.1](domain-state-machines.md#111-deposit)):
+R, in block order, exactly once per `yap_tx_id` ([state machines §11.1](domain-state-machines.md#111-deposit)):
 
 | # | Condition | Result |
 |---|---|---|
@@ -226,7 +229,35 @@ YapChain, so the signed fee can only be ≤ the reserved one (an address can app
 disappear). At `FINAL` the posting uses the **executed** transaction's fee: `network_fees` + fee, `chain_reserve` + net,
 and the difference `gross − net − fee` (the unused surcharge, else 0) back to the member. The gateway refuses to
 sign a fee above `max_fee` (the `chain_intent_attempt` trigger enforces it), so a withdrawal can never cost the member
-more than the preview.
+more than the preview. The attempt trigger also enforces the gateway fee ceiling: the fee is exactly `min_fee`, or
+`min_fee + account_creation_fee` for a transfer, and never above `chain_network.gateway_fee_ceiling` (pinned interface
+R-3: neither offline signing nor `send` limits the fee). Protocol fact: `creates(tx)` is decided at execution and the
+fee is charged exactly as signed, so a surcharge signed for an address that appears before execution is charged in full
+(the member paid at most what the preview showed). **Fee waived (WD-6):** `net = gross`; `fee_reserved` comes from
+`operator_fees` (`FEE_WAIVER`); at `FINAL` the unused reserve returns to `operator_fees`, not to the member.
+
+### 4.6 Welcome grants: caps and abuse
+
+| Item | Value / rule |
+|---|---|
+| Grant | 100 YAP (100 000 000 yip) once per user, first invitation join only (D35) |
+| Initial budget | 10 000 YAP funded on chain into `operator_equity:grant_budget` (`GRANT_BUDGET_FUNDING`) |
+| Daily cap | **20 grants per UTC day = 2 000 YAP/day** (grant policy v1; a refused `DAILY_CAP` grant is credited on a later claim) |
+| Per-inviter cap | 20 grants per inviter, ever (refusal final) |
+| Maximum total grant liability | = the funded budget: Σ `GRANT` ≤ Σ `GRANT_BUDGET_FUNDING` + net `OPERATOR_TRANSFER` into the budget, all of it YAP received on chain (ACC-2, ACC-25). Never an overdraft: `grant_budget ≥ 0` is a `CHECK`, the `GRANT` posting fails and the grant is `REFUSED` (`BUDGET_EXHAUSTED`) |
+| Atomic, idempotent | grant row + posting in one transaction, key `grant:{user_id}`, `UNIQUE (welcome_grant.user_id)`; the `welcome_grant_caps` trigger takes the `GRANT_BUDGET` account lock and counts the UTC day's and the inviter's credited grants under it, with the current, unpaused policy |
+| One class of YAP | granted YAP is ordinary, withdrawable YAP; no non-withdrawable class exists |
+
+**Residual risk: invitation farming and immediate withdrawal.** An inviter (or a ring of colluding accounts) that
+obtains 20 sign-ups through invitations — each needing its own verified email — can collect up to 20 × 100 = **2 000
+YAP** per inviter and withdraw it to own wallets, minus 1 000 yip per withdrawal (+ 1 YAP per never-funded address);
+the daily cap bounds the rate to 2 000 YAP/day across all inviters and the funded budget bounds the total to
+10 000 YAP. Testnet YAP has no market value but is transferable, so whether giving it away matters legally is open
+(legal L12). Mitigations: invitation-only accounts; one grant per verified email (and per-email exclusion of
+re-registrations after deletion); per-inviter and daily caps enforced in the database; staff anomaly review (many
+grants from one inviter withdrawn to few addresses, fresh addresses, same-time sign-ups); the first withdrawal of a
+new account goes to staff review (SEC-W7); `grant_policy.paused` stops all grants at once; budget exhaustion pauses
+grants (no overdraft).
 
 ## 5. Pool settlement
 
@@ -364,9 +395,13 @@ its ledger side is the query Q20.
 | ACC-17 | **Withdrawals paid once:** an open withdrawal holds exactly its gross in pending; `FINAL` ⇔ one final posting whose net and fee equal the executed transaction; at most one obligation and one executed transaction per withdrawal | A7 / INV-6, INV-10 | Q17 |
 | ACC-18 | **Intents:** `(sender, nonce)` unique; a `FINAL` intent's transaction is one of its own attempts at that `(sender, nonce)`; every executed transaction **from** R is the final transaction of exactly one intent or is recorded as a `RESERVE_LOSS` | A7 / INV-6 | Q18 |
 | ACC-19 | **Grants:** at most one per user; a credited grant has exactly one posting of its amount | — | Q19 |
-| ACC-20 | **Reserve identity** at a reconciliation cut `H` (§9.2): Σ on-chain balances of R at `H` = `mirror(H)` | A4 / INV-4 | Q20 (ledger side) + node |
+| ACC-20 | **Reserve identity** at a reconciliation cut `H` (§9.2): Σ on-chain balances of R at `H` = `mirror(H)` (`PASS`); otherwise classified by §9.4 | A4 / INV-4 | Q20 (ledger side) + node |
 | ACC-21 | **Nonces:** for every address in R, `nonce(a)` at `H` = `nonce_baseline + #executed transactions from a with height ≤ H`; `next_nonce ≥` every allocated nonce + 1 | A7 | Q21 (ledger side) + node |
 | ACC-22 | **Members are debited only by their own actions** (§4.2) | — | Q22 |
+| ACC-23 | **No release from an ambiguous obligation:** a `CANCELLED` obligation is `NEVER_SIGNED` or `PROVEN_NOT_EXECUTED`; `WITHDRAWAL_REJECT` (once an obligation exists) and suspense attribution (once a return exists) only after `CANCELLED`; no attempt signed after a cancellation request; no intent without an attempt (nonce hole) | A7 | Q23 |
+| ACC-24 | **Internal reserve transfers never move member liabilities:** a transaction between two reserve addresses is posted only as `RESERVE_TRANSFER_FEE` (`operator_fees → network_fees`, exactly its fee) | A4 | Q24 |
+| ACC-25 | **Grants bounded:** credited grants per UTC day ≤ daily cap; per inviter ≤ per-inviter cap; `grant_budget` never negative, so Σ grants ≤ YAP funded on chain into the budget | — | Q25 |
+| ACC-26 | **Fee waivers only for closing accounts**, the account-creation surcharge waived at most once per deletion request | — | Q26 |
 
 ```sql
 -- Q1 ACC-1
@@ -376,8 +411,8 @@ SELECT sum(balance) FROM ledger_account HAVING sum(balance) <> 0;
 SELECT p.id, p.kind FROM posting p JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
  WHERE a.kind = 'CHAIN_RESERVE' AND e.amount < 0
    AND (p.kind NOT IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','GRANT_BUDGET_FUNDING','OPERATOR_FUNDING')
-        OR NOT EXISTS (SELECT 1 FROM chain_tx t JOIN deposit d ON d.tx_id = t.tx_id
-                        WHERE t.tx_id = p.chain_tx_id AND d.id = p.deposit_id AND -e.amount = t.amount
+        OR NOT EXISTS (SELECT 1 FROM chain_tx t JOIN deposit d ON d.yap_tx_id = t.yap_tx_id
+                        WHERE t.yap_tx_id = p.yap_tx_id AND d.id = p.deposit_id AND -e.amount = t.amount
                           AND t.recipient IN (SELECT address FROM reserve_address)
                           AND t.sender NOT IN (SELECT address FROM reserve_address)));
 
@@ -473,20 +508,20 @@ SELECT c.id FROM challenge c
           WHERE p.idempotency_key = 'challenge:' || c.id || ':release' AND a.kind = 'MEMBER')));
 
 -- Q15 ACC-15: every executed reserve transaction has its posting; every boundary entry names a transaction
-SELECT encode(t.tx_id, 'hex') FROM chain_tx t
+SELECT encode(t.yap_tx_id, 'hex') FROM chain_tx t
  WHERE t.height <= (SELECT cursor_height FROM chain_network) - 2    -- ingestion grace: two blocks
-   AND NOT EXISTS (SELECT 1 FROM posting p WHERE p.chain_tx_id = t.tx_id)
-   AND NOT EXISTS (SELECT 1 FROM deposit d WHERE d.tx_id = t.tx_id AND d.status = 'SEEN')   -- DEP-4 wait
+   AND NOT EXISTS (SELECT 1 FROM posting p WHERE p.yap_tx_id = t.yap_tx_id)
+   AND NOT EXISTS (SELECT 1 FROM deposit d WHERE d.yap_tx_id = t.yap_tx_id AND d.status = 'SEEN')   -- DEP-4 wait
 UNION ALL
 SELECT p.id::text FROM posting p JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
- WHERE a.kind IN ('CHAIN_RESERVE','NETWORK_FEES') AND p.chain_tx_id IS NULL;
+ WHERE a.kind IN ('CHAIN_RESERVE','NETWORK_FEES') AND p.yap_tx_id IS NULL;
 
 -- Q16 ACC-16
 SELECT d.id FROM deposit d
  WHERE (SELECT count(*) FROM posting p WHERE p.deposit_id = d.id AND p.kind = 'DEPOSIT_CREDIT') > 1
     OR (d.status = 'CREDITED' AND d.purpose = 'MEMBER'
         AND NOT EXISTS (SELECT 1 FROM posting p JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
-                         JOIN chain_tx t ON t.tx_id = d.tx_id
+                         JOIN chain_tx t ON t.yap_tx_id = d.yap_tx_id
                         WHERE p.deposit_id = d.id AND p.kind = 'DEPOSIT_CREDIT' AND a.kind = 'MEMBER'
                           AND a.user_id = d.user_id AND e.amount = t.amount))
     OR (d.status IN ('SUSPENSE','RETURNED')
@@ -496,11 +531,11 @@ SELECT d.id FROM deposit d
 
 -- Q17 ACC-17
 SELECT w.id FROM withdrawal w JOIN ledger_account a ON a.withdrawal_id = w.id AND a.kind = 'PENDING_WITHDRAWAL'
- WHERE (w.status NOT IN ('FINAL','REJECTED') AND a.balance <> w.gross)
+ WHERE (w.status NOT IN ('FINAL','REJECTED') AND a.balance <> w.gross + CASE WHEN w.fee_waived THEN w.fee_reserved ELSE 0 END)
     OR (w.status IN ('FINAL','REJECTED') AND a.balance <> 0)
     OR ((w.status = 'FINAL') <> EXISTS (SELECT 1 FROM posting p WHERE p.withdrawal_id = w.id AND p.kind = 'WITHDRAWAL_FINAL'))
     OR (w.status = 'FINAL' AND NOT EXISTS (
-          SELECT 1 FROM posting p JOIN chain_tx t ON t.tx_id = p.chain_tx_id
+          SELECT 1 FROM posting p JOIN chain_tx t ON t.yap_tx_id = p.yap_tx_id
            WHERE p.withdrawal_id = w.id AND p.kind = 'WITHDRAWAL_FINAL' AND t.amount = w.net AND t.recipient = w.address
              AND t.fee <= w.fee_reserved))
     OR (SELECT count(*) FROM chain_obligation o WHERE o.withdrawal_id = w.id) > 1
@@ -509,14 +544,14 @@ SELECT w.id FROM withdrawal w
  WHERE NOT EXISTS (SELECT 1 FROM ledger_account a WHERE a.withdrawal_id = w.id AND a.kind = 'PENDING_WITHDRAWAL');
 
 -- Q18 ACC-18
-SELECT i.id::text FROM chain_intent i JOIN chain_tx t ON t.tx_id = i.final_tx_id
+SELECT i.id::text FROM chain_intent i JOIN chain_tx t ON t.yap_tx_id = i.final_yap_tx_id
  WHERE t.sender <> i.sender OR t.nonce <> i.nonce
-    OR NOT EXISTS (SELECT 1 FROM chain_intent_attempt x WHERE x.intent_id = i.id AND x.tx_id = i.final_tx_id)
+    OR NOT EXISTS (SELECT 1 FROM chain_intent_attempt x WHERE x.intent_id = i.id AND x.yap_tx_id = i.final_yap_tx_id)
 UNION ALL
-SELECT encode(t.tx_id, 'hex') FROM chain_tx t
+SELECT encode(t.yap_tx_id, 'hex') FROM chain_tx t
  WHERE t.sender IN (SELECT address FROM reserve_address)
-   AND (SELECT count(*) FROM chain_intent i WHERE i.final_tx_id = t.tx_id)
-     + (SELECT count(*) FROM posting p WHERE p.chain_tx_id = t.tx_id AND p.kind = 'RESERVE_LOSS') <> 1;
+   AND (SELECT count(*) FROM chain_intent i WHERE i.final_yap_tx_id = t.yap_tx_id)
+     + (SELECT count(*) FROM posting p WHERE p.yap_tx_id = t.yap_tx_id AND p.kind = 'RESERVE_LOSS') <> 1;
 
 -- Q19 ACC-19
 SELECT g.id FROM welcome_grant g
@@ -527,12 +562,56 @@ SELECT g.id FROM welcome_grant g
 -- Q20 ACC-20, ledger side: the mirror as of cut height :h, and the liabilities that must equal it
 SELECT -coalesce(sum(e.amount), 0) AS mirror_at_h
   FROM entry e JOIN ledger_account a ON a.id = e.account_id
-  JOIN posting p ON p.id = e.posting_id JOIN chain_tx t ON t.tx_id = p.chain_tx_id
+  JOIN posting p ON p.id = e.posting_id JOIN chain_tx t ON t.yap_tx_id = p.yap_tx_id
  WHERE a.kind IN ('CHAIN_RESERVE','NETWORK_FEES') AND t.height <= :h;
 
 -- Q21 ACC-21, ledger side: expected nonce of each reserve address at cut height :h
 SELECT r.address, r.nonce_baseline + (SELECT count(*) FROM chain_tx t WHERE t.sender = r.address AND t.height <= :h) AS expected_nonce
   FROM reserve_address r;
+
+-- Q23 ACC-23: no release from an ambiguous obligation; no attempt after a cancellation; no nonce hole
+SELECT o.id::text FROM chain_obligation o
+ WHERE o.cancel_state = 'CANCELLED' AND obligation_exec_state_of(o.id) NOT IN ('NEVER_SIGNED','PROVEN_NOT_EXECUTED')
+UNION ALL
+SELECT p.id::text FROM posting p JOIN chain_obligation o ON o.withdrawal_id = p.withdrawal_id
+ WHERE p.kind = 'WITHDRAWAL_REJECT' AND o.cancel_state <> 'CANCELLED'
+UNION ALL
+SELECT p.id::text FROM posting p JOIN chain_obligation o ON o.deposit_id = p.deposit_id
+ WHERE p.kind = 'DEPOSIT_CREDIT' AND p.yap_tx_id IS NULL AND o.cancel_state <> 'CANCELLED'
+UNION ALL
+SELECT x.id::text FROM chain_intent_attempt x JOIN chain_intent i ON i.id = x.intent_id
+  JOIN chain_obligation o ON o.id = i.obligation_id
+ WHERE o.cancel_requested_at IS NOT NULL AND x.signed_at > o.cancel_requested_at
+UNION ALL
+SELECT i.id::text FROM chain_intent i WHERE NOT EXISTS (SELECT 1 FROM chain_intent_attempt x WHERE x.intent_id = i.id);
+
+-- Q24 ACC-24: an internal reserve transfer is posted only as its fee, operator_fees -> network_fees
+SELECT encode(t.yap_tx_id, 'hex') FROM chain_tx t JOIN posting p ON p.yap_tx_id = t.yap_tx_id
+ WHERE t.sender IN (SELECT address FROM reserve_address) AND t.recipient IN (SELECT address FROM reserve_address)
+   AND (p.kind <> 'RESERVE_TRANSFER_FEE'
+        OR EXISTS (SELECT 1 FROM entry e JOIN ledger_account a ON a.id = e.account_id
+                    WHERE e.posting_id = p.id AND a.kind NOT IN ('OPERATOR_FEES','NETWORK_FEES'))
+        OR (SELECT sum(e.amount) FROM entry e JOIN ledger_account a ON a.id = e.account_id
+             WHERE e.posting_id = p.id AND a.kind = 'NETWORK_FEES') <> t.fee);
+
+-- Q25 ACC-25: grant caps and no overdraft
+SELECT 'day ' || (g.credited_at AT TIME ZONE 'UTC')::date FROM welcome_grant g JOIN grant_policy pol ON pol.version = g.policy_version
+ WHERE g.status = 'CREDITED' GROUP BY (g.credited_at AT TIME ZONE 'UTC')::date HAVING count(*) > max(pol.daily_cap)
+UNION ALL
+SELECT 'inviter ' || g.inviter_user_id FROM welcome_grant g JOIN grant_policy pol ON pol.version = g.policy_version
+ WHERE g.status = 'CREDITED' GROUP BY g.inviter_user_id HAVING count(*) > max(pol.per_inviter_cap)
+UNION ALL
+SELECT 'budget' FROM ledger_account WHERE kind = 'GRANT_BUDGET' AND balance < 0;
+
+-- Q26 ACC-26: fee waivers only for closing accounts, the surcharge at most once per deletion request
+SELECT p.id::text FROM posting p JOIN withdrawal w ON w.id = p.withdrawal_id
+ WHERE p.kind = 'FEE_WAIVER'
+   AND (NOT w.fee_waived OR NOT EXISTS (SELECT 1 FROM deletion_request r WHERE r.user_id = w.user_id AND r.requested_at <= w.requested_at))
+UNION ALL
+SELECT w.user_id::text FROM withdrawal w JOIN deletion_request r ON r.user_id = w.user_id
+ WHERE w.fee_waived AND w.status <> 'REJECTED' AND w.requested_at >= r.requested_at
+   AND w.fee_reserved > (SELECT min_fee FROM chain_network)
+ GROUP BY w.user_id HAVING count(*) > 1;
 
 -- Q22 ACC-22
 SELECT p.id, p.kind FROM posting p JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
@@ -595,7 +674,39 @@ Operator funds are YapBet's own YAP inside the reserve. **Reserve coverage** = o
 members + suspense + unclaimed). Because every account other than `chain_reserve` is ≥ 0, coverage ≥ 1 holds whenever
 the identity holds; the operator-funds total is the coverage margin.
 
-### 9.2 The identity
+### 9.2 The identity and the signs of the mirror accounts (derivation)
+
+Convention (§4.2): credit = positive entry, debit = negative entry; every posting sums to 0, so Σ of all account
+balances is 0 at every instant (ACC-1). Notation for the reserve set R since YapBet took control of its addresses
+(each registered with on-chain balance 0, or with its funding transaction above the watcher's starting cursor so that
+it is ingested — an opening balance never ingested would be a permanent `SURPLUS`):
+
+| Symbol | Meaning (all ≥ 0, executed transactions only) |
+|---|---|
+| `I` | Σ amounts of inbound transfers from outside R into R |
+| `O` | Σ amounts of outbound transfers from R to outside R |
+| `F` | Σ everything R paid to the network: fees signed by R senders (incl. account-creation surcharges, which the protocol burns) + explicit `Burn` amounts |
+
+Chain side: transfers inside R move nothing out of R, so `onchain(R) = I − O − F` (a sender is debited exactly
+`amount + fee`; the recipient credited `amount`, inside or outside R).
+
+Ledger side: arrival postings debit `chain_reserve` by the amount (`−I` in total); outbound postings credit it by the
+amount sent outside R (`+O`) and credit `network_fees` by the fee and burned amount (`+F`); internal transfers post
+only their fee (`+F` part, `RESERVE_TRANSFER_FEE`); `RESERVE_LOSS` does the same for a foreign transaction. Hence
+
+```
+chain_reserve = −I + O          network_fees = F
+−(chain_reserve + network_fees) = I − O − F = onchain(R)                            (ACC-20, reserve identity)
+Σ liabilities + operator funds  = −(chain_reserve + network_fees)                    (ACC-1, double entry)
+```
+
+Sign conventions verified: `network_fees = F ≥ 0` and only grows (it is only ever credited); `chain_reserve = −(I − O)`
+and `I − O = onchain(R) + F ≥ 0` because R can never pay out more than it received, so `chain_reserve ≤ 0` — exactly
+the DDL `CHECK`s (ACC-4). `network_fees` is not an expense account: it is the credit-balance half of the asset mirror
+(cumulative YAP that left R to the network); the expense itself is borne by the account the posting debits (the
+member's `pending_withdrawal` for member-paid fees, `operator_fees` for operator-paid ones). No sign was wrong; the
+only addition is the opening-balance precondition above. The vectors assert `chain_reserve ≤ 0`, `network_fees ≥ 0`,
+ACC-1 and the identity after every step.
 
 At a reconciliation cut `H` (a block height on YapBet's own full node, §9.4):
 
@@ -606,74 +717,131 @@ At a reconciliation cut `H` (a block height on YapBet's own full node, §9.4):
     + operator_fees + operator_equity + operator_equity:grant_budget + operator_equity:unclaimed   (as of H)
 ```
 
-The second equality is double entry (ACC-1) and holds at every instant. The first is the reserve identity (ACC-20).
 "As of H" means: every posting that names a chain transaction with `height ≤ H` is included, none with a greater
-height. Internal postings (stakes, settlements, grants, corrections, withdrawal requests, sweeps) never change the
-totals of either side, so they need no cut.
+height. Internal postings (stakes, settlements, grants, fee waivers, corrections, withdrawal requests and releases,
+sweeps) never change the totals of either side, so they need no cut.
 
-### 9.3 In-flight intents: when the ledger moves
+**Internal reserve transfers never create or destroy member liabilities** (ACC-24): a transfer whose sender and
+recipient are both in R has exactly one posting, `RESERVE_TRANSFER_FEE` `operator_fees → network_fees` for its
+fee; no member, escrow, pending or suspense account can appear in it (shape check), and the identity changes only by
+the fee on both sides.
+
+### 9.3 In-flight obligations: when the ledger moves
 
 | Flow | Ledger moves at | Between those points |
 |---|---|---|
-| Withdrawal | `REQUESTED`: `member → pending_withdrawal` (gross). Intent `FINAL` (executed with code 0 at height `h`, ingested): `pending → chain_reserve + network_fees (+ member)` | the gross is in `pending_withdrawal` and still on chain for every cut `H < h`; intents `PLANNED`, `SIGNED`, `BROADCAST`, `UNKNOWN`, `NOT_EXECUTED` never move the ledger |
-| Deposit return | intent `FINAL`: `suspense → chain_reserve + network_fees` | the amount stays in `suspense_deposit`; a return obligation blocks attribution |
-| Anchor, reserve transfer | intent `FINAL`: `operator_fees → network_fees` | the float stays in `operator_fees` |
+| Withdrawal | `REQUESTED`: `member → pending_withdrawal` (gross; + `FEE_WAIVER` reserve for a closing account). Intent `FINAL` (executed with code 0 at height `h`, ingested): `pending → chain_reserve + network_fees (+ member or operator_fees)` | the gross is in `pending_withdrawal` and still on chain for every cut `H < h`; intents in any other state never move the ledger |
+| Withdrawal cancelled | `REJECTED` (obligation absent or `CANCELLED`): `pending → member` (+ reserve back to `operator_fees`) | `CANCEL_PENDING_PROOF`: nothing moves; the gross stays in `pending_withdrawal` until the proof or the execution |
+| Deposit return | intent `FINAL`: `suspense → chain_reserve + network_fees` | the amount stays in `suspense_deposit`; an open (not `CANCELLED`) return blocks attribution |
+| Anchor, reserve transfer | intent `FINAL`: `operator_fees → network_fees` | the float stays in `operator_fees`; a cancelled transfer posts nothing |
 | `HALTED` (foreign transaction on our nonce) | never by the intent; the foreign transaction is a `RESERVE_LOSS` candidate (§9.5) | the obligation stays unfulfilled; the pending/suspense/float amount stays owed |
 | Deposit | arrival posting when ingested (the block is final, code 0, DEP-4 done) | "on its way" is display only |
 
-So for a cut `H`, an obligation executed at `h ≤ H` must already have its posting; until the ingestion job has
-written it (seconds), the cut is **incomplete** and the run is `INCONCLUSIVE` (vectors `LED-06…09`, step
-"executed in a final block; not yet ingested"). It is never `FAILED` for that reason, and never compares an
-incomplete cut.
+### 9.4 Reconciliation procedure (`reserve_reconcile`)
 
-### 9.4 Reconciliation procedure (`reserve_reconcile`, gateway, every 10 min and after each chain-facing step)
+Runs in the gateway every 10 min (scheduled runs) and after each chain-facing step (event runs). YapChain answers
+account state **only at the latest height** and reports that height with every answer ([pinned interface](yapchain-pinned-interface.md)
+F14), so a cut is always "now" and consistency comes from equal heights, never from historical queries.
 
-1. **Identity of the network.** `status` of the own node: `chain_id` and genesis hash equal `chain_network`; else
-   stop and alert (no run row).
-2. **On-chain side at one height.** Read `status` (height `H0`), query `account` (balance, nonce, exists) for every
-   address of R, read `status` again (`H1`). Use the height reported with each query answer when present; accept
-   only if all answers are at one height `H` (or `H0 = H1 = H`). Otherwise retry up to 5 times, then record an
-   `INCONCLUSIVE` run. Queries are only possible at the latest height, so the cut is always "now".
-3. **Ledger side complete for H.** The watcher cursor is ≥ `H`, and every `chain_tx` with `height ≤ H` has its
-   posting (Q15 restricted to `height ≤ H`), except deposits waiting for the second node (DEP-4, then `H` is moved
-   below that block) — else wait up to 2 min, then `INCONCLUSIVE`.
-4. **Compare** in one `REPEATABLE READ` snapshot: Σ balances at `H` = Q20(`H`) (ACC-20); each address's nonce =
-   Q21(`H`) (ACC-21); every `chain_tx` from R with `height ≤ H` is the final transaction of one intent (ACC-18); every
-   inbound one is one deposit or the receiving side of an internal transfer (ACC-15).
-5. **Record** `invariant_check_run(kind = 'RESERVE', cut_height = H, chain_balance, mirror_balance, ok)`. On
-   `ok = false`: raise `withdrawals_frozen` and `settlement_frozen` in the same transaction and alert
-   `ReserveMismatch` (critical). `INCONCLUSIVE` (`ok IS NULL`) never freezes; 3 consecutive inconclusive runs, or one
-   older than 30 min, alert `ReconcileStalled`.
+1. **Network identity.** `status` of the own node: `chain_id` and genesis hash equal `chain_network`; else stop and
+   alert (no run row).
+2. **Consistent cut.** Read `/chain` (height `H0`); read `account` (balance, nonce, exists) of **every** address of R
+   (hot, cold, anchor, and retired ones), each answer carrying its height `h_a`; read `/chain` again (`H1`). Accept iff
+   `H0 = H1 = h_a` for all `a`; this `H` is the cut. Otherwise retry immediately, up to **N = 5** attempts, then record
+   `INCONCLUSIVE` (cause `NO_CONSISTENT_CUT`).
+3. **Ingest up to H.** Wait (≤ 2 min) until the watcher cursor `C ≥ H` and `chain_ingest` has written the posting of
+   every `chain_tx` with `height ≤ H`. Then take one `REPEATABLE READ` snapshot of the ledger.
+4. **Explain the on-chain total.** With `B = Σ_a balance(a, H)`, `M = Q20(H)` (mirror as of H) and, per address,
+   `N_a = nonce(a, H)` and `E_a = Q21(a, min(H, C))` (baseline + executed transactions recorded):
+   - *observed, not yet posted* (`chain_tx` with `height ≤ min(H, C)` and no posting, incl. DEP-4 deposits waiting for
+     the second node): each has an **exact** effect `e` (inbound `+amount`; outbound to outside R `−(amount + fee)`;
+     internal `−fee`); `U = Σ e`. A recorded outbound transaction from R that is the final transaction of no intent is
+     **foreign** (ACC-18): it is not included in `U`;
+   - *unobserved* (only if `C < H`): `k_a = N_a − E_a` transactions of `a` executed in `(C, H]`. For each such nonce
+     `n` with an own intent, one of its attempts executed: effect between `min_i(−(amount + fee_i))` and
+     `max_i(…)` over its attempts (internal transfers: `−fee_i`). A nonce with **no** own intent is an unexplained
+     outbound transaction. Inbound transfers in `(C, H]` are unknown but can only add;
+   - *pending attempts* whose nonce is not consumed at `H` (`N_a ≤ n`) did not execute by `H`: effect 0. Without the
+     nonce each would contribute `[−(amount + max fee), 0]`; the nonce read at the cut decides which end applies, so
+     both outcomes are accounted for and neither can hide a shortfall;
+   - `explained_low = M + U + Σ min effects`, `explained_high = M + U + Σ max effects` if `C ≥ H`, unbounded otherwise.
+5. **Classify** (first match):
 
-Every executed reserve transaction maps to exactly one obligation (outbound) or one deposit (inbound) — by `tx_id`
+   | Result | Condition | Action |
+   |---|---|---|
+   | `INCONCLUSIVE` | no consistent cut (step 2) | none at once; counts toward escalation |
+   | `SHORTFALL` | a foreign recorded outbound transaction, or an unexplained nonce advance, or `B < explained_low` | gateway `HALTED` for that sender if foreign; raise `withdrawals_frozen`, `settlement_frozen`, `exposure_frozen` (cause `RESERVE_SHORTFALL`) in the run's transaction; alert `ReserveShortfall` (critical) |
+   | `SURPLUS` | `explained_high` bounded and `B > explained_high` (YAP in R the ledger cannot explain: an unrecorded inflow, a watcher defect, an opening balance) | alert `ReserveSurplus`; re-scan; the explained inflow is ingested (usually suspense). No freeze by itself; not a `PASS` |
+   | `INCONCLUSIVE` | `explained_low ≤ B ≤ explained_high` but something is unposted or unobserved (`U ≠ 0` set non-empty, `C < H`) | none at once; counts toward escalation |
+   | `PASS` | everything up to `H` posted, `C ≥ H`, no foreign transaction, `B = M`, and `N_a = E_a` for every address | resets escalation; may lift a `RECONCILE_STALLED` freeze |
+
+6. **Record** `invariant_check_run(kind = 'RESERVE', result, cut_height, chain_balance = B, mirror_balance = M,
+   explained_low, explained_high, failures)`; `ok` = true / NULL / false for `PASS` / `INCONCLUSIVE` / other.
+   **Escalation:** after **K = 6** consecutive scheduled runs without a `PASS`, or **T = 60 min** since the last `PASS`
+   (whichever first), the gateway raises the same three freezes as a shortfall with cause `RECONCILE_STALLED` and
+   alerts `ReconcileStalled` (critical); `SURPLUS` runs count as runs without a `PASS`. That freeze is lifted by the
+   gateway only in the transaction that records a later `PASS` (DDL `system_flag_guard`); a `RESERVE_SHORTFALL` or
+   `INVARIANT` freeze is lifted only by an operator after a `PASS`. Event runs can `PASS` (and reset) but do not
+   advance K.
+
+Every executed reserve transaction maps to exactly one obligation (outbound) or one deposit (inbound) — by `yap_tx_id`
 and `(sender, nonce)`, never by memo alone; memos carry an obligation reference so an external auditor can match
-them from the chain (M0.3 §6.3 rule 5).
+them from the chain (M0.3 §6.3 rule 5). Observed foreign **incoming** transfers (any sender outside R, unknown memo)
+are ordinary inbound transfers: they become suspense deposits (§4.4) and never a mismatch. Observed foreign
+**outgoing** transactions are `SHORTFALL` and halt the sender until the owner decides (§9.5). Vectors: `LED-06`…`LED-09`,
+`LED-17` (unposted → `INCONCLUSIVE`), `LED-25` (bounds above the cursor, `SURPLUS`, an unexplained nonce → `SHORTFALL`),
+`LED-16` (foreign → `SHORTFALL`, then `PASS` after `RESERVE_LOSS`).
 
-### 9.5 Mismatch and insolvency
+### 9.5 Mismatch, freezes and insolvency
 
 | Situation | Detection | Handling |
 |---|---|---|
-| On-chain < mirror (a deficit) | ACC-20 fails | freeze withdrawals and settlement; alert; incident. **No automatic posting, no haircut.** Causes: an unmapped transaction from R (key misuse, out-of-band signing — the gateway also `HALT`s that sender), or a bug |
-| On-chain > mirror (a surplus) | ACC-20 fails | freeze; investigate. Usually an unprocessed inbound transfer (then the cut was wrong and the run should have been inconclusive) |
-| A foreign transaction from R | ACC-18 fails; gateway `HALTED` | owner decision. If operator funds cover it, the owner records it as `RESERVE_LOSS` (debit an operator account, credit `chain_reserve`/`network_fees` by exactly the foreign transaction's amounts) after rotating keys — the identity holds again and **members are untouched** (vector `LED-16`) |
+| On-chain below what the ledger explains (a deficit) | `SHORTFALL` | freeze (table below); alert; incident. **No automatic posting, no haircut.** Causes: an unmapped transaction from R (key misuse, out-of-band signing — the gateway also `HALT`s that sender), or a bug |
+| On-chain above the explained range | `SURPLUS` | alert, re-scan, ingest the explained inflow; escalates like `INCONCLUSIVE` if no `PASS` follows within the limits |
+| No conclusive comparison for too long | K = 6 scheduled runs or 60 min without `PASS` | the same freeze as a shortfall (cause `RECONCILE_STALLED`) until a `PASS` |
+| A foreign transaction from R | ACC-18 fails; gateway `HALTED`; `SHORTFALL` | owner decision. If operator funds cover it, the owner records it as `RESERVE_LOSS` (debit an operator account, credit `chain_reserve`/`network_fees` by exactly the foreign transaction's amounts) after rotating keys — the identity holds again and **members are untouched** (vectors `LED-16`, `LED-25`) |
 | Operator funds cannot cover a deficit (insolvency) | coverage < 1 after the loss | stays frozen; members are informed by an operator notice in every community log and on the reserve report. The owner decides (top up from outside via `OPERATOR_FUNDING`; or a documented pro-rata procedure — not specified for the MVP and never applied silently). The ledger has no posting kind that reduces member balances for this |
 
-The settlement mechanisms themselves cannot create insolvency: pools and challenges pay out exactly their escrow.
+**What a genuine mismatch freezes** (`SHORTFALL` or escalated `INCONCLUSIVE`/`SURPLUS`; flags `withdrawals_frozen`,
+`settlement_frozen`, `exposure_frozen`). Rule: nothing that increases exposure, moves YAP out of R, or reallocates
+claims continues while solvency is unresolved; whatever adds backing or returns a member's own unmatched YAP inside
+the ledger continues.
+
+| Operation | While frozen | Why |
+|---|---|---|
+| Chain watcher, `chain_ingest` of deposits and funding (`DEPOSIT_CREDIT`, `DEPOSIT_SUSPENSE`, `GRANT_BUDGET_FUNDING`, `OPERATOR_FUNDING`) | **continues** | only adds backed YAP; also needed to reach a `PASS` |
+| Finalisation postings of already-executed transactions (`WITHDRAWAL_FINAL`, `DEPOSIT_RETURN`, fees) | **continues** | they record what already happened on chain; refusing them would make the cut worse |
+| Cancellation releases (`WITHDRAWAL_REJECT` with `NEVER_SIGNED`/`PROVEN_NOT_EXECUTED`) | **continues** | returns the member's own pending YAP inside the ledger; no chain effect |
+| Withdrawal requests (`WITHDRAWAL_REQUEST`) | **refused** with `WITHDRAWALS_PAUSED` (API-D17); requests already made stay pending and are not signed | avoids locking many members' funds in pending during an open-ended freeze |
+| Withdrawal approval, nonce allocation, signing, re-signing, broadcasting of withdrawals and deposit returns | **frozen** (`withdrawals_frozen`, also enforced by `obligation_signing_guard`) | moves YAP out of a reserve that may be short |
+| Anchors, `TOP_UP_HOT`, `TOP_UP_ANCHOR` | frozen (anchors queue; a later anchor covers all heads) | spends operator funds, the coverage margin |
+| `SWEEP_TO_COLD`, `KEY_MIGRATION` | **allowed** | protective: moves YAP away from a possibly compromised hot key |
+| New stakes (P1), challenge locks (H1) and acceptances (H2) | **frozen** (`exposure_frozen`; commit-time backstop in `posting_check`) | new economic exposure on balances that may not be backed |
+| Welcome grants (`GRANT`), `UNCLAIMED_CLAIM` | frozen | converts operator funds (the coverage margin) into member claims |
+| Settlement and event-void refunds of markets and challenges (`SETTLEMENT`, `REFUND`) | **frozen** (`settlement_frozen`; time transitions still run, the settling step waits) | settlement does not change total liabilities, but it reallocates claims between members: any owner remedy (top-up or a documented pro-rata procedure) must apply to the set of claims as they stood at detection, and paying winners from possibly missing YAP would prefer some members over others. Settlement is delayed, never changed: the outcome and inputs are fixed facts and settle unchanged after the lift |
+| Challenge releases of unmatched stakes (decline, withdraw, expiry: `CHALLENGE_RELEASE`) | continue | returns a member's own stake that never faced an opponent; no exposure |
+| Zero-stake forecasts, proposals, disputes, votes, closes, comments | continue | no YAP |
+| `RESERVE_LOSS`, `OPERATOR_FUNDING`, `OPERATOR_TRANSFER`, `CORRECTION` (owner) | owner decisions | the remedy itself |
+| Account deletion: `FEE_WAIVER`, `UNCLAIMED_SWEEP` | frozen with withdrawals / grants respectively | operator-paid fee leaves R; `FORFEIT` waits |
 
 ### 9.6 Restore from backup
 
-A restored database is behind the chain. Before the gateway signs anything after a restore
-([operations](deployment-and-operations.md), REQ-N10):
+A restored database is behind the chain, and the gateway's journal may hold attempts newer than the database.
+Before the gateway allocates or signs anything after a restore ([operations](deployment-and-operations.md), REQ-N10):
 
-1. Keep the gateway stopped; the watcher re-scans from the restored cursor. Inbound transfers after the backup point
-   are re-ingested (`UNIQUE (tx_id)` makes this idempotent): deposits after the backup point are re-derived from
-   the chain.
-2. Outbound transactions after the backup point have no intent in the restored database. They are matched, by
-   `(sender, nonce)` and memo reference, against the gateway's **append-only intent journal** (written and fsynced
-   before every broadcast, outside the database) and re-imported as obligation + intent + attempt + `FINAL`, with
-   the original withdrawal/return/anchor records (and the member's request posting) re-created from the journal.
-   A transaction that matches nothing stays foreign (§9.5).
-3. `reserve_reconcile` must pass before `withdrawals_frozen` is lifted.
+1. Keep the gateway's signing stopped and the freezes raised; the watcher re-scans from the restored cursor. Inbound
+   transfers after the backup point are re-ingested (`UNIQUE (yap_tx_id)` makes this idempotent).
+2. **Journal before allocation.** Every journal entry (written and fsynced before any broadcast, outside the
+   database; it carries the obligation terms, the withdrawal/return/anchor reference with amounts, the intent's
+   sender and nonce, the attempt number, both identifiers and the signed bytes) without a database row is
+   re-imported by the restore tooling as obligation + intent + attempt with `SET yapbet.journal_reimport = 'on'`
+   (owner only), the intent `UNKNOWN` — **potentially executable** — or `FINAL` if the watcher already recorded its
+   execution; the withdrawal/return record and the member's request posting are re-created from the journal (a
+   re-created request that the restored balance cannot cover stops the restore for an owner decision; the bytes are
+   still imported). `next_nonce` is raised past every imported nonce. A re-imported obligation is never released
+   without the non-execution proof, exactly like any other.
+3. Outbound transactions after the backup point that match no journal entry stay foreign (§9.5).
+4. `reserve_reconcile` must `PASS` before the freezes are lifted.
 
 Members' actions after the backup point (stakes, requests) that were lost are not replayed; members see the
 restored state and an operator notice.
@@ -688,15 +856,60 @@ services or reports; (3) pending obligations (withdrawals not yet signed) and su
 (4) answers from YapBet's own node are trusted, not proven (no light client). YapBet states this next to every
 report (REQ-W8).
 
+### 9.8 Posting examples
+
+Complete postings (debit = −, credit = +, yip), their on-chain effect and the change of the three sides of the identity
+(on chain, mirror `−(chain_reserve + network_fees)`, liabilities + operator funds). Before and after every example the
+identity holds (on chain = mirror = liabilities + operator funds) unless stated; each row is replayed with full
+before/after snapshots in the vector named.
+
+| # | Example | Posting(s) and entries | On-chain effect | Δ on chain = Δ mirror = Δ liab.+op | Δ member liabilities | Vector |
+|---|---|---|---|---|---|---|
+| P1 | Ordinary deposit 25 YAP with a valid code | `DEPOSIT_CREDIT`: `chain_reserve` −25 000 000, `member:alice` +25 000 000 | hot +25 000 000 (the sender pays its fee outside R) | +25 000 000 | +25 000 000 | `LED-01` |
+| P2 | Grant-budget funding 10 000 YAP | `GRANT_BUDGET_FUNDING`: `chain_reserve` −10 000 000 000, `grant_budget` +10 000 000 000 | hot +10 000 000 000 (faucet transfer, grant memo) | +10 000 000 000 | 0 | `LED-26`, `LED-04` |
+| P3 | Welcome grant | `GRANT`: `grant_budget` −100 000 000, `member:u01` +100 000 000 | none | 0 | +100 000 000 (operator funds −100 000 000) | `LED-26`, `LED-04` |
+| P4 | Stake 10 000 | `STAKE`: `member:m1` −10 000, `market:mk` +10 000 | none | 0 | 0 (available → escrow) | `LED-05` |
+| P5 | Challenge lock `a` = 1 000 000 | `CHALLENGE_LOCK`: `member:p` −1 000 000, `challenge:ch` +1 000 000 | none | 0 | 0 | `LED-18` |
+| P6 | Accept `F` = 250 000 with partial release (`c` = 600 000, `A` = ⌊a·F/c⌋ = 416 666) | `CHALLENGE_ACCEPT`: `member:o` −250 000, `challenge:ch` +250 000; `CHALLENGE_RELEASE`: `challenge:ch` −583 334, `member:p` +583 334 | none | 0 | 0 | `LED-18` |
+| P7 | Challenge settle, proposer wins | `SETTLEMENT`: `challenge:ch` −666 666, `member:p` +666 666 | none | 0 | 0 | `LED-18` |
+| P8 | Pool settlement `WINNER`, 1-yip residual | `SETTLEMENT`: `market:mk` −30 001, `member:m1` +15 001, `member:m2` +15 000 | none | 0 | 0 | `LED-05` |
+| P9 | Refund (event void `INVALID`) | `REFUND`: `market:mk` −50 000, `member:m1` +30 000, `member:m2` +20 000 | none | 0 | 0 | `LED-19` |
+| P10 | Withdrawal request 10 YAP | `WITHDRAWAL_REQUEST`: `member:alice` −10 000 000, `pending_withdrawal:w1` +10 000 000 | none | 0 | 0 (available → pending) | `LED-06` |
+| P11 | Successful withdrawal to an existing address (fee 1 000) | `WITHDRAWAL_FINAL`: `pending_withdrawal:w1` −10 000 000, `chain_reserve` +9 999 000, `network_fees` +1 000 | hot −10 000 000: recipient +9 999 000; the fee leaves R (burned part + treasury credit) | −10 000 000 | −10 000 000 | `LED-06` |
+| P12 | Successful withdrawal to a never-funded address (gross 5 YAP, fee 1 001 000 signed) | `WITHDRAWAL_FINAL`: `pending_withdrawal:w2` −5 000 000, `chain_reserve` +3 999 000, `network_fees` +1 001 000 | hot −5 000 000: recipient account created with 3 999 000; the 1 000 000 surcharge is the protocol's `creation_part`, **burned** (`total_supply` −1 000 000); 1 000 ordinary fee | −5 000 000 | −5 000 000 | `LED-07` |
+| P12a | Same, address created before signing (fee 1 000 signed) | `WITHDRAWAL_FINAL`: `pending_withdrawal:w3` −5 000 000, `chain_reserve` +3 999 000, `network_fees` +1 000, `member:alice` +1 000 000 | hot −4 000 000 | −4 000 000 | −4 000 000 | `LED-08` |
+| P13 | Rejected withdrawal (no obligation, or obligation `CANCELLED` and `NEVER_SIGNED`/`PROVEN_NOT_EXECUTED`) | `WITHDRAWAL_REJECT`: `pending_withdrawal:w20` −10 000 000, `member:alice` +10 000 000 | none (nothing was or can be executed) | 0 | 0 | `LED-10`, `LED-20`, `LED-21` |
+| P14 | Anchor `Burn{1 yip}` + fee | `ANCHOR_FEE`: `operator_fees` −1 001, `network_fees` +1 001 | anchor −1 001 (1 yip burned + 1 000 fee) | −1 001 | 0 | `LED-13` |
+| P15 | Hot → cold 400 YAP (creates cold) | `RESERVE_TRANSFER_FEE`: `operator_fees` −1 001 000, `network_fees` +1 001 000 | hot −401 001 000, cold +400 000 000 | −1 001 000 | 0 | `LED-23` |
+| P16 | Cold → hot 100 YAP (offline-signed) | `RESERVE_TRANSFER_FEE`: `operator_fees` −1 000, `network_fees` +1 000 | cold −100 001 000, hot +100 000 000 | −1 000 | 0 | `LED-23` |
+| P17 | Hot → anchor 1 YAP (creates anchor) | `RESERVE_TRANSFER_FEE`: `operator_fees` −1 001 000, `network_fees` +1 001 000 | hot −2 001 000, anchor +1 000 000 | −1 001 000 | 0 | `LED-13` |
+| P18 | Reserve loss (foreign 2 YAP + fee 1 000 from hot; owner decision) | `RESERVE_LOSS`: `operator_equity` −2 001 000, `chain_reserve` +2 000 000, `network_fees` +1 000 | already happened: hot −2 001 000 (identity broken → `SHORTFALL`) | mirror and liab.+op −2 001 000: identity restored → `PASS` | 0 (operator equity absorbs) | `LED-16`, `LED-25` |
+| P19 | Operator-funded correction | `OPERATOR_FUNDING`: `chain_reserve` −10 000 000, `operator_equity` +10 000 000; `CORRECTION`: `operator_equity` −250 000, `member:bob` +250 000 | hot +10 000 000 | +10 000 000, then 0 | +250 000 | `LED-12` |
+| P20 | Suspense deposit 5 YAP | `DEPOSIT_SUSPENSE`: `chain_reserve` −5 000 000, `suspense_deposit` +5 000 000 | hot +5 000 000 | +5 000 000 | 0 (suspense +5 000 000) | `LED-03`, `LED-24` |
+| P21 | Its return to the sender | `DEPOSIT_RETURN`: `suspense_deposit` −5 000 000, `chain_reserve` +4 999 000, `network_fees` +1 000 | hot −5 000 000 | −5 000 000 | 0 (suspense −5 000 000) | `LED-03` |
+| P22 | Fee-free final withdrawal of a closing account (4 YAP, never-funded address) | `WITHDRAWAL_REQUEST`: `member:dave` −4 000 000, `pending_withdrawal:w17` +4 000 000; `FEE_WAIVER`: `operator_fees` −1 001 000, `pending_withdrawal:w17` +1 001 000; at `FINAL` `WITHDRAWAL_FINAL`: `pending_withdrawal:w17` −5 001 000, `chain_reserve` +4 000 000, `network_fees` +1 001 000 | hot −5 001 000 (recipient +4 000 000; surcharge burned) | 0, 0, then −5 001 000 | −4 000 000 | `LED-17` |
+| P23 | Opt-in `FORFEIT` of a remainder | `UNCLAIMED_SWEEP`: `member:dave` −300 000, `operator_equity:unclaimed` +300 000 | none | 0 | 0 in the reserve report (`members` includes unclaimed) | `LED-17` |
+
+Internal reserve transfers (P15–P17) change only `operator_fees` and `network_fees`; the vectors assert that member
+liabilities (members + escrows + pending) are identical before and after (ACC-24).
+
 ## 10. Account deletion and unclaimed balances
+
+Account deletion is a closing workflow ([privacy PRV-DL1, PRV-DL2, PRV-DL10](privacy-requirements.md), SEC-W14);
+the ledger side (vector `LED-17`):
 
 | Rule | Statement |
 |---|---|
-| Precondition | deletion requires available = 0 **or** the member's explicit forfeiture acknowledgement (SEC-W14), and no withdrawal in `REQUESTED`…`SENT` |
-| Forfeiture | at deletion execution: `UNCLAIMED_SWEEP` `member → operator_equity:unclaimed` for the whole available balance, key `unclaimed:{user_id}:deletion` |
-| Later credits | settlements of open positions, refunds and deposits with a revoked code of a deleted account are credited to the (retained) member account as usual, then swept in the same transaction: key `unclaimed:{user_id}:{key of the credit posting}` (vector `LED-17`) |
-| Claimable | `operator_equity:unclaimed` is held, not spent: `OPERATOR_TRANSFER` cannot touch it. A claim granted under D26′/D9 (owner decision) is `UNCLAIMED_CLAIM` → a member account, with staff actor and reason |
-| Reporting | the reserve report shows unclaimed separately; it is counted on the liability side for coverage (§9.1) |
+| No precondition, no default sweep | `requestAccountDeletion` is never refused because YAP is held. Nothing moves to operator equity by default |
+| Closing (`deletion_request.phase = CLOSING`) | new participation stops (no stakes, challenges, grants, deposit instructions); accepted positions and challenges settle normally into the member account; withdrawals in progress complete; deposits that still arrive with the member's code are credited (DEP-6) |
+| Fee-free final withdrawal (WD-6) | a withdrawal of the whole available balance while closing has `fee_waived`, `net = gross`; `FEE_WAIVER` `operator_fees → pending_withdrawal:{id}` reserves `min_fee` (+ `account_creation_fee` at most once per closing) in the request transaction; `WITHDRAWAL_FINAL` posts the executed fee to `network_fees` and the unused reserve back to `operator_fees`; a rejection returns the reserve to `operator_fees`. The database refuses a waiver unless the request is `CLOSING` and the member balance is 0 at commit |
+| Grace period (`PENDING`, 7 days) | starts when nothing is locked or pending and the balance is 0 or only the chosen remainder is left; a credit during grace with `WITHDRAW` returns the request to `CLOSING` |
+| Remainder `WITHDRAW` (default) | nothing remains; nothing is swept |
+| Remainder `KEEP_CLAIMABLE` | the amount stays **unchanged in the tombstone's member account** (still a member liability in reports); `unclaimed_claim_record` keeps the HMAC of a one-time claim code and of the former email address (PRV-DB2); a claim is paid by a withdrawal obligation or credited to a new account (`UNCLAIMED_CLAIM` is not needed: the balance never left the member account) |
+| Remainder `FORFEIT` (explicit opt-in, acknowledged) | at grace start: `UNCLAIMED_SWEEP` `member → operator_equity:unclaimed`, key `unclaimed:{user_id}:forfeit`; the database refuses the sweep without an acknowledged `FORFEIT` in the grace period. Positions settle before the grace period, so there are no later sweeps |
+| After execution | a deposit with the old code goes to suspense (returnable); the database refuses a credit to a deleted account |
+| Held, not spent | `operator_equity:unclaimed` is never spent while legal question L17 is open: `OPERATOR_TRANSFER` cannot touch it. A claim granted under D26′/D9 (owner decision) is `UNCLAIMED_CLAIM` → a member account, with staff actor and reason |
+| Reporting | the reserve report merges `operator_equity:unclaimed` into `members` (privacy PRV-Y13a); coverage counts it as a liability (§9.1) |
 
 ## 11. Operational cases
 
@@ -707,7 +920,7 @@ report (REQ-W8).
 | Same `Idempotency-Key`, same fingerprint, effect committed | stored response returned; no second posting |
 | Same key, different fingerprint | `IDEMPOTENCY_KEY_REUSED`; nothing applied |
 | Different keys, same intent (double click without key reuse) | two predictions or two withdrawal requests; both legitimate if limits and balance allow — the client must reuse its key |
-| The same transaction observed twice (two watchers, restart) | one `chain_tx` row (primary key), one deposit (`UNIQUE (tx_id)`), one posting (`deposit:{tx_id}`, `UNIQUE (chain_tx_id)`) |
+| The same transaction observed twice (two watchers, restart) | one `chain_tx` row (primary key), one deposit (`UNIQUE (yap_tx_id)`), one posting (`deposit:{yap_tx_id}`, `UNIQUE (yap_tx_id)`) |
 | Internal duplicate (worker re-runs a transition) | state guard after the lock makes it a no-op; keys and unique indexes make a second effect impossible even if a guard were wrong |
 
 ### 11.2 Concurrent settlement, withdrawal and retries
@@ -722,9 +935,11 @@ recompute from committed facts.
 | Crash point | State after restart | Recovery |
 |---|---|---|
 | before a ledger transaction commits | nothing of it exists | the worker or client retries; applied once |
-| gateway: after nonce binding, before signing | intent `PLANNED` with its nonce | sign the same intent (same nonce) |
-| gateway: after persisting signed bytes, before broadcast | intent `SIGNED` with bytes | broadcast the same bytes |
-| gateway: after broadcast, before recording | intent `SIGNED`/`BROADCAST` | re-broadcast identical bytes ("already known" is not an error); confirm by `tx_id`; the watcher may set `FINAL` directly from `SIGNED` |
+| gateway: inside G1–G3 (allocate, sign, verify, persist: one transaction) | nothing committed; the nonce is not consumed | start again; never an allocated nonce without its attempt (`chain_intent_has_attempt`) |
+| gateway: after G3, before the journal append | attempt committed, not journaled, never broadcast | journal it (fsync) before any broadcast |
+| gateway: after the journal append, before broadcast | intent `SIGNED`, bytes committed and journaled | broadcast the same bytes unless the obligation is `CANCEL_REQUESTED` |
+| gateway: after broadcast, before recording | intent `SIGNED`/`BROADCAST` | re-broadcast identical bytes ("already known" is not an error) unless cancelled; confirm by `yap_tx_id`; the watcher may set `FINAL` directly from `SIGNED` |
+| restore: journal newer than the database | attempts missing in the database | re-import as potentially executable before any allocation (§9.6) |
 | ingestion: after `FINAL`, before the posting | intent `FINAL`, withdrawal `SENT` | the ingestion job posts `WITHDRAWAL_FINAL` (key `withdrawal:{id}:final`); reconciliation is inconclusive meanwhile |
 
 Details and the full list: [concurrency-cases.md](vectors/economics/concurrency-cases.md) (`T-CRASH-*`, `T-CHAIN-*`).
@@ -734,12 +949,16 @@ Details and the full list: [concurrency-cases.md](vectors/economics/concurrency-
 | Threat | Prevention |
 |---|---|
 | Unbacked balance creation | no issuance account; `chain_reserve` debited only by arrival kinds backed by an executed inbound `chain_tx` of the same amount (ACC-2), which only the gateway role can write; every other posting balances inside the ledger; corrections draw on operator equity |
-| Duplicate credits | `UNIQUE (deposit.tx_id)`, `UNIQUE (posting.chain_tx_id)`, one `DEPOSIT_CREDIT` per deposit, deposit status ⇔ postings (ACC-16) |
+| Duplicate credits | `UNIQUE (deposit.yap_tx_id)`, `UNIQUE (posting.yap_tx_id)`, one `DEPOSIT_CREDIT` per deposit, deposit status ⇔ postings (ACC-16) |
 | Duplicate payouts | one obligation per withdrawal/return/anchor; one intent per obligation; `UNIQUE (sender, nonce)`; re-signing only with the same nonce after a non-execution proof; one fulfilment posting per obligation; foreign execution halts the sender (ACC-17, ACC-18) |
 | Cross-community double spending | one member balance, one account lock, `CHECK (balance ≥ 0)` (§3.4) |
 | Negative balances | `CHECK` on every account; `chain_reserve ≤ 0` (ACC-4) |
 | Unrecorded adjustments | no `UPDATE`/`DELETE` of postings for any role; every operator-initiated kind needs its row or actor + reason, an audit event, and (for items) a log entry (ACC-13) |
 | Unsafe transaction replacement | no new nonce for an obligation; a new attempt only after every earlier attempt is proven unexecuted by a final block later than its expiry with `nonce(sender) ≤ n` (DB trigger on attempts) |
+| Release from an ambiguous obligation | `WITHDRAWAL_REJECT` and attribution after a return need the obligation `CANCELLED`, which needs `NEVER_SIGNED` or `PROVEN_NOT_EXECUTED`; no attempt can be signed for a cancel-requested obligation (`obligation_signing_guard` under the obligation row lock) (ACC-23) |
+| Nonce holes | an intent commits only with its attempt; a cancelled proven intent's nonce is re-bound; allocation never skips (`chain_intent_guard`) |
+| Signing the wrong transaction | gateway fee ceiling and the decoded-bytes comparison with the obligation before the attempt is written; both identifiers checked against the bytes |
+| Grant overdraft and farming at scale | `grant_budget ≥ 0`, daily and per-inviter caps counted under the budget lock by a trigger (ACC-25, §4.6) |
 | Silent loss of residual payouts | largest remainder to winners, escrow ends at 0 (ACC-6, ACC-8); withdrawal `net ≥ 1 yip`; unused fee reserve returned to the member (§4.5) |
 | Silent haircut | no posting kind debits members for losses; insolvency freezes and needs an owner decision (§9.5) |
 
