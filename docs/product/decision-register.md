@@ -31,6 +31,10 @@ the integrated real-localnet acceptance. Publication is authorized after the pub
 - **Audit truncation:** deletion of a suffix of the audit log is not detectable without a separately trusted signed
   checkpoint. Signed daily audit heads (SEC-AL4) with independent preservation or anchoring stay in **M1.9** and are a
   **mandatory closed-beta readiness item**; complete audit-log tamper detection is not claimed before then.
+- **Supplemental review (same day):** acceptance unchanged; the evidence (Bob 110 YAP, grant budget 400 YAP, operator
+  fees 20 YAP, reconciliation 530 YAP with zero discrepancy) and the `cbor2` rationale confirmed. Seven bounded
+  carry-overs are assigned to M1.6, chain-status semantics to M1.11, and the plaintext deposit-code column drop to
+  before production deployment ([M1 roadmap](../spec/m1-roadmap.md)).
 - **Localnet timing:** the M1.1 conformance test that expired after an idle heartbeat must be fixed for the pinned
   consensus-time and hybrid block production semantics, without retries, removed assertions, unbounded TTLs, YapChain
   changes or weaker non-execution proofs.

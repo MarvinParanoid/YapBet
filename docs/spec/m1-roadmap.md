@@ -201,6 +201,23 @@ be updated with this renaming (beta "depends on **M1.13** go"); decision D44 is 
 | Required tests | T-ECO-01…04, T-DB (P1–P3, M1–M6), T-CONC-01, 02, 03, 08, T-PROP-01, 02 (placement subset), 03; T-PRV-01…03, 05, 07, 09, 11; T-SEC-14, 19; T-API |
 | Stop conditions | a privacy rule (PRV-T, PRV-A*) cannot be met; the D46 padding cannot be verified by members with the published formats; screening blocks normal RU/EN phrases at a rate that makes markets unusable |
 
+
+**M1.5 carry-overs (owner, supplemental M1.5 review, 2026-12-02; bounded remediation, not a redesign):**
+
+1. Revoke the unused invitations a member issued when the member leaves or is removed; completed joins, historical
+   records and D57 attribution are preserved; rejoining never reactivates old invitations; concurrent invitation
+   consumption vs removal is covered by a test.
+2. Preserve member-removal reasons in an access-controlled audit or moderation record; private moderation text never
+   enters public or member-visible canonical logs.
+3. Wallet freeze events are discoverable in the appropriate staff audit view.
+4. A completed but failed passkey registration verification consumes its challenge (atomically); a fresh ceremony
+   remains possible.
+5. Review the conservative email-exclusion behaviour for temporarily refused grants: a temporary refusal is never
+   treated as a successful issuance; D56/D57, one-grant-per-address and original attribution are preserved;
+   conflicting requirements are reported before eligibility semantics change.
+6. `LoginLinkPreview.this_device`, without exposing the HttpOnly login handle.
+7. Correct the api.md error-code counts whenever the API specification changes.
+
 ### M1.7 Challenges — P1, Unblocked
 
 | Aspect | Content |
@@ -261,6 +278,11 @@ be updated with this renaming (beta "depends on **M1.13** go"); decision D44 is 
 | Required tests | T-BAK-01…06, T-CRASH (nightly), T-SECREG, T-SEC-13, 18, 28, 29, T-A11Y-M, T-E2E (all browsers), T-OPS, T-NET-04, 05 |
 | Stop conditions | a restore drill or reconciliation fails or cannot be verified; a high or critical finding requires an architecture change; the measurements show that the chosen hosting cannot run node and application for the alpha size the owner wants (escalate: placement or alpha size) |
 
+
+**Assigned at the M1.5 review:** explicit chain-status freshness, reachability and progress semantics for
+`getChainStatus` (M1.5 infers them from the watcher cursor). **Before any production deployment:** drop the obsolete
+plaintext `deposit_code.code` column after verifying that every existing row is sealed (`yapbet-admin
+seal-deposit-codes` reports zero remaining).
 ### M1.12 Closed-alpha readiness on YapChain testnet — P1, **Blocked**
 
 | Aspect | Content |
