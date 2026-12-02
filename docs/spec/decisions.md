@@ -227,7 +227,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** no. **Blocks alpha:** yes.
 
 ### D7 — Resolution and disputes
-- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default.
+- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default. Implementation authorized at the M1.6 gap-analysis acceptance (D65) for experimental alpha/beta validation; not a final product decision.
 - **Question:** What are the default resolution and dispute rules?
 - **Recommended:** resolver = creator; resolver positions **off** by default; dispute window 48 h (24–72);
   reviewer order named reviewer → eligible admin → eligible-member vote (tie → `INVALID`) → event void; grace
@@ -237,7 +237,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** yes (state machine). **Blocks alpha:** yes.
 
 ### D8 — Visibility modes
-- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default.
+- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default. Implementation authorized at the M1.6 gap-analysis acceptance (D65) for experimental alpha/beta validation; not a final product decision.
 - **Question:** Which visibility modes does the MVP offer?
 - **Recommended:** Open and Names hidden (interface-level, server-enforced on every channel); Blind later.
 - **Alternatives:** Open only.
@@ -285,7 +285,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** yes (receipts). **Blocks alpha:** yes.
 
 ### D36 — Scoring edge cases
-- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default.
+- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default. Implementation authorized at the M1.6 gap-analysis acceptance (D65) for experimental alpha/beta validation; not a final product decision.
 - **Question:** Which forecasts are scored?
 - **Recommended:** challenge probabilities recorded but **not scored**; a permitted resolver's forecast scored; a
   subject's forecast never scored; zero-stake forecasts scored (D47); no imputation.
@@ -294,7 +294,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** no. **Blocks alpha:** no.
 
 ### D37 — Names-hidden results on boards
-- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default.
+- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default. Implementation authorized at the M1.6 gap-analysis acceptance (D65) for experimental alpha/beta validation; not a final product decision.
 - **Question:** Do names-hidden markets count on shared leaderboards?
 - **Recommended:** excluded from live boards; included only in finalised season totals.
 - **Alternatives:** never on shared boards.
@@ -336,7 +336,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** no. **Blocks alpha:** no.
 
 ### D42 — Identity reveal in names-hidden markets
-- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02); **owner approval required before the alpha** (identity disclosure policy).
+- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02); **owner approval required before the alpha** (identity disclosure policy). Implementation authorized at the M1.6 gap-analysis acceptance (D65) for experimental alpha/beta validation; not a final product decision.
 - **Question:** When may staff reveal who predicted in a names-hidden market?
 - **Recommended:** only under a written abuse policy (to be written before the alpha), logged, the member told.
 - **Alternatives:** never.
