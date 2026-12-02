@@ -98,6 +98,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** yes (gateway). **Blocks alpha:** yes.
 
 ### D49 — Wallet required for the alpha
+- **Superseded for the first closed beta by D59 (2026-12-02):** the existing YapChain CLI wallet with YapBet's instructions is the beta wallet; a full YapWallet GUI follows the first closed beta. *(Recorded by the coordinator; owner to confirm that the "minimal YapWallet" of D49 is no longer a beta prerequisite.)*
 - **Status: ACCEPTED** (owner, 2026-12-02).
 - **Question:** Which wallet must alpha members use to deposit and withdraw?
 - **Recommended:** **a minimal YapWallet** (capability set in [dependencies §2](../plans/ecosystem-dependencies.md#2-minimum-wallet-and-explorer-capabilities-for-yapbet))
@@ -531,7 +532,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default.
 - **Question:** Who runs the second node that confirms large deposits?
 - **Recommended:** a node operated by someone other than YapBet (for example the network operator's public full node
-  over TLS); until it exists, large deposits wait for staff review.
+  over TLS); until it exists, large deposits wait (they stay `SEEN`, not credited). Staff review is **not** a substitute for independent second-node verification; any temporary alternative must be documented and explicitly approved by the owner (M1.3 acceptance).
 - **Blocks implementation:** no. **Blocks alpha:** no (fallback: review).
 
 ### OPS-D9 — Hot cap, hot floor and review threshold

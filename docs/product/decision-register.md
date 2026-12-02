@@ -7,6 +7,25 @@ given, awaiting decision) · **DEFERRED** (decided in a named later milestone) �
 Last updated: 2026-12-02 (**M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
+## M1.3 acceptance and beta-first roadmap (owner, 2026-12-02)
+
+M1.3 accepted at `e64a7fc0bb2ca19d33427273a6eb12d0cb450e35` with minor findings. **Accepted:** the market and challenge
+settlement commitments (canonical formats §5.6a/§5.8a); migration 0007; `chain_tx.observed_at` on the database clock;
+the OpenAPI reason codes and freeze error details; HTTP 404 for staff sessions on member-only operations; the
+operator-only audited `publish-grant-policy` and `raise-freeze` commands. **Decided (D58):** a failed Origin/CSRF
+validation answers `403 CSRF_FAILED` without private session or security details; `FORBIDDEN` stays for ordinary
+authorization failures. Freeze-lifting conditions unchanged.
+
+**Roadmap decision (D59, YapBet-first):** the near-term objective is an experimental closed YapBet beta on native YAP
+on a real YapChain testnet. Full YapWallet GUI, YapScan explorer and comprehensive YapLab tooling are deferred until
+after the first closed beta; the beta needs only stable YapChain integration contracts, the CLI wallet, independent
+wallet ownership and withdrawal instructions, a minimal faucet, CLI/RPC transaction inspection, and node deployment,
+monitoring, backup and recovery tooling. The long-term ecosystem architecture is preserved. M1.4 readiness: a
+reachable testnet and its operational prerequisites before M1.4 starts; the integrated scenario on that testnet is an
+M1.4 acceptance criterion; the production-intended pin and read contract are explicitly accepted before testnet use
+(pinned internal queries need renewed acceptance); staff review is never presented as independent second-node
+verification (any temporary alternative documented and explicitly approved).
+
 ## Legal readiness (owner, 2026-12-02, at M1.2 acceptance)
 
 **Owner-approved policy** ([legal readiness](legal-readiness.md)): personally known adults by invitation only; small,
@@ -186,6 +205,8 @@ Recorded for subsequent milestones; they do not start any work.
 | D45 | API deprecation notice | **PROPOSED (M0.5)**: ≥ 30 days in the alpha, ≥ 90 days after | owner |
 | D56 | Retryable welcome-grant refusals | **APPROVED** 2026-12-02: refusals for `PAUSED`, `DAILY_CAP` and temporary `BUDGET_EXHAUSTED`, and transient technical failures, stay claimable later; `INVITER_CAP` refusals stay final; a credited grant is never issued twice; a deferred claim is not a liability, reserved balance or promise of funding; every retry re-evaluates eligibility, caps, budget and freeze state atomically | — |
 | D57 (G-3) | Grant eligibility separate from membership | **APPROVED** 2026-12-02: a permitted join with unmet grant eligibility (inviter account age, community age, temporary inviter suspension) makes no terminal grant decision; claimable later with atomic re-evaluation, original invitation attribution, D56 retry rules, final inviter cap, no duplicate or cap bypass, no liability before success; neutral machine-readable reason | — |
+| D58 | Origin/CSRF failure code | **APPROVED** 2026-12-02: `403 CSRF_FAILED` for failed Origin/CSRF validation (incl. public login operations), no private details; `FORBIDDEN` for ordinary authorization failures | — |
+| D59 | YapBet-first beta roadmap | **APPROVED** 2026-12-02: closed beta on native YAP on a real testnet first; full YapWallet, YapScan and YapLab after the first closed beta; minimum supporting infrastructure only ([roadmap](../plans/roadmap.md), [dependencies](../plans/ecosystem-dependencies.md)) | — |
 | D46 | Post-close metadata in names-hidden markets | **ACCEPTED** 2026-12-02: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
 | D3′ | Integration model for the testnet alpha | **ACCEPTED** 2026-12-02: Model A — reserve-backed YAP ledger with self-custody exit | owner |
 | D25′ | Withdrawal fees | **ACCEPTED** 2026-12-02: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |

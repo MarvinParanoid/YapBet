@@ -1,6 +1,6 @@
 # Ecosystem Dependencies (YapBet ↔ YapChain, SDK, YapWallet, YapScan, YapLab)
 
-Status: **PROPOSED (M0.5.1, 2026-12-02)**. YapBet's dependencies on the other YapChain ecosystem projects for the
+Status: **PROPOSED (M0.5.1); updated for the beta-first decision D59 (2026-12-02)**: the first closed YapBet beta needs only the minimum below; full YapWallet GUI, YapScan explorer and comprehensive YapLab tooling are deferred until after it. YapBet's dependencies on the other YapChain ecosystem projects for the
 YapChain-first MVP ([architecture](../architecture/yapchain-first.md), Model A). Facts are from the local YapChain
 repository at `d56e2d7` (read only). **No other repository or roadmap is changed by this document**; the
 cross-project items in §3 are proposals for the owner.
@@ -36,6 +36,17 @@ implements the gateway contract). **Real chain** — whether acceptance requires
 | E17 | YapChain | Light client / verifiable RPC answers; historical state queries | ✗ (M2.8 checklist) | not required: YapBet trusts **its own full node** (and a second node for large deposits) | — | — | — |
 | E18 | YapChain / YapScan | Per-address transaction history and account state at a past height | ✗ (only latest-height state; block scanning) | not required for YapBet's own operation (its watcher keeps its own index from its cursor); **desirable** so members and auditors can cheaply check a reserve report "at height h" and scan all anchors from the anchor address | — (P2; affects third-party verification cost) | — | — |
 | — | YapBet | Chain gateway (CLI bridge), deposit watcher, reserve reconciliation, anchors, reserve reports | to be built (M1) | [YapChain-first §5](../architecture/yapchain-first.md#5-chain-gateway-and-transaction-lifecycle) | E2E | yes | yes |
+
+## 1a. Minimum for the first closed beta (D59)
+
+| Need | Satisfied by | Not required before the beta |
+|---|---|---|
+| Stable YapChain integration contracts | YapChain M2.8.4e acceptance + M2.8.5 read contract (or renewed owner acceptance of the pinned internal queries) | — |
+| A wallet users control | the existing **YapChain CLI wallet**, with YapBet's written instructions for creating a key, backing it up, depositing with the deposit code and withdrawing to an own address | YapWallet GUI (E12) — supersedes D49's "minimal YapWallet" **for the first closed beta** (owner to confirm) |
+| Testnet YAP for grants and users | a **minimal faucet** (owner-operated transfers from the faucet allocation are acceptable) | comprehensive YapLab tooling (E11 service) |
+| Transaction inspection | **CLI/RPC** (`yap network tx`, ABCI queries) with YapBet showing both identifiers | YapScan explorer (E13) |
+| A reachable network | closed testnet (E8, YapChain M5) with published chain id/genesis, wallet RPC and a reset policy | — |
+| Operations | node deployment, monitoring, backup and recovery tooling for YapBet's own full node and services | — |
 
 ## 2. Minimum wallet and explorer capabilities for YapBet
 
