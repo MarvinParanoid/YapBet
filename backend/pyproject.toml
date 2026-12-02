@@ -27,6 +27,7 @@ yapbet-admin = "yapbet.cli.admin:main"
 [dependency-groups]
 dev = [
   "httpx==0.29.0",
+  "hypothesis==6.170.27",  # property tests only (M1.6 foundation; MPL-2.0); never in the production closure
   "import-linter==2.17",
   "jsonschema==4.25.1",
   "mypy==2.4.1",

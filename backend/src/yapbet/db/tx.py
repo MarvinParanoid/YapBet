@@ -21,6 +21,8 @@ Levels (ascending; a transaction may only move forward):
 35  ``OBLIGATION``          the ``chain_obligation`` row of that withdrawal or deposit (M1.2): the lock of record
                             shared with the gateway (``gateway_lock_obligation``)
 40  ``MEMBERSHIP``          ``membership`` rows, ascending ``user_id`` (step 3)
+45  ``GRANT_EMAIL``         M1.6 (D75): transaction advisory locks on grant e-mail exclusion hashes, ascending
+                            (``evidence.grant_email.lock``), between the memberships and the ledger accounts
 50  ``LEDGER_ACCOUNTS``     one ``ledger_lock_accounts(ids)`` call, ascending ``id`` (step 4)
 60  ``LOG_HEAD``            the community-log head (step 5)
 65  ``AUDIT_CHAIN``         the audit chain head (append to ``audit_event``; not in §8.1 — a global serialisation
@@ -58,6 +60,7 @@ class LockLevel(IntEnum):
     ITEM = 30
     OBLIGATION = 35
     MEMBERSHIP = 40
+    GRANT_EMAIL = 45  # M1.6 (D75): advisory locks on grant e-mail exclusion hashes, ascending (evidence.grant_email)
     LEDGER_ACCOUNTS = 50
     LOG_HEAD = 60
     AUDIT_CHAIN = 65
@@ -65,7 +68,7 @@ class LockLevel(IntEnum):
 
 
 # Levels that may be acquired several times in one transaction (with strictly ascending keys).
-MULTI_ROW_LEVELS = frozenset({LockLevel.RATE_COUNTER, LockLevel.MEMBERSHIP})
+MULTI_ROW_LEVELS = frozenset({LockLevel.RATE_COUNTER, LockLevel.MEMBERSHIP, LockLevel.GRANT_EMAIL})
 
 
 class LockOrderViolation(AssertionError):  # noqa: N818 - an assertion about code, named like one

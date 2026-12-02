@@ -70,8 +70,9 @@ class Rule:
     window: timedelta
 
 
-# Every application-enforced limit of auth §6.2 that M1.5 uses (name -> default). Owners: A auth/account, B
-# communities/invitations, C wallet/staff wallet. Proxy-enforced rows (any request, auth endpoints) are not here.
+# Every application-enforced limit of auth §6.2 that M1.5 and M1.6 use (name -> default). M1.5 owners: A
+# auth/account, B communities/invitations, C wallet/staff wallet; M1.6 owners as marked. Proxy-enforced rows (any
+# request, auth endpoints) are not here.
 CATALOG: Mapping[str, Rule] = {
     # A — login, codes, links, step-up, email change, passkeys (SEC-L8, §6.2)
     "login.address_hour": Rule(5, HOUR),
@@ -100,6 +101,16 @@ CATALOG: Mapping[str, Rule] = {
     "wallet_read.user_minute": Rule(120, MINUTE),
     "grant_claim.user_day": Rule(5, DAY),
     "staff_wallet.staff_day": Rule(50, DAY),
+    # M1.6 (foundation; M1.6 contracts §5.8): markets, predictions, forecasts, comments (auth §6.2, api.md §9).
+    # Keys: user ids, user+community, user+market (the item); never a name or text.
+    "market_create.user_community_day": Rule(10, DAY),  # A: createMarket (also counts held submissions)
+    "market_create.user_day": Rule(20, DAY),  # A
+    "prediction.user_minute": Rule(60, MINUTE),  # B: placePrediction
+    "prediction.user_day": Rule(500, DAY),  # B
+    "forecast_revision.user_market_hour": Rule(30, HOUR),  # B: reviseForecast, zero-stake forecasts included
+    "comment.user_minute": Rule(10, MINUTE),  # C: postComment
+    "comment.user_day": Rule(200, DAY),  # C
+    "comment.user_item_hour": Rule(30, HOUR),  # C
 }
 
 
