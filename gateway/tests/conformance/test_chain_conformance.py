@@ -297,7 +297,7 @@ def test_admission_window_by_block_time(env: ChainEnv, tmp_path: Path) -> None:
     """O1: admissible exactly while the block time is in [expires_at_ms - max_tx_ttl_ms, expires_at_ms]: too early
     is rejected (ERR_TTL_TOO_LONG) and the same bytes become admissible once consensus time has moved."""
     ttl = env.pin.params.max_tx_ttl_ms
-    t0 = env.tick(tmp_path)
+    t0 = env.fresh_identity(tmp_path)  # CheckTx judges at the latest block: no proof block may follow unseen
     expires = t0.last_block_time_ms + ttl + 2000
     tx = env.raw_sign(tmp_path, key_name="dave", sender=env.accounts["dave"], expires_at_ms=expires)
     early = env.adapter.submit(tx)
@@ -453,7 +453,10 @@ def test_application_restart_after_ambiguous_broadcast(env: ChainEnv, tmp_path: 
 def test_non_execution_proof_end_to_end(env: ChainEnv, tmp_path: Path) -> None:
     """T-GW-03: bytes withheld past expiry; NOT_EXECUTED only after a final block with T > expiry and
     nonce(sender) <= n; then re-signed with the SAME nonce and a fresh window; one execution."""
-    t0 = env.tick(tmp_path)  # a fresh block: no heartbeat can interfere with the negative checks
+    # a fresh block AND the proof block CometBFT proposes at once after it (fresh_identity): the chain then idles, so
+    # neither that proof block nor a heartbeat can interfere with the negative checks (a plain tick's identity can be
+    # one block behind: its proof block, about 1 s later, would already be past t0 + 1)
+    t0 = env.fresh_identity(tmp_path)
     lc = env.lifecycle(tmp_path)
     a = lc.prepare(ob(env, "dave", env.accounts["bob"], 31), expires_at_ms=t0.last_block_time_ms + 1)
     assert lc.proof(a) is None  # last final block T <= expiry: no proof, whatever the wall clock says
@@ -477,7 +480,7 @@ def test_non_execution_proof_end_to_end(env: ChainEnv, tmp_path: Path) -> None:
 def test_checktx_expired_is_not_a_proof_r6c(env: ChainEnv, tmp_path: Path) -> None:
     """R-6 (c) / F2 / R-4: a CheckTx ERR_EXPIRED arrives while the own node has no final block past the expiry;
     it is recorded as UNKNOWN, never NOT_EXECUTED; the proof exists only after the own node has a later block."""
-    t0 = env.tick(tmp_path)
+    t0 = env.fresh_identity(tmp_path)  # as in test_non_execution_proof_end_to_end: no later block yet
     lc = env.lifecycle(tmp_path)
     a = lc.prepare(ob(env, "dave", env.accounts["bob"], 37), expires_at_ms=t0.last_block_time_ms + 1)
     assert lc.proof(a) is None
