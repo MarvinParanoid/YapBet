@@ -4,8 +4,25 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-02 (M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
+Last updated: 2026-12-02 (**M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
+
+## YapChain-first owner decision (2026-12-02, after review of M0.5 at `0c65b68`)
+
+The owner rejected the points-first direction of M0.5. **Decided:** YapChain is a mandatory component; native YAP is
+the only production currency; the first closed alpha uses real YapChain testnet YAP; mock points only for
+demonstrations, isolated development and automated tests; no separate production points economy and no
+points-to-YAP migration; no YapBet token; no community currencies; users can withdraw YAP to independently
+controlled wallets; no fiat conversion, purchases, redemption for money or real-value prizes; existing legal
+blockers remain. YapBet is to be the first flagship consumer of YapChain, YapWallet and YapScan, with the blockchain
+providing real product functionality. Architecture proposal: [YapChain-first](../architecture/yapchain-first.md);
+report: [M0.5.1](../research/m0.5.1-yapchain-first-report.md).
+
+Superseded by this decision: D2 "points-only MVP, no wallet"; D4 "prototype and alpha before the SDK" on points;
+D27 (obsolete); the M0.5 proposals for D24 (points per community) and D35 (no replenishment of points); the
+baseline items "1 000 non-convertible points" and "points never converted" (there are no production points).
+Still valid: the M0.2 mechanisms, resolution and reputation rules, privacy rules, verification direction (D23),
+architecture style and stack (D16, D17), YapWallet independence (D19).
 
 ## Approved product baseline (owner, at M0.3 authorization, 2026-12-01)
 
@@ -101,9 +118,9 @@ Recorded for subsequent milestones; they do not start any work.
 | ID | Decision | Status | Needed by |
 |---|---|---|---|
 | D1 | Product direction | **APPROVED** 2026-12-01 | — |
-| D2 | Wallet requirement for core use | **APPROVED for the MVP** 2026-12-01: points-only MVP, no wallet; external user wallets for deposits/withdrawals from S2 | — |
+| D2 | Wallet requirement for core use | **SUPERSEDED** 2026-12-02 (YapChain-first): YAP from the first alpha; users' own wallets for deposits and withdrawals; YapBet never holds user keys | — |
 | D3 | Chain integration model | **APPROVED** 2026-12-01 as planned direction, with constraints: H1, revised stages S0–S4, no YAP liabilities before withdrawals, points never converted, wallet-native a future alternative (I3 excluded) | — |
-| D4 | Prototype and alpha before the YapChain SDK | **APPROVED** 2026-12-01 | — |
+| D4 | Prototype and alpha before the YapChain SDK | **SUPERSEDED** 2026-12-02: the alpha uses real testnet YAP; development may proceed against a test adapter and a localnet | — |
 | D5 | Login methods | **PROPOSED (M0.5 default)**: email one-time link + code, optional passkeys, implemented in the app (alternative: self-hosted Ory Kratos); Telegram later ([MVP decisions](../spec/decisions.md)) | owner (M0.5 acceptance) |
 | D6 | Markets about community members | **APPROVED** 2026-12-01 (category list: OPEN detail) | — |
 | D7 | Default resolution and dispute process | **PROPOSED (M0.5 default)**: M0.3 procedure with resolver positions off by default, exact grace periods, no appeals ([MVP decisions](../spec/decisions.md)) | owner (M0.5 acceptance) |
@@ -117,16 +134,16 @@ Recorded for subsequent milestones; they do not start any work.
 | D15 | Market mechanism, starting balances, seasons vs balances | **APPROVED** (mechanism and 1 000-point prototype allowance per baseline); seasons vs balances **PROPOSED (M0.5)**: quarterly leaderboard seasons, balances never reset | owner (seasons) |
 | D16 | Architecture style | **APPROVED** 2026-12-01: modular monolith; separate chain gateway when chain integration is introduced | — |
 | D17 | Technology stack | **APPROVED** 2026-12-01: Python/FastAPI, PostgreSQL, React/TypeScript | — |
-| D18 | Reserve key and withdrawal-limit policy | **PROPOSED (M0.3)** | S2 |
+| D18 | Reserve key and withdrawal-limit policy | **REFINED** as D51 (M0.5.1) | owner |
 | D19 | Wallet approach and YapWallet relationship | **APPROVED** 2026-12-01: YapWallet is an independent product; YapBet integrates by address | — |
-| D20 | Source of YAP for allowances and the operator fee float | **OPEN** (owner/economics; reaffirmed 2026-12-01) | S1/S2 |
+| D20 | Source of YAP for grants and the operator fee float | **PROPOSED (M0.5.1) for the alpha**: testnet faucet allocation moved on chain into YapBet's reserve; mainnet open | owner |
 | D21 | Request an incoming-transfer history interface from YapChain | **DEFERRED** (owner, 2026-12-01) until the SDK and explorer integration contracts are reviewed; nothing requested | S2 |
 | D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.5 default)**: arbiter → jointly accepted member within 48 h → event void; no proposal within 14 days → void | owner (M0.5 acceptance) |
 | D23 | Minimum verification mechanism and anchoring | **APPROVED direction** 2026-12-01; **formats specified in M0.5** ([canonical formats](../spec/canonical-formats.md)), awaiting confirmation; anchoring S1, not implemented | owner (formats) / S1 |
-| D24 | Balance scope | **PROPOSED (M0.5 default)**: points per member per community (YAP per user, S2) | owner (M0.5 acceptance) |
-| D25 | Account-creation surcharge payer (D-M7) | **PROPOSED (M0.3)**: the withdrawing user, only for never-funded addresses | S2 |
-| D26 | Residual obligations and shutdown policy | **PROPOSED (M0.3)** with open owner choices | S2 |
-| D27 | YAP communities: fresh communities vs new seasons of points communities | OPEN | S2 |
+| D24 | Balance scope | **PROPOSED (M0.5.1)**: one YAP balance per user; community statistics separate | owner |
+| D25 | Account-creation surcharge payer (D-M7) | **REFINED** as D25′ (M0.5.1) | owner |
+| D26 | Residual obligations and shutdown policy | **REFINED** as D26′ for the testnet alpha (M0.5.1); mainnet open | owner |
+| D27 | YAP communities vs points communities | **OBSOLETE** 2026-12-02 (no production points) | — |
 | D28 | Visual direction | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: "Social Ledger", an evolution of Ledger & Ink (not empirically validated) | real-user validation |
 | D29 | Forecast entry (M0.2 H-P1) | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: optional probability; predictions without one are not scored; required and separate-step modes kept as prototype experiments (not empirically validated) | real-user validation |
 | D30 | Name of the interface-level hidden mode (refines D8) | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: "Names hidden" / «Имена скрыты» (not empirically validated) | real-user validation |
@@ -134,7 +151,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D32 | Challenge acceptance confirmation | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: confirmation step retained (not empirically validated) | real-user validation |
 | D33 | Receipt detail | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: concise receipt, technical details expandable (not empirically validated) | real-user validation |
 | D34 | Forecasting board ordering | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: everyone with ≥ 10 scored forecasts ordered by Brier, "provisional" label below 20; fewer than 10 listed separately (not empirically validated) | real-user validation |
-| D35 | Replenishing points | **PROPOSED (M0.5)**: none in the alpha; allowance once per community | owner |
+| D35 | Welcome grants and replenishment | **PROPOSED (M0.5.1)**: 100 YAP once per invited user from a 10 000 YAP faucet-funded budget, caps; no automatic replenishment | owner |
 | D36 | Scoring edge cases | **PROPOSED (M0.5)**: challenge probabilities not scored; subject's forecast never scored | owner |
 | D37 | Names-hidden results on boards | **PROPOSED (M0.5)**: finalised season totals only | owner |
 | D38 | Email delivery | **PROPOSED (M0.5)**: transactional provider, EU region, tracking off | owner + legal |
@@ -145,7 +162,19 @@ Recorded for subsequent milestones; they do not start any work.
 | D43 | Member-key rotation | **PROPOSED (M0.5)**: only on compromise | owner |
 | D44 | M1 milestone naming | **PROPOSED (M0.5)**: M1.1–M1.9 build, M1.10 alpha run | owner |
 | D45 | API deprecation notice | **PROPOSED (M0.5)**: ≥ 30 days in the alpha, ≥ 90 days after | owner |
-| D46 | Post-close metadata in names-hidden markets | **PROPOSED (M0.5)**: pad hidden prediction sets, omit `first_seq` from own payout lines (formats change in M1.6 if approved) | owner |
+| D46 | Post-close metadata in names-hidden markets | **PROPOSED (M0.5.1, formats updated)**: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
+| D3′ | Integration model for the testnet alpha | **PROPOSED (M0.5.1)**: Model A — reserve-backed YAP ledger with self-custody exit | owner |
+| D25′ | Withdrawal fees | **PROPOSED (M0.5.1)**: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |
+| D26′ | Insolvency and shutdown (testnet) | **PROPOSED (M0.5.1)**: freeze + notice + owner remedy, no silent haircut; ≥ 30 days' shutdown notice | owner |
+| D47 | Zero-stake forecasts | **PROPOSED (M0.5.1)**: allowed and scored; no economic effect | owner |
+| D48 | Chain gateway implementation | **PROPOSED (M0.5.1)**: separate process; YapChain CLI bridge first, SDK service later | owner |
+| D49 | Alpha wallet | **PROPOSED (M0.5.1)**: minimal YapWallet for non-technical cohorts; CLI for E2E and technical testers | owner |
+| D50 | Alpha network | **PROPOSED (M0.5.1)**: a closed YapChain testnet (YapChain M5) with YapBet's own full node | owner |
+| D51 | Reserve topology and limits | **PROPOSED (M0.5.1)**: hot (cap 5 000 YAP) / cold / anchor addresses; 1 000 YAP per user per day; review above 100 YAP | owner |
+| D52 | Anchoring in the alpha | **PROPOSED (M0.5.1)**: daily periodic anchors; critical checkpoints deferred | owner |
+| D53 | Withdrawal addresses | **PROPOSED (M0.5.1)**: verified by a deposit; otherwise step-up + 24 h cooling-off | owner |
+| D54 | Deposit attribution | **PROPOSED (M0.5.1)**: random rotatable deposit code in the memo; suspense otherwise | owner |
+| D55 | Reserve reports | **PROPOSED (M0.5.1)**: daily signed consistency report with per-member inclusion proofs; not a solvency proof | owner |
 
 ## Details
 
@@ -404,9 +433,9 @@ M0.4 text:
   keep with an explanation, sort by tier, or show personal calibration before rank. OPEN.
 
 
-### D35–D46 — MVP decisions from the M0.5 specification
+### D35–D55 — MVP decisions (M0.5, revised in M0.5.1)
 
-Recommended defaults, alternatives, rationale and consequences for these and for the M0.5 refinements of D5, D6,
-D7, D8, D9, D15, D22, D23 and D24 are in one table: [MVP decisions](../spec/decisions.md). The specification follows
+Full text (question, recommended choice, alternatives, consequences, whether it blocks implementation or the alpha)
+of every open decision is in [MVP decisions](../spec/decisions.md). The specification follows
 the recommended defaults; none is approved until the owner says so. Legal questions L1–L11 are listed there and in
 [auth and security §13](../spec/auth-and-security.md#13-technical-requirements-vs-unresolved-legal-requirements).

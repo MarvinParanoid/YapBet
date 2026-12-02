@@ -2,32 +2,38 @@
 
 **Social prediction markets for communities.**
 
-*Put your points where your mouth is.* · *Отвечай за свои слова — очками.*
+*Put your YAP where your mouth is.* · *Отвечай за свои слова — YAP.*
 
 [![CI](https://github.com/MarvinParanoid/YapBet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MarvinParanoid/YapBet/actions/workflows/ci.yml)
 
 > **Status: interactive prototype, not a production service.** What runs today is a clickable React/TypeScript
 > prototype on fictional data stored in your browser. There is no server, no accounts, no real signatures and
-> **no blockchain integration**. Production work starts after the M0.5 specification is accepted.
+> **no blockchain integration yet**. The product is being specified **YapChain-first**: native testnet YAP is its
+> only currency (M0.5.1, awaiting acceptance). Nothing is deployed and no real users are admitted.
 
 ## Vision
 
 Someone in the team chat says "no way that ships before the 15th". In YapBet that becomes a market with written
-rules, a named resolver and a close date. Members of the group predict with play-money points, the resolver
+rules, a named resolver and a close date. Members of the group predict with testnet YAP, the resolver
 settles it with evidence, anyone who predicted can dispute it, and every prediction gets a receipt. Over time the
 group sees both who ends up ahead and who forecasts well — two different things, shown separately.
 
-YapBet is for private groups that already exist: colleagues, friends, clubs. It is adult-only and it is **not
-gambling**: points have no cash value, cannot be bought, sold or redeemed, and there are no prizes.
+YapBet is for private groups that already exist: colleagues, friends, clubs. It is adult-only. Its only currency is
+native **YAP on the YapChain testnet**: there is no fiat conversion, no purchase or redemption for money, no prizes, no
+YapBet token and no community currency. Whether transferable testnet YAP changes the legal assessment is an open
+question; no real users are admitted until it is answered.
 
 ## Core features (as designed and prototyped)
 
-- **Private communities** with invitations, house rules and a starting allowance of 1 000 points per community.
+- **Private communities** with invitations and house rules.
+- **Native YAP**: deposit from your own wallet, start with a welcome grant of testnet YAP, withdraw to your own wallet
+  at any time; one YAP balance across communities.
 - **Binary markets** settled as user-funded pari-mutuel pools: zero rake, no house money, one-sided pools refunded.
 - **Personal challenges** between two members, with partial matching and a confirmation step.
 - **Optional probability forecasts**, scored with the Brier score only when given.
 - **Resolution with evidence**, a dispute window and independent review.
-- **Two leaderboards**: results (points) and forecasting accuracy (Brier), never combined.
+- **Two leaderboards**: results (YAP) and forecasting accuracy (Brier), never combined; forecasts without a stake count
+  for accuracy.
 - **"Names hidden" markets**: other members see totals, not who predicted what (an interface-level mode, not
   cryptographic anonymity).
 - **Receipts** for every prediction and a community log (operator-signed in the MVP; mock in the prototype).
@@ -84,12 +90,14 @@ python3 tools/check_links.py                      # documentation links
 
 ## Architecture
 
-Planned production architecture (accepted in M0.3; specified in M0.5):
+Planned production architecture (M0.3 style and stack; YapChain-first specification in M0.5.1, awaiting acceptance):
 
 - **Modular monolith** (D16): Python/FastAPI API and a background worker, PostgreSQL, React/TypeScript frontend
   (D17).
-- **Ledger-first accounting**: integer points, immutable entries, per-community balances, settlement that can be
-  retried without paying twice.
+- **Reserve-backed YAP ledger**: integer yip, immutable entries, every balance backed by YAP in YapBet's reserve on
+  YapChain, settlement that can be retried without paying twice, reconciliation against the chain that fails closed.
+- **Chain gateway**: a separate process with its own full node; deposits credited only when final; withdrawals
+  signed once per obligation and never re-sent with a new nonce while an earlier attempt could still execute.
 - **Verifiable records**: operator-signed prediction receipts and an append-only community log that members can
   check (D23). They show what the operator accepted and in what order — not that an outcome is true.
 - **Privacy by construction**: in names-hidden markets the server returns only coarse aggregates; hiding is never
@@ -106,12 +114,13 @@ Today's code:
 
 ## Relationship to YapChain
 
-YapBet is part of the [YapChain](https://github.com/MarvinParanoid/YapChain) ecosystem, but **the points-based
-product does not use or depend on YapChain**. Points are not YAP and will never be converted into YAP.
-
-Blockchain integration is a later, separately approved stage (D3): first public anchoring of the community log
-(S1), then optional YAP play with deposits and withdrawals introduced together (S2). None of it is built, and it
-waits for the YapChain SDK. See [chain integration](docs/architecture/chain-integration.md).
+YapBet is meant to be the first flagship consumer of [YapChain](https://github.com/MarvinParanoid/YapChain),
+YapWallet and YapScan. **YapChain is a mandatory component** (owner decision, 2026-12-02): native YAP is the only
+production currency, users deposit from and withdraw to wallets they control, and community logs are anchored on
+YapChain. YapBet never holds users' keys and never issues YAP. None of this is built yet; it depends on parts of the
+ecosystem that are still planned (a reachable testnet, wallet, explorer, faucet). See
+[YapChain-first architecture](docs/architecture/yapchain-first.md) and
+[ecosystem dependencies](docs/plans/ecosystem-dependencies.md).
 
 ## Development status
 
@@ -121,8 +130,9 @@ waits for the YapChain SDK. See [chain integration](docs/architecture/chain-inte
 | M0.2 Market economics and simulation | accepted |
 | M0.3 Architecture, Web3 and privacy | accepted |
 | M0.4 Interactive UX prototype + M0.4.1 refinement | accepted 2026-12-02 (`b09b8c5`) |
-| M0.5 MVP specification | complete, awaiting owner acceptance ([report](docs/research/m0.5-specification-report.md), [docs/spec](docs/spec/README.md)) |
-| M1 Points-based MVP implementation | not started |
+| M0.5 MVP specification (points-first) | reviewed; direction rejected by the owner |
+| M0.5.1 YapChain-first realignment | complete, awaiting owner acceptance ([report](docs/research/m0.5.1-yapchain-first-report.md), [docs/spec](docs/spec/README.md)) |
+| M1 YapChain-first MVP implementation | not started |
 
 Details: [roadmap](docs/plans/roadmap.md), [decision register](docs/product/decision-register.md).
 
@@ -131,7 +141,7 @@ Details: [roadmap](docs/plans/roadmap.md), [decision register](docs/product/deci
 - **Not a product.** No backend, database, authentication, email, notifications or moderation tools.
 - **Mock data and mock cryptography.** Everything lives in one browser's `localStorage`; receipts use mock
   digests without signatures and are labelled as such.
-- **No blockchain**, no wallet, no YAP.
+- **No blockchain yet**, no wallet, no real YAP; the prototype still shows points, which the production product will not have.
 - **Names-hidden markets are simulated in the browser**, which holds all the data; the real system must compute
   aggregates on the server.
 - **No user research yet.** The UX defaults (D28–D34) are accepted working defaults, not validated findings.
@@ -144,7 +154,7 @@ The full list is in the [prototype README](prototype/README.md#what-is-mocked-an
 
 | | |
 |---|---|
-| [MVP specification](docs/spec/README.md) | M0.5: requirements, state machines, database, API, security, privacy, formats, tests, operations, M1 roadmap, [decisions](docs/spec/decisions.md) |
+| [MVP specification](docs/spec/README.md) | M0.5, realigned YapChain-first in M0.5.1: requirements, state machines, database, API, security, privacy, formats, tests, operations, M1 roadmap, [decisions](docs/spec/decisions.md) |
 | [Decision register](docs/product/decision-register.md) | All decisions with status |
 | [Roadmap](docs/plans/roadmap.md) | Acceptance record and milestones |
 | [Architecture](docs/architecture/) | System design, domain model, accounting, privacy, verification, resolution, threat model, [ADRs](docs/architecture/adr/README.md) |

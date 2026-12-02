@@ -1,6 +1,6 @@
 # YapBet Roadmap (proposal)
 
-Status: **PROPOSED (updated at M0.4 acceptance and M0.5 completion, 2026-12-02)**. Each milestone starts only after explicit owner approval of the
+Status: **PROPOSED (updated for the M0.5.1 YapChain-first realignment, 2026-12-02)**. Each milestone starts only after explicit owner approval of the
 previous one. Decisions: [decision register](../product/decision-register.md).
 Dates are not given: YapBet depends on YapChain milestones (M2.8.5 SDK, M2.9 YapScan, M2.10 YapWallet) whose
 timing is set in the YapChain roadmap.
@@ -23,17 +23,19 @@ timing is set in the YapChain roadmap.
 | **M0.3** Architecture, Web3 & privacy — **accepted** | Integration of M0.2; architecture, domain model, chain integration recommendation (H1), wallet, accounting and recovery, privacy modes, verification, resolution, threat model, deployment | `docs/architecture/`, ADR-0001…0010, [M0.3 report](../research/m0.3-architecture-report.md) | M0.1, M0.2 |
 | **M0.4** Interactive UX prototype — **accepted** | See §1.1: visual identity, React/TS prototype on mocked data, screens and flows A–I, UX experiments, RU/EN, accessibility, screenshots, validation script | [prototype/](../../prototype/README.md), [docs/design/](../design/visual-identity.md), [M0.4 report](../research/m0.4-prototype-report.md) | M0.3 acceptance |
 | **M0.4.1** Visual & UX refinement — **accepted** | Social Ledger direction; people-first feed; clearer prediction and challenge figures; simpler creation; Brier ordering; concise receipts; RU review; mobile; D28–D34 as provisional defaults | [M0.4.1 report](../research/m0.4.1-refinement-report.md), [before/after](../design/before-after-m0.4.1.md) | M0.4 review |
-| **M0.5** MVP specification — **complete, awaiting acceptance** | See §1.2: requirements, state machines, database design and DDL, accounting invariants, OpenAPI contract, auth and security, privacy, canonical formats with vectors, reputation, frontend integration, tests, operations, M1 roadmap, decisions | [docs/spec/](../spec/README.md), [M0.5 report](../research/m0.5-specification-report.md) | M0.4/M0.4.1 acceptance |
-| **M1.1–M1.9** Points-based MVP build (S0) | Proposed breakdown in the [M1 roadmap](../spec/m1-roadmap.md): foundation and CI → auth and communities → markets and ledger → challenges → resolution and settlement → reputation, receipts, verification → frontend → security and operations → alpha readiness | a deployable closed alpha | M0.5 acceptance; legal blockers L1–L3, L5, L6 before real users |
-| **M1.10** Closed alpha run (was M1.1) | 6–8 weeks, see §3 | alpha report, go/no-go | M1.9 |
-| **M2.0** S1 public anchoring | chain gateway, own full node, daily anchors | anchored evidence log | YapChain M2.8.5 SDK; D20 (fee float) |
-| **M2.1** S2 YAP ledger with deposits and withdrawals | reserve-backed YAP play, attributed deposits and outbox withdrawals **introduced together**; reserve policy; obligation-level reconciliation | YAP play with an exit right from day one | D18, D20, D27; M2.0; YapWallet (M2.10) or any memo-capable wallet; a deposit-history source (D21 deferred) |
-| **M2.2** S3 wallet UX and automation | payment requests/deep links if available, saved addresses, clearer states; decide on critical market checkpoints | smoother deposits/withdrawals | M2.1 in use |
-| **M2.3** Beta | Telegram bot, multiple-outcome markets, seasons, more communities | beta report | M1.10 go |
-| **M3+** Later | oracles, Discord, AI forecaster, Yapped deep link, Blind markets, S4 research (more decentralized mechanisms, wallet-native mode) | — | D13 |
+| **M0.5** MVP specification — **reviewed; direction rejected** (points-first) | [docs/spec/](../spec/README.md) at `0c65b68`; [M0.5 report](../research/m0.5-specification-report.md) | — | M0.4 acceptance |
+| **M0.5.1** YapChain-first realignment — **complete, awaiting acceptance** | Owner decision 2026-12-02: YapChain mandatory, native testnet YAP only. Capability inventory, integration models (A recommended), YAP accounting, funding, wallet UX, chain gateway, anchoring, D46; revised spec; dependency matrix; YapChain-first M1 roadmap; full decision texts | [YapChain-first](../architecture/yapchain-first.md), [dependencies](ecosystem-dependencies.md), [M0.5.1 report](../research/m0.5.1-yapchain-first-report.md) | M0.5 review |
+| **M1.1–M1.3** Harness, reserve ledger + gateway, end-to-end slice on a YapChain **localnet** (P0) | [M1 roadmap](../spec/m1-roadmap.md) | the 8-step flow (YAP in → play → settle → withdraw → reconcile) on a real localnet | M0.5.1 acceptance; YapChain at a pinned accepted commit |
+| **M1.4** First end-to-end slice on a real **YapChain testnet** (P0) | same flow on a reachable testnet; explorer = CLI/RPC until YapScan | testnet E2E evidence | **blocked**: reachable testnet (YapChain M5 / X3), M2.8.4e pin, M2.8.5 contract or RM-2, faucet path |
+| **M1.5–M1.10** Product slices (P1) | accounts, communities, grants and wallet API → markets and forecasts → challenges → resolution and settlement → reputation, exports, anchors, reserve reports → frontend with wallet screens | the closed-alpha feature set | M1.2 (M1.4 not required) |
+| **M1.11–M1.12** Security, operations, testnet deployment, alpha readiness (P1) | | a deployable alpha on the testnet | testnet, wallet decision D49, legal L1–L3, L5, L6, L12–L17 |
+| **M1.13** Closed alpha run | 6–8 weeks, see §3 | alpha report, go/no-go | M1.12 |
+| **YapChain ecosystem** (other repositories, not changed here) | YapChain M2.8.4e/M2.8.5 (contract, SDK), M2.9 YapScan, M2.10 YapWallet, M2.11 YapLab/faucet, M5 closed testnet | proposals X1–X8 in [ecosystem dependencies](ecosystem-dependencies.md#3-cross-project-proposals-owner-approval-required-nothing-is-changed-in-other-repositories) | owner approval per project |
+| **M2.3** Beta | Telegram bot, multiple-outcome markets, seasons, more communities | beta report | M1.13 go |
+| **M3+** Later | Model B / wallet-native markets if escrow primitives and browser signing exist; critical market checkpoints; auto-sweep; oracles, Discord, AI forecaster, Yapped deep link, Blind markets, S4 research (more decentralized mechanisms, wallet-native mode) | — | D13 |
 
-Chain stages S0–S4 are defined in [chain integration §5](../architecture/chain-integration.md#5-recommendation-and-staged-path).
-They are independent of product milestones M2.0–M2.3 only in order of value; each needs its own approval.
+The earlier chain stages S0–S4 (points first, YAP later) are **superseded** by the YapChain-first decision: YAP,
+deposits, withdrawals and daily anchors are all part of the first alpha ([YapChain-first](../architecture/yapchain-first.md)).
 
 ### 1.1 M0.4 scope (owner, 2026-12-01)
 
@@ -62,22 +64,32 @@ only; no production application, no blockchain dependency, no deployment, no M1.
 and the [M0.5 report](../research/m0.5-specification-report.md). The owner-led concierge validation round with the
 prototype is not part of M0.5 (no users are contacted).
 
+### 1.3 M0.5.1 scope (owner, 2026-12-02)
+
+Targeted architecture and specification correction after the owner rejected the points-first M0.5 direction:
+YapChain capability inventory (read-only, YapChain `d56e2d7`), re-evaluation of integration models, YAP accounting,
+funding and onboarding, wallet experience, chain gateway and transaction lifecycle, verifiable markets with
+anchoring and D46, realignment of the affected specification documents with P0/P1/P2 priorities, ecosystem
+dependency matrix, YapChain-first M1 roadmap, full decision texts. No production features, no changes to other
+repositories, no push, no M1.
+
 ## 2. Open product decisions
 
-The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Approved: D1, D2
-(MVP), D3 (with constraints), D4, D6, D12, D14, D15 (mechanism), D16, D17, D19, D23 (direction), the M0.2 baseline
-and dispositions. Proposed by M0.3: D18, D25, D26. Refined into recommended MVP defaults by M0.5 and awaiting the owner: D5, D6 (category
-list), D7, D8, D9, D15 (seasons), D22, D23 (formats), D24 and D35–D46 ([MVP decisions](../spec/decisions.md)). Open:
-D20, D27, D39 and the clarified items D10, D11, D13. Deferred: D21. Accepted as working defaults at M0.4 acceptance (not empirically validated): D28–D34.
+The canonical register is [docs/product/decision-register.md](../product/decision-register.md). Owner decision
+2026-12-02: YapChain-first (supersedes D2 for the MVP, D4, D27 and the points model). Approved: D1, D3 (direction;
+model for the alpha now D3′), D6, D12, D14, D15 (mechanism), D16, D17, D19, D23 (direction), the M0.2 baseline and
+dispositions; D28–D34 as working defaults (not empirically validated). Awaiting the owner, with full texts in
+[MVP decisions](../spec/decisions.md): D3′, D5, D6 (list), D7, D8, D9, D15 (seasons), D20, D22, D23 (formats), D24,
+D25′, D26′, D35–D55, RM-1–RM-3, API-D9, OPS-D1–D12 (where open). Deferred: D21. Clarified: D10, D11, D13.
 
 ## 3. Lightweight closed-alpha validation plan
 
-Applies to an optional owner-led concierge round with the prototype (using the M0.4 validation script) and M1.10 (built alpha) with the same questions, so results are comparable.
+Applies to an optional owner-led concierge round with the prototype (using the M0.4 validation script) and M1.13 (built alpha) with the same questions, so results are comparable.
 
 **Cohorts.** (1) A colleague team, 10–15 people. (2) A non-colleague group (friends or hobby), 5–10
-people, recruited before M1.10. Each with one organiser who agrees to weekly 15-minute check-ins.
+people, recruited before M1.13. Each with one organiser who agrees to weekly 15-minute check-ins.
 
-**Duration.** Concierge round: 3–4 weeks. M1.10: 6–8 weeks (long enough to see week-4 decay and one resolution cycle
+**Duration.** Concierge round: 3–4 weeks. M1.13: 6–8 weeks (long enough to see week-4 decay and one resolution cycle
 of month-long markets).
 
 **Hypotheses and signals.**
@@ -105,11 +117,12 @@ only, with no promise of conversion or value.
 **Output.** An alpha report with the hypothesis table filled in and a recommendation: proceed to beta,
 pivot (B/D), or stop.
 
-## 4. Dependencies on the future YapChain SDK
+## 4. Dependencies on the YapChain ecosystem
 
-The prototype and alpha need nothing from YapChain (D4). Under the approved H1 direction (D3) the operator side needs the
-rows below from S1; the browser rows apply only to the optional S4. The current per-stage list is in
-[chain integration §6](../architecture/chain-integration.md#6-sdk-and-interface-dependencies).
+Superseded by [ecosystem dependencies](ecosystem-dependencies.md) (M0.5.1), which lists every required capability,
+its status, the minimum acceptable contract, the blocking milestone, whether a test adapter suffices and whether
+real-chain acceptance is mandatory. The table below is the M0.3 list, kept for history.
+
 YapBet must not re-implement YapChain transaction encoding or signing on its own. It needs from the
 YapChain SDK and network interface (M2.8.5 and M2.9):
 
