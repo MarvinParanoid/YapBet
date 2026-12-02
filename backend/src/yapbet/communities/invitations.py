@@ -1,18 +1,22 @@
 """Invitation administration: ``listInvitations``, ``revokeInvitation`` and ``staffRevokeInvitation`` (M1.5 contracts
-§3; auth SEC-I2, SEC-I7, §7.2 row 6 with c3; canonical formats §6.3 ``INVITATION_REVOKED``).
+§3; auth SEC-I2, SEC-I7, §7.2 row 6 with c3; canonical formats §6.3 ``INVITATION_REVOKED`` and ``MODERATION_ACTION``).
 
 Codes are never returned after creation (only their SHA-256 is stored, SEC-I1). Owners and admins see and revoke every
 invitation of their community; a member sees and revokes only the ones they created (c3). Revocation takes the
 community row ``FOR UPDATE`` — the lock every join holds — so a join either committed before the revocation (and
 stays, SEC-I7) or sees ``revoked_at`` and is refused (``INVITATION_UNAVAILABLE``/``REVOKED``, T-CONC-38). Revoking an
 already revoked invitation changes nothing (the operation is naturally idempotent).
+
+A member's revocation is logged ``INVITATION_REVOKED`` with the member's ``cmid``; a staff revocation is logged as
+``MODERATION_ACTION`` (target ``INVITATION``, action ``REMOVE``; M1.5 publication corrections), so the community log
+tells staff and member actions apart without naming the staff account. Both entries end the invitation the same way.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid7
 
 from yapbet_canonical import build_payload
 
@@ -29,7 +33,9 @@ from yapbet.communities.service import (
 )
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, NotFound
-from yapbet.evidence import ids, log
+from yapbet.evidence import log
+
+STAFF_REVOCATION_REASON_CODE = "STAFF_REVOCATION"  # MODERATION_ACTION reason_code of a staff invitation revocation
 
 
 def list_for(db: Any, k_member: bytes | None, community_id: UUID, user_id: UUID, *, status: str, limit: int,
@@ -77,17 +83,13 @@ def _invitation(tx: Tx, community_id: UUID, invitation_id: UUID) -> tuple[UUID, 
     return UUID(str(row[0])), row[1]
 
 
-def _revoke(tx: Tx, ctx: LogContext, community_id: UUID, invitation_id: UUID, revoked_by: str) -> bool:
+def _mark_revoked(tx: Tx, invitation_id: UUID) -> bool:
+    """``revoked_at`` set now; ``False`` if it was already revoked (nothing to log or audit)."""
     row = tx.execute(
         "UPDATE invitation SET revoked_at = yb_now() WHERE id = %s AND revoked_at IS NULL RETURNING id",
         (invitation_id,),
     ).fetchone()
-    if row is None:
-        return False
-    log.append(tx, ctx.signer, community_id=community_id, entry_type="INVITATION_REVOKED", source_id=invitation_id,
-               payload=build_payload("INVITATION_REVOKED", invitation_id=str(invitation_id),
-                                     revoked_by=revoked_by))  # fmt: skip
-    return True
+    return row is not None
 
 
 def revoke(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: UUID, invitation_id: UUID) -> None:
@@ -97,7 +99,10 @@ def revoke(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: UUID, invita
     creator, _ = _invitation(tx, community_id, invitation_id)
     if role == "MEMBER" and creator != user_id:
         raise Forbidden("members revoke only their own invitations")
-    if _revoke(tx, ctx, community_id, invitation_id, cmid_of(tx, ctx.k_member, community_id, user_id)):
+    if _mark_revoked(tx, invitation_id):
+        log.append(tx, ctx.signer, community_id=community_id, entry_type="INVITATION_REVOKED", source_id=invitation_id,
+                   payload=build_payload("INVITATION_REVOKED", invitation_id=str(invitation_id),
+                                         revoked_by=cmid_of(tx, ctx.k_member, community_id, user_id)))  # fmt: skip
         audit.append(tx, actor_kind="USER", actor_id=user_id, action="INVITATION_REVOKED", target_type="invitation",
                      target_id=invitation_id, community_id=community_id)  # fmt: skip
 
@@ -111,13 +116,25 @@ def belongs(db: Any, community_id: UUID, invitation_id: UUID) -> bool:
 
 
 def staff_revoke(tx: Tx, ctx: LogContext, *, community_id: UUID, staff_user_id: UUID, invitation_id: UUID,
-                 reason: str, case_id: str | None = None) -> None:  # fmt: skip
-    """``staffRevokeInvitation`` (row 6, OPR): as :func:`revoke`, audited ``STAFF_INVITATION_REVOKED``. The log
-    entry's ``revoked_by`` is the staff account's pseudonymous ``cmid`` in that community (staff are never members,
-    so it matches no member; canonical formats has no staff actor for ``INVITATION_REVOKED`` — reported)."""
+                 reason: str, case_id: str | None = None) -> int | None:  # fmt: skip
+    """``staffRevokeInvitation`` (row 6, OPR; SEC-ST5): as :func:`revoke`, but logged as a staff action —
+    ``MODERATION_ACTION`` with ``target_type = INVITATION``, ``target_id`` = the invitation id, ``action = REMOVE``,
+    ``reason_code = STAFF_REVOCATION`` and a new moderation ``case_id`` (a uuid: the staff case reference is free text
+    and never enters the log, canonical formats §6.2) — never an ``INVITATION_REVOKED`` with a staff ``cmid``. No staff
+    identity is in the entry. The audit event ``STAFF_INVITATION_REVOKED`` (same transaction) carries the staff actor,
+    the mandatory reason, the optional case reference and the entry's ``log_index`` and ``log_case_id``. Returns the
+    log index, or ``None`` when the invitation was already revoked (nothing is logged or audited)."""
     lock_community(tx, community_id)
     _invitation(tx, community_id, invitation_id)
-    if _revoke(tx, ctx, community_id, invitation_id, ids.cmid(ctx.k_member, community_id, staff_user_id)):
-        audit.append(tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_INVITATION_REVOKED",
-                     target_type="invitation", target_id=invitation_id, community_id=community_id, reason=reason,
-                     case_id=case_id)  # fmt: skip
+    if not _mark_revoked(tx, invitation_id):
+        return None
+    log_case = uuid7()
+    entry = log.append(tx, ctx.signer, community_id=community_id, entry_type="MODERATION_ACTION",
+                       source_id=invitation_id,
+                       payload=build_payload("MODERATION_ACTION", case_id=str(log_case), target_type="INVITATION",
+                                             target_id=str(invitation_id), action="REMOVE",
+                                             reason_code=STAFF_REVOCATION_REASON_CODE))  # fmt: skip
+    audit.append(tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_INVITATION_REVOKED",
+                 target_type="invitation", target_id=invitation_id, community_id=community_id, reason=reason,
+                 case_id=case_id, details={"log_index": str(entry.index), "log_case_id": str(log_case)})  # fmt: skip
+    return entry.index

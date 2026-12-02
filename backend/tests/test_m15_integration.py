@@ -391,9 +391,13 @@ def test_x7_invariant_check_covers_request_context_audit_rows_and_new_log_entrie
     assert send(carol, "POST", f"/api/v1/communities/{cid}/leave").status_code in (200, 204)
     inv = alice.post(f"/api/v1/communities/{cid}/invitations", {}).json()["data"]["invitation"]["invitation_id"]
     assert send(alice, "DELETE", f"/api/v1/communities/{cid}/invitations/{inv}").status_code == 204
+    # a staff revocation: MODERATION_ACTION with target INVITATION (M1.5 publication corrections)
+    inv2 = alice.post(f"/api/v1/communities/{cid}/invitations", {}).json()["data"]["invitation"]["invitation_id"]
+    r = staff_member(world).post(f"/api/v1/staff/communities/{cid}/invitations/{inv2}/revocation", {"reason": "spam"})
+    assert r.status_code == 204, r.text
     types = {str(t) for (t,) in world.owner.execute(
         "SELECT entry_type FROM yapbet.log_entry WHERE community_id = %s", (cid,)).fetchall()}  # fmt: skip
-    assert {"ROLE_CHANGED", "MEMBER_LEFT", "INVITATION_REVOKED"} <= types
+    assert {"ROLE_CHANGED", "MEMBER_LEFT", "INVITATION_REVOKED", "MODERATION_ACTION"} <= types
     # C5: B's API-path events carry the request context like A's
     for action in ("ROLE_CHANGED", "MEMBER_LEFT", "INVITATION_REVOKED", "COMMUNITY_CREATED"):
         rows = audit_rows(world, action)

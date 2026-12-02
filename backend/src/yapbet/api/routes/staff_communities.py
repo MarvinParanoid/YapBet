@@ -5,8 +5,10 @@ Registered once in ``yapbet.api.routes.ROUTERS`` (M1.5 foundation); only stream 
 ``api.auth.staff_reader`` / ``staff_writer`` and ``api.auth.require_staff_step_up``: anyone without the staff role of
 auth §7.2 gets the ``404`` of an unknown route (SEC-ST4, api.md §8.2) — ``staffRemoveMember`` is for operators and
 moderators (row 9), ``staffRevokeInvitation`` for operators only (row 6). Every staff action needs an authentication
-within 5 minutes (SEC-UP1, SEC-ST3) and is audited in its transaction (SEC-ST5); the removal also appends
-``MODERATION_ACTION`` to the community log.
+within 5 minutes (SEC-UP1, SEC-ST3) and is audited in its transaction (SEC-ST5); both append ``MODERATION_ACTION`` to
+the community log (targets ``MEMBER`` and ``INVITATION``). Both are ``POST`` actions with a required body and a
+required ``Idempotency-Key`` (api.md §5.1); the former ``DELETE`` form of ``staffRevokeInvitation`` is not mounted
+(M1.5 publication corrections: a body on ``DELETE`` is dropped by some proxies, and no alias is kept).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from starlette.responses import Response
 from yapbet.api import auth
 from yapbet.api.common import idempotent, read_json, reject_unknown_query, validate
 from yapbet.api.routes.auth import Body
-from yapbet.api.routes.communities import OptionalUuid, _check, log_context, no_content
+from yapbet.api.routes.communities import OptionalUuid, _check, log_context
 from yapbet.communities import invitations, members
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
@@ -89,11 +91,12 @@ async def staff_remove_member(request: Request, community_id: UUID, member_id: U
     return await idempotent(request, principal, handler, body=raw)
 
 
-@router.delete("/staff/communities/{community_id}/invitations/{invitation_id}")
+@router.post("/staff/communities/{community_id}/invitations/{invitation_id}/revocation")
 async def staff_revoke_invitation(request: Request, community_id: UUID, invitation_id: UUID,
                                   principal: Principal = Depends(operator_writer)) -> Response:  # noqa: B008  # fmt: skip
-    """staffRevokeInvitation (operators): immediate; audited ``STAFF_INVITATION_REVOKED`` with the mandatory staff
-    reason and the optional case id (SEC-ST5; M1.5 integration)."""
+    """staffRevokeInvitation (operators): immediate; ``MODERATION_ACTION`` (target ``INVITATION``) + audited
+    ``STAFF_INVITATION_REVOKED`` with the mandatory staff reason and the optional case id (SEC-ST5); ``204``. An
+    invitation that is already revoked stays revoked and nothing is written (still ``204``)."""
 
     def exists(tx: Tx) -> None:
         if not invitations.belongs(tx, community_id, invitation_id):
@@ -101,12 +104,15 @@ async def staff_revoke_invitation(request: Request, community_id: UUID, invitati
 
     await _check(request, exists)
     reject_unknown_query(request)
-    body = validate(StaffInvitationRevocationRequest, await read_json(request))
+    raw = await read_json(request)
+    body = validate(StaffInvitationRevocationRequest, raw)
     ctx = log_context(request)
 
-    def run(tx: Tx) -> None:
+    def handler(tx: Tx) -> tuple[int, None]:
         _step_up(request, principal, tx)
         invitations.staff_revoke(tx, ctx, community_id=community_id, staff_user_id=principal.user_id,
                                  invitation_id=invitation_id, reason=body.reason, case_id=body.case_id)  # fmt: skip
+        return 204, None
 
-    return await no_content(request, principal, run)
+    replayed = (await idempotent(request, principal, handler, body=raw)).headers.get("Idempotent-Replayed")
+    return Response(status_code=204, headers={"Idempotent-Replayed": replayed} if replayed else None)

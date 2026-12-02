@@ -8809,14 +8809,18 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
-  /staff/communities/{community_id}/invitations/{invitation_id}:
-    delete:
+  /staff/communities/{community_id}/invitations/{invitation_id}/revocation:
+    post:
       operationId: staffRevokeInvitation
       tags: [staff]
       summary: Revoke an invitation
-      description: OPERATOR only, immediate (SEC-I7). Every staff action carries a mandatory reason (SEC-ST5; M1.5
-        integration) - recorded in the audit event `STAFF_INVITATION_REVOKED` with the optional case id, never in the
-        community log (its `INVITATION_REVOKED` entry names the staff account's community-scoped `cmid`).
+      description: OPERATOR only, immediate (SEC-I7). An explicit action with a required body (M1.5 publication
+        corrections; it replaces the former `DELETE` with a body, which is not kept as an alias). Every staff action
+        carries a mandatory reason (SEC-ST5) - recorded with the optional case reference in the audit event
+        `STAFF_INVITATION_REVOKED`, never in the community log. The community log records the revocation as a staff
+        action - `MODERATION_ACTION` with `target_type` `INVITATION`, `target_id` the invitation id, `action` `REMOVE`
+        (canonical-formats.md §6.3) - which names no staff account. Revoking an invitation that is already revoked
+        changes and records nothing (still `204`).
       x-priority: P1
       security:
       - staffSession: [OPERATOR]
@@ -8824,13 +8828,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/CommunityId'
       - $ref: '#/components/parameters/InvitationId'
-      - name: Idempotency-Key
-        in: header
-        required: false
-        description: 'Optional: this operation is naturally idempotent; a key is honoured if sent (api.md §5).'
-        schema:
-          type: string
-          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -8850,7 +8848,7 @@ paths:
             Idempotent-Replayed:
               $ref: '#/components/headers/IdempotentReplayed'
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
         '401':
           $ref: '#/components/responses/NotAuthenticated'
         '403':
@@ -8872,10 +8870,31 @@ paths:
                       enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED]
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS]
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -16170,6 +16189,9 @@ components:
     StaffInvitationRevocationRequest:
       type: object
       required: [reason]
+      description: '`staffRevokeInvitation` (SEC-ST5): `reason` is mandatory, `case_id` optional; both go to the audit
+        event only. The community log''s `MODERATION_ACTION` carries its own new moderation case uuid (free text never
+        enters the log), which the audit event records as `details.log_case_id` with `details.log_index`.'
       additionalProperties: false
       properties:
         reason:

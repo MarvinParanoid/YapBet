@@ -138,7 +138,7 @@ def test_ids_of_one_community_name_nothing_in_another(world: World) -> None:
     ):
         problem(send(alice, method, path, body, if_match=etag(alice, b)), 404, "NOT_FOUND")
     operator = _staff(w, "OPERATOR")
-    problem(send(operator, "DELETE", f"/api/v1/staff/communities/{b}/invitations/{a['invitation_id']}",
+    problem(send(operator, "POST", f"/api/v1/staff/communities/{b}/invitations/{a['invitation_id']}/revocation",
                  {"reason": "x"}), 404, "NOT_FOUND")  # fmt: skip
     problem(send(operator, "POST", f"/api/v1/staff/communities/{b}/members/{a['member_id']}/removal",
                  {"reason": "x"}), 404, "NOT_FOUND")  # fmt: skip
@@ -217,9 +217,12 @@ def test_permission_matrix_rows_1_to_13(world: World) -> None:  # noqa: PLR0912 
     allowed(send(ad, "DELETE", f"{base}/invitations/{by[ow.user_id]}"))
     allowed(send(ow, "DELETE", f"{base}/invitations/{by[ad.user_id]}"))
     fresh = ow.post(f"{base}/invitations", {}).json()["data"]["invitation"]["invitation_id"]
-    denied(send(mod, "DELETE", f"/api/v1/staff/communities/{cid}/invitations/{fresh}", {"reason": "x"}))
+    staff_revoke = f"/api/v1/staff/communities/{cid}/invitations/{fresh}/revocation"
+    denied(send(mod, "POST", staff_revoke, {"reason": "x"}))
     denied(send(opr, "DELETE", f"{base}/invitations/{fresh}"))  # the member route is not for staff
-    allowed(send(opr, "DELETE", f"/api/v1/staff/communities/{cid}/invitations/{fresh}", {"reason": "x"}))
+    for m in (ow, ad, me):  # members never reach the staff route
+        denied(send(m, "POST", staff_revoke, {"reason": "x"}))
+    allowed(send(opr, "POST", staff_revoke, {"reason": "x"}))
     # 7 roles: owner only
     allowed(
         send(ow, "PUT", f"{base}/members/{w.member_id(cid, extra)}/role", {"role": "MEMBER"}, if_match=etag(ow, cid))

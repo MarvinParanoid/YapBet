@@ -8,6 +8,7 @@ Uses stream F's test world (``tests.markets.world``: members with real sessions,
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections.abc import Iterator
@@ -41,7 +42,7 @@ from tests.support.auth import login
 from tests.support.testdb import TestDatabase
 from yapbet.challenges import service as challenges
 from yapbet.communities import governance, service
-from yapbet.evidence import heads_job, log
+from yapbet.evidence import heads_job, ids, log
 from yapbet.markets import service as markets
 
 pytestmark = pytest.mark.db
@@ -510,10 +511,10 @@ def test_staff_remove_member_and_revoke_invitation(world: World) -> None:
     code = alice.post(f"/api/v1/communities/{cid}/invitations", {"max_uses": 2}).json()["data"]["code"]
     iid = w.scalar("SELECT id FROM invitation WHERE community_id = %s", cid)
     removal = f"/api/v1/staff/communities/{cid}/members/{w.member_id(cid, bob)}/removal"
-    revoke = f"/api/v1/staff/communities/{cid}/invitations/{iid}"
+    revoke = f"/api/v1/staff/communities/{cid}/invitations/{iid}/revocation"
     # members never reach staff routes; the moderator may remove (row 9) but not revoke (row 6)
     problem(alice.post(removal, {"reason": "x"}), 404, "NOT_FOUND")
-    problem(send(moderator, "DELETE", revoke, {"reason": "spam invitation"}), 404, "NOT_FOUND")
+    problem(send(moderator, "POST", revoke, {"reason": "spam invitation"}), 404, "NOT_FOUND")
     problem(send(operator, "POST", f"/api/v1/staff/communities/{cid}/members/{uuid4()}/removal", {"reason": "x"}),
             404, "NOT_FOUND")  # fmt: skip
     problem(send(operator, "POST", removal, {}), 400, "VALIDATION_FAILED")  # the reason is mandatory
@@ -535,14 +536,43 @@ def test_staff_remove_member_and_revoke_invitation(world: World) -> None:
     problem(send(moderator, "POST", removal, {"reason": "again"}), 409, "INVALID_STATE")
     # staff step-up: older than 5 minutes → refused (SEC-ST3)
     w.advance_clock(6 * 60)
-    problem(send(operator, "DELETE", revoke, {"reason": "spam invitation"}), 403, "STEP_UP_REQUIRED")
+    problem(send(operator, "POST", revoke, {"reason": "spam invitation"}), 403, "STEP_UP_REQUIRED")
     operator = _staff(w, "OPERATOR")
-    problem(send(operator, "DELETE", revoke), 400, "VALIDATION_FAILED")  # SEC-ST5: the staff reason is mandatory
+    problem(send(operator, "POST", revoke), 400, "VALIDATION_FAILED")  # SEC-ST5: the staff reason is mandatory
+    problem(send(operator, "POST", revoke, {}), 400, "VALIDATION_FAILED")
+    problem(send(operator, "POST", revoke, {"reason": ""}), 400, "VALIDATION_FAILED")
     revoked = {"reason": "spam invitation", "case_id": "SUP-3"}
-    assert send(operator, "DELETE", revoke, revoked, key=False).status_code == 204
-    assert send(operator, "DELETE", revoke, revoked).status_code == 204  # naturally idempotent
-    assert w.rows("SELECT reason, case_id FROM audit_event WHERE action = 'STAFF_INVITATION_REVOKED'") == [
-        ("spam invitation", "SUP-3")]  # fmt: skip
+    problem(send(operator, "POST", revoke, revoked, key=False), 400, "IDEMPOTENCY_KEY_REQUIRED")  # a POST (api §5.1)
+    # the former DELETE form is not mounted: no alias around the reason and the key
+    gone = send(operator, "DELETE", f"/api/v1/staff/communities/{cid}/invitations/{iid}", revoked)
+    assert gone.status_code in (404, 405), gone.text
+    key = uuid4()
+    first = send(operator, "POST", revoke, revoked, key=key)
+    assert first.status_code == 204 and not first.content
+    replay = send(operator, "POST", revoke, revoked, key=key)
+    assert replay.status_code == 204 and replay.headers["Idempotent-Replayed"] == "true"
+    assert send(operator, "POST", revoke, revoked).status_code == 204  # already revoked: nothing more is written
+    rows = w.rows("SELECT reason, case_id, details FROM audit_event WHERE action = 'STAFF_INVITATION_REVOKED'")
+    assert [(r[0], r[1]) for r in rows] == [("spam invitation", "SUP-3")]
+    # the community log names the action as staff moderation (MODERATION_ACTION, target INVITATION), not a member's
+    # INVITATION_REVOKED, and carries no staff identity; the audit event links to the entry
+    with w.pool.connection() as conn:
+        items = log.items(conn, cid, limit=100)
+    staff_entry = [it for it in items if it["entry"]["type"] == "MODERATION_ACTION"
+                   and it["payload"]["target_type"] == "INVITATION"]  # fmt: skip
+    assert len(staff_entry) == 1
+    payload = staff_entry[0]["payload"]
+    assert payload == {"case_id": rows[0][2]["log_case_id"], "target_type": "INVITATION", "target_id": str(iid),
+                       "action": "REMOVE", "reason_code": "STAFF_REVOCATION"}  # fmt: skip
+    assert rows[0][2]["log_index"] == staff_entry[0]["entry"]["index"]
+    assert not [it for it in items if it["entry"]["type"] == "INVITATION_REVOKED"]
+    staff_cmid = ids.cmid(w.settings.member_id_key, cid, operator.user_id)
+    served = alice.get(f"/api/v1/communities/{cid}/log/entries", limit=100)  # what a member reads (listLogEntries)
+    assert served.status_code == 200, served.text
+    for text in (json.dumps(items), served.text):
+        assert '"target_type":"INVITATION"' in text.replace(" ", "")
+        for secret in (str(operator.user_id), staff_cmid, "spam invitation", "SUP-3"):
+            assert secret not in text, secret
     erin = w.member("Erin")
     assert problem(erin.post(f"/api/v1/invitations/{code}/join", {"house_rules_version": 1}), 410,
                    "INVITATION_UNAVAILABLE")["params"]["reason"] == "REVOKED"  # fmt: skip
