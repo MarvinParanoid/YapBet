@@ -774,9 +774,11 @@ document does not answer them.
 | Custody statement in the UI ("YAP you keep in YapBet is held by YapBet on your behalf…"), fees shown before confirmation, delays during chain halts (REQ-N12) | **L16 Terms for custodial balances**: required disclosures, liability allocation for losses (hot-key theft, insolvency, chain halts, erroneous addresses entered by members), fee disclosures, what happens to balances when YapBet stops the service (Counsel, Owner) |
 | Account deletion closes the account first (participation stops, items settle, fee-free final withdrawal); a remainder is withdrawn, kept claimable or — only by explicit opt-in — released and held; dormant, kept and released balances are never swept to operator equity (SEC-W14, privacy PRV-DL10, §7a); unrecoverable accounts keep their balance (SEC-R4) | **L17 Forfeiture, dormant and unclaimed balances**: whether a member may release remaining YAP on deletion; how long kept and dormant balances must be held, and whether they must be returned, reported or may ever be reclassified; whether retaining a claim identifier (HMAC of the email) for kept balances is permissible (Counsel) |
 
-None of the M1 implementation milestones may be **opened to real users** until L1–L3, L5, L6 and **L12–L17** are
-answered; the remaining items may proceed in parallel with the alpha preparation if Counsel agrees. Testnet use with
-the owner and the development team only (no outside users) is not blocked.
+**Legal readiness (owner, 2026-12-02):** resolving L1–L17 is no longer a prerequisite for a **small experimental
+closed alpha among personally known adults**; the register, a lightweight pre-alpha review and escalation triggers
+remain ([legal readiness policy](../product/legal-readiness.md)). This is not a legal exemption: anything beyond that
+alpha (public sign-up, strangers, growth past the triggers, any value attached to YAP) still requires answers to
+L1–L3, L5, L6 and L12–L17. Testnet use by the owner and the development team was never blocked.
 
 ## 14. Acceptance tests (security)
 
