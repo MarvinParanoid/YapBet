@@ -2,7 +2,7 @@
 
 Promotional preview of YapBet made from the **YapChain-first demo build** ([`demo/`](../../../demo/README.md)), a
 separate copy of the accepted M0.4.1 prototype. The prototype in [`prototype/`](../../../prototype/README.md) stays the
-frozen implementation reference. Status: **implementation report accepted; final visual acceptance pending.**
+frozen implementation reference. Status: **accepted** (final visual review, 2026-12-02); the review corrections are applied.
 
 Every product frame is a real rendering of the demo build in Chromium (Playwright), or an HTML layout that embeds
 those renderings; nothing is an AI-generated mock-up. All people, the «Подливычи» (Podlivychi) community and every
@@ -43,9 +43,16 @@ The figures are replayed seed state under the accepted settlement rules, pinned 
 history is in whole cents: the seed picks his stakes so that payouts are cent-exact, so the deposits read naturally
 (250 and 139.88 YAP). Pool shares are always labelled as how YAP is split, never as a probability.
 
+The camera stays on Alex's account the whole time. On camera, Alex moves the prototype clock to the end of the
+sprint. The resolver's proposal is entered with recording stopped, because it happens on his account. Back on
+camera, Alex sees the proposed outcome and skips the dispute window. (An earlier cut recorded the proposal while
+"acting as" the resolver, so the sidebar briefly showed *his* balance, 295.379775 YAP. That was his real,
+unchanged balance, not an accounting error, but it was not Alex's.) The recording test now logs every value the
+sidebar balance shows and fails unless it is exactly 420.69 → 410.69 → 425.69.
+
 Recording aids (disclosed): a drawn cursor with a click ripple, one caption chip during the demo-time step,
-playback speed per segment (browse ×1.8, stake and receipt in real time, resolution ×3.5, payout ×1.2), 0.45 s
-cross-fades and a 3.5 s end card. No frame is edited.
+playback speed per segment (browse ×1.9, stake and receipt in real time, clock ×2.5, proposed outcome ×1.3,
+payout ×1.3), 0.45 s cross-fades and a 3.5 s end card. No frame is edited.
 
 ## Regenerating
 
@@ -64,7 +71,18 @@ python3 review_zip.py                    # ~/Projects/YapBet-teaser-review.zip
 `src/renders.json` lists the cover, card and end-card renders as plain URLs with the slogan text as query
 parameters.
 
-## Owner decisions (preliminary acceptance)
+## Publication (with the next accepted milestone)
+
+- The root `README.md` has the "Preview" section (English GIF by default, Russian GIF linked).
+- CI job `demo` (lint, types, 840 unit tests, build) keeps the demo build from silently breaking. The browser
+  suite for the demo runs locally (`npm run e2e` in `demo/`).
+- **GitHub social preview:** upload `docs/media/teaser/cover.png` (1280×640, 255 KB) in the repository's
+  Settings → General → Social preview. GitHub has no file- or API-based setting for it, so this is a manual step
+  after the push.
+- Integration: the branch is based on `30e7426`. It is merged together with the next accepted milestone, by the
+  owner; it is not pushed on its own.
+
+## Owner decisions (visual acceptance)
 
 - `prototype/` stays the frozen M0.4.1 reference; the refresh lives in the separate `demo/` build.
 - The provocative Russian slogans and the profanity stay in promotional assets. They never appear in the product

@@ -14,7 +14,7 @@ import tempfile
 FPS = 30
 FADE = 0.45
 # (segment, playback speed): real interaction, played back faster where nothing new is read
-SEGMENTS = [('01-browse', 1.8), ('02-stake', 1.0), ('03-receipt', 1.0), ('04-resolve', 3.5), ('05-payout', 1.2)]
+SEGMENTS = [('01-browse', 1.9), ('02-stake', 1.0), ('03-receipt', 1.0), ('04-resolve', 2.5), ('04b-proposed', 1.3), ('05-payout', 1.3)]
 END_CARD_S = 3.5
 LOOP_TAIL_S = 0.45
 
@@ -91,7 +91,7 @@ def build(lang, rec):
     run(['ffmpeg', '-y', '-i', str(master), '-i', str(pal), '-lavfi',
          f'{vf}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', str(gif)])
     # poster frame for the contact sheet: the payout moment
-    t_payout = sum(durs[:4]) - 4 * FADE + durs[4] * 0.55
+    t_payout = sum(durs[:5]) - 5 * FADE + durs[5] * 0.55
     run(['ffmpeg', '-y', '-ss', f'{t_payout:.2f}', '-i', str(master), '-frames:v', '1', str(OUT / f'gif-poster-{lang}.png')])
     total = duration(mp4)
     print(f'{lang}: {total:.1f} s · mp4 {mp4.stat().st_size / 1e6:.2f} MB · webm {webm.stat().st_size / 1e6:.2f} MB · gif {gif.stat().st_size / 1e6:.2f} MB')

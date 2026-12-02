@@ -40,6 +40,11 @@ window.addEventListener('DOMContentLoaded', () => {
   c.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2l15 9.5-6.6 1.3L9.2 19z" fill="#141417" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   Object.assign(c.style, { position: 'fixed', left: '0', top: '0', zIndex: '2147483647', pointerEvents: 'none', transform: 'translate(-100px,-100px)', filter: 'drop-shadow(0 1px 2px rgba(0,0,0,.35))' });
   document.body.appendChild(c);
+  // guard: every value the sidebar balance shows while recording is logged and checked by the test
+  window.__balances = [];
+  const seen = () => { if (window.__paused) return; const el = document.querySelector('.side-wallet-amt .num'); const v = el && el.textContent; if (v && window.__balances[window.__balances.length - 1] !== v) window.__balances.push(v); };
+  new MutationObserver(seen).observe(document.body, { subtree: true, childList: true, characterData: true });
+  seen();
   document.addEventListener('mousemove', (e) => { c.style.transform = 'translate(' + (e.clientX - 3) + 'px,' + (e.clientY - 2) + 'px)'; }, true);
   document.addEventListener('mousedown', (e) => {
     const r = document.createElement('div');
@@ -285,12 +290,40 @@ for (const lang of ['ru', 'en'] as const) {
     await page.waitForTimeout(300);
     await rec.stop();
 
-    // 4. demo time to the end of the sprint, resolver proposes YES (played back faster)
+    // 4. demo time: Alex moves the prototype clock past the end of the sprint (the camera stays on Alex's account)
+    const capText = lang === 'ru' ? '⏩ Демо-время: конец спринта №42 · итог подводит Иван Петрович' : '⏩ Demo time: end of Sprint #42 · Ivan Petrovich resolves';
     await rec.start('04-resolve');
-    await caption(page, lang === 'ru' ? '⏩ Демо-время: конец спринта №42 · итог подводит Иван Петрович' : '⏩ Demo time: end of Sprint #42 · Ivan Petrovich resolves');
-    await resolveSprint(page, lang, (l) => glide(l, 90));
+    await caption(page, capText);
+    await openProto(page);
+    const dlg = page.locator('dialog[open]');
+    await glide(dlg.getByRole('button', { name: t.proto.threeDays, exact: true }), 90);
+    await glide(dlg.getByRole('button', { name: t.proto.threeDays, exact: true }), 90);
+    await glide(page.locator('dialog[open] .dlg-head button'), 90);
+    await page.waitForTimeout(500);
+    await rec.stop();
+
+    // Off camera: the resolver proposes YES on his own account. Not recorded because it is another person's
+    // screen (his balance is not Alex's); nothing in Alex's state is edited.
     await caption(page, null);
-    await page.waitForTimeout(200);
+    await page.evaluate(() => { (window as unknown as { __paused: boolean }).__paused = true; });
+    await actAs(page, 'u-petrovich');
+    await page.locator('#ev-label').fill(lang === 'ru' ? 'Доска спринта: 3 задачи уехали в №43' : 'Sprint board: 3 tasks moved to #43');
+    await page.getByRole('button', { name: `+ ${t.resolve.addEvidence}` }).click();
+    await page.getByRole('button', { name: t.resolve.submit, exact: true }).click();
+    await actAs(page, 'u-me');
+    await page.evaluate(() => { window.scrollTo(0, 0); (window as unknown as { __paused: boolean }).__paused = false; });
+
+    // 4b. back on Alex's screen: the proposed outcome, then the dispute window is skipped (prototype control)
+    await rec.start('04b-proposed');
+    await caption(page, capText);
+    const skip = page.getByRole('button', { name: `⏩ ${t.resolve.finalizeNow}` });
+    await skip.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 120));
+    await page.waitForTimeout(1300);
+    await glide(skip, 200);
+    await caption(page, null);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
     await rec.stop();
 
     // 5. payout and the updated balance
@@ -304,6 +337,11 @@ for (const lang of ['ru', 'en'] as const) {
     await glide(page.locator('.side-wallet'));
     await page.waitForTimeout(2200);
     await rec.stop();
+
+    // Alex's available balance in the recording follows 420.69 → 410.69 → 425.69 and nothing else.
+    const fmt = (v: string): string => (lang === 'ru' ? v.replace('.', ',') : v);
+    const seen = await page.evaluate(() => (window as unknown as { __balances: string[] }).__balances);
+    expect(seen.map((v) => v.replace(/\s/g, ''))).toEqual(['420.69', '410.69', '425.69'].map(fmt));
 
     await ctx.close();
   });

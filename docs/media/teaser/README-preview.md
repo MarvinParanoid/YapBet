@@ -1,6 +1,7 @@
 # Proposed README preview section
 
-Draft for owner review: not applied to the root `README.md`. It uses only the committed compact set (both GIFs,
+Applied to the root `README.md` (section "Preview", after the status note) on the teaser branch; kept here as
+the reviewed source. It uses only the committed compact set (both GIFs,
 three desktop and two mobile screenshots; `cover.png` is for the repository's social preview). Paste the block below under the project summary. Paths are
 relative to the repository root, so they only resolve once pasted there (for a rendered
 preview see `contact-sheet.png` in the review zip). The English GIF is the default; the Russian one is linked.
@@ -15,7 +16,8 @@ preview see `contact-sheet.png` in the review zip). The English GIF is the defau
 
 <p align="center"><b>YapBet — Put your YAP where your mouth is.</b></p>
 
-> **Prototype preview.** A fictional team («Подливычи» / Podlivychi) in the interactive UX prototype. YAP balances,
+> **Prototype preview.** A fictional team («Подливычи» / Podlivychi) in the YapChain-first demo build
+> (`demo/`) of the interactive prototype. YAP balances,
 > deposits and withdrawals are **simulated** with mock YapChain test-network identifiers; nothing is sent to a
 > network, YAP on the test network has no money value, and YapBet is not a live product. Mentions of Claude are jokes
 > and imply no affiliation with or endorsement by Anthropic.
