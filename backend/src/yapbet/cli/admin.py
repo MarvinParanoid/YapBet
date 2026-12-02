@@ -5,6 +5,11 @@ Deployment bootstrap (once per deployment, idempotent):
 yapbet-admin bootstrap-ledger            the singleton ledger accounts (``accounts.bootstrap_singletons``; app role)
 yapbet-admin register-network ...        the ``chain_network`` singleton (owner role, ``YAPBET_MIGRATE_DATABASE_URL``)
 yapbet-admin register-reserve ...        one reserve address of R (owner role)
+yapbet-admin generate-log-key --out FILE a new application log-signing key file (0600; refuses to overwrite); prints
+                                         only its key id. Not a YapChain key (M1.3 contracts §5)
+yapbet-admin register-log-key [--key-file FILE]
+                                         the ``signing_key`` row of the log-signing key (owner role; default file:
+                                         ``YAPBET_LOG_SIGNING_KEY_FILE``)
 
 Operator steps:
 
@@ -34,6 +39,7 @@ from yapbet.cli.common import ConfigError, refuse, start
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
+from yapbet.evidence import log_signing
 from yapbet.freeze import flags as freeze
 from yapbet.ledger import accounts, invariants
 from yapbet.transfers import chain_setup
@@ -89,6 +95,21 @@ def _register_network(settings: Any, args: argparse.Namespace) -> int:
     return _out({"chain_network": spec.chain_id, "inserted": inserted, "start_height": spec.start_height})
 
 
+def _generate_log_key(_settings: Any, args: argparse.Namespace) -> int:
+    signer = log_signing.generate_key_file(Path(args.out))
+    return _out({"key_id": signer.key_id, "file": args.out})
+
+
+def _register_log_key(settings: Any, args: argparse.Namespace) -> int:
+    path = Path(args.key_file) if args.key_file else settings.log_signing_key_file
+    if path is None:
+        raise ConfigError("no key file: pass --key-file or set YAPBET_LOG_SIGNING_KEY_FILE")
+    signer = log_signing.load_signer(path, strict=settings.is_production)
+    with _owner(settings) as conn:
+        inserted = log_signing.register_public_key(conn, signer)
+    return _out({"key_id": signer.key_id, "inserted": inserted})
+
+
 def _register_reserve(settings: Any, args: argparse.Namespace) -> int:
     with _owner(settings) as conn:
         inserted = chain_setup.register_reserve_address(
@@ -142,6 +163,8 @@ COMMANDS = {
     "bootstrap-ledger": (_bootstrap_ledger, ("app",)),
     "register-network": (_register_network, ("migrate",)),
     "register-reserve": (_register_reserve, ("migrate",)),
+    "generate-log-key": (_generate_log_key, ()),
+    "register-log-key": (_register_log_key, ("migrate",)),
     "invariant-check": (_invariant_check, ("app",)),
     "lift-freeze": (_lift_freeze, ("app",)),
     "restore-obligations": (_restore_obligations, ("app",)),
@@ -169,6 +192,10 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--role", required=True, choices=chain_setup.ROLES)
     r.add_argument("--nonce-baseline", type=int, default=0)
     r.add_argument("--balance-cap", type=int)
+    g = sub.add_parser("generate-log-key")
+    g.add_argument("--out", required=True, help="new key file (created 0600; an existing file is never overwritten)")
+    k = sub.add_parser("register-log-key")
+    k.add_argument("--key-file", help="default: YAPBET_LOG_SIGNING_KEY_FILE")
     i = sub.add_parser("invariant-check")
     i.add_argument("--full", action="store_true", help="re-run settle() for every settlement (restore drill)")
     f = sub.add_parser("lift-freeze")

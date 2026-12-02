@@ -66,8 +66,13 @@ class FileSink:
             os.fsync(fh.fileno())
 
 
-def make_sink(kind: str, directory: Path | None) -> Sink:
+def make_sink(kind: str, directory: Path | None, *, production: bool = True) -> Sink:
+    """The configured sink. The ``file`` sink is the **development mail sink** (M1.3 contracts §6.2): it writes
+    message payloads — login codes and links included — to disk, so it is refused in production (here and in
+    ``load_settings``) and tests read the codes from it or from ``outbox_message``."""
     if kind == "file":
+        if production:
+            raise ValueError("the file sink (development mail sink) is not available in production")
         if directory is None:
             raise ValueError("the file sink needs a directory")
         return FileSink(directory)

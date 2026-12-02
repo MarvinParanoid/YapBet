@@ -15,7 +15,7 @@ from yapbet.logging import log_event
 
 def main() -> int:
     try:
-        settings = start("api", "app")
+        settings = start("api", "app", app_secrets=True)
     except ConfigError as exc:
         return refuse("api", str(exc))
     log_event(

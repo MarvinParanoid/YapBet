@@ -12,6 +12,7 @@ dependencies = [
   "pydantic==2.14.4",
   "sqlalchemy==2.1.9",   # only because Alembic needs it; no ORM use
   "uvicorn==0.55.0",
+  "cryptography==50.0.2",  # Ed25519 application log signing only (yapbet.evidence.log_signing; M1.3 contracts §5)
   "yapbet-canonical",    # libs/canonical (path source below): JCS and tagged hashes (M1.2 contract §9)
 ]
 
@@ -104,13 +105,17 @@ source_modules = ["yapbet"]
 forbidden_modules = ["yapbet_gateway"]
 
 [[tool.importlinter.contracts]]
-name = "Layers: entry points > api | worker > transfers > ledger > platform modules > db > base"
+name = "Layers: entry points > api | worker > markets | challenges > resolution > identity | communities > transfers > ledger > evidence > platform modules > db > base"
 type = "layers"
 layers = [
   "yapbet.cli",
   "yapbet.api | yapbet.worker",
+  "yapbet.markets | yapbet.challenges",
+  "yapbet.resolution",
+  "yapbet.identity | yapbet.communities",
   "yapbet.transfers",
   "yapbet.ledger",
+  "yapbet.evidence",
   "yapbet.platform | yapbet.notifications | yapbet.audit | yapbet.freeze",
   "yapbet.db",
   "yapbet.config : yapbet.logging : yapbet.failpoints : yapbet.errors",
@@ -120,3 +125,10 @@ layers = [
 name = "API and worker are independent"
 type = "independence"
 modules = ["yapbet.api", "yapbet.worker"]
+
+[[tool.importlinter.contracts]]
+name = "Only the application log-signing module holds private-key code (M1.3 contracts §5; never a YapChain key)"
+type = "forbidden"
+source_modules = ["yapbet"]
+forbidden_modules = ["cryptography"]
+ignore_imports = ["yapbet.evidence.log_signing -> cryptography"]

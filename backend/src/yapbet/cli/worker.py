@@ -10,7 +10,7 @@ from yapbet.worker.main import run_worker
 
 def main() -> int:
     try:
-        settings = start("worker", "app", production_databases=("maintenance",))
+        settings = start("worker", "app", production_databases=("maintenance",), app_secrets=True)
     except ConfigError as exc:
         return refuse("worker", str(exc))
     run_worker(settings)

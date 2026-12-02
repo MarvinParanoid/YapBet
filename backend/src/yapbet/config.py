@@ -36,18 +36,30 @@ Variables (all prefixed ``YAPBET_``):
 ``GRANT_FUNDING_MEMO``         memo text of a grant-budget funding transfer from a funding address
 ``FEE_FLOAT_FUNDING_MEMO``     memo text of an operator fee-float funding transfer
 ``EQUITY_FUNDING_MEMO``        memo text of an operator equity funding transfer
+``APP_ORIGIN``                 M1.3: the web app origin for the Origin check (SEC-CS2)
+``OPERATOR_ID``                M1.3: the deployment's ``operator_id`` (canonical formats §3.3)
+``SESSION_KEY_FILE``           M1.3: ``k_session`` (64 hex digits; session, CSRF and login-code HMACs, SEC-SE1/L5);
+                               unset outside production: a random per-process key
+``MEMBER_ID_KEY_FILE``         M1.3: ``k_member`` (64 hex digits; ``cmid``/``pmid``, canonical formats §3.2); unset
+                               outside production = community features unavailable
+``LOG_SIGNING_KEY_FILE``       M1.3: the application log-signing Ed25519 key (``yapbet.evidence.log_signing`` file
+                               format); **not** a YapChain key; unset outside production = no signing.
+                               The M1.3 values are required in production by ``require_app_secrets`` (API, worker)
 =============================  ==========================================================================
 """
 
 from __future__ import annotations
 
 import os
+import re
+import secrets
 import socket
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from yapbet.logging import register_secret
@@ -112,6 +124,13 @@ class Settings:
     grant_funding_memo: str = ""
     fee_float_funding_memo: str = ""
     equity_funding_memo: str = ""
+    # M1.3 (integration contracts §5, §6): application secrets; never logged (registered with the redactor)
+    app_origin: str = "https://yapbet.test"
+    operator_id: str = "yapbet-dev"
+    session_key: bytes = field(default=b"", repr=False)
+    member_id_key: bytes | None = field(default=None, repr=False)
+    log_signing_key_file: Path | None = None
+    app_secret_files: tuple[Path, ...] = ()
 
     @property
     def is_production(self) -> bool:
@@ -126,7 +145,7 @@ class Settings:
             t.password_file
             for t in (self.app_db, self.maintenance_db, self.migrate_db, self.bootstrap_db)
             if t is not None and t.password_file is not None
-        ]
+        ] + list(self.app_secret_files)
 
 
 _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR"}
@@ -197,6 +216,56 @@ def _number(env: Mapping[str, str], key: str, default: float, *, minimum: float)
     return value
 
 
+_HEX_KEY = re.compile(r"^[0-9a-f]{64}$")
+_ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
+_OPERATOR_ID = re.compile(r"^[a-z][a-z0-9-]{2,63}$")
+
+
+def _hex_key(env: Mapping[str, str], key: str, *, production: bool) -> bytes | None:
+    """A 256-bit HMAC key from the file named by ``key`` (64 lower-case hex digits); ``None`` when unset."""
+    raw = env.get(key, "").strip()
+    if not raw:
+        return None  # production: refused at process start by require_app_secrets
+    value = _read_secret(Path(raw), strict=production)
+    if not _HEX_KEY.fullmatch(value):
+        raise ConfigError(f"{key} must name a file holding 64 lower-case hex digits")
+    return bytes.fromhex(value)
+
+
+def _app_secrets(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
+    """M1.3: origin, operator id, ``k_session``, ``k_member`` and the log-signing key file (contracts §5, §6)."""
+    app_origin = env.get("YAPBET_APP_ORIGIN", "").strip()
+    operator_id = env.get("YAPBET_OPERATOR_ID", "").strip()
+    if production and app_origin and not app_origin.startswith("https://"):
+        raise ConfigError("YAPBET_APP_ORIGIN must be https:// in production")
+    app_origin = app_origin or ("" if production else "https://yapbet.test")
+    operator_id = operator_id or ("" if production else "yapbet-dev")
+    if app_origin and not _ORIGIN.fullmatch(app_origin):
+        raise ConfigError("YAPBET_APP_ORIGIN must be a scheme://host[:port] origin without a path")
+    if operator_id and not _OPERATOR_ID.fullmatch(operator_id):
+        raise ConfigError("YAPBET_OPERATOR_ID must be 3–64 characters a–z, 0–9 and '-', starting with a letter")
+    session_key = _hex_key(env, "YAPBET_SESSION_KEY_FILE", production=production)
+    if session_key is None and not production:  # development and test: sessions do not survive a restart
+        session_key = secrets.token_bytes(32)
+    member_id_key = _hex_key(env, "YAPBET_MEMBER_ID_KEY_FILE", production=production)
+    log_key_raw = env.get("YAPBET_LOG_SIGNING_KEY_FILE", "").strip()
+    log_key_file = Path(log_key_raw) if log_key_raw else None
+    if log_key_file is not None and production:
+        check_secret_file(log_key_file)
+    return {
+        "app_origin": app_origin,
+        "operator_id": operator_id,
+        "session_key": session_key or b"",
+        "member_id_key": member_id_key,
+        "log_signing_key_file": log_key_file,
+        "app_secret_files": tuple(
+            Path(env[k].strip())
+            for k in ("YAPBET_SESSION_KEY_FILE", "YAPBET_MEMBER_ID_KEY_FILE", "YAPBET_LOG_SIGNING_KEY_FILE")
+            if env.get(k, "").strip()
+        ),
+    }
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read and validate the configuration; raises ConfigError with a message that never contains a secret."""
     env = os.environ if env is None else env
@@ -239,6 +308,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if len(set(set_memos)) != len(set_memos):
         raise ConfigError("the funding memos must differ from each other")
 
+    app = _app_secrets(env, production=production)
+
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:
         raise ConfigError("YAPBET_API_PORT must be <= 65535")
@@ -273,7 +344,27 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         grant_funding_memo=memos["GRANT_FUNDING_MEMO"],
         fee_float_funding_memo=memos["FEE_FLOAT_FUNDING_MEMO"],
         equity_funding_memo=memos["EQUITY_FUNDING_MEMO"],
+        **app,
     )
+
+
+def require_app_secrets(settings: Settings) -> None:
+    """M1.3: the API and the worker refuse to start in production without the application secrets (SEC-K1)."""
+    if not settings.is_production:
+        return
+    missing = [
+        name
+        for name, ok in (
+            ("YAPBET_APP_ORIGIN", bool(settings.app_origin)),
+            ("YAPBET_OPERATOR_ID", bool(settings.operator_id)),
+            ("YAPBET_SESSION_KEY_FILE", len(settings.session_key) == 32),
+            ("YAPBET_MEMBER_ID_KEY_FILE", settings.member_id_key is not None),
+            ("YAPBET_LOG_SIGNING_KEY_FILE", settings.log_signing_key_file is not None),
+        )
+        if not ok
+    ]
+    if missing:
+        raise ConfigError(f"missing configuration in production: {', '.join(missing)}")
 
 
 def require(settings: Settings, *targets: str) -> None:

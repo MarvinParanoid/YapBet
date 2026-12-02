@@ -24,24 +24,50 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "job_item_failure": ("platform/jobs.py",),
     "worker_heartbeat": ("platform/heartbeat.py",),
     "test_effect": ("platform/testing.py",),
-    # identity (M1.3); the test-only principal row of the test endpoint is one exception, the test-mode driver of the
-    # real-chain acceptance (cli/e2e_driver.py, refuses outside YAPBET_ENVIRONMENT=test) the other
-    "app_user": ("platform/testing.py", "cli/e2e_driver.py"),
-    "staff_grant": ("cli/e2e_driver.py",),
-    # communities, markets, challenges (M1.3+): only the test-mode e2e driver writes minimal rows in M1.2
-    "community": ("cli/e2e_driver.py",),
-    "community_policy": ("cli/e2e_driver.py",),
-    "membership": ("cli/e2e_driver.py",),
-    "market": ("cli/e2e_driver.py",),
-    "market_position": ("cli/e2e_driver.py",),
-    "prediction": ("cli/e2e_driver.py",),
-    "challenge": ("cli/e2e_driver.py",),
+    # identity (M1.3, stream E; sessions.py is the shared M1.3 foundation): the test-only principal row of the test
+    # endpoint and the test-mode driver of the M1.2 real-chain acceptance (cli/e2e_driver.py) stay as exceptions
+    "app_user": ("identity/", "platform/testing.py", "cli/e2e_driver.py"),
+    "staff_grant": ("identity/", "cli/e2e_driver.py"),
+    "login_request": ("identity/",),
+    "user_session": ("identity/",),
+    "rate_counter": ("identity/",),
+    # communities (M1.3, stream E)
+    "community": ("communities/", "cli/e2e_driver.py"),
+    "community_policy": ("communities/", "cli/e2e_driver.py"),
+    "membership": ("communities/", "cli/e2e_driver.py"),
+    "membership_cmid": ("communities/",),
+    "invitation": ("communities/",),
+    "invitation_use": ("communities/",),
+    # markets and challenges (M1.3, stream F)
+    "market": ("markets/", "cli/e2e_driver.py"),
+    "market_rules": ("markets/",),
+    "market_position": ("markets/", "cli/e2e_driver.py"),
+    "prediction": ("markets/", "cli/e2e_driver.py"),
+    "forecast_revision": ("markets/",),
+    "challenge": ("challenges/", "cli/e2e_driver.py"),
+    "challenge_cancel_consent": ("challenges/",),
+    # resolution (M1.3, stream F): proposals, evidence, disputes for markets and challenges
+    "resolution": ("resolution/",),
+    "evidence_item": ("resolution/",),
+    "dispute": ("resolution/",),
+    "dispute_claim": ("resolution/",),
+    "dispute_reviewer_claim": ("resolution/",),
+    "challenge_decider_nomination": ("resolution/",),
+    "dispute_vote": ("resolution/",),
+    "dispute_verdict": ("resolution/",),
+    # evidence log (M1.3): the shared append primitive (log.py), receipts (stream F), the signing-key row (owner-role
+    # admin step in log_signing.py)
+    "log_head": ("evidence/log.py",),
+    "log_entry": ("evidence/log.py",),
+    "signed_head": ("evidence/log.py",),
+    "receipt": ("evidence/receipts.py",),
+    "signing_key": ("evidence/log_signing.py",),
     # ledger — Agent A (posting.py: shared primitive)
     "ledger_account": ("ledger/",),
     "posting": ("ledger/posting.py",),
     "entry": ("ledger/posting.py",),
     "correction": ("ledger/",),
-    "settlement": ("ledger/",),
+    "settlement": ("ledger/",),  # M1.3: stream F writes them in ledger/settlement.py (settle(), M1.3 contract §7)
     "settlement_line": ("ledger/",),
     "invariant_check_run": ("ledger/",),  # kind INVARIANT only (trigger)
     # M1.2 change request (Agent A): welcome grants and their policy versions (grants.py, GR-1…GR-4)
@@ -78,7 +104,7 @@ def test_every_table_write_is_in_its_owner_module() -> None:
         if table in GATEWAY_ONLY:
             problems.append(f"{rel}: writes gateway table {table}")
         elif table not in OWNERS:
-            problems.append(f"{rel}: writes {table}, which has no owner in M1.2 (contract §2)")
+            problems.append(f"{rel}: writes {table}, which has no owner (M1.2 contract §2, M1.3 contract §2)")
         elif not rel.startswith(OWNERS[table]):
             problems.append(f"{rel}: writes {table}, owned by {OWNERS[table]}")
     assert problems == []

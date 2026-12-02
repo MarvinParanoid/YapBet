@@ -37,16 +37,19 @@ class OutboxMessage:
     id: UUID
     dedupe_key: str
     channel: str
-    user_id: UUID
+    user_id: UUID | None  # None only for an email to an address without an account (revision 0006)
     template: str
     payload: dict[str, Any]
     attempts: int
 
 
 def enqueue(
-    tx: Tx, *, channel: str, user_id: UUID, template: str, payload: dict[str, Any], dedupe_key: str
+    tx: Tx, *, channel: str, user_id: UUID | None, template: str, payload: dict[str, Any], dedupe_key: str
 ) -> UUID | None:
-    """Write a message in the caller's transaction; ``None`` if ``dedupe_key`` already exists."""
+    """Write a message in the caller's transaction; ``None`` if ``dedupe_key`` already exists.
+
+    ``user_id`` is ``None`` only for an ``EMAIL`` to an address without an account (the sign-up email, SEC-L2); the
+    address is then ``payload["to"]`` (``outbox_message_recipient_check``, revision 0006)."""
     row = tx.execute(
         """
         INSERT INTO outbox_message (id, dedupe_key, channel, user_id, template, payload, created_at, available_at)

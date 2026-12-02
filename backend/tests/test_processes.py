@@ -483,3 +483,24 @@ def test_admin_bootstrap_then_worker_ingests_and_checks_invariants(
     assert _query(db, "SELECT count(*) FROM yapbet.posting WHERE yap_tx_id = %s", txid) == [(1,)]
     assert _query(db, "SELECT run_trigger FROM yapbet.invariant_check_run ORDER BY finished_at") == [
         ("SCHEDULED",), ("MANUAL",)]  # fmt: skip
+
+
+def test_admin_generates_and_registers_the_log_signing_key(db: TestDatabase, tmp_path: Path) -> None:
+    """M1.3 contracts §5: a fresh application key file (0600, never overwritten, only the key id printed) and its
+    owner-role ``signing_key`` row (idempotent)."""
+    env = db.env()
+    key = tmp_path / "log-signing.key"
+    gen = procs.run("yapbet-admin", env, "generate-log-key", "--out", str(key))
+    assert gen.returncode == 0, gen.stderr
+    key_id = _last(gen.stdout)["key_id"]
+    assert key.stat().st_mode & 0o777 == 0o600 and key.read_text().split(":")[1].strip() not in gen.stdout
+    assert procs.run("yapbet-admin", env, "generate-log-key", "--out", str(key)).returncode != 0
+    first = procs.run("yapbet-admin", env, "register-log-key", "--key-file", str(key))
+    again = procs.run("yapbet-admin", env, "register-log-key", "--key-file", str(key))
+    assert (_last(first.stdout), _last(again.stdout)) == (
+        {"key_id": key_id, "inserted": True},
+        {"key_id": key_id, "inserted": False},
+    ), first.stderr
+    with db.app() as conn:
+        row = conn.execute("SELECT purpose, algorithm FROM yapbet.signing_key WHERE key_id = %s", (key_id,)).fetchone()
+    assert row == ("LOG_SIGNING", "ED25519")

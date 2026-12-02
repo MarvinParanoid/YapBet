@@ -1,6 +1,7 @@
 """FastAPI application: ``/healthz``, ``/readyz``, the error model and the request context.
 
-There are no product endpoints in M1.1. With ``YAPBET_ENVIRONMENT=test`` the test-only router
+Product routers (M1.3+) are listed in ``yapbet.api.routes.ROUTERS``. With ``YAPBET_ENVIRONMENT=test`` the test-only
+router
 (``yapbet.api.testing``) adds ``POST /api/v1/test/effects``; it is not mounted in any other environment.
 """
 
@@ -25,10 +26,13 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from yapbet.api.responses import json_response, problem_body, problem_response
+from yapbet.api.routes import ROUTERS
+from yapbet.api.validation import field_error
 from yapbet.config import Settings
 from yapbet.db.clock import read_now
 from yapbet.db.pool import open_pool
 from yapbet.errors import DomainError, YapbetError
+from yapbet.evidence.log_signing import load_signer
 from yapbet.logging import log_event, request_id_var
 from yapbet.platform.errors import ProblemError, problem_from
 
@@ -147,42 +151,6 @@ class RequestContextMiddleware:
             request_id_var.reset(token)
 
 
-_FIELD_CODES = {
-    "missing": "REQUIRED",
-    "extra_forbidden": "UNKNOWN_FIELD",
-    "string_too_short": "TOO_SHORT",
-    "string_too_long": "TOO_LONG",
-    "too_short": "TOO_SHORT",
-    "too_long": "TOO_LONG",
-    "greater_than": "OUT_OF_RANGE",
-    "greater_than_equal": "OUT_OF_RANGE",
-    "less_than": "OUT_OF_RANGE",
-    "less_than_equal": "OUT_OF_RANGE",
-    "literal_error": "NOT_ALLOWED",
-    "enum": "NOT_ALLOWED",
-}
-
-
-def field_error(err: dict[str, Any]) -> dict[str, str]:
-    loc = [str(part) for part in err.get("loc", ())]
-    kind = str(err.get("type", ""))
-    if loc and loc[0] == "body":
-        rest = loc[1:] if kind != "json_invalid" else []
-        pointer = "/" + "/".join(p.replace("~", "~0").replace("/", "~1") for p in rest) if rest else ""
-    elif len(loc) >= 2 and loc[0] in {"query", "header", "path"}:
-        pointer = f"#{loc[0]}/{loc[1]}"
-    else:
-        pointer = ""
-    if kind in _FIELD_CODES:
-        code = _FIELD_CODES[kind]
-    elif kind.endswith("_type") or kind.endswith("_parsing") or kind == "model_attributes_type":
-        code = "INVALID_TYPE"
-    else:
-        code = "INVALID_FORMAT"
-    # The pydantic message names the rule, never the rejected value.
-    return {"pointer": pointer, "code": code, "message": str(err.get("msg", ""))[:300]}
-
-
 def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> FastAPI:
     """Build the API. Without ``pool`` the lifespan opens one for the application role."""
 
@@ -208,6 +176,12 @@ def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> Fas
     )
     app.state.settings = settings
     app.state.pool = pool
+    # M1.3 contracts §5: the application log-signing key (never a YapChain key); None = signing unavailable (dev/test)
+    app.state.log_signer = (
+        load_signer(settings.log_signing_key_file, strict=settings.is_production)
+        if settings.log_signing_key_file is not None
+        else None
+    )
 
     @app.exception_handler(ProblemError)
     async def _problem(request: Request, exc: ProblemError) -> Response:
@@ -246,6 +220,9 @@ def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> Fas
 
         ok, body = await run_in_threadpool(check_readiness, settings, request.app.state.pool)
         return json_response(200 if ok else 503, body)
+
+    for _area, router in ROUTERS:
+        app.include_router(router)
 
     if settings.is_test:
         from yapbet.api.testing import router as test_router  # noqa: PLC0415

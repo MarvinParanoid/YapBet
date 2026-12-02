@@ -228,8 +228,10 @@ jobs:
           uv run ruff format --check src tests migrations
           uv run mypy
           uv run lint-imports
-      - name: Revision 0005 is the frozen generation from ddl.sql
-        run: python3 migrations/tools/gen_0005_from_ddl.py --check
+      - name: Revisions 0005 and 0006 are the frozen generations from ddl.sql
+        run: |
+          python3 migrations/tools/gen_0005_from_ddl.py --check
+          python3 migrations/tools/gen_0006_from_ddl.py --check
       - name: Tests against real PostgreSQL 18.1 (no SQLite; every database test, worker and CLI processes)
         run: uv run pytest -q
 

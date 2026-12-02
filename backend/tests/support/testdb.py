@@ -27,6 +27,7 @@ from psycopg import sql
 from yapbet.config import DatabaseTarget
 from yapbet.db import migrate
 from yapbet.db.bootstrap import LOGIN_ROLES, bootstrap
+from yapbet.evidence.log_signing import LogSigner, generate_key_file, load_signer, register_public_key
 
 TEST_CLOCK_SQL = """
 SET search_path = yapbet;
@@ -120,10 +121,27 @@ class Cluster:
     def migrate(self, dbname: str, revision: str = "head") -> None:
         migrate.upgrade(self.target("migrate", "yapbet_migrator", dbname), revision)
 
+    @property
+    def session_key_file(self) -> Path:
+        return self.secrets_dir / "k_session.hex"
+
+    @property
+    def member_id_key_file(self) -> Path:
+        return self.secrets_dir / "k_member.hex"
+
+    @property
+    def log_signing_key_file(self) -> Path:
+        return self.secrets_dir / "log-signing.key"
+
+    def log_signer(self) -> LogSigner:
+        return load_signer(self.log_signing_key_file, strict=True)
+
     def install_test_objects(self, dbname: str) -> None:
         with self.connect("yapbet_migrator", dbname, autocommit=True) as conn:
             conn.execute(TEST_CLOCK_SQL)
             conn.execute(TEST_EFFECT_SQL)
+            conn.execute("SET search_path = yapbet")
+            register_public_key(conn, self.log_signer())  # the session's test key (M1.3 contracts §5)
 
 
 def make_cluster(admin_url: str, secrets_dir: Path) -> Cluster:
@@ -134,6 +152,13 @@ def make_cluster(admin_url: str, secrets_dir: Path) -> Cluster:
         path = secrets_dir / f"{login}.password"
         path.write_text(value + "\n", encoding="utf-8")
         path.chmod(0o600)
+    # M1.3 application secrets, generated at test time (never in the repository): k_session, k_member and the
+    # application log-signing key (an Ed25519 key for YapBet records, not a YapChain key)
+    for name in ("k_session.hex", "k_member.hex"):
+        path = secrets_dir / name
+        path.write_text(secrets.token_hex(32) + "\n", encoding="utf-8")
+        path.chmod(0o600)
+    generate_key_file(secrets_dir / "log-signing.key")
     return Cluster(admin_url=admin_url, secrets_dir=secrets_dir, passwords=passwords)
 
 
@@ -183,6 +208,11 @@ class TestDatabase:
                 ),
                 "YAPBET_MIGRATE_DATABASE_URL": self.cluster.url("yapbet_migrator", self.name),
                 "YAPBET_MIGRATE_DATABASE_PASSWORD_FILE": str(self.cluster.password_file("yapbet_migrator")),
+                "YAPBET_SESSION_KEY_FILE": str(self.cluster.session_key_file),
+                "YAPBET_MEMBER_ID_KEY_FILE": str(self.cluster.member_id_key_file),
+                "YAPBET_LOG_SIGNING_KEY_FILE": str(self.cluster.log_signing_key_file),
+                "YAPBET_OPERATOR_ID": "yapbet-test",
+                "YAPBET_APP_ORIGIN": "https://yapbet.test",
             }
         )
         env.update(overrides)
