@@ -483,6 +483,11 @@ INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, n
    pg_temp.ad('n'), 1000000, 1000, 999000, now(), true),
   ('00000000-0000-7000-8000-0000000003b3', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003a1',
    pg_temp.ad('n'), 1000000, 1000, 999000, now(), true);
+SELECT pg_temp.expect_error('a withdrawal inserted with a review decision (revision 0005)', $q$
+  INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, requested_at, review_required,
+                          review_decision, reviewed_by_user_id, reviewed_at) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003a1', pg_temp.ad('n'),
+     1000000, 1000, 999000, now(), true, 'APPROVED', '00000000-0000-7000-8000-000000000009', now()) $q$, '23514');
 SELECT pg_temp.expect_error('approval of a withdrawal under review without an APPROVED review (SEC-W7)', $q$
   UPDATE withdrawal SET status = 'APPROVED', approved_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b2' $q$, '23514');
 SELECT pg_temp.expect_error('a review decided by the member, not staff', $q$
@@ -828,6 +833,19 @@ INSERT INTO entry VALUES ('00000000-0000-7000-8000-000000000157', '00000000-0000
                          ('00000000-0000-7000-8000-000000000157', '00000000-0000-7000-8000-0000000001f2', 5000000);
 COMMIT;
 
+-- revision 0005: a YapBet-signed transfer carries an EMPTY memo (canonical formats §5.11); at most 128 bytes
+BEGIN;
+INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, transfer_purpose, created_by_user_id) VALUES
+  (gen_random_uuid(), 'obligation:RESERVE_TRANSFER:empty-memo', 'RESERVE_TRANSFER', pg_temp.ad('h'), 'TRANSFER',
+   pg_temp.ad('c'), 1, 1000, '\x'::bytea, 'SWEEP_TO_COLD', '00000000-0000-7000-8000-000000000009');
+SELECT pg_temp.expect_error('an obligation memo above 128 bytes', $q$
+  INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, transfer_purpose, created_by_user_id)
+  VALUES (gen_random_uuid(), 'obligation:RESERVE_TRANSFER:long-memo', 'RESERVE_TRANSFER', pg_temp.ad('h'), 'TRANSFER',
+          pg_temp.ad('c'), 1, 1000, convert_to(repeat('m', 129), 'UTF8'), 'SWEEP_TO_COLD',
+          '00000000-0000-7000-8000-000000000009') $q$, '23514');
+DO $$ BEGIN RAISE NOTICE 'ok   obligation with an empty memo accepted'; END $$;
+ROLLBACK;
+
 -- hot -> cold sweep: protective transfers may still be signed while withdrawals are frozen; withdrawals may not
 INSERT INTO chain_obligation (id, key, kind, sender, op, recipient, amount, max_fee, memo, transfer_purpose, created_by_user_id) VALUES
   ('00000000-0000-7000-8000-0000000004b6', 'obligation:RESERVE_TRANSFER:sweep-1', 'RESERVE_TRANSFER',
@@ -848,19 +866,26 @@ UPDATE reserve_address SET next_nonce = 3 WHERE address = pg_temp.ad('h');
 SELECT pg_temp.att('00000000-0000-7000-8000-0000000006b6', '00000000-0000-7000-8000-0000000005b6', 1, 'tx-sweep-1', 1000, 1700007200000);
 UPDATE chain_intent SET status = 'SIGNED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b6';
 COMMIT;
+-- revision 0005: a never-sent (SIGNED) attempt proven not executed goes straight to NOT_EXECUTED (rolled back)
+BEGIN;
+UPDATE chain_intent_attempt SET proof_height = 33, proof_block_time_ms = 1700007200001, proof_nonce = 2, proven_at = now()
+ WHERE id = '00000000-0000-7000-8000-0000000006b6';
+UPDATE chain_intent SET status = 'NOT_EXECUTED', updated_at = now() WHERE id = '00000000-0000-7000-8000-0000000005b6';
+DO $$ BEGIN RAISE NOTICE 'ok   SIGNED -> NOT_EXECUTED with a proof for its attempt'; END $$;
+ROLLBACK;
 SELECT pg_temp.expect_error('the gateway cannot lift a shortfall freeze, even after a PASS', $q$
   INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
-                                   result, explained_low, explained_high)
-    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), true, 31, 1, 1, 'PASS', 1, 1);
+                                   result, explained_low, explained_high, run_trigger)
+    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), true, 31, 1, 1, 'PASS', 1, 1, 'SCHEDULED');
   UPDATE system_flag SET active = false, reason = 'pass', set_by = 'gateway' WHERE name = 'withdrawals_frozen' $q$, '42501');
 SELECT pg_temp.expect_error('a PASS run whose totals differ', $q$
   INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
-                                   result, explained_low, explained_high)
-    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), true, 31, 2, 1, 'PASS', 1, 1) $q$, '23514');
+                                   result, explained_low, explained_high, run_trigger)
+    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), true, 31, 2, 1, 'PASS', 1, 1, 'SCHEDULED') $q$, '23514');
 SELECT pg_temp.expect_error('a SURPLUS run inside the explained range', $q$
   INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
-                                   result, explained_low, explained_high)
-    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), false, 31, 5, 5, 'SURPLUS', 5, 5) $q$, '23514');
+                                   result, explained_low, explained_high, run_trigger)
+    VALUES (gen_random_uuid(), 'RESERVE', clock_timestamp(), clock_timestamp(), false, 31, 5, 5, 'SURPLUS', 5, 5, 'SCHEDULED') $q$, '23514');
 -- escalated INCONCLUSIVE: exposure frozen with cause RECONCILE_STALLED; the gateway lifts it only after a later PASS
 INSERT INTO system_flag (name, active, reason, cause, set_by) VALUES ('exposure_frozen', true, 'smoke: 6 inconclusive runs', 'RECONCILE_STALLED', 'gateway');
 SELECT pg_temp.expect_error('lifting a stalled-reconciliation freeze without a later PASS', $q$
@@ -881,8 +906,8 @@ $q$, '23514');
 RESET ROLE;
 SET ROLE yapbet_gateway;
 INSERT INTO invariant_check_run (id, kind, started_at, finished_at, ok, cut_height, chain_balance, mirror_balance,
-                                 result, explained_low, explained_high)
-  VALUES ('00000000-0000-7000-8000-0000000009a1', 'RESERVE', clock_timestamp(), clock_timestamp(), true, 32, 7, 7, 'PASS', 7, 7);
+                                 result, explained_low, explained_high, run_trigger)
+  VALUES ('00000000-0000-7000-8000-0000000009a1', 'RESERVE', clock_timestamp(), clock_timestamp(), true, 32, 7, 7, 'PASS', 7, 7, 'SCHEDULED');
 UPDATE system_flag SET active = false, reason = 'smoke: lifted by a PASS', set_by = 'gateway' WHERE name = 'exposure_frozen';
 RESET ROLE;
 UPDATE system_flag SET active = false, reason = 'smoke: lifted by the operator after a PASS', set_by = 'yapbet-admin'
@@ -1149,6 +1174,48 @@ SELECT pg_temp.expect_error('maintenance may not touch non-PD columns', $q$
 SELECT pg_temp.expect_error('maintenance may not touch the ledger', $q$ UPDATE posting SET t = now() $q$, '42501');
 SELECT pg_temp.expect_error('maintenance may not read signed bytes', $q$ SELECT signed_bytes FROM chain_intent_attempt $q$, '42501');
 RESET ROLE;
+
+-- ---------------------------------------------------------------------------------------------------
+-- 13a. Revision 0005: one terminal posting per market; funding deposits wait SEEN for the second node (DEP-4) and
+--      Q15 does not report them while they wait (rolled back)
+-- ---------------------------------------------------------------------------------------------------
+SET ROLE yapbet_app;
+SELECT pg_temp.expect_error('a second terminal posting (REFUND after REFUND) for market a1', $q$
+  INSERT INTO posting (id, kind, idempotency_key, t, community_id, market_id) VALUES
+    (gen_random_uuid(), 'REFUND', 'settle:a1:again', now(), '00000000-0000-7000-8000-0000000000c1',
+     '00000000-0000-7000-8000-0000000000a1') $q$, '23505');
+RESET ROLE;
+BEGIN;
+SET ROLE yapbet_gateway;
+INSERT INTO chain_tx (yap_tx_id, cometbft_tx_hash, height, tx_index, block_time_ms, op, sender, recipient, amount, fee, nonce, memo) VALUES
+  (pg_temp.h('tx-fund-big'), pg_temp.h('cb:tx-fund-big'), 10, 3, 1700000000000, 'TRANSFER', pg_temp.ad('f'), pg_temp.ad('h'),
+   2000000000, 1000, 3, 'yapbet:fund:grants');
+SET ROLE yapbet_app;
+INSERT INTO deposit (id, yap_tx_id, purpose, status) VALUES
+  ('00000000-0000-7000-8000-000000000d21', pg_temp.h('tx-fund-big'), 'GRANT_BUDGET', 'SEEN');
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM chain_tx t
+              WHERE t.height <= (SELECT cursor_height FROM chain_network) - 2
+                AND NOT EXISTS (SELECT 1 FROM posting p WHERE p.yap_tx_id = t.yap_tx_id)
+                AND NOT EXISTS (SELECT 1 FROM deposit d WHERE d.yap_tx_id = t.yap_tx_id AND d.status = 'SEEN')) THEN
+    RAISE EXCEPTION 'FAIL Q15 reports a funding deposit that waits SEEN for the second node';
+  END IF;
+  RAISE NOTICE 'ok   funding deposit SEEN (DEP-4 wait), not reported by Q15';
+END $$;
+SELECT pg_temp.expect_error('a funding deposit cannot go to suspense', $q$
+  UPDATE deposit SET status = 'SUSPENSE' WHERE id = '00000000-0000-7000-8000-000000000d21' $q$, '23514');
+SET CONSTRAINTS ALL DEFERRED;
+UPDATE deposit SET status = 'CREDITED', updated_at = now() WHERE id = '00000000-0000-7000-8000-000000000d21';
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001c0','00000000-0000-7000-8000-0000000001c4']::uuid[]);
+INSERT INTO posting (id, kind, idempotency_key, t, deposit_id, yap_tx_id) VALUES
+  ('00000000-0000-7000-8000-000000000171', 'GRANT_BUDGET_FUNDING', 'deposit:fund-big', now(), '00000000-0000-7000-8000-000000000d21', pg_temp.h('tx-fund-big'));
+INSERT INTO entry (posting_id, account_id, amount) VALUES
+  ('00000000-0000-7000-8000-000000000171', '00000000-0000-7000-8000-0000000001c0', -2000000000),
+  ('00000000-0000-7000-8000-000000000171', '00000000-0000-7000-8000-0000000001c4',  2000000000);
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$ BEGIN RAISE NOTICE 'ok   confirmed funding deposit SEEN -> CREDITED with its GRANT_BUDGET_FUNDING posting'; END $$;
+ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------
 -- 14. Invariant queries from accounting-invariants.md §7 return no violations; the reserve identity holds

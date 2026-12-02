@@ -924,7 +924,9 @@ CREATE TABLE deposit (                            -- one row per executed inboun
   created_at             timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at             timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (deposit_code_id, user_id) REFERENCES deposit_code(id, user_id),
-  CHECK (purpose = 'MEMBER' OR (status = 'CREDITED' AND user_id IS NULL AND deposit_code_id IS NULL)),
+  -- funding (grant budget, operator fees/equity) is never a member credit; it may wait SEEN for the second node (DEP-4)
+  -- like a member deposit (revision 0005), and is otherwise CREDITED with its funding posting
+  CHECK (purpose = 'MEMBER' OR (status IN ('SEEN','CREDITED') AND user_id IS NULL AND deposit_code_id IS NULL)),
   CHECK (purpose <> 'MEMBER' OR (status = 'CREDITED') = (user_id IS NOT NULL)),
   CHECK (attributed_by_user_id IS NULL OR status = 'CREDITED')
 );
@@ -1015,6 +1017,14 @@ CREATE FUNCTION withdrawal_transition_guard() RETURNS trigger LANGUAGE plpgsql A
 DECLARE
   cs text;
 BEGIN
+  -- revision 0005: a decision is never inserted with the row; it is recorded later by the review UPDATE (rules below)
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.review_decision IS NOT NULL OR NEW.reviewed_by_user_id IS NOT NULL OR NEW.reviewed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'withdrawal %: a review decision cannot be inserted, only recorded by a staff review', NEW.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF OLD.review_required AND NOT NEW.review_required THEN
     RAISE EXCEPTION 'withdrawal %: a required review cannot be dropped', OLD.id USING ERRCODE = 'check_violation';
   END IF;
@@ -1058,7 +1068,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
-CREATE TRIGGER withdrawal_transition BEFORE UPDATE ON withdrawal
+CREATE TRIGGER withdrawal_transition BEFORE INSERT OR UPDATE ON withdrawal
   FOR EACH ROW EXECUTE FUNCTION withdrawal_transition_guard();
 CREATE TRIGGER withdrawal_immutable BEFORE UPDATE ON withdrawal
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','address_id','address','gross','fee_reserved','net','requested_at',
@@ -1154,7 +1164,9 @@ CREATE TABLE chain_obligation (                   -- one economic obligation to 
   recipient           tyap_address,
   amount              yip NOT NULL CHECK (amount >= 1),      -- transfer amount (net) or burn amount
   max_fee             yip NOT NULL CHECK (max_fee >= 1),     -- the gateway never signs a higher fee
-  memo                bytea NOT NULL CHECK (octet_length(memo) BETWEEN 1 AND 128),   -- random obligation reference (no PD)
+  -- the transaction memo: EMPTY for every YapBet-signed transfer (canonical formats §5.11: no reference, no PD on chain;
+  -- obligations are matched by their stored attempt identifiers, never by memo); ≤ 128 bytes (revision 0005)
+  memo                bytea NOT NULL CHECK (octet_length(memo) <= 128),
   withdrawal_id       uuid UNIQUE REFERENCES withdrawal(id),     -- a withdrawal has one obligation, ever
   deposit_id          uuid REFERENCES deposit(id),               -- one open return per deposit (partial unique below)
   anchor_id           uuid REFERENCES log_anchor(id),            -- one open anchor per period (partial unique below)
@@ -1447,7 +1459,8 @@ BEGIN
   END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT ((OLD.status, NEW.status) IN (
        ('PLANNED','SIGNED'), ('SIGNED','BROADCAST'), ('SIGNED','FINAL'), ('BROADCAST','FINAL'), ('BROADCAST','UNKNOWN'),
-       ('UNKNOWN','BROADCAST'), ('UNKNOWN','FINAL'), ('BROADCAST','NOT_EXECUTED'), ('UNKNOWN','NOT_EXECUTED'),
+       ('UNKNOWN','BROADCAST'), ('UNKNOWN','FINAL'), ('SIGNED','NOT_EXECUTED'), ('BROADCAST','NOT_EXECUTED'),
+       ('UNKNOWN','NOT_EXECUTED'),
        ('NOT_EXECUTED','SIGNED'), ('NOT_EXECUTED','CANCELLED'))
        OR NEW.status = 'HALTED') THEN
     RAISE EXCEPTION 'illegal intent transition % -> %', OLD.status, NEW.status USING ERRCODE = 'check_violation';
@@ -1619,6 +1632,9 @@ CREATE UNIQUE INDEX posting_deposit_funding_uq  ON posting (deposit_id) WHERE ki
 CREATE UNIQUE INDEX posting_withdrawal_req_uq   ON posting (withdrawal_id) WHERE kind = 'WITHDRAWAL_REQUEST';
 CREATE UNIQUE INDEX posting_withdrawal_end_uq   ON posting (withdrawal_id) WHERE kind IN ('WITHDRAWAL_FINAL','WITHDRAWAL_REJECT');
 CREATE UNIQUE INDEX posting_withdrawal_waiver_uq ON posting (withdrawal_id) WHERE kind = 'FEE_WAIVER';
+-- at most one terminal posting (SETTLEMENT or REFUND) per market and per challenge (ACC-7; revision 0005)
+CREATE UNIQUE INDEX posting_market_settle_uq    ON posting (market_id) WHERE kind IN ('SETTLEMENT','REFUND');
+CREATE UNIQUE INDEX posting_challenge_settle_uq ON posting (challenge_id) WHERE kind IN ('SETTLEMENT','REFUND');
 
 CREATE TABLE entry (                               -- fact
   posting_id     uuid NOT NULL REFERENCES posting(id),
@@ -2364,6 +2380,9 @@ CREATE TABLE invariant_check_run (                 -- fact: ledger invariant run
   result          reconcile_result,                  -- RESERVE: PASS, INCONCLUSIVE, SHORTFALL, SURPLUS (accounting §9.4)
   explained_low   bigint,                            -- RESERVE: lowest on-chain total the ledger + in-flight txs explain
   explained_high  bigint,                            -- RESERVE: highest; NULL = unbounded (unobserved blocks may hold inflows)
+  -- what started the run (revision 0005): SCHEDULED (periodic; RESERVE: counts towards the escalation K), EVENT
+  -- (after chain activity), MANUAL (operator, restore drill, test teardown)
+  run_trigger     text NOT NULL CHECK (run_trigger IN ('SCHEDULED','EVENT','MANUAL')),
   CHECK (kind = 'RESERVE' OR (ok IS NOT NULL AND cut_height IS NULL AND chain_balance IS NULL AND mirror_balance IS NULL
                               AND result IS NULL AND explained_low IS NULL AND explained_high IS NULL)),
   CHECK (kind = 'INVARIANT' OR result IS NOT NULL),
