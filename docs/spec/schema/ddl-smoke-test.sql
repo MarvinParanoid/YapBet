@@ -1250,6 +1250,57 @@ DO $$ BEGIN RAISE NOTICE 'ok   revision 0006 signup ticket and sign-up email rul
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------
+-- 13b. Revision 0007 (M1.3 integration): corrections only by an active OPERATOR (database level, as the app role);
+--      salts of rules, challenge terms and evidence descriptors are 32 bytes; deposit codes use the database clock
+-- ---------------------------------------------------------------------------------------------------
+BEGIN;
+SET LOCAL ROLE yapbet_app;
+SELECT pg_temp.expect_error('app role: a correction created by a member who is not staff (revision 0007)', $q$
+  INSERT INTO correction (id, user_id, amount, reason, incident_ref, created_by_user_id, t) VALUES
+    ('00000000-0000-7000-8000-000000000701', '00000000-0000-7000-8000-000000000003', 5,
+     'a member must never create a correction', 'INC-7', '00000000-0000-7000-8000-000000000001', now()) $q$, '23514');
+SELECT pg_temp.expect_error('app role: a correction approved by a member who is not staff (revision 0007)', $q$
+  INSERT INTO correction (id, user_id, amount, reason, incident_ref, created_by_user_id, approved_by_user_id, t) VALUES
+    ('00000000-0000-7000-8000-000000000702', '00000000-0000-7000-8000-000000000003', 5,
+     'the approver must be an operator too', 'INC-7', '00000000-0000-7000-8000-000000000009',
+     '00000000-0000-7000-8000-000000000002', now()) $q$, '23514');
+-- an operator's correction row is accepted; once the grant is revoked, its CORRECTION posting is refused
+INSERT INTO correction (id, user_id, amount, reason, incident_ref, created_by_user_id, t) VALUES
+  ('00000000-0000-7000-8000-000000000703', '00000000-0000-7000-8000-000000000003', 5,
+   'an operator correction row is accepted', 'INC-7', '00000000-0000-7000-8000-000000000009', now());
+UPDATE staff_grant SET revoked_at = now() WHERE user_id = '00000000-0000-7000-8000-000000000009';
+SELECT pg_temp.expect_error('app role: a CORRECTION posting after the creator lost the OPERATOR grant (revision 0007)', $q$
+  INSERT INTO posting (id, kind, idempotency_key, t, correction_id, user_id) VALUES
+    ('00000000-0000-7000-8000-000000000704', 'CORRECTION', 'correction:703', now(),
+     '00000000-0000-7000-8000-000000000703', '00000000-0000-7000-8000-000000000003') $q$, '23514');
+RESET ROLE;
+SELECT pg_temp.expect_error('challenge terms salt is immutable (revision 0007)', $q$
+  UPDATE challenge SET terms_salt = pg_temp.h('other salt') $q$, '23000');
+DO $$ BEGIN
+  IF (SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a
+        ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+       WHERE d.adrelid = 'yapbet.deposit_code'::regclass AND a.attname = 'created_at') <> 'yb_now()' THEN
+    RAISE EXCEPTION 'FAIL deposit_code.created_at default is not yb_now()';
+  END IF;
+  IF (SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a
+        ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+       WHERE d.adrelid = 'yapbet.chain_tx'::regclass AND a.attname = 'observed_at') <> 'yb_now()' THEN
+    RAISE EXCEPTION 'FAIL chain_tx.observed_at default is not yb_now()';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'yapbet'
+        AND (table_name, column_name) IN (('market_rules','salt'), ('challenge','terms_salt'),
+                                          ('evidence_item','descriptor_salt'), ('dispute_claim','claim_salt'))) <> 4 THEN
+    RAISE EXCEPTION 'FAIL salt columns of revision 0007';
+  END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE connamespace = 'yapbet'::regnamespace AND contype = 'c'
+        AND pg_get_constraintdef(oid) ~ 'octet_length\((salt|terms_salt|descriptor_salt|claim_salt)\) = 32') <> 4 THEN
+    RAISE EXCEPTION 'FAIL salt length checks of revision 0007';
+  END IF;
+  RAISE NOTICE 'ok   revision 0007 operator-only corrections, salt columns, deposit_code clock';
+END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------------------------------
 -- 14. Invariant queries from accounting-invariants.md §7 return no violations; the reserve identity holds
 -- ---------------------------------------------------------------------------------------------------
 DO $$

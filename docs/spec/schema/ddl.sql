@@ -453,6 +453,7 @@ CREATE TABLE market_rules (                       -- fact: v1 = rules, v>=2 = cl
   author_user_id     uuid NOT NULL,
   created_at         timestamptz NOT NULL,
   commitment_hash    sha256 NOT NULL,
+  salt               bytea CHECK (octet_length(salt) = 32),   -- 0007: the record's salt (canonical-formats.md §8.1; members only, never logged)
   PRIMARY KEY (market_id, version),
   FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
   FOREIGN KEY (community_id, author_user_id) REFERENCES membership(community_id, user_id),
@@ -581,6 +582,7 @@ CREATE TABLE challenge (
   last_event_at         timestamptz NOT NULL,
   next_due_at           timestamptz,
   created_at            timestamptz NOT NULL,
+  terms_salt            bytea CHECK (octet_length(terms_salt) = 32),  -- 0007: salt of yapbet.challenge-terms/1 (§8.1)
   UNIQUE (community_id, id),
   FOREIGN KEY (community_id, policy_version)   REFERENCES community_policy(community_id, version),
   FOREIGN KEY (community_id, proposer_user_id) REFERENCES membership(community_id, user_id),
@@ -626,7 +628,7 @@ CREATE TRIGGER challenge_transition BEFORE UPDATE ON challenge
 CREATE TRIGGER challenge_immutable BEFORE UPDATE ON challenge
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','proposer_user_id',
     'opponent_user_id','arbiter_user_id','claim','yes_means','source_text','proposer_side','a','c',
-    'terms_version','accept_deadline','close_at','created_at');
+    'terms_version','accept_deadline','close_at','created_at','terms_salt');
 
 CREATE TABLE challenge_cancel_consent (            -- fact (H6)
   challenge_id   uuid NOT NULL REFERENCES challenge(id),
@@ -703,6 +705,7 @@ CREATE TABLE dispute_claim (                       -- fact (M11, M13, H12)
   reason         text CHECK (length(reason) <= 2000),
   t              timestamptz NOT NULL,
   erased_at      timestamptz,
+  claim_salt     bytea CHECK (octet_length(claim_salt) = 32),  -- 0007: salt of the CLAIM yapbet.evidence/1 (§8.1)
   UNIQUE (dispute_id, user_id),
   FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
 );
@@ -774,6 +777,7 @@ CREATE TABLE evidence_item (                       -- fact with erasable content
   content_hash       sha256 NOT NULL,
   created_at         timestamptz NOT NULL,
   erased_at          timestamptz,
+  descriptor_salt    bytea CHECK (octet_length(descriptor_salt) = 32),  -- 0007: salt of yapbet.evidence/1 (§8.1); kept after erasure
   FOREIGN KEY (community_id, added_by_user_id) REFERENCES membership(community_id, user_id),
   CHECK ((resolution_id IS NULL) <> (dispute_claim_id IS NULL)),
   CHECK ((kind = 'LINK'  AND (url IS NOT NULL OR erased_at IS NOT NULL)) OR
@@ -860,7 +864,7 @@ CREATE TABLE chain_tx (
   fee                      yip NOT NULL,                      -- includes the account-creation surcharge if any
   nonce                    bigint NOT NULL CHECK (nonce >= 0),
   memo                     bytea NOT NULL DEFAULT '\x'::bytea CHECK (octet_length(memo) <= 128),
-  observed_at              timestamptz NOT NULL DEFAULT clock_timestamp(),
+  observed_at              timestamptz NOT NULL DEFAULT yb_now(),   -- 0007: database clock, compared with deposit_code times
   second_node_confirmed_at timestamptz,                       -- DEP-4; set once by the gateway
   UNIQUE (sender, nonce),                                     -- protocol: one executed tx per (sender, nonce)
   UNIQUE (height, tx_index),
@@ -895,8 +899,8 @@ CREATE TABLE deposit_code (                       -- random, rotatable; never de
   id           uuid PRIMARY KEY,
   user_id      uuid NOT NULL REFERENCES app_user(id),
   code         text NOT NULL UNIQUE CHECK (code ~ '^[A-Z2-7]{16}$'),   -- 10 random bytes, base32; the memo carries it
-  created_at   timestamptz NOT NULL DEFAULT clock_timestamp(),
-  revoked_at   timestamptz,                                          -- still attributed for 30 days (DEP-5)
+  created_at   timestamptz NOT NULL DEFAULT yb_now(),               -- 0007: database clock (TIME-1), was clock_timestamp()
+  revoked_at   timestamptz,                                          -- still attributed for 30 days (DEP-5); set to yb_now()
   UNIQUE (id, user_id)
 );
 CREATE UNIQUE INDEX deposit_code_active_uq ON deposit_code (user_id) WHERE revoked_at IS NULL;
@@ -1589,6 +1593,33 @@ CREATE TABLE correction (                          -- fact: operator correction 
   CHECK ((market_id IS NULL AND challenge_id IS NULL) OR community_id IS NOT NULL)
 );
 
+-- 0007: a correction and its CORRECTION posting need an active OPERATOR staff grant of the creator and of the
+-- approving operator (accounting-invariants.md §8, SEC-ST5) in the database, not only in ledger/corrections.py
+CREATE FUNCTION correction_operator_check() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  creator  uuid;
+  approver uuid;
+BEGIN
+  IF TG_TABLE_NAME = 'correction' THEN
+    creator := NEW.created_by_user_id;
+    approver := NEW.approved_by_user_id;
+  ELSE
+    SELECT c.created_by_user_id, c.approved_by_user_id INTO creator, approver
+      FROM yapbet.correction c WHERE c.id = NEW.correction_id;
+  END IF;
+  IF creator IS NULL
+     OR NOT EXISTS (SELECT 1 FROM yapbet.staff_grant g
+                     WHERE g.user_id = creator AND g.role = 'OPERATOR' AND g.revoked_at IS NULL)
+     OR (approver IS NOT NULL AND NOT EXISTS (SELECT 1 FROM yapbet.staff_grant g
+                     WHERE g.user_id = approver AND g.role = 'OPERATOR' AND g.revoked_at IS NULL)) THEN
+    RAISE EXCEPTION 'a correction needs an active OPERATOR staff grant of its creator and approver'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER correction_operator_only BEFORE INSERT ON correction
+  FOR EACH ROW EXECUTE FUNCTION correction_operator_check();
+
 CREATE TABLE posting (                             -- fact
   id               uuid PRIMARY KEY,
   kind             posting_kind NOT NULL,
@@ -1632,6 +1663,8 @@ CREATE TABLE posting (                             -- fact
                    'UNCLAIMED_CLAIM')) = (user_id IS NOT NULL)),
   CHECK ((kind IN ('OPERATOR_TRANSFER','RESERVE_LOSS','UNCLAIMED_CLAIM')) = (actor_user_id IS NOT NULL AND reason IS NOT NULL))
 );
+CREATE TRIGGER posting_correction_operator_only BEFORE INSERT ON posting   -- 0007 (see correction_operator_check)
+  FOR EACH ROW WHEN (NEW.kind = 'CORRECTION') EXECUTE FUNCTION correction_operator_check();
 CREATE INDEX posting_market_idx ON posting (market_id) WHERE market_id IS NOT NULL;
 CREATE INDEX posting_challenge_idx ON posting (challenge_id) WHERE challenge_id IS NOT NULL;
 CREATE INDEX posting_user_idx ON posting (user_id, t) WHERE user_id IS NOT NULL;
