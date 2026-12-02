@@ -1,6 +1,8 @@
 # Authentication, Authorization and Security
 
-Status: **DRAFT (M0.5)**. Normative for the closed alpha (stage S0). Refines the M0.3
+Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Normative for the closed alpha on
+native YapChain testnet YAP ([YapChain-first architecture](../architecture/yapchain-first.md), Model A: reserve-backed
+YAP ledger with a self-custody exit). Refines the M0.3
 [threat model](../architecture/threat-model.md) (threats T1–T20), [system design §5](../architecture/system-design.md#5-authentication-and-authorization)
 and [deployment §7](../architecture/deployment.md#7-secrets). Privacy rules for names-hidden markets, the data
 inventory and retention are in [privacy requirements](privacy-requirements.md); this document refers to them by
@@ -11,20 +13,49 @@ inventory and retention are in [privacy requirements](privacy-requirements.md); 
 Requirements are numbered `SEC-<area><n>`. Items marked **(D5)**, **(D9)** or **(owner)** follow a recommended
 default that needs owner approval; items marked **(legal)** are blocked on the legal review listed in §13.
 
-Nothing in this document makes YapBet anonymous or legally compliant. Names-hidden markets are an interface-level
-rule: the operator always knows who predicted what ([privacy model §1](../architecture/privacy-model.md#1-baseline-facts)).
+Nothing in this document makes YapBet anonymous, solvent by proof, or legally compliant. Names-hidden markets are an
+interface-level rule: the operator always knows who predicted what ([privacy model §1](../architecture/privacy-model.md#1-baseline-facts)).
+Reserve reports and balance statements are consistency claims by the operator, not proofs of solvency
+([YapChain-first §5.4](../architecture/yapchain-first.md#54-reserve-identity-and-solvency)).
+
+**Application authentication is not transaction authorization.** Email login, email codes and passkeys
+authenticate a person to YapBet only. They never sign, authorize or derive YapChain transactions. YapBet never holds
+or generates user signing keys (REQ-B8); members sign deposits in their own wallet (YapChain CLI today, YapWallet
+later); YapBet's own reserve and anchor transactions are signed only by the chain gateway (§8.4). There is no browser
+signing.
 
 ## 1. Scope, assumptions and threat coverage
 
 | Assumption | Consequence |
 |---|---|
 | One VPS, one solo operator, closed alpha of a handful of communities with 2–30 members | controls are chosen for low operating effort; no 24/7 response is assumed |
-| Points have no monetary value (REQ-B2) | account takeover and sybil accounts harm fairness and privacy, not money; controls are proportionate to that |
+| Balances are **testnet YAP** held by YapBet on the member's behalf and withdrawable to any wallet (REQ-B1, REQ-W4). Testnet YAP has no market value, but it is transferable on YapChain | account takeover, sybil accounts and staff or host compromise can now **move YAP off YapBet irreversibly** (withdrawals, grant farming, reserve theft). Controls on the exit path (§12.3), the gateway (§8.4) and reserve keys (§9.3) are therefore stronger than for a points product; the legal assessment may change (§13, L12–L17) |
+| YapBet runs its own YapChain full node; YapChain has no light client or state proofs ([YapChain-first §1](../architecture/yapchain-first.md#1-yapchain-capabilities-inspected-read-only)) | credits, payouts and non-execution are decided only on answers from YapBet's own node (REQ-N11); a second independent node confirms large deposits (DEP-4) |
+| Every YapChain transaction is public and final | deposits and withdrawals link a member's address to YapBet's reserve publicly (privacy requirements); an erroneous payout cannot be reversed by YapBet |
 | Same-origin SPA and API behind Caddy (`https://<app-host>`) | cookies are `__Host-` prefixed, no CORS is enabled, CSP can be strict |
 | The operator, the VPS provider and the OS are trusted but fallible ([threat model §2](../architecture/threat-model.md#2-trust-assumptions)) | detection (audit log, signed community log), not prevention, against the operator |
 
-Threat → section map: T1 §6, §11, §12 · T2 §7, §8 · T3 §12 · T4 §7 · T5 §8, §9 · T7 §5 · T8 §8.2, §9 · T9/T20 §9.3 ·
-T12 §9 · T16 [privacy requirements](privacy-requirements.md) · T17 §11, §12 · T18 §6.3 · T19 §6.
+Threat → section map: T1 §6, §11, §12 · T2 §7, §8 · T3 §12 · T4 §7 · T5 §8, §9 · T6 §12.3 · T7 §5 · T8 §8.2, §9 ·
+T9/T20 §9.2 · T10 §1.1, §8.4 · T11 §1.1 · T12 §9 · T13 §8.4 · T14 §8.4, §9.3, §12.3 · T15 §1.1, §12.3 ·
+T16 [privacy requirements](privacy-requirements.md) · T17 §11, §12 · T18 §6.3, §6.4 · T19 §6.
+
+### 1.1 YapChain-specific threats (M0.5.1)
+
+Threat ids from the [threat model](../architecture/threat-model.md) where one exists; `TY…` are added here. Lifecycle
+rules referenced as DEP-, WD- and intent states are in [state machines §11](domain-state-machines.md#11-yap-flows-deposits-withdrawals-chain-intents-grants).
+
+| # | Threat | Controls | Residual |
+|---|---|---|---|
+| T14 | **Reserve theft** through theft of the hot reserve key or compromise of the gateway host | hot/cold split; the hot reserve holds at most the configured cap; cold key offline (§9.3); gateway isolated as its own OS user, process and DB role (§8.4); per-user and daily limits re-checked by the gateway (SEC-W6); staff review above a threshold (SEC-W7); alerts on every reserve transaction that does not match an obligation (SEC-GW7) | loss **up to the hot cap** plus whatever is signed before detection; members' balances are then not fully backed (T15) |
+| T15 | **Insolvency** (bug, theft, out-of-band spending, double-counted reserve) | reserve identity checked at every reconciliation; a failed check freezes withdrawals and settlement (REQ-W6, SEC-W9); daily signed reserve report and per-member balance statements (REQ-W8) | the operator can omit liabilities or hide obligations; members can check only that their own line is included; **no proof of solvency** is claimed. Insolvency affects all members (Model A) |
+| T13 / TY1 | **Foreign use of a reserve nonce** (`nonce(sender) > n` while our `tx_id` did not execute): key compromise or out-of-band signing | intent state `HALTED`: all signing by that sender stops, withdrawals freeze, the operator is paged (SEC-GW6); recovery is a manual, audited procedure (key rotation §9.3) | funds moved by the foreign transaction are lost |
+| T10 / TY2 | **Own-node trust**: the own full node lags, is forked, is eclipsed (fed a false chain by its peers) or is compromised, and reports deposits or non-execution that did not happen | network identity check (`chain_id`, genesis hash) before every signing; credits only from final blocks with code 0 on the own node; second independent node for deposits above the threshold (DEP-4); non-execution only by the protocol proof, never from an empty answer; node peers pinned to known validators where possible; alert if the node's latest block time lags the wall clock by > 15 min | both nodes operated by YapBet; a compromise of the host running both defeats the cross-check |
+| T11 | **Chain halt** (quorum loss) | play continues (stakes are internal); deposits stay "on their way", withdrawals queue (WD-5), anchors queue; signed bytes persisted so nothing is lost on node restart | delayed exits; the member cannot leave while the chain is halted |
+| TY3 | **Deposit-code phishing**: someone persuades a member to send YAP with an attacker's deposit code, or to reveal their own code | codes are random and shown only to their owner (SEC-DC1–DC5); deposit screens show "only use the code shown on this screen, inside YapBet"; YapBet never asks for a code by email or chat; a code credits whoever owns it, so a member who uses another member's code pays that member | social engineering is not preventable; YapBet does not reverse a correctly attributed deposit |
+| TY4 | **Address substitution** by malware, clipboard hijacking or a look-alike address | addresses entered once and stored (no free-text address on the withdrawal form); full address and its first/last characters shown on confirmation and in the notification email (SEC-W3); unverified addresses wait 24 h (SEC-W4) and can be revoked during that time; network HRP and Bech32m checksum checked (`ADDRESS_INVALID`) | malware on the member's device that also controls their mailbox |
+| TY5 | **Account takeover → withdrawal**: an attacker with the member's session and mailbox adds their own address and withdraws | step-up for adding an address and for every withdrawal (SEC-W1, SEC-W2); 24 h cooling-off for unverified addresses (SEC-W4); email on address add, address verification and every withdrawal request (SEC-W3); revoking an address cancels waiting withdrawals to it (SEC-W5); per-user daily limit (SEC-W6); staff review thresholds (SEC-W7); security hold after an email change (SEC-W8) | **the attacker can verify their own address** by depositing a small amount from it with the victim's deposit code (visible in the victim's session), which lifts the cooling-off; with the mailbox under control the attacker can also pass step-up. Mitigated, not prevented, by SEC-W7 and SEC-W8 and the notifications; this is the main residual risk of the exit path |
+| TY6 | **Grant farming**: sybil accounts created through invitations to collect welcome grants and withdraw them | §6.4 | at most the per-inviter, per-community and daily caps until staff notice; never more than the grant budget |
+| TY7 | **Staff abuse** of attribution, returns and approvals | staff wallet actions OPERATOR-only (except freeze), passkey step-up, mandatory reason, audit events (§8.3); attribution only to the member who proves control of the sender address; returns only to the sending address (SEC-W12) | a malicious operator controls the gateway anyway (trust assumption) |
 
 ## 2. Authentication approach
 
@@ -130,7 +161,8 @@ browser that asked).
 | SEC-R1 | **No automated recovery** in the alpha. Access to the account email is the account. Passkeys are an additional login method only; they do not reset or replace the email. |
 | SEC-R2 | A member who can still log in (session or passkey) but has lost the mailbox may change the email only if they can complete SEC-E3; otherwise SEC-R3 applies. |
 | SEC-R3 | **Operator-assisted procedure** (written in the operations runbook, [deployment and operations](deployment-and-operations.md)): (1) the person writes to the operator from the new address; (2) the operator moves the account to the new address **only** if the person proves control of the account by logging in with a registered passkey or from an existing session and confirming the request in-app (a "pending operator email change" visible in the account); (3) a 72-hour delay with a notice to the old address, during which any session of the account can cancel the change; (4) audit event `STAFF_EMAIL_REASSIGNED` with the ticket reference. The operator MUST NOT move an account on the basis of knowledge questions, community-admin vouching or identity documents. |
-| SEC-R4 | If SEC-R3 is impossible, the answer is a new account. Consequence stated to the person: the old account's balances and history remain under the old account (points have no value); the communities can invite the new account; the new account receives a fresh allowance on join (accepted sybil effect, §6.3). |
+| SEC-R4 | If SEC-R3 is impossible, the answer is a new account. Consequence stated to the person: the old account's YAP balance and history remain under the old account and **cannot be moved** to the new one by the operator (an operator-side transfer between accounts would be a custodial transfer based on unverifiable claims, and REQ-B2 excludes member-to-member transfers); YAP already sent to a wallet the person controls is unaffected; the communities can invite the new account; the new account receives **no second welcome grant** if the operator links it to the old account, otherwise it may (accepted sybil effect, §6.3). Whether unrecoverable balances must eventually be handled in another way is a legal question (§13, L17). |
+| SEC-R5 | YapBet account recovery never recovers wallet keys: YapChain has no mnemonic or key rotation, so a lost wallet key loses the YAP in that wallet ([YapChain-first §4.5](../architecture/yapchain-first.md#45-recovery-lost-keys-multiple-devices)). YAP held in YapBet stays withdrawable to a newly registered address (SEC-W4 cooling-off applies). The SPA shows a wallet-backup reminder before the first withdrawal. |
 
 ### 3.5 Invitation security
 
@@ -138,10 +170,10 @@ browser that asked).
 |---|---|
 | SEC-I1 | Invitation codes are 128 bits from `secrets`, encoded base32 without padding (26 characters), carried in the link path `https://<app-host>/i/<code>`. Stored only as `SHA-256(code)`. |
 | SEC-I2 | Each invitation has `expires_at` (default 7 days, max 30), `max_uses` (default 1, max 50), `uses`, `revoked_at`, `created_by`, `community_id`; creation, revocation and each use are audit events and appear in the community log as specified in [canonical formats](canonical-formats.md). At most 50 unexpired invitations per community. |
-| SEC-I3 | **Preview** (`GET /invitations/{code}` — public, no session required) returns only: community name, member count, house rules, language, allowance, inviter's display name. No markets, challenges, comments, member lists, logs or balances (REQ-C3). The response has `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. |
+| SEC-I3 | **Preview** (`GET /invitations/{code}` — public, no session required) returns only: community name, member count, house rules, language, inviter's display name. It does **not** mention YAP, balances or the welcome grant (no inducement in an unauthenticated page; §13, L12). No markets, challenges, comments, member lists, logs or balances (REQ-C3). The response has `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. |
 | SEC-I4 | Unknown codes → `NOT_FOUND`. Known codes that are expired, revoked or used up MAY return a specific reason (only a holder of a real code can see it; 128-bit codes cannot be enumerated). Failed lookups count against the per-IP limit (§6). |
-| SEC-I5 | **Joining requires login**: an unauthenticated visitor sees the preview and "sign in / sign up to join"; the code is kept in `sessionStorage` (never sent to third parties) and resubmitted after login. Joining is `POST /invitations/{code}/join` with the session, CSRF token, and acceptance of the house-rules version. Under the community lock: re-check validity, `uses < max_uses`, increment `uses`, create or reactivate membership, post the allowance once (REQ-C4). |
-| SEC-I6 | A member whose membership is `REMOVED` cannot rejoin through any invitation until an owner/admin explicitly lifts the removal (audit + community-log entry). A user who `LEFT` can rejoin with a valid invitation (no new allowance, REQ-C4). |
+| SEC-I5 | **Joining requires login**: an unauthenticated visitor sees the preview and "sign in / sign up to join"; the code is kept in `sessionStorage` (never sent to third parties) and resubmitted after login. Joining is `POST /invitations/{code}/join` with the session, CSRF token, and acceptance of the house-rules version. Under the community lock: re-check validity, `uses < max_uses`, increment `uses`, create or reactivate membership. Joining never creates or moves YAP (REQ-C4); the only exception is the caller's **first** invitation join, which decides the welcome grant once per user (§6.4, [state machines §11.4](domain-state-machines.md#114-welcome-grant)). |
+| SEC-I6 | A member whose membership is `REMOVED` cannot rejoin through any invitation until an owner/admin explicitly lifts the removal (audit + community-log entry). A user who `LEFT` can rejoin with a valid invitation (no YAP moves; the YAP balance is per user, not per community, REQ-C4). |
 | SEC-I7 | Revoking an invitation takes effect immediately; already-joined members are unaffected. Owners/admins see invitation metadata (created by, uses, expiry), never the code after creation (it is shown once at creation and can only be re-issued as a new invitation). |
 
 ## 4. Sessions, step-up and passkeys
@@ -170,7 +202,7 @@ browser that asked).
 | SEC-PK4 | Stored per credential: `credential_id` (unique), `public_key` (COSE), `sign_count`, `transports`, `backup_eligible`, `backup_state`, `aaguid` (informational only; attestation is not verified), `user_label` (user-chosen, ≤ 40 characters), `created_at`, `last_used_at`. No biometric or device data. |
 | SEC-PK5 | Authentication uses a server-generated challenge (≥ 32 random bytes) stored server-side with a 5-minute TTL and single use. Discoverable (username-less) login and conditional UI are supported. A decreasing non-zero `sign_count` is logged as a security event and the user is notified; it does not block login (synced passkeys report 0). |
 | SEC-PK6 | A user may hold up to 10 passkeys, list them, rename and delete them (deletion requires step-up). Passkeys never replace the email address and are not used for recovery (SEC-R1). |
-| SEC-PK7 | Passkeys authenticate to YapBet only; they are never used to sign community-log entries or anything on a chain ([wallet design](../architecture/wallet-design.md)). |
+| SEC-PK7 | Passkeys and email codes authenticate to YapBet only. They are **never** YapChain transaction-signing keys: they never sign, authorize or derive a YapChain transaction, a community-log entry or a receipt, and no YapChain key is ever derived from, wrapped by or unlocked with a passkey ([YapChain-first §4.1](../architecture/yapchain-first.md#41-principles), [wallet design](../architecture/wallet-design.md)). A passkey (or email-code) step-up is a precondition the server checks before it *requests* a withdrawal; the withdrawal itself is signed by the chain gateway with YapBet's reserve key (§8.4). Copy never calls a passkey a "wallet" or "key for your YAP". |
 
 ### 4.3 Step-up (recent authentication)
 
@@ -178,7 +210,7 @@ browser that asked).
 |---|---|
 | SEC-UP1 | A session is **recently authenticated** if `authenticated_at` ≥ now − 10 minutes (members) or now − 5 minutes (staff, passkey with user verification only). |
 | SEC-UP2 | Step-up methods: a fresh email code to the account address (same rules as SEC-L5–L8, bound to the session), or a passkey assertion. Staff: passkey with UV only. |
-| SEC-UP3 | Actions requiring step-up: email change; passkey registration and deletion; account deletion request; export request; ownership transfer; community closure; **every staff action** (§8). The API answers `STEP_UP_REQUIRED` ([API](api.md)) and the SPA runs the step-up and retries with the same `Idempotency-Key`. |
+| SEC-UP3 | Actions requiring step-up: email change; passkey registration and deletion; account deletion request; export request; ownership transfer; community closure; **adding a withdrawal address (`addWithdrawalAddress`) and every withdrawal request (`createWithdrawal`)** (§12.3); **every staff action** (§8). The API answers `STEP_UP_REQUIRED` ([API](api.md)) and the SPA runs the step-up and retries with the same `Idempotency-Key`. |
 
 ## 5. Browser security: CSRF, XSS, clickjacking and headers
 
@@ -262,15 +294,38 @@ browser that asked).
 | Account deletion request | 3/day per user | user | app |
 | CSP reports | 60/h per IP | IP | app |
 | Staff identity reveal (§8.1) | 3/day per operator (alert on each) | staff user | app |
+| Withdrawal address registration (`addWithdrawalAddress`) | 5/day per user; ≤ 5 active addresses per user (`VALIDATION_FAILED`, `TOO_MANY`) | user | app |
+| Withdrawal requests (`createWithdrawal`) | 10/day per user; value ≤ **1 000 YAP per rolling 24 h** per user (`WITHDRAWAL_LIMIT_EXCEEDED`, not `429`; SEC-W6) | user | app **and gateway** |
+| Withdrawal quotes (`quoteWithdrawal`) | 60/h per user (each quote queries the own node) | user | app |
+| Withdrawal cancellations, address revocations | 30/day per user | user | app |
+| Deposit-code rotation (`rotateDepositCode`) | 3/day per user | user | app |
+| Wallet reads (`getYapBalance`, `listYapHistory`, `getChainStatus`, reserve reports) | 120/min per user | user | app |
+| Welcome-grant claim retries (`claimWelcomeGrant`) | 5/day per user | user | app |
+| Welcome grants credited (§6.4) | ≤ 20 per inviter (lifetime of the alpha); ≤ 30 per community; ≤ 50 per day globally; never beyond the remaining grant budget (`GRANT_UNAVAILABLE`, not `429`) | inviter, community, global | app |
+| Staff wallet actions (attribute, return, approve, reject, freeze, unfreeze) | 50/day per staff user; alert on every unfreeze | staff user | app |
 
 ### 6.3 Abuse, spam and sybil considerations
 
 | ID | Requirement |
 |---|---|
 | SEC-AB1 | Spam is contained by invite-only communities (REQ-B3): an account without an invitation can reach no other user. |
-| SEC-AB2 | Sybil accounts (T18) gain nothing of value: points are worthless (REQ-B2), each account needs its own mailbox, and allowances are per community and once per account (REQ-C4). Residual risk accepted for S0: a member with two invited accounts can double their weight in a small community's votes and aggregates. Owners/admins control invitations and can remove accounts. Revisit before any YAP allowance (T18). |
+| SEC-AB2 | Sybil accounts (T18) can now collect **transferable testnet YAP** through welcome grants (TY6). Controls: grants only after an invitation join, once per user and per verified email, capped per inviter, community and day, and bounded by the budget (§6.4). Each account needs its own mailbox. Residual risk accepted for the alpha: a member with two invited accounts can double their weight in a small community's votes and aggregates and collect two grants; owners/admins control invitations and can remove accounts; staff review anomalies. |
 | SEC-AB3 | Disposable-email blocklists are not used in the alpha (they hurt legitimate users more than they deter); revisit if abuse appears. |
 | SEC-AB4 | Repeated prohibited-content holds or actioned reports against one user trigger operator review; the operator may suspend (§11.4). |
+
+### 6.4 Welcome-grant abuse prevention
+
+Grant rules: [MVP requirements REQ-W5](mvp-requirements.md#10a-yap-balance-wallet-deposits-withdrawals-and-grants),
+[state machines §11.4](domain-state-machines.md#114-welcome-grant), [YapChain-first §3](../architecture/yapchain-first.md#3-funding-and-onboarding).
+
+| ID | Requirement |
+|---|---|
+| SEC-GR1 | A grant is decided only at the caller's **first** successful `acceptInvitation` (the invitation names the inviter for the caps); self-registered accounts that never joined by invitation receive none. One grant per user (`UNIQUE(user_id)`) and per normalised email address ever used for a granted account (a deleted account's email hash is kept in a grant-exclusion list for the retention of the grant record). |
+| SEC-GR2 | Caps (defaults, §6.2): ≤ 20 grants per inviter, ≤ 30 per community, ≤ 50 per day globally; grants stop (`REFUSED`, reason `BUDGET_EXHAUSTED`) when the budget is exhausted — there is no overdraft and YapBet never issues YAP (REQ-B9). A grant refused for a temporary reason (daily cap, budget paused) may be retried with `claimWelcomeGrant`; refusals for `NOT_ELIGIBLE` or `ALREADY_CREDITED` are final. |
+| SEC-GR3 | Joins through an invitation whose creator is suspended, or whose creator's account is younger than 7 days when the invitee joins, do not produce grants **(owner)**; nor do joins into communities created less than 24 h earlier. These rules stop instant self-invitation chains at the cost of delaying grants for genuinely new communities. |
+| SEC-GR4 | Anomaly signals reviewed by staff (`staffGetGrantBudget` shows them): many grants from one inviter within a day, grant recipients who withdraw the full grant to the **same** address or to an address also registered by another account, recipients with no prediction before withdrawing. Staff may suspend accounts (§11.4); a credited grant is never debited (REQ-R8), but suspension stops its withdrawal. |
+| SEC-GR5 | Withdrawals of granted YAP follow the ordinary limits (SEC-W6, SEC-W7); in addition, the **first withdrawal of an account younger than 7 days** goes to staff review (SEC-W7). |
+| SEC-GR6 | The grant budget is funded only by final on-chain transfers from the testnet faucet into the reserve (operator equity, `grant_budget`); its balance is part of the reserve report. Funding transfers are signed outside YapBet (faucet key, never held by the application or the gateway) and are credited to `grant_budget` only if they come from the configured faucet address with the configured grant-funding memo; anything else goes to suspense. Every funding credit is an audit event. |
 
 ## 7. Roles and permissions
 
@@ -347,10 +402,26 @@ Where an item role is ✗ the restriction overrides a ✓ in a community-role co
 | 45 | Suspend / unsuspend a user (platform-wide) | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | c21 |
 | 46 | Reveal an identity in a names-hidden market | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | c12 | ✗ |
 | 47 | Read the audit log | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | c22 |
-| 48 | Operator correction (issuance only, REQ-R8) | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | ✗ |
+| 48 | Operator correction (credit from operator equity only, REQ-R8) | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | ✗ |
 | **Account and export** | | | | | | | | | | | | | | | |
 | 49 | Export own data (step-up) | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✓ | ✓ |
 | 50 | Request deletion of own account (step-up) | c23 | ✓ | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| **YAP wallet (user-scoped, c24)** | | | | | | | | | | | | | | | |
+| 51 | Read own YAP balance, history, deposit instructions, withdrawal addresses, withdrawals, own balance statement | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✗ | ✗ |
+| 52 | Rotate own deposit code | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✗ | ✗ |
+| 53 | Add a withdrawal address (step-up) | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✗ | ✗ |
+| 54 | Revoke own withdrawal address (no step-up, protective) | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✗ | ✗ |
+| 55 | Quote and request a withdrawal (step-up); cancel own withdrawal in `REQUESTED`/`COOLING_OFF` | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✗ | ✗ |
+| 56 | Retry own refused welcome grant | c25 | c25 | c25 | — | — | — | — | — | — | — | — | — | ✗ | ✗ |
+| 57 | Read reserve reports and chain status | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| 58 | Read another member's balance, deposits, addresses or withdrawals | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | c26 | ✗ |
+| **Staff wallet console** | | | | | | | | | | | | | | | |
+| 59 | List suspense deposits; attribute one to a member; return one to its sender | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | c27 | ✗ |
+| 60 | List withdrawals under review; approve or reject one | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | c28 | ✗ |
+| 61 | Read grant-budget status and anomaly signals | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | ✗ |
+| 62 | Read reconciliation status | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| 63 | Freeze withdrawals and/or settlement (protective) | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| 64 | Unfreeze | ✗ | ✗ | ✗ | — | — | — | — | — | — | — | — | — | c29 | ✗ |
 
 Conditions:
 
@@ -378,7 +449,13 @@ Conditions:
 | c20 | Only a member nominated by both parties and with no involvement in the challenge (H13). |
 | c21 | Moderators may suspend for up to 7 days; longer suspensions and unsuspension are operator actions. |
 | c22 | Moderation-related entries only. |
-| c23 | Deletion transfers ownership to the longest-serving admin or, without admins, closes the community (privacy requirements §7). |
+| c23 | Deletion transfers ownership to the longest-serving admin or, without admins, closes the community (privacy requirements §7). For every role: refused with `BALANCE_NOT_EMPTY` while YAP is held (available, locked or in a withdrawal in progress) unless the user explicitly acknowledges forfeiting the remainder (SEC-W14). |
+| c24 | Wallet rows apply to the **user**, not to a community: any `ACTIVE` user, including one without any community; wallet operations take no community id and never reveal community data. `SUSPENDED` and `DELETION_PENDING` accounts have no session (SEC-SE8). Staff accounts hold no YAP (SEC-ST2). |
+| c25 | Only if the earlier refusal was for a temporary reason (daily cap, budget paused) and the caller is still eligible (SEC-GR2). |
+| c26 | Only within a support or abuse case through the staff console (`staffGetUser` and the wallet case views), each access audit-logged (`STAFF_VIEWED`). |
+| c27 | Attribution only to the member who proves control of the sender address (a later deposit from it with their code, or a deposit from their verified address); return only to the sending address, network fee deducted; reason and case id mandatory (SEC-W12). |
+| c28 | Withdrawals the gateway or the application flagged for review (SEC-W7); approval never overrides a freeze, a failed reconciliation or the hot cap. |
+| c29 | Only after a passing reconciliation run that started after the freeze; refused with `INVALID_STATE` otherwise (SEC-W10). |
 
 ### 7.3 Conflict-of-interest rules (from the state machines)
 
@@ -411,13 +488,14 @@ Conditions:
 | ID | Requirement |
 |---|---|
 | SEC-ST1 | Staff roles `OPERATOR` and `MODERATOR` are attributes of dedicated **staff accounts** (REQ-A5), granted only by an operator through a command-line tool on the server (not through the web UI), audit-logged. |
-| SEC-ST2 | Staff accounts MUST NOT be members of any community and cannot predict, comment or hold points. A person who is also a member uses a separate member account. |
+| SEC-ST2 | Staff accounts MUST NOT be members of any community and cannot predict, comment, hold YAP, register withdrawal addresses or receive grants. A person who is also a member uses a separate member account. |
 | SEC-ST3 | Staff login: email code/link **and** a passkey with user verification (two steps); staff sessions follow SEC-SE4 staff timeouts; every staff action requires step-up within 5 minutes (SEC-UP1). |
 | SEC-ST4 | The staff console is a separate route set (`/staff/…`) with the same origin and CSP, available only to staff sessions; its endpoints are excluded from member sessions by role check, not by obscurity. |
 | SEC-ST5 | **Every staff action is audit-logged** (§8.3) with a mandatory reason and, where applicable, a case id. Where it affects a community (hide comment, remove market/challenge, remove member, close community, transfer ownership, approve/reject held market, operator correction), the same transaction appends a `MODERATION_ACTION` (or correction) entry to that community's log with category and action, never the reporter's identity ([canonical formats](canonical-formats.md)). |
 | SEC-ST6 | **Case-scoped access**: staff can view community content only through a moderation case (a report or an incident) that names the community; opening content in a case is itself audit-logged (`STAFF_VIEWED`). Direct database access by the operator is outside the application and is acknowledged in the privacy notice (operator always knows). |
 | SEC-ST7 | **Identity reveal** in a names-hidden market (who is "Participant n", or who placed a prediction) is allowed **only** to the `OPERATOR`, **only** under the written abuse policy (to be written and approved by the owner before the alpha **(owner)**; grounds limited to threats, harassment, prohibited content in comments, or a legal obligation), requires a case id, is audit-logged as `IDENTITY_REVEALED`, and **the revealed user is told** (in-app and by email) that their identity in that market was revealed to the operator and why, unless a legal obligation forbids it **(legal)**. The reveal is not shown to admins or members; any resulting action is a normal moderation action. Details: privacy requirements PRV-M. |
-| SEC-ST8 | Staff cannot: change outcomes, edit predictions, debit balances, edit or delete log entries, or read login codes or session tokens (only hashes exist). Corrections are issuance-only (REQ-R8). |
+| SEC-ST8 | Staff cannot: change outcomes, edit predictions, debit balances, edit or delete log entries, read login codes or session tokens (only hashes exist), see a member's deposit code outside a support case, change a withdrawal's address or amount, sign or broadcast a YapChain transaction through the application, or move YAP between members. Corrections only credit a member from operator equity and never create YAP (REQ-R8, REQ-B9). |
+| SEC-ST9 | Staff wallet operations (`staffListSuspenseDeposits`, `staffAttributeDeposit`, `staffReturnDeposit`, `staffListWithdrawalReviews`, `staffApproveWithdrawal`, `staffRejectWithdrawal`, `staffGetGrantBudget`, `staffGetReconciliation`, `staffFreezeWallet`, `staffUnfreezeWallet`) follow SEC-ST3–ST5: passkey step-up within 5 minutes, mandatory reason, audit event in the same transaction. Roles per §7.2 rows 59–64. They create obligations or flags in the database; only the gateway signs (§8.4). Recovery from a gateway `HALTED` state, cold → hot top-ups and key rotations are **server-side procedures** run by the operator with the runbook, not HTTP operations. |
 
 ### 8.2 Database roles
 
@@ -425,18 +503,39 @@ Conditions:
 |---|---|
 | SEC-DB1 | The application connects as a role without DDL rights. Migrations run as a separate owner role, only during deployment. |
 | SEC-DB2 | The application role has `INSERT` and `SELECT` only on append-only tables (ledger postings, community log entries, audit events, predictions, forecast revisions, resolutions, votes, decisions); `UPDATE`/`DELETE` are revoked and a trigger rejects them (T8). Retention deletion of audit segments (§8.3) runs as a separate maintenance role. |
+| SEC-DB3 | **Chain gateway role** (`yapbet_gateway`), separate from the application role (`yapbet_app`), with its own credential (§9.1). Grants follow "requests in, results out": the application role may `INSERT` obligations (withdrawal approvals, deposit returns, anchor requests) and `SELECT` their results, but has **no** `INSERT`/`UPDATE` on intents, signed bytes, nonce allocations, watcher cursors or observed deposits; the gateway role may `SELECT` obligations, `INSERT`/`UPDATE` intents and observed chain facts (`deposit` rows in `SEEN`, intent states, reconciliation results) and has **no** access to user, session, community, market or content tables. Tables written by both are excluded; every hand-over is a row with a unique key (exactly-once, [state machines §11.3](domain-state-machines.md#113-chain-obligation-and-intent-gateway)). Ledger postings resulting from chain facts (deposit credit, withdrawal finality) are written by the application in one transaction with the state change that consumes the gateway's result row. Exact grants: [database design](database-design.md). |
+| SEC-DB4 | The freeze flags (`withdrawals_frozen`, `settlement_frozen`) are rows that the application reads under the member lock before approving or settling ([state machines §11.5](domain-state-machines.md#115-races-added-by-yap-flows)) and that the gateway reads before signing; the gateway also refuses to sign while its own reconciliation is failed, independently of the application. |
 
 ### 8.3 Audit log
 
 | ID | Requirement |
 |---|---|
 | SEC-AL1 | Table `audit_event` (append-only, SEC-DB2): `seq` (gap-free per table), `at` (DB clock), `actor_kind` (`USER`, `STAFF`, `SYSTEM`), `actor_id`, `action` (enumerated), `target_type`, `target_id`, `community_id` (nullable), `request_id`, `ip_hash`, `user_agent_summary`, `reason` (staff actions), `case_id`, `details` (JSON with ids and enumerations only — no free text from users, no email addresses, no tokens or codes), `prev_hash`, `entry_hash`. |
-| SEC-AL2 | Recorded actions (minimum): login success; login and code failures (aggregated per hour per key); step-up; session revoke; logout everywhere; passkey add/remove; email change; sign-up; account deletion request/cancel/execution; export request/download; community create/close; policy and role changes; ownership transfer; invitation create/revoke/use; member join/leave/remove/lift removal; admin cancel; every staff action; identity reveal; staff view of community content; operator correction; suspension; secret rotation; backup restore; maintenance-mode changes; invariant-check failures. |
+| SEC-AL2 | Recorded actions (minimum): login success; login and code failures (aggregated per hour per key); step-up; session revoke; logout everywhere; passkey add/remove; email change; sign-up; account deletion request/cancel/execution; export request/download; community create/close; policy and role changes; ownership transfer; invitation create/revoke/use; member join/leave/remove/lift removal; admin cancel; every staff action; identity reveal; staff view of community content; operator correction; suspension; secret rotation; backup restore; maintenance-mode changes; invariant-check failures; **YAP flows**: deposit-code rotation, withdrawal address add/verify/revoke, withdrawal request/cancel/approve/reject/final, welcome grant credited/refused, grant-budget funding; **staff wallet actions** `STAFF_DEPOSIT_ATTRIBUTED`, `STAFF_DEPOSIT_RETURNED`, `STAFF_WITHDRAWAL_APPROVED`, `STAFF_WITHDRAWAL_REJECTED`, `STAFF_WALLET_FROZEN`, `STAFF_WALLET_UNFROZEN`, `STAFF_VIEWED` (wallet case views); **gateway and reconciliation**: automatic freeze and its cause, reconciliation failure, intent `HALTED`, network-identity mismatch, cold → hot top-up, reserve or anchor key rotation. Audit `details` never contain deposit codes. |
 | SEC-AL3 | **`ip_hash`** = `HMAC-SHA-256(k_ip, ip)` truncated to 128 bits, where `k_ip` is a random 256-bit key generated at the start of each calendar month (UTC), kept only in the database table `ip_hash_key`, and **destroyed after two months**. Within that window hashes of one address can be correlated (abuse handling, rate limits); afterwards nobody, including the operator, can recompute or brute-force them, because IPv4 hashes under a known key would otherwise be reversible by enumeration. Raw IPs appear only in proxy and application logs, retained ≤ 14 days ([privacy requirements §5](privacy-requirements.md#5-data-inventory-and-retention)). |
 | SEC-AL4 | **Tamper evidence**: `entry_hash = H("YAPBET/v1/audit-entry", JCS(entry))`, where `entry` is the `yapbet.audit-entry/1` record of the row (all SEC-AL1 fields except `entry_hash`, including `prev_hash`) and `H` is the tagged SHA-256 of [canonical formats §4.1, §5.10](canonical-formats.md#510-policy-and-audit-heads), chained in `seq` order; the daily head, a `yapbet.audit-head/1` record (`operator_id`, `seq`, `entry_hash`, `signed_at`), is signed with the log-signing Ed25519 key in the envelope of canonical formats §4.5 and emailed to the operator mailbox and stored with the off-site backups, so a later rewrite of the table is detectable. Verification of the chain runs in the hourly `invariant_check` job. |
 | SEC-AL5 | **Retention** **(D9)**: authentication events 12 months; staff actions, reveals, moderation, corrections, role and policy changes 24 months. Pruning removes a whole prefix of the chain and records a checkpoint (`pruned_until_seq`, `entry_hash` of the last pruned entry) so the remainder stays verifiable. |
 | SEC-AL6 | **Who can read**: `OPERATOR` all; `MODERATOR` moderation entries; each user can see their own security events (logins, sessions, passkeys, email changes, exports, reveals concerning them) in account settings. Community admins and members see community-affecting actions through the community log, not the audit table. |
+| SEC-AL8 | The user's own security events (SEC-AL6) include withdrawal address changes and withdrawal requests, so a member can see what happened on the exit path. |
 | SEC-AL7 | Request ids: every request gets a random `request_id` (UUIDv7), returned in `X-Request-Id`, written to application logs and audit events, and shown in error responses so members can quote it to the operator. |
+
+### 8.4 Chain gateway isolation
+
+The chain gateway is the only component that signs YapChain transactions for YapBet
+([YapChain-first §5](../architecture/yapchain-first.md#5-chain-gateway-and-transaction-lifecycle)). The web
+application never signs and never holds a YapChain private key.
+
+| ID | Requirement |
+|---|---|
+| SEC-GW1 | **Separate OS user, process and DB role.** The gateway runs as its own system user (`yapbet-gw`) in its own process (alpha phase 1: a supervisor process that calls the YapChain CLI as a subprocess; later a C++ service on the SDK), with its own configuration directory, its own credential set (§9.1) and the `yapbet_gateway` database role (SEC-DB3). Under Docker Compose it is its own container with its own uid and no published ports. The application user cannot read the gateway's key files, configuration or keystore. |
+| SEC-GW2 | **Keys held**: the hot reserve key and the anchor key only, each in an encrypted YapChain keystore file (Argon2id + XChaCha20-Poly1305) whose passphrase is a gateway credential. The cold reserve key is **never** on the server (§9.3). The faucet key (grant-budget funding) is never held by YapBet's services. |
+| SEC-GW3 | **Narrow interface**: the gateway reads obligations from the database and writes intents and chain facts back; it exposes no HTTP endpoint to the application, the proxy or the internet. Its only network peers are YapBet's own full node(s) on a private interface. The application reads chain status from rows the gateway writes, never from the node directly. |
+| SEC-GW4 | **Independent limits** (A11): before signing, the gateway re-checks the per-user rolling 24 h limit, the per-withdrawal review threshold (the obligation must carry a staff approval above it), the hot-reserve cap, the freeze flags and its own last reconciliation, using its own configuration file — not values supplied by the application. A compromised application can therefore create obligations but cannot make the gateway exceed these limits. |
+| SEC-GW5 | **Network identity**: at start and before every signing the gateway compares the configured `chain_id` (`yapchain-testnet-2`) and genesis hash with the node; a mismatch refuses signing and alerts (§5.2 of YapChain-first). Signing uses explicit `--nonce --fee --expires`; the exact signed bytes and `tx_id` are persisted before the first broadcast; nothing is re-signed with a new nonce for the same obligation. |
+| SEC-GW6 | **Halt on foreign nonce use**: intent state `HALTED` ([state machines §11.3](domain-state-machines.md#113-chain-obligation-and-intent-gateway)) stops all signing by that sender, sets `withdrawals_frozen`, and pages the operator. Resumption requires the operator's runbook procedure: investigate, rotate the affected key (§9.3), reconcile, then unfreeze (SEC-W10). |
+| SEC-GW7 | **Two-way reconciliation** of the reserve addresses: every on-chain transaction from a YapBet address must map to exactly one obligation and vice versa; an unmatched outgoing transaction is treated as theft (freeze, page) ([accounting invariants](accounting-invariants.md)). |
+| SEC-GW8 | The gateway logs no keystore passphrases, no signed bytes beyond their `tx_id`, and no deposit codes; logs carry obligation ids and `tx_id`s. |
+| SEC-GW9 | Own full node (REQ-N11): runs on infrastructure controlled by YapBet, RPC bound to the private interface only; a second independent node (different host) confirms deposits above the DEP-4 threshold. Explorers (YapScan) and third-party nodes are never an authority for credits, payouts or non-execution. |
 
 ## 9. Secrets, keys and backups
 
@@ -444,7 +543,7 @@ Conditions:
 
 | ID | Requirement |
 |---|---|
-| SEC-K1 | Secrets are **never** in git, in the repository's env files, in container images, in command lines or in logs. They are provided to services as **systemd credentials** (`LoadCredential=` / `LoadCredentialEncrypted=` read from `$CREDENTIALS_DIRECTORY`) or, if systemd credentials are not used, as files under `/etc/yapbet/secrets/` owned by the service user with mode `0400` and the directory `0700`. The application reads them at start-up and refuses to start if a file is missing, empty or readable by others. Under the Docker Compose deployment, secrets are files under `/etc/yapbet/secrets/` (directory `0700`, files mode `0400`, owned by the uid the consuming container runs as), mounted into the containers as Compose `secrets:` at `/run/secrets/…` and never passed as environment variables ([operations §9](deployment-and-operations.md#9-secrets-on-the-host)). |
+| SEC-K1 | Secrets are **never** in git, in the repository's env files, in container images, in command lines or in logs. The log-signing key now also signs account receipts, anchor records, reserve reports, balance statements and the signed address publication (§9.1); it remains an application key, never a YapChain key, and is held by the application, not by the chain gateway. They are provided to services as **systemd credentials** (`LoadCredential=` / `LoadCredentialEncrypted=` read from `$CREDENTIALS_DIRECTORY`) or, if systemd credentials are not used, as files under `/etc/yapbet/secrets/` owned by the service user with mode `0400` and the directory `0700`. The application reads them at start-up and refuses to start if a file is missing, empty or readable by others. Under the Docker Compose deployment, secrets are files under `/etc/yapbet/secrets/` (directory `0700`, files mode `0400`, owned by the uid the consuming container runs as), mounted into the containers as Compose `secrets:` at `/run/secrets/…` and never passed as environment variables ([operations §9](deployment-and-operations.md#9-secrets-on-the-host)). |
 | SEC-K2 | Each key file carries a key id (e.g. `k_member.v1`); the database stores the key id next to values derived from it where rotation matters. |
 
 | Secret | Used for | Holder | Rotation | What rotation breaks |
@@ -452,18 +551,23 @@ Conditions:
 | PostgreSQL app and migration role passwords | DB access | app, deploy | on compromise or staff change; procedure: `ALTER ROLE … PASSWORD`, update credential, restart | nothing for users; brief restart |
 | `k_session` (256-bit pepper) | session token hashes, login-code HMACs, CSRF hashes | app | 12 months or on compromise; new key → new file → restart | **all sessions and outstanding login requests become invalid** (everyone logs in again) |
 | `k_member` (256-bit HMAC key) | `cmid` and `pmid` derivation ([README identifiers](README.md#identifiers)) | app | **not rotated routinely**; on compromise only (decision below) | changes every `cmid` and `pmid` derived afterwards |
-| Log-signing key (Ed25519) | community-log heads, receipts, audit heads | app (S0) | 12 months planned, or on compromise; procedure and key-change entries in [canonical formats](canonical-formats.md) | receipts and heads signed by the old key remain verifiable against the published old public key; after a compromise, signatures made after the suspected compromise time are not trustworthy |
+| Log-signing key (Ed25519) | community-log heads, receipts, audit heads, **account receipts** (deposit, grant, withdrawal), **anchor records**, **reserve reports and balance statements**, the signed key set and the **`yapbet.addresses/1` publication** of YapBet's YapChain addresses ([canonical formats](canonical-formats.md)). It is **not** a YapChain key: it never signs a chain transaction, and no YapChain key signs YapBet records | app | 12 months planned, or on compromise; procedure and key-change entries in [canonical formats](canonical-formats.md) | receipts and heads signed by the old key remain verifiable against the published old public key; after a compromise, signatures made after the suspected compromise time are not trustworthy |
 | SMTP / email API credentials | sending login and notification emails | worker | 12 months or on compromise, at the provider | nothing for users if switched atomically |
 | Backup encryption key (pgBackRest repository cipher pass / restic password) | encryption of off-site backups | backup job | on compromise; otherwise with a new repository | new backups use the new key; the old key must be kept (escrow) until the last backup encrypted with it expires (35 days) |
 | `k_ip` (monthly, random) | `ip_hash` (SEC-AL3) | database | automatic monthly; destroyed after two months | correlation of IP hashes across the boundary (intended) |
 | Off-site storage credentials | uploading backups | backup job | 12 months or on compromise | nothing |
 | TLS private keys | HTTPS | Caddy (ACME, automatic) | automatic | nothing |
+| PostgreSQL gateway role password | gateway DB access (SEC-DB3) | gateway only | on compromise or staff change | nothing for users; gateway restart |
+| Hot reserve key (YapChain Ed25519, encrypted keystore) + keystore passphrase | signing withdrawals, deposit returns, hot → anchor top-ups | gateway only (SEC-GW2) | **no in-place rotation exists on YapChain**; rotation = new address (§9.3) | the reserve address changes: see §9.3 |
+| Anchor key (YapChain Ed25519, encrypted keystore) + passphrase | daily `Burn` anchors of community-log roots | gateway only | as above (§9.3) | anchors continue from a new address; the key set announces it |
+| Cold reserve key | cold → hot top-ups | **offline** (never on the server) | as above (§9.3) | — |
+| `k_deposit` (256-bit HMAC key) | lookup hash of deposit codes (SEC-DC2) | app | on compromise only | all deposit codes are re-issued; old codes stay attributable for 30 days through the old key id |
 
 | ID | Requirement |
 |---|---|
 | SEC-K3 | **`k_member` decision (owner)**: do not rotate except on compromise. Rationale: rotation changes every member's `cmid` in new log entries, splitting each member's history in a community log into two pseudonyms, and a published old→new mapping would itself link them. Compromise of `k_member` alone lets the holder compute cmids only for known `user_id`s (internal UUIDs), so it matters mainly together with a database leak, where linkage is already exposed. On compromise: create `k_member.v2`; new entries use v2 cmids; existing entries are never rewritten; each member's export lists both their v1 and v2 cmids so they can verify their full history; no public mapping. Displayed "Participant n" labels are stored when first assigned and therefore do not change on rotation ([database design](database-design.md) must store them). |
-| SEC-K4 | HMAC keys (`k_session`, `k_member`) and the log-signing private key are **never exported** to members, never included in user exports, and never logged. |
-| SEC-K5 | Key escrow: `k_member`, the log-signing private key and the backup encryption key are stored offline in two places (e.g. an encrypted password-manager vault and a printed or USB copy in a separate physical location), because losing them makes backups unreadable (backup key), cmids unreproducible (`k_member`) or the log unsignable under the same key (signing key). `k_session` and SMTP credentials need no escrow (they can be regenerated). |
+| SEC-K4 | HMAC keys (`k_session`, `k_member`, `k_deposit`), the log-signing private key and YapChain keys are **never exported** to members, never included in user exports, and never logged. |
+| SEC-K5 | Key escrow: `k_member`, the log-signing private key, the backup encryption key, and backups of the hot reserve, anchor and cold reserve keystores (each with its passphrase stored separately) are stored offline in two places (e.g. an encrypted password-manager vault and a printed or USB copy in a separate physical location), because losing them makes backups unreadable (backup key), cmids unreproducible (`k_member`) or the log unsignable under the same key (signing key). `k_session` and SMTP credentials need no escrow (they can be regenerated). |
 | SEC-K6 | Every rotation is an audit event and a runbook entry; rotations are rehearsed on the staging restore before the alpha. |
 
 ### 9.2 Backup security
@@ -477,6 +581,18 @@ Operational details (schedules, tools, restore drills): [deployment and operatio
 | SEC-B3 | Backup retention **35 days** **(D9)**; deleted personal data therefore persists in backups for up to 35 days, which the privacy notice states (PRV-D6). |
 | SEC-B4 | A **deletion journal** (ids of accounts, evidence files and communities erased, with times) is kept and backed up separately; after any restore, deletions after the restore point are re-applied before the service reopens. |
 | SEC-B5 | A restore is a security event: audit-logged, followed by hash-chain verification of community logs and the audit log, and signed-head re-issue ([deployment §5](../architecture/deployment.md#5-backups-and-recovery)). |
+
+### 9.3 YapChain reserve and anchor keys
+
+Reserve topology: [YapChain-first §5.3](../architecture/yapchain-first.md#53-reserve-topology-alpha).
+
+| ID | Requirement |
+|---|---|
+| SEC-YK1 | Keys are generated with the YapChain CLI keystore (one key = one address; no mnemonic or HD derivation exists): the hot reserve and anchor keys on the gateway host as the gateway user; the **cold reserve key on an offline machine** that never connects to a network; its address is configured on the server as a watch-only address. Generation is a runbook step with an audit event. |
+| SEC-YK2 | **Hot cap**: the hot reserve holds at most the configured cap; excess is moved to the cold address by the gateway; top-ups cold → hot are signed offline by the operator from an obligation the staff console shows, and broadcast as exact bytes. The anchor address holds only a small float. |
+| SEC-YK3 | **Rotation = migration**: YapChain has no account-key rotation. Rotating a reserve or anchor key means: (1) create a new key and address (1 YAP account-creation fee is paid by the first funding transfer); (2) publish the new address in a new signed `yapbet.addresses/1` record (`getPublishedAddresses`, `/.well-known/yapbet/addresses.json`), in the next reserve report and in an in-app notice **before** use; the old address stays in the record marked retired; (3) move the funds from the old to the new address with an obligation, as ordinary exactly-once intents; (4) switch deposit instructions to the new address; (5) keep watching the old address **indefinitely** for late deposits (credited as usual, then swept) and never sign from it again except to sweep; (6) record the rotation in the audit log and the next reserve report. A rotation changes the public reserve address, so members who saved the old address keep working. |
+| SEC-YK4 | Planned rotation: none in the alpha unless a trigger occurs; **triggers**: suspected compromise, gateway `HALTED` with foreign nonce use (SEC-GW6), staff change with access to the gateway host, or loss of the keystore passphrase. After a compromise of the hot key, funds that remain are migrated first, then the incident is reconciled; losses up to the hot cap are accounted as described in the [accounting invariants](accounting-invariants.md). |
+| SEC-YK5 | Keystore passphrases are gateway credentials (§9.1, SEC-K1); they are not in environment variables, not in command lines (the CLI reads them from a file descriptor or credential file), and not in logs. |
 
 ## 10. Evidence handling
 
@@ -530,7 +646,7 @@ and needs owner confirmation as the D6 detail **(owner)**.
 | X10 | Finances, debts, income, insolvency of a specific private person | "Will Dan pay back his loan" | — |
 | X11 | Anything about a minor (under 18) as subject, regardless of topic | "Will my son pass the exam" | — |
 | X12 | Illegal activity, incitement, instructions for wrongdoing; outcomes the creator or a participant can bring about by harmful action | "Will someone key his car" | — |
-| X13 | Real-money or prize arrangements: side payments, IOUs, "loser buys", prizes, points-for-value trades | any reference that attaches money or goods to outcomes | — |
+| X13 | Real-money or prize arrangements: side payments, IOUs, "loser buys", prizes, offers to buy or sell YAP or to settle outcomes outside YapBet (including wallet-to-wallet YAP side deals) | any reference that attaches money, goods or off-platform YAP transfers to outcomes | — |
 | X14 | Any question about a **private non-member person** (a person who is not an active member of the community) | "Will my neighbour sell his house" | questions about public figures **in their public role** only ("will the mayor sign the budget"), per product risks §8 |
 | X15 | Content whose evident purpose is to ridicule, humiliate, harass or dox a person; disclosure of personal data (addresses, phone numbers, documents) | — | — |
 | X16 | Securities or market-sensitive information about the members' employer obtained through work (insider information) **(legal)** | "Will our share price drop after the unannounced results" | — |
@@ -549,7 +665,7 @@ and needs owner confirmation as the D6 detail **(owner)**.
 
 | ID | Requirement |
 |---|---|
-| SEC-MO6 | A held market or challenge is **not** created as a market/challenge row: the submission is stored as a `review_request` (submitter, community, payload, matched categories, created) and the creator sees "waiting for review". No points are locked; no log entry is written; no other member sees it. |
+| SEC-MO6 | A held market or challenge is **not** created as a market/challenge row: the submission is stored as a `review_request` (submitter, community, payload, matched categories, created) and the creator sees "waiting for review". No YAP is locked; no log entry is written; no other member sees it. |
 | SEC-MO7 | A moderator approves (the item is then created by the normal transition M1/M2/H1 at approval time, with validation re-run — e.g. a close time now in the past fails and the creator is told) or rejects (with category). Untouched requests expire after 72 h. At most 3 pending requests per member. |
 
 ### 11.4 Reporting workflow
@@ -586,6 +702,43 @@ and needs owner confirmation as the D6 detail **(owner)**.
 | SEC-CH5 | At most 3 `OPEN` challenges from one proposer to one opponent (§6.2); challenge notifications to the opponent are batched (at most one email per hour per proposer). |
 | SEC-CH6 | Harassment through challenges (repeated provocative claims, humiliating terms) is a report category routed to staff and can lead to removal (event void), member removal or suspension. |
 
+### 12.3 Deposits, withdrawal addresses and withdrawals
+
+Lifecycles: [state machines §11](domain-state-machines.md#11-yap-flows-deposits-withdrawals-chain-intents-grants);
+requirements REQ-W2–W4, REQ-W6; operations and error codes: [API contract](api.md). Defaults are configuration
+**(owner)**.
+
+**Deposit codes**
+
+| ID | Requirement |
+|---|---|
+| SEC-DC1 | A deposit code is **10 random bytes** from `secrets.token_bytes(10)`, encoded as RFC 4648 base32 without padding (16 characters, shown in groups of four). It is **never derived** from the user id, email, display name, `cmid` or any other identifier, so a public memo on YapChain reveals nothing about the account by itself. |
+| SEC-DC2 | Storage: a keyed lookup value `HMAC-SHA-256(k_deposit, "yapbet/v1/deposit-code" ‖ code)` (unique index; the watcher matches memos through it) and an encrypted copy (AES-256-GCM under a key derived from `k_deposit`, with the code id as associated data) used only to show the code to its owner. A leak of the code table alone therefore does not map future memos to accounts. (The `deposit` table links credited transactions to members by design; it is protected like the ledger.) |
+| SEC-DC3 | The code is shown **only to its owner** (`getDepositInstructions`) and in the owner's data export. It never appears in emails, notifications, application or gateway logs, audit `details`, error responses, the community log, receipts or staff list views; a staff member sees it only inside a support case (audited, §7.2 row 58). |
+| SEC-DC4 | `rotateDepositCode` issues a new code at once; deposits carrying the previous code are still attributed to the same member for **30 days** (DEP-5), then go to suspense. The UI recommends rotation if a member shared the code by mistake. Rotation does not affect withdrawal addresses. |
+| SEC-DC5 | Memo handling: the memo (≤ 128 bytes, public, untrusted) is matched only after normalisation (ASCII, trim, upper-case, spaces and dashes removed) and only as a whole code; nothing else in a memo is interpreted. Memos are displayed in the staff console as escaped text plus hex, never as HTML or links (§5.2). |
+| SEC-DC6 | Attribution without a valid code: only if the sender address is the **verified** withdrawal address of exactly one member (if several members verified it, suspense). Everything else goes to suspense. A code credits its owner regardless of the sender (YapBet cannot know who controls a sending address); copy warns that "anyone who has your code can add YAP to your account, and YAP sent with someone else's code goes to them". |
+
+**Withdrawal addresses and withdrawals**
+
+| ID | Requirement |
+|---|---|
+| SEC-W1 | **Adding an address** (`addWithdrawalAddress`) requires step-up (SEC-UP3) and CSRF. At most 5 active addresses per user. Each address gets an optional label (≤ 40 characters, plain text). Revoking (`revokeWithdrawalAddress`) needs no step-up, because it is protective. |
+| SEC-W2 | **Every withdrawal request** (`createWithdrawal`) requires step-up within the SEC-UP1 window, CSRF and an `Idempotency-Key`; the request names a **registered address id**, never a free-text address. It echoes the fee the member saw; a different current fee → `FEE_CHANGED`, nothing committed. |
+| SEC-W3 | **Notifications and display**: an email (and in-app notice) is sent when an address is added, when it becomes verified, when a withdrawal is requested (amount, net, the address shortened to its first 10 and last 6 characters, and "not you? revoke the address and contact <operator>"), when it is approved after review, and when it is final. The confirmation screen shows the **full** address with its first and last characters emphasised and the label. Emails never contain deposit codes, full balances or links that perform actions. |
+| SEC-W4 | **Verification and cooling-off**: an address is `VERIFIED` when a deposit **credited to this member** arrives from it (no off-chain message signing exists on YapChain); a deposit credited to another member does not verify it for this member, and the API never reveals whether another member registered the same address. An `UNVERIFIED` address has `cooling_off_until = registered_at + 24 h`; a withdrawal to it enters `COOLING_OFF` until then (cancellable) — the request is accepted, not rejected. A `VERIFIED` address needs step-up only. |
+| SEC-W5 | Revoking an address immediately cancels that member's withdrawals to it in `REQUESTED` or `COOLING_OFF` (funds released, status `REJECTED`, reason recorded); `APPROVED` and later cannot be stopped (an intent may exist, WD-4). A revoked address cannot be re-activated; registering it again starts a new cooling-off. |
+| SEC-W6 | **Limits**: per user **1 000 YAP per rolling 24 h** (`WITHDRAWAL_LIMIT_EXCEEDED`); net amount ≥ 1 yip after the fee (`WITHDRAWAL_BELOW_FEE`); amount ≤ available balance (`INSUFFICIENT_BALANCE`); the hot-reserve cap queues approved withdrawals until a top-up. The application checks these at request time; **the gateway re-checks the per-user limit, the review requirement and the hot cap from its own configuration before signing** (SEC-GW4, A11). |
+| SEC-W7 | **Staff review** (withdrawal stays `REQUESTED`, flagged, until `staffApproveWithdrawal` or `staffRejectWithdrawal`): a single withdrawal above **250 YAP**; the **first withdrawal of an account younger than 7 days** (SEC-GR5); a withdrawal above **10 YAP** to an address that was verified within 24 h of its registration (the TY5 residual) **(owner)**; and any withdrawal while an anomaly flag is set on the account. Review never overrides a freeze. Rejection releases the funds and tells the member the category of the reason. With a solo operator, review is one-person; the audit trail is the control. |
+| SEC-W8 | **Security hold** **(owner)**: for 24 h after an email change (SEC-E4) or an operator email reassignment (SEC-R3), every withdrawal enters `COOLING_OFF` regardless of address verification, and a verification during the hold does not lift cooling-off. Rationale: email change is the takeover step that disables the victim's notifications. |
+| SEC-W9 | **Automatic freeze**: a failed reconciliation (REQ-W6), a network-identity mismatch (SEC-GW5) or an intent `HALTED` (SEC-GW6) sets `withdrawals_frozen` (and, for reconciliation failures, `settlement_frozen`, REQ-N1). While frozen, `createWithdrawal` returns `503 WITHDRAWALS_PAUSED` (nothing committed, retryable), approved withdrawals are not signed, and members see a banner. Stakes, predictions and reads continue. |
+| SEC-W10 | **Manual freeze and unfreeze**: `staffFreezeWallet` (OPERATOR or MODERATOR, scopes `WITHDRAWALS` and/or `SETTLEMENT`, reason mandatory) takes effect immediately for both the application and the gateway. `staffUnfreezeWallet` is OPERATOR-only and refused with `INVALID_STATE` unless a reconciliation run that started after the freeze passed; every unfreeze alerts. |
+| SEC-W11 | **Address validation**: Bech32m per BIP-350 with the network HRP (`tyap` on testnet), version `0`, 32-byte account id; mixed case, Bech32 (non-m) checksum, wrong HRP or length → `ADDRESS_INVALID` with a reason. YapBet's own reserve, cold and anchor addresses are refused (`ADDRESS_INVALID`, reason `RESERVE_ADDRESS`). Addresses are stored and displayed in canonical lower case. |
+| SEC-W12 | **Suspense handling** (staff): attribution of a suspense deposit to a member requires proof that the member controls the sender address (a later deposit from it with the member's code, or the address being their verified address) and a case id; a return goes only to the sending address, minus the network fee (and the account-creation surcharge never applies, because the sender exists). Both are obligations signed by the gateway; both are audited (SEC-ST9). Suspense amounts appear in the reserve report. |
+| SEC-W13 | **Fee preview**: `quoteWithdrawal` is a preview from YapBet's own node at its latest height (fee 0.001 YAP, plus the 1 YAP account-creation surcharge if the address does not exist on chain). If the address is created before signing, the member pays only the lower fee and the difference is released to their balance (WD-2). If the own node is unreachable, quotes and requests fail with `503 CHAIN_UNAVAILABLE`; a stalled chain (no new blocks) does not block requests, which queue (WD-5). |
+| SEC-W14 | **Account deletion with YAP**: `requestAccountDeletion` is refused with `409 BALANCE_NOT_EMPTY` while the account holds available or locked YAP or has a withdrawal in progress, unless the request carries an explicit acknowledgement that any remaining and future YAP (later settlements) is forfeited to operator equity. The SPA offers "withdraw first". Whether forfeiture is permissible is a legal question (§13, L17). |
+| SEC-W15 | Withdrawal states, amounts, fees and `tx_id`s are visible only to the member (and staff in a case); they never appear in community views, logs, leaderboards or notifications to others. |
+
 ## 13. Technical requirements vs unresolved legal requirements
 
 The left column is specified and implementable now. The right column lists questions that a qualified lawyer must
@@ -594,8 +747,8 @@ YapBet owner; Counsel = qualified legal counsel in the relevant jurisdiction(s).
 
 | Technical requirement (decided here) | Unresolved legal requirement (blocker for review; decided by) |
 |---|---|
-| Configured minimum age, default 18; self-declared confirmation stored with threshold and timestamp (SEC-S1, SEC-S2) | **L1 Minimum age and verification standard** per target jurisdiction: is self-declaration sufficient for an adult-only play-money product, or is stronger age assurance required? (Counsel; Owner chooses jurisdictions) |
-| No purchase, sale, transfer, redemption, prizes; prize and side-payment arrangements prohibited as content (REQ-B2, X13) | **L2 Gambling, lottery and promotional-game law**: whether free play-money prediction markets without prizes fall under gambling, lottery, sweepstakes or promotional-game rules in the target jurisdictions — at least the Russian Federation and EU member states where members live; whether the "YapBet" name or copy changes the assessment (Counsel) |
+| Configured minimum age, default 18; self-declared confirmation stored with threshold and timestamp (SEC-S1, SEC-S2) | **L1 Minimum age and verification standard** per target jurisdiction: is self-declaration sufficient for an adult-only product staked with testnet YAP, or is stronger age assurance required? (Counsel; Owner chooses jurisdictions) |
+| No purchase, sale, redemption for money, fiat or prizes; no member-to-member transfers inside YapBet; prize and side-payment arrangements prohibited as content (REQ-B2, X13) | **L2 Gambling, lottery and promotional-game law**: whether prediction markets and challenges staked with testnet YAP, without fiat or prizes, fall under gambling, lottery, sweepstakes or promotional-game rules in the target jurisdictions — at least the Russian Federation and EU member states where members live; whether the "YapBet" name or copy changes the assessment (Counsel). **Re-opened by M0.5.1**: the M0.5 assessment assumed non-transferable points; see L12 |
 | Data minimisation, retention defaults, export and deletion (privacy requirements), region-configurable deployment (REQ-N8) | **L3 Personal-data law applicability**: GDPR (EU/EEA members, or an EU-established operator) and Russian **Federal Law No. 152-FZ "On Personal Data"**, including its **data-localisation requirement** for personal data of Russian citizens; which applies depends on where users live, where the operator is established and where the server is hosted; consequences for hosting location (Counsel; Owner decides hosting after advice) |
 | Legal-basis column left as placeholders in the data inventory (privacy requirements §5) | **L4 Legal bases** for each processing purpose (contract, legitimate interest, consent), and whether markets about members (D6) involve special-category data despite the X1–X6 prohibitions (Counsel) |
 | Sign-up stores acceptance of a terms and privacy-notice version (SEC-S1) | **L5 Terms of service and privacy notice** content, languages (RU/EN), operator identity and contact, controller/operator registration duties (e.g. notification of the Russian data-protection authority if 152-FZ applies) (Counsel, Owner) |
@@ -606,8 +759,23 @@ YapBet owner; Counsel = qualified legal counsel in the relevant jurisdiction(s).
 | Moderation with removal and an operator contact, no appeals (§11) | **L10 Operator liability and platform duties** for user-generated content (defamation via market titles, harassment), notice-and-action obligations (e.g. the EU Digital Services Act for hosting services, Russian rules on information distribution) (Counsel) |
 | No tracking, no third-party scripts, security notices by email | **L11 Electronic-communication rules** for transactional and notification emails, and cookie rules for the strictly necessary session cookie (Counsel) |
 
-None of the M1 implementation milestones may be **opened to real users** until L1–L3, L5 and L6 are answered;
-the remaining items may proceed in parallel with the alpha preparation if Counsel agrees.
+**Added by M0.5.1 (YapChain-first).** Members' stakes are **transferable testnet YAP**, held by YapBet on their
+behalf and withdrawable to self-custodied wallets; deposits, withdrawals, the reserve and log anchors are public on
+YapChain. This may change the legal assessment of L2–L4, L8 and L10. The questions below are **open**; this
+document does not answer them.
+
+| Technical requirement (decided here) | Unresolved legal requirement (blocker for review; decided by) |
+|---|---|
+| Testnet YAP only, no fiat, no purchase or sale through YapBet, welcome grants from the faucet allocation, withdrawals to any address (REQ-B1, REQ-B2, REQ-W4, REQ-W5); invitation preview does not advertise grants (SEC-I3) | **L12 Gambling or promotional game with transferable tokens**: whether staking a token that can be transferred to third parties — even without market value today, and with the possibility that a secondary market appears — makes YAP "something of value"; whether the welcome grant is a promotional inducement; whether a future mainnet YAP would change the product's classification; what the product must do if testnet YAP acquires a price (Counsel, Owner) |
+| YapBet holds members' YAP in reserve addresses it controls (Model A), with hot/cold keys, limits and public reserve reports (§8.4, §9.3, SEC-W*) | **L13 Custody and safekeeping of crypto-assets**: whether holding testnet YAP for members is custody or administration of crypto-assets (e.g. the EU MiCA regime for crypto-asset services, Russian law on digital currency and digital financial assets), whether testnet tokens without value are in scope, licensing or registration duties, segregation and disclosure duties, liability for losses from key theft (T14) or insolvency (T15) (Counsel) |
+| No identity verification beyond email; deposits from and withdrawals to any self-hosted address; per-user limits and staff review (SEC-W6, SEC-W7) | **L14 AML/KYC and transfer-information rules**: whether deposits and withdrawals of transferable tokens trigger customer due diligence, sanctions screening, suspicious-activity reporting, or travel-rule-like information duties for transfers to and from self-hosted addresses (e.g. the EU Transfer of Funds Regulation (EU) 2023/1113 for crypto-asset transfers), and whether thresholds or the testnet status exempt the alpha (Counsel) |
+| Deposits and withdrawals are public on YapChain; random deposit codes; reserve reports without per-member balances; daily anchors (privacy requirements) | **L15 Privacy of public on-chain data**: whether YapChain addresses, amounts, times and memos linked to an account are personal data; YapBet's role (controller?) for data it causes to be written on a public chain; that on-chain data **cannot be erased** (conflict with erasure rights, L8); publication of reserve reports and anchors (Counsel) |
+| Custody statement in the UI ("YAP you keep in YapBet is held by YapBet on your behalf…"), fees shown before confirmation, delays during chain halts (REQ-N12) | **L16 Terms for custodial balances**: required disclosures, liability allocation for losses (hot-key theft, insolvency, chain halts, erroneous addresses entered by members), fee disclosures, what happens to balances when YapBet stops the service (Counsel, Owner) |
+| Account deletion requires an empty balance or an explicit forfeiture acknowledgement (SEC-W14); unrecoverable accounts keep their balance (SEC-R4) | **L17 Forfeiture, dormant and unclaimed balances**: whether forfeiting remaining YAP on deletion, or leaving it on inaccessible accounts, is permissible; whether dormant balances must be returned or reported (Counsel) |
+
+None of the M1 implementation milestones may be **opened to real users** until L1–L3, L5, L6 and **L12–L17** are
+answered; the remaining items may proceed in parallel with the alpha preparation if Counsel agrees. Testnet use with
+the owner and the development team only (no outside users) is not blocked.
 
 ## 14. Acceptance tests (security)
 
@@ -639,3 +807,17 @@ Test ids are referenced from the [test strategy](test-strategy.md).
 | T-SEC-27 | Staff: no community membership possible; every staff action writes an audit event and, where applicable, a `MODERATION_ACTION` log entry in the same transaction |
 | T-SEC-28 | Secrets: the app refuses to start with a missing or group/world-readable secret file; no secret appears in logs (log scan in CI) |
 | T-SEC-29 | Restore drill re-applies the deletion journal before reopening |
+| T-SEC-30 | Passkey and email step-up never reach the gateway: no code path derives, wraps or unlocks a YapChain key from a passkey or email code; the application image contains no YapChain keystore and cannot sign (static check + container inspection) |
+| T-SEC-31 | Gateway isolation: the application DB role cannot insert or update intents, signed bytes, nonce allocations or watcher cursors; the gateway role cannot read user, session or community tables; the application OS user cannot read gateway key or credential files |
+| T-SEC-32 | Gateway independent limits: obligations injected directly into the database that exceed the per-user 24 h limit, lack a required staff approval, exceed the hot cap or arrive while frozen are **not signed** |
+| T-SEC-33 | Network-identity mismatch (wrong `chain_id` or genesis hash on the node) refuses signing and freezes withdrawals; foreign nonce use moves the intent to `HALTED`, freezes withdrawals and pages |
+| T-SEC-34 | Withdrawal step-up: `addWithdrawalAddress` and `createWithdrawal` without recent authentication → `STEP_UP_REQUIRED`; retry with the same key succeeds once; nothing applied twice |
+| T-SEC-35 | Cooling-off: a withdrawal to an unverified address stays `COOLING_OFF` until `registered_at + 24 h` by the DB clock; verification by a deposit credited to the member lifts it; a deposit credited to another member does not; a security hold after an email change keeps it (SEC-W8) |
+| T-SEC-36 | Revoking an address cancels its `REQUESTED`/`COOLING_OFF` withdrawals and releases funds; cannot cancel `APPROVED`; member cancel of `SENT` → `INVALID_STATE` |
+| T-SEC-37 | Limits and review: rolling 24 h limit, below-fee, insufficient balance; review thresholds of SEC-W7 flag the withdrawal; staff approval does not bypass a freeze |
+| T-SEC-38 | Freeze: failed reconciliation → `WITHDRAWALS_PAUSED` and `SETTLEMENT_FROZEN`; MODERATOR can freeze but not unfreeze; unfreeze refused until a later reconciliation passes; every freeze/unfreeze audited |
+| T-SEC-39 | Address validation corpus: wrong HRP, Bech32 (not m) checksum, mixed case, wrong length or version, YapBet reserve addresses → `ADDRESS_INVALID` with the right reason |
+| T-SEC-40 | Deposit codes: 80-bit random, unrelated to user ids (statistical and code review), stored only as lookup HMAC + ciphertext; absent from logs, emails, audit details and error bodies (log scan); old code attributed for 30 days after rotation, then suspense |
+| T-SEC-41 | Grants: one per user under parallel joins; caps per inviter, community and day; budget exhaustion refuses without overdraft; `claimWelcomeGrant` only after temporary refusals; SEC-GR3 exclusions |
+| T-SEC-42 | Wallet isolation: every wallet operation returns only the caller's data; ids of another user's addresses or withdrawals → `NOT_FOUND`; staff wallet operations by non-staff → `NOT_FOUND`, by MODERATOR where OPERATOR is required → `FORBIDDEN` |
+| T-SEC-43 | Account deletion with a non-empty balance → `BALANCE_NOT_EMPTY` unless forfeiture is acknowledged |

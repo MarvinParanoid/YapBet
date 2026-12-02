@@ -1,8 +1,10 @@
 # Privacy Requirements
 
-Status: **DRAFT (M0.5)**. Normative for the MVP. Turns the [privacy model](../architecture/privacy-model.md) into
+Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Normative for the MVP on native testnet YAP
+([YapChain-first](../architecture/yapchain-first.md), Model A). Turns the [privacy model](../architecture/privacy-model.md) into
 enforceable rules for every output channel, and defines the data inventory, retention, export, deletion and community
-closure. Security controls (sessions, audit log, secrets, evidence files) are in
+closure. M0.5.1 adds the public-chain rules (§4a), zero-stake forecasts in names-hidden markets (§2.10) and the D46
+commitment-metadata rules (§2.11). Security controls (sessions, audit log, secrets, evidence files) are in
 [auth and security](auth-and-security.md) (`SEC-…`); the verifiable export bundle is defined in
 [canonical formats](canonical-formats.md); tables in [database design](database-design.md); endpoints and error codes
 in the [API contract](api.md).
@@ -16,9 +18,10 @@ items marked **(legal)** depend on the legal review ([auth and security §13](au
 |---|---|
 | PRV-G1 | **Names hidden is an interface-level rule, not anonymity.** In `NAMES_HIDDEN` markets the server withholds who predicted, on which side, how much and when, from every other member, admin, creator, resolver and reviewer. The **operator always knows** (it settles the ledger), and other members can often infer identities in small groups, by collusion or by differencing ([privacy model §3.1](../architecture/privacy-model.md#31-inference-risks-in-hidden-identity-mode)). User-facing copy never says "anonymous" (REQ-B7) and says "YapBet can see who predicted" (D30 wording). |
 | PRV-G2 | **Enforced by the server.** Every rule below is applied in the API layer and in every job that produces output (aggregates, feed, notifications, emails, exports, logs). The SPA never receives data it must hide. |
-| PRV-G3 | **Minimisation.** YapBet collects: email address, display name, language, age confirmation, terms acceptance, the content members create, and the technical data listed in §5. No real name, phone number, date of birth, location, contacts, device identifiers, analytics or advertising identifiers. |
+| PRV-G3 | **Minimisation.** YapBet collects: email address, display name, language, age confirmation, terms acceptance, the content members create, the YapChain data of the member's own deposits and withdrawals (sender and withdrawal addresses, transaction ids, amounts, times, deposit codes; §4a), and the technical data listed in §5. No real name, phone number, date of birth, location, contacts, device identifiers, analytics or advertising identifiers. |
 | PRV-G4 | **Scoped identifiers.** Community logs and exports use the community-scoped `cmid`, names-hidden displays use per-market pseudonyms; the HMAC key `k_member` is never exported ([README identifiers](README.md#identifiers), SEC-K4). These hide linkage from members, not from the operator. |
 | PRV-G5 | Open markets and challenges are not private within the community: identities, sides, stakes, probabilities (if given) and times are visible to members (privacy model §2). Challenges are always named (REQ-H6). |
+| PRV-G6 | **YapChain is public.** Every YapChain transaction (sender, recipient, amount, memo, block time) is visible to anyone, linkable and permanent. Stakes, forecasts, settlements and balances inside YapBet never touch the chain (Model A); deposits, withdrawals, grant-budget funding and log anchors do (§4a). User-facing copy on wallet screens says so plainly; it never says or implies that wallet activity is private. |
 
 ## 2. Names-hidden markets: rules per output channel
 
@@ -35,17 +38,17 @@ member themself and the operator may learn a member's hidden facts.
 | PRV-T2 | Shared resources about a names-hidden market (market detail, aggregate, comment list) carry `ETag`/`Last-Modified` derived from the published batch and from non-hidden events (comments, clarifications, status changes), never from prediction writes. |
 | PRV-T3 | Receipts for names-hidden predictions are delivered **only** to the member, in the API response and the member's own receipt list; no email per prediction or revision (for any market, to keep one rule). |
 | PRV-T4 | There are no presence, "online", "last seen" or "typing" indicators in the MVP. |
-| PRV-T5 | Other members' balances are not shown by any endpoint; leaderboards exclude names-hidden contributions until the season is finalised (PRV-L1), so neither a stake lock nor a settlement in a names-hidden market is visible to others. |
+| PRV-T5 | A member has **one YAP balance** across all communities (REQ-C4). No endpoint shows another member's balance, YAP history, deposits, withdrawals, withdrawal addresses, deposit code or grant status (`getYapBalance`, `listYapHistory` and the other `wallet` operations return the caller's own data only); leaderboards exclude names-hidden contributions until the season is finalised (PRV-L1), so neither a stake lock nor a settlement in a names-hidden market is visible to others. |
 
 ### 2.2 Aggregates
 
 | ID | Rule |
 |---|---|
 | PRV-A1 | `NAMES_HIDDEN` can be chosen only in communities with **≥ 4 active members** at creation (REQ-M2). A later drop below 4 does not change the market; PRV-A2 still applies. |
-| PRV-A2 | Aggregates (pool shares, payout multipliers, community probability, total pool, predictor count) are shown only when the published batch contains **≥ 3 distinct predictors**; before that the market shows "too few predictions to show" and nothing else about activity. The probability aggregate additionally needs ≥ 3 distinct members with a current forecast. |
+| PRV-A2 | Aggregates (pool shares, payout multipliers, community probability, total pool, predictor count) are shown only when the published batch contains **≥ 3 distinct staking predictors** (members with a position; zero-stake forecasters do not count, PRV-ZF2); before that the market shows "too few predictions to show" and nothing else about activity. The probability aggregate additionally needs ≥ 3 distinct members with a current forecast, where zero-stake forecasters count (PRV-ZF3). |
 | **PRV-A3** | **Batching**: aggregates are recomputed by the `hidden_aggregates` job at fixed wall-clock boundaries every **30 minutes** (`:00` and `:30` UTC) and **at close**, from predictions and revisions with `t <` the boundary; between batches the published values do not change. The batch time, not the prediction time, is what members see ([state machines §10](domain-state-machines.md#10-background-jobs)). |
-| PRV-A4 | **Rounding**: YES pool share rounded to the nearest 5 % (NO = 100 % − YES, so shares sum to 100 %); payout multipliers (D31) computed **from the rounded shares**, never from exact pools; community probability rounded to 5 %; total pool rounded to the nearest 50 points below 1 000 and to the nearest 100 from 1 000. |
-| PRV-A5 | **Coarse counts**: predictor counts shown only as ranges **3–4, 5–9, 10+**. |
+| PRV-A4 | **Rounding**: YES pool share rounded to the nearest 5 % (NO = 100 % − YES, so shares sum to 100 %); payout multipliers (D31) computed **from the rounded shares**, never from exact pools; community probability rounded to 5 %; total pool rounded to the nearest **5 YAP** (5 000 000 yip) below 100 YAP and to the nearest **10 YAP** from 100 YAP (rescaled from the M0.5 50/100-point steps with the 25 YAP default `stake_cap`; ties round half up, computed on integer yip) **(owner)**. |
+| PRV-A5 | **Coarse counts**: predictor counts shown only as ranges **3–4, 5–9, 10+**; the count is of staking predictors only (PRV-ZF2). |
 | PRV-A6 | **Freeze at close**: the close batch is final; it is the only aggregate shown after close, through settlement and afterwards. Membership changes after close do not change it. |
 | PRV-A7 | Membership changes (join, leave, removal) never trigger an aggregate recomputation outside the schedule. |
 | PRV-A8 | Exact pool totals for names-hidden markets are not shown to members at any time. Residual (documented, not fixable): a participant can derive the exact winning-pool ratio from their own payout line and stake (§9). |
@@ -80,7 +83,7 @@ member themself and the operator may learn a member's hidden facts.
 | ID | Rule |
 |---|---|
 | PRV-C1 | In names-hidden markets every commenter except the named **resolver** (whose role is public) is shown with a **per-market pseudonym** "Participant n". The pseudonym does not reveal whether the commenter has a position: commenters without a position receive pseudonyms from the same space. |
-| PRV-C2 | `n` is drawn uniformly at random from unused numbers in 1…99 at the member's first prediction **or** first comment in that market, stored, and never changed (it survives a `k_member` rotation, SEC-K3). It is **not** the order of first prediction, which would reveal counts and timing. |
+| PRV-C2 | `n` is drawn uniformly at random from unused numbers in 1…99 at the member's first prediction, first zero-stake forecast **or** first comment in that market (PRV-ZF6), stored, and never changed (it survives a `k_member` rotation, SEC-K3). It is **not** the order of first prediction, which would reveal counts and timing. |
 | PRV-C3 | Dispute claims, evidence added by claimants, and reports in names-hidden markets carry the same pseudonym. |
 | PRV-C4 | Admins handling a report see the content and the pseudonym only (privacy model §2.1 rule 7). |
 
@@ -88,7 +91,7 @@ member themself and the operator may learn a member's hidden facts.
 
 | ID | Rule |
 |---|---|
-| PRV-S1 | Each member sees only **their own settlement line** (stake, payout, refund kind, score) plus the frozen aggregates and the outcome. |
+| PRV-S1 | Each member sees only **their own settlement line** (stake, payout, refund kind, score) plus the frozen aggregates and the outcome. A zero-stake forecaster has no settlement line; they see only whether their forecast was scored and its Brier score (own data). |
 | PRV-S2 | The community log entry `MARKET_SETTLED` for a names-hidden market contains the outcome, settlement kind, reason, void cause and the commitments (input root, **output root**), never per-member lines or cmids ([canonical formats](canonical-formats.md)). Members verify their own line by an inclusion proof delivered with their receipt. |
 | PRV-L1 | Leaderboards follow [reputation §5](reputation.md#5-names-hidden-markets-on-the-boards) (REP-H1…H5): **live boards** of a running season and every member-visible figure about other members exclude names-hidden contributions; **finalised season boards** include them only inside season totals, never itemised. A board that changed at the settlement of a names-hidden market would reveal its participants (PRV-T). |
 | PRV-L2 | Each member sees their own names-hidden results and scores only in their private view, labelled "only you can see this" (REP-H4). The forecasting-board thresholds of [reputation](reputation.md) apply unchanged. |
@@ -105,8 +108,57 @@ member themself and the operator may learn a member's hidden facts.
 
 | ID | Rule |
 |---|---|
-| PRV-X1 | A member's export contains **their own** names-hidden data: predictions, forecasts, receipts, settlement lines, pseudonym numbers and the inclusion proofs for their own private leaves. |
-| PRV-X2 | The **community-log export** contains, for names-hidden markets, only the log entries (which hold commitments and roots, not per-prediction data) plus the member's own proofs; never other members' leaves. |
+| PRV-X1 | A member's export contains **their own** names-hidden data: predictions, forecasts (including zero-stake forecasts), receipts, settlement lines, pseudonym numbers and the inclusion proofs for their own private leaves. |
+| PRV-X2 | The **community-log export** contains, for names-hidden markets, only the log entries (which hold commitments, padded roots and size buckets, not per-prediction data) plus the member's own proofs; never other members' leaves or dummy-leaf salts (PRV-H6). |
+
+### 2.10 Zero-stake forecasts (REQ-W9, D47)
+
+A zero-stake forecast (state machines P3) records a probability without a stake. In a names-hidden market its
+existence, value and time are **hidden facts** of the forecaster, exactly like a prediction.
+
+| ID | Rule |
+|---|---|
+| PRV-ZF1 | Zero-stake forecasts follow every names-hidden rule of a forecast revision: no per-forecast log entry (private leaf, §2.11), receipt only to the member (PRV-T3), no feed item, notification or email (PRV-F1, PRV-N1), not on other members' profiles or live boards (PRV-API2, PRV-L1). The caller's own zero-stake forecast is returned only in the caller's own market view. |
+| PRV-ZF2 | **Pool-derived figures need ≥ 3 distinct *staking* predictors.** Pool shares, pool total, payout multipliers, the predictor range (PRV-A5) and the `AggregatesShown` / `AggregatesWithheld` switch count only members with a position. Zero-stake forecasters never count toward them. |
+| PRV-ZF3 | **Community probability** is shown only when the batch is shown under PRV-ZF2 **and** ≥ 3 distinct members have a current forecast, counting both stakers with a probability and zero-stake forecasters. |
+| PRV-ZF4 | No figure counts zero-stake forecasters separately or exposes the number of forecasters (`forecast_count` exists only in Open-market pool views). |
+| PRV-ZF5 | Conflict guards for predictions apply unchanged to zero-stake forecasts (state machines P3: "same eligibility as P1"): the resolver and subject only if the policy allows, never the named reviewer of a names-hidden market (PRV-R2), so no later step depends on whether such a person forecast. |
+| PRV-ZF6 | A member's pseudonym (PRV-C2) is assigned at their first prediction, first zero-stake forecast or first comment in the market, whichever comes first; the pseudonym space is shared, so it does not reveal which kind of participation the member has. |
+| PRV-ZF7 | Eligibility as reviewer or voter excludes every member with a position **or any forecast revision in the market, including a zero-stake forecast** ([reputation](reputation.md), [state machines §6.1](domain-state-machines.md#61-eligibility-evaluated-at-the-time-of-the-action-under-the-market-lock)): they have a scored interest in the outcome. The guard depends only on the caller's own facts (PRV-E2). PRV-R4 and PRV-R5 are worded accordingly. |
+
+**Decision (PRV-ZF2/ZF3, owner).** The brief asked whether zero-stake forecasters count toward "≥ 3 distinct
+predictors". Recommendation: **they count only for the community probability, never for pool-derived figures.**
+
+| Option | What members could learn | Assessment |
+|---|---|---|
+| A. Count stakers and zero-stake forecasters for every aggregate | a market with 1–2 stakers and enough forecasters would show pool shares and the pool total, i.e. the side and (rounded) stake of one or two identifiable stakers; the range "3–4" would mix people who risked YAP with people who did not | **rejected**: reveals more than M0.5 |
+| **B. Pool figures: stakers only; community probability: stakers + zero-stake forecasters, and only when B's pool threshold also holds** | nothing beyond M0.5: pool figures keep their threshold; the probability is a 5 %-rounded mean over ≥ 3 forecasters, published only when the market already shows aggregates | **recommended**; the probability simply includes more forecasters |
+| C. Independent thresholds (probability shown with ≥ 3 forecasters even when fewer than 3 stakers) | that at least 3 members forecast while fewer than 3 staked — a coarse participation signal the M0.5 rules never emitted | alternative if the owner wants forecasts visible in low-stake markets |
+| D. Do not count zero-stake forecasters anywhere | nothing new | simplest; their forecasts never influence the shown probability, which defeats part of D47's purpose |
+
+### 2.11 Names-hidden commitment metadata (D46)
+
+The commitments of names-hidden markets (private leaves committed at close, output roots at settlement) must not leak
+counts, order or timing. These rules resolve D46 ([YapChain-first §6.1](../architecture/yapchain-first.md#61-d46-resolved-names-hidden-metadata));
+exact encodings, tags and the padding algorithm are in [canonical formats](canonical-formats.md).
+
+| ID | Leak | Rule |
+|---|---|---|
+| PRV-H1 | exact prediction count (`tree_size`) | the names-hidden prediction set is **padded to the next power of two, minimum 8**, with dummy leaves derived from a per-market secret salt; the committed size reveals only the bucket (8, 16, 32, …) |
+| PRV-H2 | revision count | predictions, forecast revisions and zero-stake forecasts are leaves of the same padded set, so revisions are hidden within the bucket |
+| PRV-H3 | proof depth | every inclusion proof has depth log₂(padded size), revealing only the bucket |
+| PRV-H4 | leaf index | real and dummy leaves are **sorted by leaf hash**; a member's leaf index is pseudo-random and says nothing about arrival order |
+| PRV-H5 | sequence numbers | `seq` is null in names-hidden leaves and receipts |
+| PRV-H6 | dummy leaves | the per-market salt and dummy-leaf preimages are never given to members or exported; a member's proof shows only sibling hashes |
+| PRV-H7 | payout ordering | settlement output lines are sorted by line hash in the output tree; a member's own line omits `first_seq` (the residual tie-break is applied by the operator and recorded only inside the commitment) |
+| PRV-H8 | repeated exports | exports are deterministic for a given state; before close a member's export contains only their own receipts (no counts, no roots); after close it contains the padded root and the bucket only |
+| PRV-H9 | timing | receipts are private (PRV-T3); aggregates are batched (PRV-A3); there are no per-prediction log entries (PRV-T) |
+| PRV-H10 | public transactions | stakes, forecasts and settlements never touch YapChain (Model A); deposits and withdrawals are not tied to markets (PRV-Y7) |
+
+Residuals, stated in the in-product explanation: the bucket of a closed market is visible to all members in the
+`MARKET_CLOSED` entry even when aggregates were withheld, so a bucket of 16 or more tells members that the market had
+more than 8 leaves (predictions, revisions and zero-stake forecasts together); in a small community `k − 1` colluding
+participants learn the `k`-th's position (not preventable). Names hidden is not cryptographic anonymity (PRV-G1).
 
 ## 3. Eligibility and conflict checks without disclosure
 
@@ -118,8 +170,8 @@ In names-hidden markets the system performs the checks without showing anyone wh
 | PRV-R1 | The resolver cannot predict unless the policy allows it (default off); creation-time rules make this visible, so the resolver's eligibility never needs a hidden fact. |
 | PRV-R2 | **A named reviewer of a names-hidden market MUST NOT predict in it** (prediction refused with `NOT_ELIGIBLE` for the reviewer, which only concerns their own role). Otherwise the step "named reviewer is not eligible → next step" at dispute time would publicly reveal that the reviewer has a position. In Open markets the existing rule applies. |
 | PRV-R3 | **Admin claim** (decider step 2): each eligible admin is notified privately; an ineligible admin who tries to claim is told it is because of their own position (PRV-E2). The fact that an admin claimed is public; which admins were eligible is not. |
-| PRV-R4 | **Member vote** (step 3): votes in names-hidden markets are published as **tallies only** (YES / NO / INVALID counts); the voters are not listed in the `DISPUTE_DECIDED` entry or anywhere else visible to members, because voters are by definition members without a position. Each voter receives a receipt for their vote; the log commits to the votes by a root. The number of eligible voters is not shown. |
-| PRV-R5 | Residual (documented): whether a vote takes place (≥ 2 eligible members) or the market is voided `NO_ELIGIBLE_REVIEWER` reveals coarsely whether almost every member has a position; the reviewer who decides is known not to have a position. |
+| PRV-R4 | **Member vote** (step 3): votes in names-hidden markets are published as **tallies only** (YES / NO / INVALID counts); the voters are not listed in the `DISPUTE_DECIDED` entry or anywhere else visible to members, because voters are by definition members without a position or forecast (PRV-ZF7). Each voter receives a receipt for their vote; the log commits to the votes by a root. The number of eligible voters is not shown. |
+| PRV-R5 | Residual (documented): whether a vote takes place (≥ 2 eligible members) or the market is voided `NO_ELIGIBLE_REVIEWER` reveals coarsely whether almost every member has a position or a forecast; the reviewer who decides is known to have neither (PRV-ZF7). |
 | PRV-R6 | Admin cancel, fallback proposal and dispute rights depend only on the caller's own position (PRV-E2). |
 
 ## 4. Moderation and identity reveal
@@ -130,6 +182,44 @@ In names-hidden markets the system performs the checks without showing anyone wh
 | PRV-M2 | Only the **operator** can reveal who is behind a pseudonym or a hidden prediction, only under the written abuse policy **(owner)**, only with a case id, audit-logged as `IDENTITY_REVEALED`, and the revealed member is told (unless a legal obligation forbids it **(legal)**), as specified in SEC-ST7. |
 | PRV-M3 | A reveal informs the operator's moderation decision; it is not published. Resulting actions (hide comment, remove member, suspend) are normal moderation actions. Residual: a member removal close in time to a pseudonymous comment's removal can let members infer the link; the operator SHOULD delay unrelated-looking actions where safety allows. |
 | PRV-M4 | The written abuse policy is a prerequisite for the alpha; until it exists, no reveal is permitted. |
+
+## 4a. YapChain: public chain linkage and YAP records
+
+YapChain shows every transaction — sender, recipient, amount, memo and block time — to anyone, permanently, with no
+way to hide or erase it ([YapChain-first §1](../architecture/yapchain-first.md#1-yapchain-capabilities-inspected-read-only)).
+YapBet's reserve addresses are published (reserve reports, deposit instructions). These rules limit what YapBet adds
+to that public record and what it reveals off-chain.
+
+### 4a.1 What the chain reveals
+
+| ID | Rule |
+|---|---|
+| PRV-Y1 | **Deposits and withdrawals are public.** A deposit shows that a sender address paid the YapBet reserve, how much and when; a withdrawal shows that the reserve paid an address, how much and when. Anyone who can link an address to a person (for example, someone who received YAP from it, or the member who shared it) learns that this person uses YapBet and their deposit and withdrawal amounts and times. YapBet cannot prevent this; wallet screens state it before the first deposit and the first withdrawal address is added. |
+| PRV-Y2 | **Deposit codes are random.** A deposit code is 10 random bytes from a CSPRNG, base32-encoded; it is never derived from the user id, email, display name, `cmid`, a community or a counter, and is unique across users. It is shown only to its owner (`getDepositInstructions`) and to staff handling a suspense case. |
+| PRV-Y3 | **A code links deposits.** The code is in the public memo, so every deposit with the same code is linkable on chain to one YapBet account, even from different sender addresses. The member may rotate the code at any time (`rotateDepositCode`); the Add YAP screen explains that rotating before depositing from a different wallet keeps those deposits from being linked by the code (they may still be linked by amounts, timing or addresses). Revoked codes keep attributing for 30 days (DEP-5) and are never reissued to anyone. |
+| PRV-Y4 | **YapBet's own transactions carry no personal memo.** Withdrawals and suspense returns carry an empty memo (or a fixed constant that is the same for every transaction); never a user id, code, display name, community or market reference. Log anchors carry only the anchor tag and a root over all community heads, never community ids, names or counts in clear ([canonical formats](canonical-formats.md)). |
+| PRV-Y5 | **Grants are not on chain per user.** The grant budget is funded by operator transfers into the reserve; each welcome grant is an internal posting. No on-chain transaction corresponds to one member's grant. |
+| PRV-Y6 | **Address queries stay on YapBet's own node.** Checks of a member's withdrawal address (existence for the fee preview, deposits from it) are made only against YapBet's own full node (REQ-N11), never a third-party node or explorer, so no third party learns which addresses YapBet's members use. The frontend never contacts an explorer by itself; an explorer link (`explorer_url`, when one exists) opens only on the member's click, through the leaving-YapBet interstitial (SEC-X3). |
+
+### 4a.2 Names-hidden markets and the chain
+
+| ID | Rule |
+|---|---|
+| PRV-Y7 | **Stakes are internal.** Under Model A no prediction, forecast, stake lock, settlement or payout of any market is a YapChain transaction, so names-hidden rules are unaffected by the chain itself. Deposits fund the member's single balance, never a market: no API, screen, URL sent to the server, notification or email ties a deposit or withdrawal to a market or community, and the UI never suggests depositing "for" a market (an `INSUFFICIENT_BALANCE` error links to the generic Add YAP screen). |
+| PRV-Y8 | **Timing correlation is a residual.** A member who deposits just before a names-hidden market closes and withdraws right after it settles lets anyone who knows their address correlate the public transaction times with the market's public close and settlement times and the size of the change. Wallet screens carry guidance: "YapChain transactions are public. If you want your part in names-hidden markets to stay private, keep a balance in YapBet rather than depositing and withdrawing around a particular market." |
+| PRV-Y9 | **Deposit and withdrawal notifications** are sent individually, at the time of the wallet event, and never mention a market or community. |
+| PRV-Y10 | **Auto-sweep (deferred, P2)** would publish payout timing per settlement; before it is built it must exclude names-hidden markets or batch sweeps on a fixed schedule independent of settlements. |
+
+### 4a.3 Off-chain wallet data
+
+| ID | Rule |
+|---|---|
+| PRV-Y11 | **Addresses are personal data.** Withdrawal addresses, deposit sender addresses and the link between them and an account are personal data held by YapBet (§5 rows 31–34). They are shown only to the member (`listWithdrawalAddresses`, own YAP history) and to staff for withdrawal review and suspense handling (audited); never to other members, community admins, in community logs, receipts or exports of other members. |
+| PRV-Y12 | **Suspense deposits from non-users.** A deposit with no valid code may come from a person who is not a YapBet user; its sender address and amount are personal data of that person, kept only for attribution or return (§5 row 33). |
+| PRV-Y13 | **Reserve reports reveal totals, not members.** A reserve report (`getLatestReserveReport`, `listReserveReports`) contains reserve balances and liability totals by category. Per-member balances appear only in the member's own balance statement with its inclusion proof (`getMyBalanceStatement`), delivered only to that member. The commitment to per-member balances MUST be hiding: each leaf is salted with a per-report, per-member secret so that neither the report nor a member's own proof lets anyone confirm a guessed (member, balance) pair of another member; the leaf count SHOULD be padded like PRV-H1 so the report does not reveal the exact number of funded accounts. Formats: [canonical formats](canonical-formats.md) (note to its author: salted leaves and padding are required by this rule). |
+| PRV-Y14 | **Not a solvency proof.** Reports and statements are consistency claims by the operator; copy never calls them proof of solvency or of reserves ([YapChain-first §5.4](../architecture/yapchain-first.md#54-reserve-identity-and-solvency)). |
+| PRV-Y15 | **Chain data cannot be erased.** YapBet can delete its own records (the link between an account and its addresses, codes and transaction ids, subject to financial-record retention, §5); it cannot delete or alter anything on YapChain. Transactions of a deleted account remain public forever; anchors hold only roots. The privacy notice and the wallet screens say so before the first deposit or withdrawal address. |
+| PRV-Y16 | YapBet's own reserve and anchor addresses are published in a signed `yapbet.addresses/1` record (`getPublishedAddresses`, `/.well-known/yapbet/addresses.json`) so that members and verifiers can pin them; the record names only YapBet's addresses and the network, never a member address or deposit code. Members' addresses are never published by YapBet (they are public on chain only through the member's own transactions). |
 
 ## 5. Data inventory and retention
 
@@ -150,8 +240,8 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | 9 | Memberships and roles | community, role, status, join/leave times | access control, history | [legal] | life of the community record | deleted with the community (§8); member's own row anonymised at account deletion |
 | 10 | Invitations | code hash, creator, limits, uses | joining | [legal] | 90 days after expiry/revocation | row delete |
 | 11 | Markets and rules, clarifications, challenges | text created by members | the product | [legal] | life of the community record | deleted with the community; author shown as "Deleted member" after account deletion |
-| 12 | Predictions, stakes, forecasts | side, amount, probability, time | settlement, scoring, receipts | [legal] | life of the community record | deleted with the community; after account deletion kept, linked to the tombstone (ledger integrity) |
-| 13 | Ledger postings, balances | amounts, reasons | accounting | [legal] | life of the community record | deleted with the community |
+| 12 | Predictions, stakes, forecasts (including zero-stake forecasts) | side, amount, probability, time | settlement, scoring, receipts | [legal] | life of the community record | deleted with the community; after account deletion kept, linked to the tombstone (ledger integrity) |
+| 13 | Ledger postings, balances (YAP, one balance per user) | amounts in yip, reasons, item references | accounting, reserve identity (REQ-W6) | [legal: legal obligation? financial-record retention] | **open (legal)**; at least as long as any reserve report or reconciliation depends on them; not shortened by community deletion | at the end of financial retention; community deletion does **not** remove it — markets, predictions and challenges referenced by postings are tombstoned (personal content removed), never deleted ([database design](database-design.md))em texts but keeps postings with opaque item ids |
 | 14 | Comments | text, author, times | discussion | [legal] | life of the community record; deleted comments: text erased at once, row kept as "deleted" | text erase; community deletion |
 | 15 | Resolutions, disputes, votes, evidence notes and links | text, outcome, decisions | resolution record | [legal] | life of the community record | community deletion |
 | 16 | Evidence image files | re-encoded image | resolution evidence | [legal] | **180 days after the item settles**; moderated (hidden) files 30 days after the decision; kept while a moderation case is open | file unlink + deletion journal; hash and row kept |
@@ -168,7 +258,15 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | 27 | Deleted-account tombstones | `user_id`, status `DELETED`, deletion time; no email, no name | ledger and log integrity | [legal] | while any community record references the account | removed when no references remain |
 | 28 | Deletion journal | ids and times of erasures | re-applying erasures after a restore (SEC-B4) | [legal] | 60 days (longer than backup retention) | row delete |
 | 29 | Backups | encrypted copies of all of the above | recovery | [legal] | **35 days** | expiry at the storage provider |
-| 30 | Inactive accounts | — | minimisation | [legal] | accounts with no login for **24 months** are warned by email and deleted 30 days later **(owner)** | §7 workflow without grace extension |
+| 30 | Inactive accounts | — | minimisation | [legal] | accounts with no login for **24 months** are warned by email and deleted 30 days later **(owner)**; an account that still holds YAP is **not** deleted automatically (unclaimed YAP, PRV-DL10, **legal**) | §7 workflow without grace extension |
+| 31 | Withdrawal addresses | address, label, status, registration, verification and revocation times | withdrawals (REQ-W3), takeover protection | [legal] | while the account exists; revoked addresses 90 days after revocation unless referenced by a withdrawal | row delete, or address erased from the row at account deletion; withdrawal records keep only `tx_id` (the address stays derivable from the public transaction, PRV-Y15) |
+| 32 | Deposit codes | current and revoked codes (or their HMAC), owner, created/revoked times | deposit attribution (REQ-W2) | [legal] | current: while the account exists; revoked: 30 days attribution window + 90 days | revoked at deletion request; row delete after the window |
+| 33 | Deposits (incl. suspense) | `tx_id`, height, sender address, amount, memo, result code, status, attribution | crediting, reconciliation, suspense handling | [legal: financial records] | **open (legal)**, as row 13; suspense rows of non-users until attributed or returned + the same retention | at the end of financial retention; sender address and memo may be erased earlier at account deletion while `tx_id` and amount stay (the chain keeps them anyway) |
+| 34 | Withdrawals | address reference, amounts, fee, status history, `tx_id`, review decisions | payouts, reconciliation, review | [legal: financial records] | **open (legal)**, as row 13 | as row 33 |
+| 35 | Welcome grants | user, inviter, community of the invitation, amount, status, refusal reason | grant once per user, abuse caps (D35) | [legal] | as row 13 (it is a posting); inviter link while caps are evaluated + 12 months | inviter link erased after 12 months |
+| 36 | Chain-gateway obligations and intents | obligation key, recipient address, amount, nonce, signed bytes, `tx_id`, status | exactly-once payouts, recovery | [legal: financial records] | **open (legal)**, as row 13 | as row 33 |
+| 37 | Reserve reports and balance statements | reports (totals); per-member statements with salts and proofs | transparency (REQ-W8) | [legal] | reports: life of the service (public to members); per-member statements and salts: as row 13 | statements of a deleted account erased with the account except where needed for an open dispute about that report |
+| 38 | Wallet security events | address added/verified/revoked, withdrawal requested/approved/rejected, step-ups, freezes | security, audit | [legal: legitimate interest?] | as row 19 (staff actions 24 months, user security events 12 months) | as row 19 |
 
 | ID | Rule |
 |---|---|
@@ -178,14 +276,17 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | PRV-D4 | Application logs contain no email addresses, display names, user text, tokens or codes; they contain request ids, user ids and route templates. |
 | PRV-D5 | The email provider receives only recipient address, subject and body of the emails sent; email bodies never contain community content beyond the market title of the user's own notifications **(owner)**, and never other members' hidden facts. |
 | PRV-D6 | Deleted personal data remains in encrypted backups until they expire (35 days); after a restore, erasures are re-applied from the deletion journal before reopening (SEC-B4). The privacy notice states this. |
+| PRV-D7 | **Nothing on YapChain can be deleted** (PRV-Y15): deposits, withdrawals, returns and anchors are permanent public records. Erasure in YapBet removes YapBet's linkage of a person to those transactions to the extent financial-record retention allows; it never claims to remove the transactions themselves. Anchors contain only roots and reveal no personal data. |
+| PRV-D8 | Financial records (rows 13, 33–36) are kept for a period that is a **legal question** (accounting, AML/KYC and custody rules for crypto-assets, L-items of [auth §13](auth-and-security.md)); until counsel decides, they are kept and not pruned. |
 
 ## 6. Export
 
 | ID | Rule |
 |---|---|
 | PRV-X3 | A user requests an export after step-up (SEC-UP3); the worker builds it asynchronously; the user is notified in-app and by email (no link in the email); download requires a session. Available for **7 days** (§5 row 23). |
-| PRV-X4 | **Contents** (REQ-V2): profile (email, display name, language, age confirmation, terms versions); sessions and passkeys (metadata, no secrets); memberships and roles; own markets, challenges, predictions, forecasts and revisions, comments, reports made, evidence added (including the re-encoded image files still retained); points history (postings); receipts with inclusion proofs; own settlement lines; own `cmid`s (all key epochs) and pseudonym numbers; own security audit events. Per community: the community log as visible to the member, with signed heads. |
-| PRV-X5 | **Never included**: other members' hidden facts, reporter identities on reports against the user, HMAC keys or derived keys, token or code hashes, other members' email addresses. |
+| PRV-X4 | **Contents** (REQ-V2): profile (email, display name, language, age confirmation, terms versions); sessions and passkeys (metadata, no secrets); memberships and roles; own markets, challenges, predictions, forecasts and revisions, comments, reports made, evidence added (including the re-encoded image files still retained); receipts with inclusion proofs; own settlement lines; YAP history (every posting with reason, amount in yip and, where on chain, the transaction id), deposits (tx id, sender address, amount, status), withdrawals (address, amounts, fee, status history, tx id), withdrawal addresses (current and revoked), current and revoked deposit codes, the welcome grant (amount, status), balance statements with inclusion proofs; own `cmid`s (all key epochs) and pseudonym numbers; own security audit events, including wallet security events. Per community: the community log as visible to the member, with signed heads. |
+| PRV-X4a | **Personal account-receipt file** (canonical formats §9 points here): the export contains `wallet/account-receipts.json`, a JSON array, oldest first, of the member's signed account receipts — every `yapbet.deposit-receipt/1`, `yapbet.grant-receipt/1` and `yapbet.withdrawal-receipt/1` (one per stage) envelope (`record`, `key_id`, `signature`) exactly as delivered by `listMyAccountReceipts` — and `wallet/balance-statements.json`, an array of the member's `yapbet.balance-statement/1` containers (each with its signed line and inclusion proof) for every reserve report the member was included in during the retention period, plus the signed key set and the `yapbet.addresses/1` publications needed to verify them. The file contains only the member's own data: no other member's line, salt or receipt; deposit codes appear only in the separate profile section of PRV-X4, never inside receipts. After account deletion the receipts are not re-issued; the tombstone keeps only what PRV-DL11 retains. |
+| PRV-X5 | **Never included**: other members' hidden facts, reporter identities on reports against the user, HMAC keys or derived keys, token or code hashes, other members' email addresses, other members' balances or statement salts, the inviter link of the user's grant beyond the inviter's display name, staff review notes. |
 | PRV-X6 | **Format**: a ZIP containing a machine-readable JSON part and the verifiable bundle defined in [canonical formats](canonical-formats.md) (receipts, log entries, heads, proofs, public keys), plus a short human-readable summary (HTML without scripts, in the user's language). |
 
 ## 7. Account deletion
@@ -196,11 +297,13 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | PRV-DL2 | During the grace period the account is shown normally to others (to avoid signalling), cannot create markets, challenges, predictions, comments or invitations, and their pending `OPEN` challenges are withdrawn (as proposer) or declined (as opponent) at request time. |
 | PRV-DL3 | **Owner**: if the user owns communities, ownership passes at execution to the longest-serving active admin; a community without admins is closed (§8). The user is told this before confirming. |
 | PRV-DL4 | **At execution** (worker, one transaction per account): email, display name, language, passkeys, sessions, blocks, notifications, review requests and invitations created are erased; status `DELETED`; the account row becomes a tombstone (§5 row 27); memberships become `LEFT`; a deletion-journal entry is written. |
-| PRV-DL5 | **Positions**: accepted predictions and accepted challenges stay and settle normally (REQ-V3); payouts are posted to the tombstone account. Roles the user held in unsettled items (resolver, reviewer, arbiter, challenge party) follow the unavailability rules of the [state machines](domain-state-machines.md) (fallback proposer, next decider, silence confirms, event void). |
+| PRV-DL5 | **Positions**: accepted predictions and accepted challenges stay and settle normally (REQ-V3); payouts are posted to the tombstone account and then handled by PRV-DL10. Roles the user held in unsettled items (resolver, reviewer, arbiter, challenge party) follow the unavailability rules of the [state machines](domain-state-machines.md) (fallback proposer, next decider, silence confirms, event void). |
 | PRV-DL6 | **Content**: markets, challenges, comments, resolutions, evidence and votes remain as community records attributed to **"Deleted member"**; in names-hidden markets their pseudonym remains. Comment texts are kept by default; the user may choose at request time to erase their comment texts as well (rows remain as "comment deleted") **(owner, legal)**. Evidence files follow their normal retention (§5 row 16). |
 | PRV-DL7 | **Community logs** are immutable and keep only `cmid`s, hashes and commitments of the user's records; commitments to personal content are salted ([canonical formats](canonical-formats.md)), so the erased content cannot be recovered from the log. After deletion nobody but the operator can link the `cmid` to a person, and the operator only while the tombstone `user_id` exists (residual, stated in the privacy notice) **(legal)**. |
 | PRV-DL8 | Audit events about the account are kept for their retention period (§5 row 19) with the tombstone id. |
 | PRV-DL9 | A deleted email address can sign up again as a new account with no link to the old one. |
+| PRV-DL10 | **YAP held at deletion.** The request is refused with `BALANCE_NOT_EMPTY` unless the available balance is 0 and no withdrawal is in progress, or the user explicitly acknowledges forfeiting the remaining YAP; the screen first offers a withdrawal. At request time the deposit code is revoked and withdrawal addresses can no longer be used. YAP credited to the tombstone later (settlements, deposits with a revoked code attributed under DEP-5) is moved to operator equity as unclaimed YAP; deposits with the old code after the attribution window go to suspense and may be returned to their sender. Whether forfeiture of custodial testnet YAP is permissible is a **legal question**. |
+| PRV-DL11 | **Wallet data at execution**: withdrawal addresses, deposit codes and sender addresses are erased or detached from the tombstone where financial retention allows (rows 31–34); `tx_id`s and amounts stay in the ledger; nothing on YapChain changes (PRV-D7). |
 
 ## 8. Community closure
 
@@ -208,7 +311,7 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 |---|---|
 | PRV-CC1 | Closure (owner with step-up, or operator as moderation) follows REQ-C8: new items stop, open items are event voids (`COMMUNITY_CLOSED`), invitations are revoked, the community becomes read-only for its members. |
 | PRV-CC2 | **Read-only retention 12 months (D9)**: members can read and export during this time; members are reminded by email 30 days before deletion. |
-| PRV-CC3 | **Deletion** after the retention period: all community records (§5 rows 9–21 for that community) and evidence files are deleted; a deletion-journal entry is written; the operator keeps only the audit events and a closure record (community id, closure and deletion times, final signed log head hash) so members holding old heads can still prove what they hold. |
+| PRV-CC3 | **Deletion** after the retention period: all community records (§5 rows 9–21 for that community) and evidence files are deleted, except rows referenced by ledger postings, which are tombstoned (personal content removed) and kept for the financial retention period (row 13); a deletion-journal entry is written; the operator keeps only the audit events and a closure record (community id, closure and deletion times, final signed log head hash) so members holding old heads can still prove what they hold. |
 | PRV-CC4 | An owner may request early deletion of a closed community; it requires a 30-day notice to members to allow exports **(owner)**. |
 
 ## 9. Residual inference (not prevented)
@@ -223,7 +326,12 @@ Documented for the privacy notice and the in-product explanation of names-hidden
 | Vote vs void reveals coarsely how many members have no position; the deciding reviewer has no position | PRV-R5 |
 | If `resolver_may_predict` is on, the resolver's position is disclosed | REQ-P5 |
 | Timing of moderation actions may link a pseudonym to a person | PRV-M3 |
-| The operator sees everything; a server breach exposes everything | [threat model](../architecture/threat-model.md) T5, T16 |
+| The operator sees everything; a server breach exposes everything, including the link between accounts and YapChain addresses | [threat model](../architecture/threat-model.md) T5, T16 |
+| Anyone who knows a member's address sees their deposits to and withdrawals from YapBet, with amounts and times, forever | public chain (PRV-Y1, PRV-Y15) |
+| One deposit code links all deposits made with it, across wallets | public memo (PRV-Y3); rotation reduces it |
+| Deposit/withdrawal timing around a names-hidden market can correlate with its close and settlement | PRV-Y8 (guidance only) |
+| The padded-set bucket of a closed names-hidden market is visible even when aggregates were withheld | PRV-H1 residual (§2.11) |
+| Reserve report totals change day by day; with few members a large deposit or withdrawal is visible in the totals (it is public on chain anyway) | PRV-Y13 |
 
 ## 10. Decisions needing approval or review
 
@@ -236,6 +344,15 @@ Documented for the privacy notice and the in-product explanation of names-hidden
 | Votes in names-hidden markets published as tallies only (PRV-R4) | as stated | owner (changes state machines §6.2 step 3 for these markets) |
 | Written abuse policy for identity reveal | to be written before the alpha | owner + legal (L9) |
 | Legal bases for every row of §5 | placeholders | legal (L4) |
+| Zero-stake forecasters count for the community probability only, never for pool figures (PRV-ZF2/ZF3) | option B of §2.10 | owner (D47) |
+| Pool total rounding in YAP: 5 YAP below 100 YAP, 10 YAP from 100 YAP (PRV-A4) | as stated | owner |
+| D46 padding to a power of two, minimum 8; sorted leaves; `seq` null (PRV-H1–H8) | as stated | owner (D46) |
+| Withdrawal/suspense memos empty or constant (PRV-Y4); deposit-code rotation guidance (PRV-Y3) | as stated | owner |
+| Salted, padded per-member commitment in reserve reports (PRV-Y13) | required | owner; canonical-formats author |
+| Retention of financial records (ledger, deposits, withdrawals, intents) | kept, not pruned, until counsel decides (PRV-D8) | legal |
+| YAP at account deletion: refuse unless empty or forfeit acknowledged; later credits to operator equity (PRV-DL10) | as stated | owner + legal |
+| Inactive accounts holding YAP are not auto-deleted (§5 row 30) | as stated | owner + legal |
+| Public on-chain data linked to a person (addresses, amounts) as personal data; privacy-notice wording on permanence | to be written | legal |
 
 ## 11. Acceptance tests (privacy)
 
@@ -252,3 +369,11 @@ and the reveal path). The following additional tests cover rules not listed ther
 | T-PRV-13 | Account deletion: grace period, erasure, tombstone, positions settle, "Deleted member" attribution, owner transfer/closure, deletion journal written (PRV-DL1–DL9) |
 | T-PRV-14 | Retention job deletes each category at its period (time-travel test with the DB clock) and is idempotent (§5) |
 | T-PRV-15 | No receipt email per prediction; settlement notifications go to the same recipient set in one batch regardless of participation (PRV-T3, PRV-N2) |
+| T-PRV-16 | Zero-stake forecasts in names-hidden markets: no feed, log, notification or board change; pool figures and the predictor range ignore zero-stake forecasters; the community probability includes them only when the pool threshold holds; reviewer cannot forecast (PRV-ZF1–ZF7) |
+| T-PRV-17 | D46: committed set padded to a power of two ≥ 8; leaves sorted by hash; proofs of equal depth; `seq` null; payout lines sorted, own line without `first_seq`; exports before close contain no counts or roots; repeated exports byte-identical (PRV-H1–H8) |
+| T-PRV-18 | Wallet operations return only the caller's data; no other member, admin or community endpoint exposes balances, addresses, codes, deposits, withdrawals or grants (PRV-T5, PRV-Y11) |
+| T-PRV-19 | Deposit codes: generated from a CSPRNG, unique, not derivable from identity (statistical and code-review check); rotation works; revoked codes attribute for 30 days and are never reissued (PRV-Y2, PRV-Y3) |
+| T-PRV-20 | Transactions signed by the gateway carry no personal memo; anchors carry only tag and root (PRV-Y4); no request to a third-party node or explorer is made by the server or automatically by the frontend (PRV-Y6) |
+| T-PRV-21 | Reserve report contains no per-member data; a balance statement is served only to its member; a guessed (member, balance) pair cannot be checked against another member's leaf (PRV-Y13) |
+| T-PRV-22 | Account deletion with YAP: refused without acknowledgement; with acknowledgement the remainder and later credits move to operator equity; addresses and codes detached; ledger `tx_id`s kept (PRV-DL10, PRV-DL11) |
+| T-PRV-23 | No notification, email or API field links a deposit or withdrawal to a market or community (PRV-Y7, PRV-Y9) |
