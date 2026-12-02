@@ -9,9 +9,12 @@ clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`
 
 ## Legal readiness (owner, 2026-12-02, at M1.2 acceptance)
 
-Comprehensive resolution of L1–L17 is no longer a prerequisite for the small experimental closed alpha among
-personally known adults; the legal risk register, a lightweight pre-alpha review and escalation triggers are
-retained; not a legal exemption; no separate legal milestone ([legal readiness policy](legal-readiness.md)).
+**Owner-approved policy** ([legal readiness](legal-readiness.md)): personally known adults by invitation only; small,
+non-commercial experiment; no token sales, fiat payments, monetary prizes, redemption promises or investment
+marketing; native YAP transfers and withdrawals to own wallets remain; short participation rules, privacy notice and
+custody/loss/reset disclosures; minimal personal data; proportionate legal review before admitting participants;
+suspension on material legal or safety concerns; escalation triggers as listed. Comprehensive resolution of L1–L17
+is **deferred** for this alpha — not waived, not resolved. No separate legal milestone.
 
 ## M0.5.1 acceptance (owner, 2026-12-02, review of `21447c7`)
 
