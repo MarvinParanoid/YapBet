@@ -12,12 +12,14 @@ dependencies = [
   "pydantic==2.14.4",
   "sqlalchemy==2.1.9",   # only because Alembic needs it; no ORM use
   "uvicorn==0.55.0",
+  "yapbet-canonical",    # libs/canonical (path source below): JCS and tagged hashes (M1.2 contract §9)
 ]
 
 [project.scripts]
 yapbet-api = "yapbet.cli.api:main"
 yapbet-worker = "yapbet.cli.worker:main"
 yapbet-migrate = "yapbet.cli.migrate:main"
+yapbet-admin = "yapbet.cli.admin:main"
 
 [dependency-groups]
 dev = [
@@ -37,6 +39,9 @@ packages = ["src/yapbet"]
 
 [tool.uv]
 required-version = ">=0.9"
+
+[tool.uv.sources]
+yapbet-canonical = { path = "../libs/canonical" }
 
 [tool.ruff]
 line-length = 120
@@ -61,6 +66,8 @@ max-branches = 16
 "tests/**" = ["E501", "S603", "S607", "S105", "S106", "PLR0915", "BLE001", "S311", "S108"]
 "migrations/**" = ["N999"]
 "src/yapbet/db/bootstrap.py" = ["E501"]  # ddl.sql §0 copied verbatim
+"src/yapbet/ledger/invariants.py" = ["E501"]  # accounting §7 queries copied verbatim
+"src/yapbet/ledger/accounts.py" = ["E501"]  # accounting §3.1 and §7 (Q20, Q21) queries copied verbatim
 "src/yapbet/errors.py" = ["N818"]  # names state the decision (InsufficientBalance), as the API codes do
 
 [tool.mypy]
@@ -106,7 +113,7 @@ layers = [
   "yapbet.ledger",
   "yapbet.platform | yapbet.notifications | yapbet.audit | yapbet.freeze",
   "yapbet.db",
-  "yapbet.config : yapbet.logging : yapbet.failpoints : yapbet.jcs : yapbet.errors",
+  "yapbet.config : yapbet.logging : yapbet.failpoints : yapbet.errors",
 ]
 
 [[tool.importlinter.contracts]]

@@ -9,7 +9,17 @@ from __future__ import annotations
 
 from .address import ADDRESS_HRP, encode_address, parse_address, yapchain_account_id
 from .anchor import AnchorMemo, decode_anchor_memo, encode_anchor_memo, period_end
-from .encoding import JsonValue, Record, canonicalize, check_profile, parse_canonical_value, parse_json
+from .encoding import (
+    MAX_SAFE_INTEGER,
+    JsonValue,
+    Record,
+    canonicalize,
+    canonicalize_request_body,
+    check_profile,
+    check_request_body_profile,
+    parse_canonical_value,
+    parse_json,
+)
 from .errors import ErrorCode, Outcome, VerificationError, run_check
 from .hashing import ZERO_HASH, payload_hash, record_hash, sha256, tag_for_schema, tagged_hash
 from .ids import anchor_key, derive_account, derive_cmid, derive_pmid, key_id, uuid16
@@ -45,6 +55,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ADDRESS_HRP",
+    "MAX_SAFE_INTEGER",
     "SCHEMA_IDS",
     "ZERO_HASH",
     "AnchorMemo",
@@ -64,9 +75,11 @@ __all__ = [
     "build_payload",
     "build_record",
     "canonicalize",
+    "canonicalize_request_body",
     "check_envelope",
     "check_profile",
     "check_record",
+    "check_request_body_profile",
     "compute_settlement",
     "decode_anchor_memo",
     "decode_record",

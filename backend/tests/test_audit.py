@@ -7,11 +7,11 @@ from uuid import uuid4
 
 import pytest
 from psycopg_pool import ConnectionPool
+from yapbet_canonical import canonicalize, tagged_hash
 
 from tests.support.testdb import TestDatabase
 from yapbet.audit import events
 from yapbet.db.tx import transaction
-from yapbet.jcs import canonicalize, tagged_hash
 
 pytestmark = pytest.mark.db
 

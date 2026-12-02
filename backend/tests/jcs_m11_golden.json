@@ -1,0 +1,329 @@
+{
+ "recorded_with": "backend yapbet/jcs.py at b2e87f3 (M1.1 module, removed in M1.2)",
+ "jcs": [
+  {
+   "value": null,
+   "jcs_hex": "6e756c6c"
+  },
+  {
+   "value": true,
+   "jcs_hex": "74727565"
+  },
+  {
+   "value": false,
+   "jcs_hex": "66616c7365"
+  },
+  {
+   "value": 0,
+   "jcs_hex": "30"
+  },
+  {
+   "value": -1,
+   "jcs_hex": "2d31"
+  },
+  {
+   "value": 9007199254740991,
+   "jcs_hex": "39303037313939323534373430393931"
+  },
+  {
+   "value": -9007199254740991,
+   "jcs_hex": "2d39303037313939323534373430393931"
+  },
+  {
+   "value": "",
+   "jcs_hex": "2222"
+  },
+  {
+   "value": "a\"\\\b\t\n\f\r\u0001\u001f\u007f/\u00e9\u2028\u2029",
+   "jcs_hex": "22615c225c5c5c625c745c6e5c665c725c75303030315c75303031667f2fc3a9e280a8e280a922"
+  },
+  {
+   "value": "e\u0301",
+   "jcs_hex": "2265cc8122"
+  },
+  {
+   "value": {
+    "\uff61": "a",
+    "\ud83d\ude00": "b",
+    "a": 1,
+    "B": 2,
+    "": 3
+   },
+   "jcs_hex": "7b22223a332c2242223a322c2261223a312c22f09f9880223a2262222c22efbda1223a2261227d"
+  },
+  {
+   "value": [
+    1,
+    "2",
+    [
+     null
+    ]
+   ],
+   "jcs_hex": "5b312c2232222c5b6e756c6c5d5d"
+  },
+  {
+   "value": {
+    "k": {
+     "j": [
+      true,
+      {
+       "x": 0
+      }
+     ]
+    }
+   },
+   "jcs_hex": "7b226b223a7b226a223a5b747275652c7b2278223a307d5d7d7d"
+  },
+  {
+   "value": "\udbff\udfff\ufeff",
+   "jcs_hex": "22f48fbfbfefbbbf22"
+  }
+ ],
+ "fingerprints": [
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/test/effects",
+    "path_params": {},
+    "query": [],
+    "if_match": null,
+    "body": {
+     "label": "a"
+    }
+   },
+   "sha256": "9b8268c8ffd04e09494e78c9eac4b6298a0b12b310fcd32817c379816a614d35"
+  },
+  {
+   "input": {
+    "method": "post",
+    "route": "/v1/test/effects",
+    "path_params": {},
+    "query": [
+     [
+      "x",
+      "1"
+     ]
+    ],
+    "if_match": null,
+    "body": {
+     "label": "a"
+    }
+   },
+   "sha256": "4c6bd8daabff55fd35f801e336f188b62e223ee491c63a4f5251b3fd18c7eeed"
+  },
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/test/effects",
+    "path_params": {},
+    "query": [
+     [
+      "b",
+      "2"
+     ],
+     [
+      "a",
+      "1"
+     ],
+     [
+      "a",
+      "0"
+     ]
+    ],
+    "if_match": null,
+    "body": {
+     "label": "b",
+     "extra": true
+    }
+   },
+   "sha256": "6e405fefb24968b4c50dbf3610b2c22f0ff8c46041f6a3af4afdf9e1ada90a7b"
+  },
+  {
+   "input": {
+    "method": "PATCH",
+    "route": "/v1/communities/{id}",
+    "path_params": {
+     "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+    },
+    "query": [],
+    "if_match": "\"7\"",
+    "body": {
+     "name": "Gr\u00fc\u00dfe \u65e5\u672c \ud83d\ude00",
+     "description": "line\nbreak\t\"q\" \\ \u0001 \u001f \u007f"
+    }
+   },
+   "sha256": "01c16068002939bec9f572ec74b34e9bc168e8fad827b6fb6ca34d5d4def17ad"
+  },
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/x",
+    "path_params": {},
+    "query": [],
+    "if_match": null,
+    "body": {
+     "n": 0,
+     "neg": -5,
+     "max": 9007199254740991,
+     "min": -9007199254740991,
+     "nested": [
+      1,
+      [
+       2,
+       {
+        "z": null,
+        "a": false
+       }
+      ]
+     ]
+    }
+   },
+   "sha256": "056f3a39082d2871ce74879359f022a6490f0f5780692385fbd574f0ef28d22c"
+  },
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/x",
+    "path_params": {},
+    "query": [],
+    "if_match": null,
+    "body": {
+     "\uff61": "a",
+     "\ud83d\ude00": "b",
+     "e\u0301": "non-NFC key",
+     "v": "e\u0301"
+    }
+   },
+   "sha256": "52fc342bdf345fcac29c22434566d681ae4d5b215b02377c9725cf8df7f21da3"
+  },
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/x",
+    "path_params": {},
+    "query": [],
+    "if_match": null,
+    "body": null
+   },
+   "sha256": "3088a48d17ccab9dfe99ca3cad3b04246988bf8df4aa9e55141f4152bbb2086c"
+  },
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/x",
+    "path_params": {},
+    "query": [],
+    "if_match": null,
+    "body": []
+   },
+   "sha256": "c96b0c3187c4cfbb2949429dc305cfb3ba86cf40f8c1cd0c999a690eff701e33"
+  },
+  {
+   "input": {
+    "method": "POST",
+    "route": "/v1/x",
+    "path_params": {},
+    "query": [],
+    "if_match": null,
+    "body": "plain string"
+   },
+   "sha256": "ee139d11db802b200c01a7187078964e36724724e6358ac140d4ea79036e4e9d"
+  },
+  {
+   "input": {
+    "method": "DELETE",
+    "route": "/v1/x/{a}/{b}",
+    "path_params": {
+     "b": "2",
+     "a": "1"
+    },
+    "query": [
+     [
+      "q",
+      "\u00e9"
+     ]
+    ],
+    "if_match": "W/\"x\"",
+    "body": {}
+   },
+   "sha256": "3821530c6ad6968aa18049790f4a9ab7cb542082be440b5508f29d47d3a776e4"
+  }
+ ],
+ "audit": [
+  {
+   "row": {
+    "seq": 1,
+    "at": "2026-12-02T10:00:00.123456+00:00",
+    "actor_kind": "SYSTEM",
+    "actor_id": null,
+    "action": "WORKER_STARTED",
+    "target_type": null,
+    "target_id": null,
+    "community_id": null,
+    "request_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    "ip_hash": null,
+    "user_agent_summary": null,
+    "reason": null,
+    "case_id": null,
+    "details": {},
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "entry_hash": "5a299bf679afe6738f0bb5caddabab802c171aaf9ff4779df7feaebde1dbd469"
+  },
+  {
+   "row": {
+    "seq": 2,
+    "at": "2026-12-02T10:00:01.000001+00:00",
+    "actor_kind": "USER",
+    "actor_id": "11111111-2222-7333-8444-555555555555",
+    "action": "LOGIN_SUCCEEDED",
+    "target_type": "user",
+    "target_id": "11111111-2222-7333-8444-555555555555",
+    "community_id": null,
+    "request_id": null,
+    "ip_hash": "000102030405060708090a0b0c0d0e0f",
+    "user_agent_summary": "Firefox 140 / Linux",
+    "reason": "Gr\u00fc\u00dfe \u2014 reason \u2265 20 characters \ud83d\ude00",
+    "case_id": "CASE-1",
+    "details": {
+     "method": "EMAIL_CODE",
+     "mfa": false,
+     "list": [
+      "a",
+      null,
+      true
+     ],
+     "nested": {
+      "z": "1",
+      "a": "2"
+     }
+    },
+    "prev_hash": "abababababababababababababababababababababababababababababababab"
+   },
+   "entry_hash": "2d504378408e99a9bde37db0e2fc6526f2cf514f79716625a4d5a1d4d7d8a9b0"
+  },
+  {
+   "row": {
+    "seq": 3,
+    "at": "2026-12-31T23:59:59.999999+00:00",
+    "actor_kind": "STAFF",
+    "actor_id": "aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+    "action": "CORRECTION_CREATED",
+    "target_type": "correction",
+    "target_id": "aaaaaaaa-bbbb-7ccc-8ddd-000000000001",
+    "community_id": "aaaaaaaa-bbbb-7ccc-8ddd-000000000002",
+    "request_id": null,
+    "ip_hash": null,
+    "user_agent_summary": null,
+    "reason": "control \u0001 tab\t quote\" e\u0301",
+    "case_id": null,
+    "details": {
+     "\uff61": "x",
+     "\ud83d\ude00": "y"
+    },
+    "prev_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   "entry_hash": "25bd722c2c42897ea995890a4a762b6101790ce2a74ec917302acc68e7951583"
+  }
+ ]
+}

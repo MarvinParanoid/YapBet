@@ -33,10 +33,10 @@ from psycopg import Connection
 from psycopg import errors as pg_errors
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
+from yapbet_canonical import canonicalize_request_body
 
 from yapbet import failpoints
 from yapbet.db.tx import LockLevel, Tx, transaction
-from yapbet.jcs import canonicalize
 from yapbet.logging import key_digest, log_event
 from yapbet.platform.errors import ProblemError
 
@@ -72,7 +72,11 @@ def fingerprint(
     if_match: str | None,
     body: Any,
 ) -> bytes:
-    """ID-2: SHA-256 over method, route template, path parameters, sorted query, If-Match and the JCS body."""
+    """ID-2: SHA-256 over method, route template, path parameters, sorted query, If-Match and the JCS body.
+
+    JCS in the request-body mode of ``libs/canonical`` (integers within ±(2^53 − 1), text as sent, no NFC
+    requirement): bodies are not records, and the bytes equal those of the M1.1 backend JCS module for every body
+    (golden values in ``tests/test_jcs.py``), so stored fingerprints stay valid across the M1.2 migration."""
     material = {
         "method": method.upper(),
         "route": route,
@@ -81,7 +85,7 @@ def fingerprint(
         "if_match": if_match,
         "body": body,
     }
-    return hashlib.sha256(canonicalize(material)).digest()
+    return hashlib.sha256(canonicalize_request_body(material)).digest()
 
 
 def parse_key(raw: str | None) -> UUID:

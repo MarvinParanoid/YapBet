@@ -19,9 +19,9 @@ from uuid import UUID
 
 from psycopg import Connection
 from psycopg.types.json import Jsonb
+from yapbet_canonical import canonicalize_request_body, tagged_hash
 
 from yapbet.db.tx import LockLevel, Tx
-from yapbet.jcs import canonicalize, tagged_hash
 
 TAG = "YAPBET/v1/audit-entry"
 SCHEMA = "yapbet.audit-entry/1"
@@ -76,7 +76,13 @@ def entry_record(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def entry_hash(row: dict[str, Any]) -> bytes:
-    return tagged_hash(TAG, canonicalize(entry_record(row)))
+    """``H("YAPBET/v1/audit-entry", JCS(entry))`` with ``libs/canonical``.
+
+    JCS is the library's request-body mode, not the strict record profile: M1.1 hashed audit entries without the
+    NFC check, so a free-text ``reason`` that is not NFC must keep its M1.1 hash (never silently change a stored
+    hash). Both modes produce identical bytes for every value of the record profile (property-tested in the
+    library), and ``append`` still refuses numbers in ``details``."""
+    return tagged_hash(TAG, canonicalize_request_body(entry_record(row)))
 
 
 def append(
