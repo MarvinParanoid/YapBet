@@ -514,9 +514,14 @@ is created, so two transfers can never both execute by accident.
 
 `grant:{user}` posting `operator_equity:grant_budget → member` at the user's **first invitation join**, if the
 budget, the per-inviter cap and the daily cap allow, with a signed `yapbet.grant-receipt/1`; otherwise `REFUSED` with a reason shown to the member. Never
-more than one per user (`UNIQUE(user_id)`). A `REFUSED` grant (budget or daily cap) may become `CREDITED` on a
-later claim when the reason has cleared; a refusal for the per-inviter cap or a permanent exclusion is final. A
-member whose account is closing cannot claim (privacy PRV-DL2); grants are frozen with `exposure_frozen`.
+more than one per user (`UNIQUE(user_id)`). **D56 (owner, 2026-12-02): retryable refusals.** A grant refused because grants are paused (`PAUSED`), the daily cap
+is reached (`DAILY_CAP`) or the budget is temporarily exhausted (`BUDGET_EXHAUSTED`) stays `REFUSED` and becomes
+`CREDITED` on a later claim once the reason has cleared; a claim that fails for a transient technical reason writes
+nothing and can simply be retried. An `INVITER_CAP` refusal is final. Every retry re-evaluates eligibility, caps,
+budget and the freeze state atomically, under the same locks as a first claim. A deferred claim is **not** a
+liability: it creates no posting, reserves no balance and is not a promise of funding. A credited grant is never
+issued twice (`UNIQUE(user_id)`, posting key `grant:{user_id}`). A member whose account is closing cannot claim (privacy PRV-DL2);
+grants are frozen with `exposure_frozen`.
 
 | Rule | Statement |
 |---|---|

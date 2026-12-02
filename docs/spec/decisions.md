@@ -53,6 +53,13 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
   moves YAP; a member's losses in one group reduce what they can stake in another.
 - **Blocks implementation:** yes (ledger). **Blocks alpha:** yes.
 
+### D56 — Retryable welcome-grant refusals
+- **Status: APPROVED** (owner, 2026-12-02).
+- **Decision:** a grant refused because grants are paused, the daily cap is reached or the budget is temporarily
+  exhausted, or a claim that failed for a transient technical reason, remains claimable later; per-inviter-cap
+  refusals remain final; a successful grant is never issued twice; a deferred claim is not a financial liability,
+  reserved balance or promise of funding; each retry re-evaluates eligibility, caps, budget and freeze atomically.
+
 ### D35 — Welcome grants and replenishment
 - **Status: ACCEPTED** (owner, 2026-12-02).
 - **Question:** How do users with no YAP start, and is there any replenishment?
@@ -581,6 +588,9 @@ addresses** · **L15 privacy of public, non-erasable on-chain data linked to acc
 for custodial balances** · **L17 forfeiture, dormant and unclaimed balances**. Also open: whether testnet YAP can
 acquire value (for example by an expectation of a future mainnet transfer) and which disclaimers that requires
 (part of L12/L16). Testnet status and the absence of fiat conversion do not by themselves resolve these questions.
-**No real users are admitted until L1–L3, L5, L6 and L12–L17 are answered**; testnet use by the owner and the
-development team only is not blocked. Details:
+**Legal readiness (owner, 2026-12-02):** comprehensive resolution of L1–L17 is no longer a prerequisite for the small
+experimental closed alpha among personally known adults; the risk register, a lightweight pre-alpha review and
+escalation triggers are retained, and this is not a legal exemption ([legal readiness policy](../product/legal-readiness.md)).
+Beyond that alpha the questions must be answered. Details:
+[auth §13](auth-and-security.md#13-technical-requirements-vs-unresolved-legal-requirements).
 [auth §13](auth-and-security.md#13-technical-requirements-vs-unresolved-legal-requirements).
