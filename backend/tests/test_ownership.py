@@ -1,0 +1,80 @@
+"""Table ownership (database-design.md §2; M1.2 contract §2, §12): only the owning module writes a table.
+
+A static check over the SQL text in ``src/yapbet``: every ``INSERT INTO`` / ``UPDATE`` / ``DELETE FROM`` names a
+table, and the file must lie under one of that table's owner paths. Chain tables are written only by the gateway
+process (role ``yapbet_gateway``), never by the backend. A new table write needs an entry here, which is a change to
+the contract (request it from the coordinator; contract §12).
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "yapbet"
+WRITE = re.compile(r"\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:yapbet\.)?([a-z_]+)\b")
+
+# table -> path prefixes (relative to src/yapbet) whose files may write it
+OWNERS: dict[str, tuple[str, ...]] = {
+    # M1.1 platform
+    "audit_event": ("audit/",),
+    "outbox_message": ("notifications/",),
+    "idempotency_record": ("platform/idempotency.py",),
+    "job": ("platform/jobs.py",),
+    "job_item_failure": ("platform/jobs.py",),
+    "worker_heartbeat": ("platform/heartbeat.py",),
+    "test_effect": ("platform/testing.py",),
+    # identity (M1.3); the test-only principal row of the test endpoint is the one exception
+    "app_user": ("platform/testing.py",),
+    # ledger — Agent A (posting.py: shared primitive)
+    "ledger_account": ("ledger/",),
+    "posting": ("ledger/posting.py",),
+    "entry": ("ledger/posting.py",),
+    "correction": ("ledger/",),
+    "settlement": ("ledger/",),
+    "settlement_line": ("ledger/",),
+    "invariant_check_run": ("ledger/",),  # kind INVARIANT only (trigger)
+    # transfers — Agent B: withdrawals, withdrawal addresses, obligations
+    "withdrawal": ("transfers/withdrawals/",),
+    "withdrawal_address": ("transfers/withdrawals/",),
+    "chain_obligation": ("transfers/obligations.py",),
+    # transfers — Agent C: deposits, deposit codes, network/reserve bootstrap (owner role); freezes
+    "deposit": ("transfers/deposits/",),
+    "deposit_code": ("transfers/deposits/",),
+    "chain_network": ("transfers/chain_setup.py",),
+    "reserve_address": ("transfers/chain_setup.py",),
+    "system_flag": ("freeze/",),
+}
+# Written only by the gateway process (role yapbet_gateway): never by the backend.
+GATEWAY_ONLY = frozenset({"chain_tx", "chain_intent", "chain_intent_attempt"})
+
+
+def writes() -> list[tuple[str, str]]:
+    out = []
+    for path in sorted(SRC.rglob("*.py")):
+        rel = path.relative_to(SRC).as_posix()
+        out.extend((rel, table) for table in WRITE.findall(path.read_text(encoding="utf-8")))
+    return out
+
+
+def test_every_table_write_is_in_its_owner_module() -> None:
+    found = writes()
+    assert found, "the scan found no SQL writes"
+    problems = []
+    for rel, table in found:
+        if table in GATEWAY_ONLY:
+            problems.append(f"{rel}: writes gateway table {table}")
+        elif table not in OWNERS:
+            problems.append(f"{rel}: writes {table}, which has no owner in M1.2 (contract §2)")
+        elif not rel.startswith(OWNERS[table]):
+            problems.append(f"{rel}: writes {table}, owned by {OWNERS[table]}")
+    assert problems == []
+
+
+def test_scanner_sees_writes() -> None:
+    assert WRITE.findall("INSERT INTO posting (id) ... UPDATE yapbet.chain_network SET ... DELETE FROM job") == [
+        "posting",
+        "chain_network",
+        "job",
+    ]
+    assert WRITE.findall("SELECT ... FOR UPDATE SKIP LOCKED; ON CONFLICT DO UPDATE SET x = 1") == []

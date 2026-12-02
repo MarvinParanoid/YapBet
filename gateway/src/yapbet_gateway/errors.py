@@ -57,3 +57,11 @@ class BroadcastRefused(GatewayError):
 
 class JournalError(GatewayError):
     """The append-only journal is unreadable, corrupted or inconsistent with its bytes."""
+
+
+class DatabaseConfigError(ConfigError):
+    """The gateway's database settings are missing or unsafe (password in the URL, readable password file)."""
+
+
+class DatabaseRoleMismatch(GatewayError):
+    """The database session is not the chain gateway role (``yapbet_gateway``): refuse to run (database-design §5)."""

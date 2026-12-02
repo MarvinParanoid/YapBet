@@ -15,8 +15,10 @@ import httpx
 import pytest
 
 from tests.support import procs
+from tests.support.factories import create_user
 from tests.support.testdb import Cluster, TestDatabase, free_port, fresh_database
 from yapbet.db.pool import open_pool
+from yapbet.db.schema_version import EXPECTED_HEAD
 from yapbet.db.tx import transaction
 from yapbet.logging import key_digest
 from yapbet.notifications import outbox
@@ -170,7 +172,7 @@ def test_readiness_fails_when_migrations_are_behind(cluster: Cluster, logdir: Pa
         assert resp.status_code == 503
         body = resp.json()
         assert body["failed"] == ["migrations"]
-        assert body["checks"]["migrations"]["detail"] == "database at 0001, image expects 0002"
+        assert body["checks"]["migrations"]["detail"] == f"database at 0001, image expects {EXPECTED_HEAD}"
         procs.stop(started.pop())
 
 
@@ -353,7 +355,9 @@ def test_outbox_redelivers_after_a_crash_between_send_and_mark(
     pool = open_pool(db.target("app"), max_size=1, wait=True)
     try:
         with transaction(pool, strict_lock_order=True) as tx:
-            outbox.enqueue(tx, channel="EMAIL", user_id=uuid4(), template="t", payload={"n": "1"}, dedupe_key="m:1")
+            outbox.enqueue(
+                tx, channel="EMAIL", user_id=create_user(tx), template="t", payload={"n": "1"}, dedupe_key="m:1"
+            )
     finally:
         pool.close()
     sink = tmp_path / "sink"

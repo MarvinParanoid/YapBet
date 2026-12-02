@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from psycopg import errors
 
+from tests.support.factories import create_user
 from tests.support.testdb import TestDatabase
 
 pytestmark = pytest.mark.db
@@ -90,8 +91,8 @@ def test_audit_event_is_append_only_for_every_role(db: TestDatabase) -> None:
 
 
 def test_app_grants_match_classes(db: TestDatabase) -> None:
-    principal = uuid4()
     with db.app() as conn:
+        principal = create_user(conn)
         conn.execute(
             """INSERT INTO yapbet.idempotency_record (user_id, key, method, route, fingerprint, response_status,
                                                       response_body, expires_at)

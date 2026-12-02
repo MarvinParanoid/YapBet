@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
 import pytest
 from psycopg_pool import ConnectionPool
 
+from tests.support.factories import create_user
 from tests.support.testdb import TestDatabase
 from yapbet.db.tx import transaction
 from yapbet.notifications import outbox
@@ -35,7 +35,9 @@ class FlakySink:
 
 def _enqueue(pool: ConnectionPool, key: str) -> None:
     with transaction(pool, strict_lock_order=True) as tx:
-        outbox.enqueue(tx, channel="EMAIL", user_id=uuid4(), template="welcome", payload={"x": "y"}, dedupe_key=key)
+        outbox.enqueue(
+            tx, channel="EMAIL", user_id=create_user(tx), template="welcome", payload={"x": "y"}, dedupe_key=key
+        )
 
 
 def _row(pool: ConnectionPool, key: str) -> tuple[Any, ...]:
@@ -50,7 +52,7 @@ def _row(pool: ConnectionPool, key: str) -> tuple[Any, ...]:
 
 def test_enqueue_is_part_of_the_callers_transaction(app_pool: ConnectionPool) -> None:
     with pytest.raises(RuntimeError), transaction(app_pool, strict_lock_order=True) as tx:
-        outbox.enqueue(tx, channel="EMAIL", user_id=uuid4(), template="t", payload={}, dedupe_key="rolled-back")
+        outbox.enqueue(tx, channel="EMAIL", user_id=create_user(tx), template="t", payload={}, dedupe_key="rolled-back")
         raise RuntimeError
     _enqueue(app_pool, "k1")
     _enqueue(app_pool, "k1")  # same dedupe key: ignored

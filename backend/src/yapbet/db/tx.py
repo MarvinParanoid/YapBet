@@ -15,7 +15,11 @@ Levels (ascending; a transaction may only move forward):
                             (api.md §3.2).
 10  ``RATE_COUNTER``        rate-limit counter upserts (step 0)
 20  ``COMMUNITY``           one ``community`` row (step 1)
-30  ``ITEM``                one ``market`` or ``challenge`` row (step 2); never two items in one transaction
+30  ``ITEM``                one ``market`` or ``challenge`` row (step 2); never two items in one transaction. The
+                            wallet rows ``withdrawal`` and ``deposit`` are items too (M1.2 contract §7): one per
+                            transaction, never together with a market or challenge
+35  ``OBLIGATION``          the ``chain_obligation`` row of that withdrawal or deposit (M1.2): the lock of record
+                            shared with the gateway (``gateway_lock_obligation``)
 40  ``MEMBERSHIP``          ``membership`` rows, ascending ``user_id`` (step 3)
 50  ``LEDGER_ACCOUNTS``     one ``ledger_lock_accounts(ids)`` call, ascending ``id`` (step 4)
 60  ``LOG_HEAD``            the community-log head (step 5)
@@ -36,6 +40,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any, LiteralString
+from uuid import UUID
 
 from psycopg import Connection, Cursor
 from psycopg.rows import TupleRow
@@ -51,6 +56,7 @@ class LockLevel(IntEnum):
     RATE_COUNTER = 10
     COMMUNITY = 20
     ITEM = 30
+    OBLIGATION = 35
     MEMBERSHIP = 40
     LEDGER_ACCOUNTS = 50
     LOG_HEAD = 60
@@ -97,6 +103,8 @@ class Tx:
     def __init__(self, conn: Connection[TupleRow], tracker: LockTracker) -> None:
         self.conn = conn
         self.locks = tracker
+        # accounts locked by yapbet.ledger.posting.lock_accounts (one ledger_lock_accounts call per transaction)
+        self.ledger_locked: frozenset[UUID] = frozenset()
 
     def execute(self, query: LiteralString, params: Sequence[Any] | dict[str, Any] | None = None) -> Cursor[TupleRow]:
         return self.conn.execute(query, params)

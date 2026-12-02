@@ -5,7 +5,8 @@ sleeps (to hold the key while concurrent duplicates arrive) or fails with ``409 
 are not stored). It exists to prove api.md §5 end to end: N concurrent requests with one key → one effect, one
 outbox message, identical responses (T-CONC-03).
 
-Principal: ``X-Test-Principal`` (a UUID) or the anonymous principal (``ANONYMOUS_PRINCIPAL``).
+Principal: ``X-Test-Principal`` (a UUID) or the anonymous principal (``ANONYMOUS_PRINCIPAL``); made an ``app_user``
+first (``ensure_test_principal``) because idempotency records and outbox messages reference ``app_user`` (rev. 0003).
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from yapbet.db.tx import Tx
 from yapbet.notifications import outbox
 from yapbet.platform.errors import ProblemError, validation_failed
 from yapbet.platform.idempotency import ANONYMOUS_PRINCIPAL, fingerprint, parse_key, run_idempotent
-from yapbet.platform.testing import record_effect
+from yapbet.platform.testing import ensure_test_principal, record_effect
 
 router = APIRouter(prefix="/api/v1/test")
 
@@ -90,6 +91,7 @@ async def create_test_effect(
         return 201, envelope({"effect_id": str(effect_id), "label": payload.label}, tx.now())
 
     settings = request.app.state.settings
+    await run_in_threadpool(ensure_test_principal, request.app.state.pool, principal)
     result = await run_in_threadpool(
         run_idempotent,
         request.app.state.pool,

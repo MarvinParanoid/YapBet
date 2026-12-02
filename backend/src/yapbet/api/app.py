@@ -28,8 +28,9 @@ from yapbet.api.responses import json_response, problem_body, problem_response
 from yapbet.config import Settings
 from yapbet.db.clock import read_now
 from yapbet.db.pool import open_pool
+from yapbet.errors import DomainError, YapbetError
 from yapbet.logging import log_event, request_id_var
-from yapbet.platform.errors import ProblemError
+from yapbet.platform.errors import ProblemError, problem_from
 
 logger = logging.getLogger("yapbet.api")
 
@@ -211,6 +212,12 @@ def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> Fas
     @app.exception_handler(ProblemError)
     async def _problem(request: Request, exc: ProblemError) -> Response:
         return await problem_for(request.scope, exc)
+
+    @app.exception_handler(YapbetError)
+    async def _service_error(request: Request, exc: YapbetError) -> Response:
+        if not isinstance(exc, DomainError):
+            logger.error("", exc_info=exc, extra={"event": "request.service_error", "code": exc.code})
+        return await problem_for(request.scope, problem_from(exc))
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError) -> Response:

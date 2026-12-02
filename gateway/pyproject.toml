@@ -1,9 +1,11 @@
 [project]
 name = "yapbet-gateway"
 version = "0.1.0"
-description = "YapBet chain gateway: YapChain adapter port, fake chain, CLI bridge and conformance harness (M1.1)"
+description = "YapBet chain gateway: YapChain adapter port, fake chain, CLI bridge, conformance harness and its database access"
 requires-python = ">=3.14"
-dependencies = []
+# Every direct dependency is pinned exactly; transitive pins live in uv.lock (uv sync --locked).
+# psycopg: the gateway's own database connection as yapbet_gateway_login (M1.2, yapbet_gateway.db).
+dependencies = ["psycopg[binary]==3.3.9"]
 
 [project.scripts]
 yapbet-gateway = "yapbet_gateway.cli:main"
@@ -50,6 +52,7 @@ files = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
+    "db: needs PostgreSQL 18 (YAPBET_TEST_PG_URL) and the backend's yapbet-migrate (tests/pgharness.py)",
     "localnet: needs the pinned YapChain localnet (YAPBET_LOCALNET=1, YAPBET_LOCALNET_CONFIG)",
     "internal_interface: depends on YapChain's internal ABCI queries /tx, /executed, /chain (re-run on every pin change)",
     "slow_localnet: restarts or pauses localnet nodes",

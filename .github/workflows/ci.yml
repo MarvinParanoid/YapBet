@@ -211,6 +211,19 @@ jobs:
     defaults:
       run:
         working-directory: gateway
+    services:
+      postgres:
+        image: postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_INITDB_ARGS: --data-checksums
+          TZ: UTC
+        ports: ["127.0.0.1:55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      YAPBET_TEST_PG_URL: postgresql://postgres:ci-only-password@127.0.0.1:55432/postgres
+      YAPBET_TEST_REQUIRE_PG: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -221,12 +234,15 @@ jobs:
       - name: Install uv (pinned)
         run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
       - run: uv sync --locked
+      - name: Backend environment (its yapbet-migrate CLI migrates the gateway's test databases; no Python import)
+        working-directory: backend
+        run: uv sync --locked
       - name: Lint and types
         run: |
           uv run ruff check src tests localnet
           uv run ruff format --check src tests localnet
           uv run mypy
-      - name: Unit tests and T-CHAIN-CONF on the fake chain
+      - name: Unit tests, T-CHAIN-CONF on the fake chain, database role tests
         run: uv run pytest -q -m "not localnet"
 
   localnet:

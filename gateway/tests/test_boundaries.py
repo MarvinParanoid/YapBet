@@ -48,9 +48,14 @@ def test_only_the_cli_bridge_invokes_signing() -> None:
             assert "fake_signature(" not in text or rel == "fake_chain.py", rel
 
 
-def test_runtime_has_no_third_party_dependencies() -> None:
+def test_runtime_dependencies_are_minimal_and_pinned() -> None:
+    """M1.2: exactly one runtime dependency, psycopg (the gateway's own database connection), pinned exactly; the
+    application package is never a dependency (the schema comes from yapbet-migrate as a subprocess in tests)."""
     import tomllib
 
     pp = tomllib.loads((GATEWAY / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pp["project"]["dependencies"] == []
+    assert pp["project"]["dependencies"] == ["psycopg[binary]==3.3.9"]
     assert pp["project"]["requires-python"] == ">=3.14"
+    lock = tomllib.loads((GATEWAY / "uv.lock").read_text(encoding="utf-8"))
+    names = {p["name"] for p in lock["package"]}
+    assert not {n for n in names if n.startswith("yapbet") and n != "yapbet-gateway"}

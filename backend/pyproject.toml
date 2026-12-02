@@ -61,6 +61,7 @@ max-branches = 16
 "tests/**" = ["E501", "S603", "S607", "S105", "S106", "PLR0915", "BLE001", "S311", "S108"]
 "migrations/**" = ["N999"]
 "src/yapbet/db/bootstrap.py" = ["E501"]  # ddl.sql §0 copied verbatim
+"src/yapbet/errors.py" = ["N818"]  # names state the decision (InsufficientBalance), as the API codes do
 
 [tool.mypy]
 strict = true
@@ -96,14 +97,16 @@ source_modules = ["yapbet"]
 forbidden_modules = ["yapbet_gateway"]
 
 [[tool.importlinter.contracts]]
-name = "Layers: entry points > api | worker > modules > db > base"
+name = "Layers: entry points > api | worker > transfers > ledger > platform modules > db > base"
 type = "layers"
 layers = [
   "yapbet.cli",
   "yapbet.api | yapbet.worker",
-  "yapbet.platform | yapbet.notifications | yapbet.audit",
+  "yapbet.transfers",
+  "yapbet.ledger",
+  "yapbet.platform | yapbet.notifications | yapbet.audit | yapbet.freeze",
   "yapbet.db",
-  "yapbet.config : yapbet.logging : yapbet.failpoints : yapbet.jcs",
+  "yapbet.config : yapbet.logging : yapbet.failpoints : yapbet.jcs : yapbet.errors",
 ]
 
 [[tool.importlinter.contracts]]
