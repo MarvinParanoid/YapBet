@@ -321,25 +321,14 @@
     },
     "liabilities": {
       "type": "object",
+      "description": "Merged liability totals (canonical-formats §5.13, privacy PRV-Y13a): members = all YAP owed to members and former members; suspense = unattributed deposits.",
       "required": [
-        "member_available",
-        "market_escrow",
-        "challenge_escrow",
-        "pending_withdrawals",
+        "members",
         "suspense"
       ],
       "additionalProperties": false,
       "properties": {
-        "member_available": {
-          "$ref": "common.schema.json#/$defs/uint"
-        },
-        "market_escrow": {
-          "$ref": "common.schema.json#/$defs/uint"
-        },
-        "challenge_escrow": {
-          "$ref": "common.schema.json#/$defs/uint"
-        },
-        "pending_withdrawals": {
+        "members": {
           "$ref": "common.schema.json#/$defs/uint"
         },
         "suspense": {

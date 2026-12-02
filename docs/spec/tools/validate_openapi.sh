@@ -145,7 +145,9 @@ for name in ("YipAmount", "PositiveYipAmount", "SignedYipAmount"):
     sch = doc["components"]["schemas"][name]
     if sch.get("type") != "string" or "pattern" not in sch:
         errors.append(f"{name} must be a string with a pattern")
-STEP_UP_OPS = {"addWithdrawalAddress", "createWithdrawal", "requestAccountDeletion"}  # subset of SEC-UP3 checked here
+STEP_UP_OPS = {"addWithdrawalAddress", "createWithdrawal", "requestAccountDeletion",
+               "updateAccountDeletion"}  # subset of SEC-UP3 checked here
+PUBLIC_OPS = {"getPublicReserveStatus", "listPublicReserveReports", "getLatestPublicReserveReport"}
 
 for p, item in doc["paths"].items():
     for m, op in item.items():
@@ -188,6 +190,10 @@ for p, item in doc["paths"].items():
         for prm in params:
             if prm.get("name") in ("amount", "stake") and not is_yip(prm.get("schema", {})):
                 errors.append(f"{oid}: money parameter {prm.get('name')} is not a yip string")
+        if p.startswith("/public/") and (security != [] or oid not in PUBLIC_OPS):
+            errors.append(f"{oid}: /public operations take no session and are listed in PUBLIC_OPS (API-D13)")
+        if oid in PUBLIC_OPS and (not p.startswith("/public/") or m != "get"):
+            errors.append(f"{oid}: public reserve operations are GETs under /public (API-D13)")
         if oid in STEP_UP_OPS:
             r403 = op["responses"].get("403", {})
             text = yaml.safe_dump(r403) if "$ref" not in r403 else r403["$ref"]
@@ -226,12 +232,26 @@ decider = {"step": "VOTE"}
 dispute = {"market_id": U, "status": "DECIDED", "opened_at": T, "window_ends_at": T, "decider": decider, "claims": []}
 reserve_summary = {"reserve": [{"role": "HOT", "address": "tyap1q" + "q" * 58, "balance": "5000000000"}],
                    "reserve_total": "5000000000",
-                   "liabilities": {"members_available": "4000000000", "members_locked": "500000000",
-                                   "pending_withdrawals": "0", "suspense": "0", "operator_fees": "0",
-                                   "operator_equity": "500000000"},
-                   "liabilities_total": "5000000000", "difference": "0"}
+                   "liabilities": {"members": "4500000000", "suspense": "0"},
+                   "liabilities_total": "4500000000", "operator_fees": "0", "grant_budget": "400000000",
+                   "operator_equity": "100000000"}
+H64 = "ab" * 32
+recon = {"status": "PASS", "height": 1234, "block_time": T, "checked_at": T}
+pub_status = {"network": {"chain_id": "yapchain-testnet-2", "address_hrp": "tyap", "genesis_hash": H64, "testnet": True},
+              "addresses_record_hash": H64, "reconciliation": dict(recon, status="INCONCLUSIVE", height=None,
+                                                                    block_time=None),
+              "last_pass": recon,
+              "latest_public_report": {"report_id": U, "period": 20830, "as_of_height": 1234, "signed_at": T,
+                                       "record_hash": H64},
+              "latest_anchor": {"period": 20830, "record_hash": H64, "yap_tx_id": None, "height": None, "block_time": None},
+              "notice": "OPERATOR_STATEMENT_NOT_SOLVENCY_PROOF"}
+closing = {"available": "500", "locked": "0", "pending_withdrawals": "0", "open_positions": 0, "open_challenges": 0,
+           "final_withdrawal_fee_free": True}
+deletion = {"status": "CLOSING", "requested_at": T, "remainder_handling": "WITHDRAW", "closing": closing,
+            "grace_started_at": None, "erase_at": None, "owned_communities": []}
 quote = {"preview": True, "address_id": U, "amount": "10000000",
-         "fees": {"network_fee": "1000", "account_creation_fee": "1000000", "fee": "1001000"},
+         "fees": {"network_fee": "1000", "account_creation_fee": "1000000", "operator_paid_fee": "0",
+                  "fee": "1001000"},
          "net_amount": "8999000", "address_exists_on_chain": False, "checked_at_height": 1234,
          "cooling_off_until": None, "review_expected": False,
          "limits": {"available": "20000000", "daily_limit": "1000000000", "remaining": "1000000000"}, "as_of": T}
@@ -305,6 +325,29 @@ cases = [
     ("ReserveReportSummary", reserve_summary, True, "reserve report totals"),
     ("ReserveReportSummary", dict(reserve_summary, members=[{"user_id": U, "balance": "1"}]), False,
      "reserve report must not list per-member balances"),
+    ("ReserveReportSummary", dict(reserve_summary, liabilities={"members": "1", "suspense": "0",
+                                                                "market_escrow": "1"}), False,
+     "reserve report must not split member liabilities (escrow) (PRV-Y13a)"),
+    ("PublicReserveStatus", pub_status, True, "public reserve status"),
+    ("PublicReserveStatus", dict(pub_status, funded_members=12), False, "public status carries no member count"),
+    ("PublicReserveStatus", dict(pub_status, notice="PROOF_OF_RESERVES"), False,
+     "public status is labelled an operator statement, never a proof"),
+    ("PublicReserveStatus", dict(pub_status, reconciliation=dict(recon, status="FAILED")), False,
+     "reconciliation outcomes are PASS, INCONCLUSIVE, SHORTFALL, SURPLUS"),
+    ("WithdrawalStatus", "CANCEL_PENDING_PROOF", True, "cancel waiting for a non-execution proof"),
+    ("YapTxId", H64, True, "yap_tx_id: 64 lower-case hex"),
+    ("YapTxId", H64.upper(), False, "yap_tx_id is lower-case"),
+    ("CometbftTxHash", "ab" * 31, False, "cometbft_tx_hash is 32 bytes"),
+    ("AccountDeletion", deletion, True, "closing deletion with a small balance left"),
+    ("AccountDeletion", dict(deletion, status="PENDING", closing=None, grace_started_at=T, erase_at=T), True,
+     "deletion in the grace period"),
+    ("AccountDeletionRequest", {"confirm_email": "a@example.org", "forfeit_remaining_yap": True}, False,
+     "no implicit forfeiture flag (API-D20)"),
+    ("AccountDeletionRequest", {"confirm_email": "a@example.org", "remainder_handling": "SWEEP"}, False,
+     "remaining balance is WITHDRAW, KEEP_CLAIMABLE or FORFEIT"),
+    ("WithdrawalQuote", dict(quote, fees={"network_fee": "1000", "account_creation_fee": "0",
+                                          "operator_paid_fee": "1000", "fee": "0"}, net_amount="10000000"), True,
+     "fee-free final withdrawal while closing (SEC-W14)"),
     ("WithdrawalQuote", dict(quote, preview=False), False, "a withdrawal quote is always a preview"),
     ("WithdrawalQuote", quote, True, "withdrawal quote"),
     ("CommunityPolicy", dict(policy, allowance=1000), False, "no allowance in the YAP MVP"),

@@ -647,7 +647,7 @@ statement, and the tree is padded and hash-sorted (§7.1); other members see nei
 | `as_of` | timestamp | ledger snapshot reconciled with that height (the gateway processed every block ≤ `height` and none after) |
 | `reserves` | array of `{address, role (HOT, COLD), balance}` | non-empty, unique, ascending by `address` (`E_BAD_VALUE`) |
 | `reserve_total` | amount | Σ `balance` |
-| `liabilities` | `{member_available, market_escrow, challenge_escrow, pending_withdrawals, suspense}` | amounts at `as_of` |
+| `liabilities` | `{members, suspense}` | amounts at `as_of`. `members`: all YAP owed to members and former members — available, in play (market and challenge escrow), pending withdrawals, balances kept claimable by deleted accounts, and YAP a deleted account released (`operator_equity:unclaimed`, held until legal question L17 is answered). `suspense`: unattributed deposits. **Deliberately two totals** ([privacy PRV-Y13a](privacy-requirements.md#4a3-off-chain-wallet-data)): stakes, settlements and releases never move YAP between them, so day-to-day differences of a report show only flows already public on YapChain plus grants and corrections |
 | `liabilities_total` | amount | Σ `liabilities` |
 | `operator_fees`, `grant_budget` | amount | operator-owned YAP held in the reserve |
 | `operator_equity` | int | the remainder; **negative = a declared shortfall** |
@@ -658,9 +658,15 @@ statement, and the tree is padded and hash-sorted (§7.1); other members see nei
 Identity checked by every verifier (`E_BAD_VALUE`): `reserve_total = liabilities_total + operator_fees +
 grant_budget + operator_equity` — the [YapChain-first §5.4](../architecture/yapchain-first.md#54-reserve-identity-and-solvency)
 reserve identity, as stated by the operator. The anchor address's float is operator money outside the reserve and is
-not listed. Σ over lines of `available`, `in_play`, `pending_withdrawal` equals `member_available`,
-`market_escrow + challenge_escrow`, `pending_withdrawals`; members cannot check these sums (they see one line),
-an auditor given all lines can.
+not listed. Σ over lines of `total`, plus the released YAP of deleted accounts, equals `members`; members cannot
+check this sum (they see one line), an auditor given all lines and the unclaimed balance can. The split of `members`
+into available, escrow and pending is not in the record: it would let anyone who sees successive reports follow
+stakes and settlements across all communities (for example the exact pool of the only open names-hidden market).
+
+**Publication** ([API contract §8.6](api.md#86-wallet-reserve-and-chain-outputs), PRV-Y13a): the same signed
+envelope is served to members and — once the report's real line count reaches the public cohort minimum — publicly
+without login, with its `record_hash` (§4.3). There is no separate public record and no unsigned public variant of
+the figures.
 
 **Balance statement** `yapbet.balance-statement/1` (container, delivered to its member only): `report` (the signed
 report envelope), `line` (the member's own balance line, including its salt), `leaf_index`, `tree_size`, `path`.
@@ -1307,6 +1313,7 @@ transaction) with placeholder TEST-ONLY `tx_id`s; the verifiers compare fields a
 | CF-19 | M0.5 drafts were never deployed: field changes (`allowance` removed, `tree_size`, `output_tree_size`, `visibility` and nullable `first_seq` in lines) keep version `/1` | bump to `/2` | no old records exist; once any record is produced, §2.5 applies strictly |
 | CF-21 | Signed address publication (`yapbet.addresses/1`) chained by `prev_publication_hash` and bound to `genesis_hash`; YapBet-signed transfers carry an empty memo | addresses only in documentation; memo with a reference | verifiers know which addresses to check; no member data on chain |
 | CF-20 | Reserve report: signed `operator_equity` (may be negative), arithmetic checked by verifiers, `prev_report_hash` chain | unsigned figures; no chain | a declared shortfall is representable; skipped or replaced reports are visible |
+| CF-22 | Reserve-report liabilities as two merged totals `{members, suspense}`; record version stays `/1` (CF-19: no record has been produced) | five categories (member available, market escrow, challenge escrow, pending withdrawals, suspense); a separate rounded public record with a commitment to the exact breakdown | the category split leaks internal stakes and settlements to anyone comparing reports (PRV-Y13a); merged totals keep every figure exact and the identity checkable with one record |
 
 ### 15.2 Changes from the M0.3 conceptual formats
 

@@ -34,7 +34,7 @@
  "cases": [
   {
    "id": "RPT-01",
-   "name": "signed reserve report: hot + cold reserve, liabilities by category, padded balance commitment (5 members, tree of 8)",
+   "name": "signed reserve report: hot + cold reserve, merged liability totals, padded balance commitment (5 members, tree of 8)",
    "op": "verify_reserve_report",
    "input": {
     "envelope": {
@@ -60,10 +60,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "2500000"
       },
       "liabilities_total": "646500000",
@@ -76,7 +73,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+     "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -119,10 +116,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "2500000"
       },
       "liabilities_total": "646500000",
@@ -135,7 +129,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "8b82ce4fac77fa243c09ec53d3fe4f0ab9e2d89fc0a0d2a148484419acb6325716af987b46a051a5dd59ceab6a01a2da5bedc5659017c3b373e270a83ba59e0b"
+     "signature": "171067f0bd66525a6aa31fb1b516fbdbdd22758b591c60711baf5542b19dbea95813a92d9a3c41a51e9b658c920b9988a5bf9b71e677d48dd5009e75424b220c"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -178,10 +172,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "0"
       },
       "liabilities_total": "646500000",
@@ -194,7 +185,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "e30a22d1dc11e120362019609118a56e6f1b90d25daca76a2c36e8bc5def732c9102aec968fd6cfe68d68ac948f055820bb1658ece30d7bdad824708d26a4801"
+     "signature": "92671c84edb65f5f4a9b223296c888c0043a1446fd05a7815c1e2f85c9ee2af97a5ef81e430d3f3e5b3912b4a60997cb4ef47df4d43281fc3e4ff574088e7b0d"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -233,10 +224,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "2500000"
       },
       "liabilities_total": "646500000",
@@ -249,7 +237,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "c4c72cb5abd8fc9b78460b6e0967bab20ccc0846ca720c23491d2a25ebcf1a3b140fa5833a713aefb9b25899fec7180566b483c5e562a9948c7ee0f95c54e807"
+     "signature": "f2b05741ebaff30d05ab99a962c26552cb4c1f97adb2cadf76ba1762bc9056c481609c562e69d44c2956bf21ffa277fe715498ec42e942d2fcec79b16252cd06"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -288,10 +276,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "2500000"
       },
       "liabilities_total": "646500000",
@@ -304,7 +289,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+     "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -343,10 +328,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "2500000"
       },
       "liabilities_total": "646500000",
@@ -359,7 +341,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "698e26361398534cb7c3c17d7294b3bb50f092322731aa6fe715f728a2b31d79",
-     "signature": "c31c75d6351a5754866df849f153d6e42f965ac7eec5264d5201d6f40f3d2d0b76335ee53be21437533d0377fa2882c0382c8efbb80e225f66f553cb5a5fd40b"
+     "signature": "dc1da84a760e020a6efb3a344bf3ecca7efd1080d549e862846359217901ea6469c135571e95bd867984dd517fe6f4783e19fb85ee3e6edf6670a51998e0440b"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -398,10 +380,7 @@
       ],
       "reserve_total": "1300000000",
       "liabilities": {
-       "member_available": "604000000",
-       "market_escrow": "12000000",
-       "challenge_escrow": "3000000",
-       "pending_withdrawals": "25000000",
+       "members": "644000000",
        "suspense": "2500000"
       },
       "liabilities_total": "646500000",
@@ -414,7 +393,7 @@
       "signed_at": "2027-01-13T00:10:00.000000Z"
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "ec8aea837adf388091ff671a712e3b296666367f6e4212f3cd41dda248c3f669cb82d756a6fb065a8559075cf74aa2dd892246534ea8ab0a59e1846f36ee3e0b"
+     "signature": "bacb55fc1ed7fff5587cda21657623d9d286c2c7f7085a5d0e9f9954e6f034185407e1bf77a59d0ff5a541388d042f64c91700d198b8ce7f8f0bc88e5edd1401"
     },
     "expect": {
      "operator_id": "yapbet-test",
@@ -455,10 +434,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -471,7 +447,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -534,10 +510,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -550,7 +523,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -613,10 +586,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -629,7 +599,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -690,10 +660,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -706,7 +673,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -767,10 +734,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -783,7 +747,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -844,10 +808,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -860,7 +821,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -921,10 +882,7 @@
        ],
        "reserve_total": "1300000000",
        "liabilities": {
-        "member_available": "604000000",
-        "market_escrow": "12000000",
-        "challenge_escrow": "3000000",
-        "pending_withdrawals": "25000000",
+        "members": "644000000",
         "suspense": "2500000"
        },
        "liabilities_total": "646500000",
@@ -937,7 +895,7 @@
        "signed_at": "2027-01-13T00:10:00.000000Z"
       },
       "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-      "signature": "b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02"
+      "signature": "ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400"
      },
      "line": {
       "schema": "yapbet.balance-line/1",
@@ -973,7 +931,7 @@
    "name": "integer encoded as JSON number",
    "op": "verify_balance_statement",
    "input": {
-    "statement_text": "{\"schema\":\"yapbet.balance-statement/1\",\"report\":{\"record\":{\"schema\":\"yapbet.reserve-report/1\",\"operator_id\":\"yapbet-test\",\"chain_id\":\"yapchain-testnet-2\",\"period\":\"20830\",\"height\":\"123400\",\"block_time\":\"2027-01-13T00:00:00.750000Z\",\"as_of\":\"2027-01-13T00:00:01.000000Z\",\"reserves\":[{\"address\":\"tyap1q7d8cmtjqwrk24zkfzsta5xme0ss7l2a3t2qlvahymfh28vxncurqhppwfm\",\"role\":\"HOT\",\"balance\":\"300000000\"},{\"address\":\"tyap1qdgltpytlzw5fpgp29f0xqlmkvwhvmtj5gep9lhz2qfvl8fdudrzqdzx8m5\",\"role\":\"COLD\",\"balance\":\"1000000000\"}],\"reserve_total\":\"1300000000\",\"liabilities\":{\"member_available\":\"604000000\",\"market_escrow\":\"12000000\",\"challenge_escrow\":\"3000000\",\"pending_withdrawals\":\"25000000\",\"suspense\":\"2500000\"},\"liabilities_total\":\"646500000\",\"operator_fees\":\"12000\",\"grant_budget\":\"600000000\",\"operator_equity\":\"53488000\",\"balances_root\":\"f354bd0957dd32f52f4477ade1d86e51555fcd2bb5fcf63387f1d00af04c0de5\",\"balances_tree_size\":\"8\",\"prev_report_hash\":null,\"signed_at\":\"2027-01-13T00:10:00.000000Z\"},\"key_id\":\"b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40\",\"signature\":\"b20460ecaa31e21dfc5a920fab2e7517614228464ecbce1d8dddccfb11b8a2cdee8aceacd09d3d366da5ed06f70278d12bcb56a8e2bc0fdaa08acd72b7b7ec02\"},\"line\":{\"schema\":\"yapbet.balance-line/1\",\"operator_id\":\"yapbet-test\",\"period\":\"20830\",\"account\":\"2yhtnxeghkj4bcr767yxo5hcrm\",\"available\":182461538,\"in_play\":\"0\",\"pending_withdrawal\":\"0\",\"total\":\"182461538\",\"salt\":\"eb16f1445c2ca6e55f75e29649393209ac97cee73e27b79356113ea9bff80b87\"},\"leaf_index\":\"1\",\"tree_size\":\"8\",\"path\":[\"e16023b9a936c0be34565201bd4303ba7d00a4a62bff84a74da36e234c36285a\",\"fff1c8cd72369f5cc591b7561a5d2da3a46ba5054a6be4fd1e888bf48c73d85d\",\"3089b7c4a6d73ade6bf890f2d5cc9d0588f44a1777a5153f56f6782d1c9d155f\"]}",
+    "statement_text": "{\"schema\":\"yapbet.balance-statement/1\",\"report\":{\"record\":{\"schema\":\"yapbet.reserve-report/1\",\"operator_id\":\"yapbet-test\",\"chain_id\":\"yapchain-testnet-2\",\"period\":\"20830\",\"height\":\"123400\",\"block_time\":\"2027-01-13T00:00:00.750000Z\",\"as_of\":\"2027-01-13T00:00:01.000000Z\",\"reserves\":[{\"address\":\"tyap1q7d8cmtjqwrk24zkfzsta5xme0ss7l2a3t2qlvahymfh28vxncurqhppwfm\",\"role\":\"HOT\",\"balance\":\"300000000\"},{\"address\":\"tyap1qdgltpytlzw5fpgp29f0xqlmkvwhvmtj5gep9lhz2qfvl8fdudrzqdzx8m5\",\"role\":\"COLD\",\"balance\":\"1000000000\"}],\"reserve_total\":\"1300000000\",\"liabilities\":{\"members\":\"644000000\",\"suspense\":\"2500000\"},\"liabilities_total\":\"646500000\",\"operator_fees\":\"12000\",\"grant_budget\":\"600000000\",\"operator_equity\":\"53488000\",\"balances_root\":\"f354bd0957dd32f52f4477ade1d86e51555fcd2bb5fcf63387f1d00af04c0de5\",\"balances_tree_size\":\"8\",\"prev_report_hash\":null,\"signed_at\":\"2027-01-13T00:10:00.000000Z\"},\"key_id\":\"b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40\",\"signature\":\"ddfb6b1e3e6eb35d9c57344235f3c04b2fe1df86db2aa2f74e5b1c64d4efeb513a3acf64f46c43dd85dc6d3e151ae3eebaf5184e21bed1206359f65818291400\"},\"line\":{\"schema\":\"yapbet.balance-line/1\",\"operator_id\":\"yapbet-test\",\"period\":\"20830\",\"account\":\"2yhtnxeghkj4bcr767yxo5hcrm\",\"available\":182461538,\"in_play\":\"0\",\"pending_withdrawal\":\"0\",\"total\":\"182461538\",\"salt\":\"eb16f1445c2ca6e55f75e29649393209ac97cee73e27b79356113ea9bff80b87\"},\"leaf_index\":\"1\",\"tree_size\":\"8\",\"path\":[\"e16023b9a936c0be34565201bd4303ba7d00a4a62bff84a74da36e234c36285a\",\"fff1c8cd72369f5cc591b7561a5d2da3a46ba5054a6be4fd1e888bf48c73d85d\",\"3089b7c4a6d73ade6bf890f2d5cc9d0588f44a1777a5153f56f6782d1c9d155f\"]}",
     "expect": {
      "operator_id": "yapbet-test",
      "chain_id": "yapchain-testnet-2",

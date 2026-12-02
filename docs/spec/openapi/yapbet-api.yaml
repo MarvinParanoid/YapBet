@@ -2181,7 +2181,8 @@ paths:
       summary: Join a community with an invitation
       description: |
         SEC-I5/I6. Joining never moves YAP (REQ-C4). The caller's first join by invitation decides the welcome grant
-        (REQ-W5, D35, SEC-GR) and reports it in `welcome_grant`. A re-join after leaving restores the membership;
+        (REQ-W5, D35, SEC-GR) and reports it in `welcome_grant`; while `exposure_frozen` is set the join succeeds and the
+        grant is `REFUSED` with the temporary reason `PAUSED` (claimable later). A re-join after leaving restores the membership;
         a removed member cannot rejoin until the removal is lifted.
       x-priority: P0
       security:
@@ -3741,7 +3742,8 @@ paths:
       tags: [predictions]
       summary: Place a prediction
       description: 'P1. Error precedence is fixed and depends only on public market state and the caller''s own data (api.md
-        §8.4). `NOT_ELIGIBLE`: the caller is the named reviewer of a names-hidden market (PRV-R2).'
+        §8.4). `NOT_ELIGIBLE`: the caller is the named reviewer of a names-hidden market (PRV-R2). While `exposure_frozen` is
+        set → `503 RESERVE_FROZEN`, nothing committed (accounting §9.5); zero-stake forecasts are not affected.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -3849,7 +3851,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/UnavailableOrReserveFrozen'
     get:
       operationId: listMarketPredictions
       tags: [predictions]
@@ -4478,7 +4480,8 @@ paths:
       summary: Challenge a member
       description: 'H1; locks `a`. `202`: held for review (SEC-MO6, SEC-CH1). `NOT_ELIGIBLE`: the opponent is not accepting
         challenges from the caller — one response for block, switched-off and cooldown (SEC-CH3/CH4). Opponent or arbiter
-        problems (self, not active, arbiter ∈ parties) and dates → `VALIDATION_FAILED`.'
+        problems (self, not active, arbiter ∈ parties) and dates → `VALIDATION_FAILED`. While `exposure_frozen` is set →
+        `503 RESERVE_FROZEN`, nothing committed.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -4607,7 +4610,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/UnavailableOrReserveFrozen'
     get:
       operationId: listChallenges
       tags: [challenges]
@@ -4829,7 +4832,7 @@ paths:
       tags: [challenges]
       summary: Accept a challenge (opponent)
       description: H2. Echo `terms` from `quoteChallengeAcceptance` (state machines §9.3). The proposer → `FORBIDDEN`; a non-party
-        → `NOT_PARTICIPANT`.
+        → `NOT_PARTICIPANT`. While `exposure_frozen` is set → `503 RESERVE_FROZEN`, nothing committed.
       x-priority: P0
       security:
       - sessionCookie: []
@@ -4936,7 +4939,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/UnavailableOrReserveFrozen'
   /challenges/{challenge_id}/decline:
     post:
       operationId: declineChallenge
@@ -9574,13 +9577,24 @@ paths:
     post:
       operationId: requestAccountDeletion
       tags: [account]
-      summary: Request account deletion (7-day grace)
+      summary: Request account deletion (closing, then 7-day grace)
       description: |
-        REQ-V3, PRV-DL1–DL3, PRV-DL10. Step-up. All sessions are revoked (the cookie is cleared); open challenges are
-        withdrawn or declined at request time. Already pending → `INVALID_STATE`. While the caller holds available or
-        locked YAP or has a withdrawal in progress, `forfeit_remaining_yap: true` is required (409
-        `BALANCE_NOT_EMPTY` otherwise, SEC-W14); open positions still settle normally, and what they credit after
-        execution is forfeited to operator equity (PRV-DL10).
+        REQ-V3, PRV-DL1–DL3, PRV-DL10, SEC-W14, API-D20. Step-up. Never refused because YAP is held. New economic
+        participation stops at once: open challenge offers the caller made are withdrawn and offers made to the caller
+        are declined, `accepts_challenges` is switched off, and the operations listed in api.md §2 answer
+        `ACCOUNT_DELETION_PENDING` (`phase: CLOSING`). Open positions and accepted challenges settle normally, and
+        withdrawals in progress complete.
+
+        - If the caller holds no YAP, has nothing locked and no withdrawal in progress, the deletion enters the
+          **grace period** directly (`status: PENDING`): all sessions are revoked and the cookie is cleared.
+        - Otherwise it enters **closing** (`status: CLOSING`): sessions stay valid so the member can withdraw
+          (a final withdrawal of the whole available balance is fee-free, SEC-W14), finish duties in items they are part
+          of, export their data or cancel. The grace period starts automatically once nothing is locked, no withdrawal
+          is in progress and the available balance is zero — or, if the member chose `KEEP_CLAIMABLE` or `FORFEIT` for
+          the remainder, once only the remainder is left.
+
+        `remainder_handling` defaults to `WITHDRAW`; `FORFEIT` is an explicit opt-in (PRV-DL10). Already requested →
+        `INVALID_STATE`.
       x-priority: P1
       security:
       - sessionCookie: []
@@ -9641,7 +9655,7 @@ paths:
                       type: string
                       enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED, ACCOUNT_DELETION_PENDING]
         '409':
-          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE`, `BALANCE_NOT_EMPTY` (api.md §3).'
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -9658,7 +9672,7 @@ paths:
                       const: 409
                     code:
                       type: string
-                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE, BALANCE_NOT_EMPTY]
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -9674,7 +9688,8 @@ paths:
     get:
       operationId: getAccountDeletion
       tags: [account]
-      summary: Pending deletion, if any
+      summary: Closing or pending deletion, if any
+      description: PRV-DL1, PRV-DL2. Allowed in both phases; `404` when no deletion was requested.
       x-priority: P1
       security:
       - sessionCookie: []
@@ -9714,7 +9729,10 @@ paths:
     delete:
       operationId: cancelAccountDeletion
       tags: [account]
-      summary: Cancel a pending deletion
+      summary: Cancel a closing or pending deletion
+      description: PRV-DL1, PRV-DL2. In `CLOSING` or `PENDING` (before execution). The account returns to `ACTIVE`;
+        `accepts_challenges` gets its earlier value back; a deposit code revoked at the start of the grace period stays
+        revoked and a new one is issued (PRV-Y3). Withdrawn or declined challenge offers are not restored.
       x-priority: P1
       security:
       - sessionCookie: []
@@ -9751,6 +9769,106 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: updateAccountDeletion
+      tags: [account]
+      summary: Choose what happens to YAP left at the end of closing
+      description: |
+        PRV-DL10, SEC-W14, API-D20. Only in `CLOSING` (otherwise `INVALID_STATE`); step-up. Sets
+        `remainder_handling`: `WITHDRAW` (default — the grace period waits until the balance is zero),
+        `KEEP_CLAIMABLE` (the remainder stays recorded as a claimable balance of the deleted account; the response
+        carries a one-time `claim_code`) or `FORFEIT` (explicit release; requires `forfeit_acknowledged: true`, else
+        `VALIDATION_FAILED`). The choice applies only to what is left when nothing is locked and no withdrawal is in
+        progress; it can be changed until the grace period starts.
+      x-priority: P1
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeletionUpdate'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountDeletion'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `STEP_UP_REQUIRED` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 403
+                    code:
+                      type: string
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED]
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -10208,8 +10326,9 @@ paths:
       tags: [wallet]
       summary: Preview a withdrawal
       description: 'REQ-W4. A **preview**: fee 0.001 YAP plus 1 YAP account-creation surcharge if the address does not exist
-        on YapChain according to YapBet''s own node at its latest height; net amount; cooling-off; limits. Errors mirror `createWithdrawal`
-        except step-up and fee echo.'
+        on YapChain according to YapBet''s own node at its latest height; net amount; cooling-off; limits. While the account is
+        `CLOSING`, a quote for the whole available balance is a fee-free final withdrawal (`fees.operator_paid_fee`, SEC-W14).
+        Errors mirror `createWithdrawal` except step-up and fee echo.'
       x-priority: P0
       security: *id001
       parameters:
@@ -10367,7 +10486,8 @@ paths:
         to pending at once. Unverified address (or security hold) → `COOLING_OFF`; above the review threshold → waits for
         staff review; otherwise `APPROVED` and handed to the chain gateway. A revoked address → `INVALID_STATE`. While the
         chain is stalled or the hot reserve is being refilled the request is accepted and waits (`delay`); while withdrawals
-        are frozen it is refused (`WITHDRAWALS_PAUSED`, nothing committed).
+        are frozen it is refused (`WITHDRAWALS_PAUSED`, nothing committed). Allowed while the account is `CLOSING`; a request
+        for the whole available balance is then a fee-free final withdrawal (SEC-W14; the echoed `fee` is `"0"`).
       x-priority: P0
       security: *id004
       parameters:
@@ -10540,9 +10660,18 @@ paths:
     post:
       operationId: cancelWithdrawal
       tags: [wallet]
-      summary: Cancel a waiting withdrawal
-      description: 'WD-4. Only in `REQUESTED` or `COOLING_OFF` (else `INVALID_STATE`: a transaction may already exist). Ends
-        as `REJECTED` with `end_reason: MEMBER_CANCELLED`; the gross amount returns to the available balance. No step-up (protective).'
+      summary: Cancel a withdrawal
+      description: |
+        WD-4. No step-up (protective). Accepted in every non-terminal state:
+        - `REQUESTED`, `COOLING_OFF`, or `APPROVED` before anything was signed → `200`, `REJECTED` with
+          `end_reason: MEMBER_CANCELLED`; the gross amount returns to the available balance at once.
+        - `APPROVED` with a signed transaction, or `SENT` → `202`, status `CANCEL_PENDING_PROOF` with `cancel_requested_at`
+          and `cancel_reason`: nothing more is signed or broadcast and the gross stays locked until either every attempt is
+          proven not executed (→ `REJECTED`, released) or an attempt executes (→ `FINAL` despite the cancel). The member
+          is notified of the outcome either way.
+        - Already `CANCEL_PENDING_PROOF` → `202` with the current state (repeatable).
+        - Already executed (`FINAL`, or the execution was ingested first) → `409 WITHDRAWAL_ALREADY_FINAL`; already
+          `REJECTED` → `409 INVALID_STATE`.
       x-priority: P0
       security: *id004
       parameters:
@@ -10551,6 +10680,28 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Withdrawal'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '202':
+          description: Accepted; the withdrawal is `CANCEL_PENDING_PROOF` (a signed transaction may still execute).
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -10595,7 +10746,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (api.md §3).'
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE`, `WITHDRAWAL_ALREADY_FINAL` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -10612,7 +10763,7 @@ paths:
                       const: 409
                     code:
                       type: string
-                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE, WITHDRAWAL_ALREADY_FINAL]
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -10630,8 +10781,9 @@ paths:
       operationId: claimWelcomeGrant
       tags: [wallet]
       summary: Claim a refused welcome grant again
-      description: REQ-W5, §11.4. Only for a caller whose grant was refused for a temporary reason (`BUDGET_EXHAUSTED`, `DAILY_CAP`);
-        credits it if the budget and caps now allow. Never a second grant (`GRANT_UNAVAILABLE` with `params.reason`).
+      description: REQ-W5, §11.4. Only for a caller whose grant was refused for a temporary reason (`BUDGET_EXHAUSTED`, `DAILY_CAP`,
+        `PAUSED`); credits it if the budget (never negative) and the caps (20 grants per UTC day, 20 per inviter) now allow.
+        While `exposure_frozen` is set → `503 RESERVE_FROZEN` (nothing committed). Never a second grant (`GRANT_UNAVAILABLE` with `params.reason`).
       x-priority: P1
       security: *id004
       parameters:
@@ -10710,14 +10862,14 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/UnavailableOrReserveFrozen'
   /users/me/wallet/balance-statement:
     get:
       operationId: getMyBalanceStatement
       tags: [wallet]
       summary: The caller's signed balance statement
-      description: 'REQ-W8. The caller''s line in a reserve report (default: the latest) with its inclusion proof. Only the
-        caller''s own line is ever returned (PRV-Y13).'
+      description: 'REQ-W8. The caller''s line in a reserve report (default: the latest issued to members) with its salt and
+        inclusion proof. Only the caller''s own line is ever returned (PRV-Y13); never public.'
       x-priority: P1
       security: *id001
       parameters:
@@ -10766,8 +10918,10 @@ paths:
     get:
       operationId: listReserveReports
       tags: [reserve]
-      summary: Reserve reports
-      description: Newest first. Signed consistency claims by the operator; not a solvency proof (REQ-W8).
+      summary: Reserve reports (members)
+      description: REQ-W8, PRV-Y13a. Newest first. Reports issued while at least 5 accounts held YAP (the member cohort
+        minimum); `publication` says which of them are also public. Signed consistency statements by the operator; not a
+        proof of solvency.
       x-priority: P1
       security: *id001
       parameters:
@@ -10815,7 +10969,8 @@ paths:
       operationId: getLatestReserveReport
       tags: [reserve]
       summary: The latest reserve report
-      description: REQ-W8, YapChain-first §5.5. Totals only; per-member lines are available only to that member (`getMyBalanceStatement`).
+      description: REQ-W8, YapChain-first §5.5, PRV-Y13a. The latest report issued to members (`404` while fewer than 5
+        accounts hold YAP). Totals only; per-member lines are available only to that member (`getMyBalanceStatement`).
       x-priority: P0
       security: *id001
       responses:
@@ -10845,6 +11000,134 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /public/reserve/status:
+    get:
+      operationId: getPublicReserveStatus
+      tags: [reserve]
+      summary: Public reserve status (no login)
+      description: |
+        API-D13, PRV-Y13a. Public, no session, no cookies read or set. Network identity, the current signed address
+        publication, the outcome and observation time of the latest reserve reconciliation, and references (hashes)
+        to the latest public reserve report and the latest community-log anchor. No per-member data. Cacheable
+        (`Cache-Control: public, max-age=60`); rate-limited per IP (auth §6.2). An operator statement, not an
+        independent proof of solvency (`notice`).
+      x-priority: P1
+      security: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicReserveStatus'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /public/reserve/reports:
+    get:
+      operationId: listPublicReserveReports
+      tags: [reserve]
+      summary: Public reserve reports (no login)
+      description: |
+        API-D13, PRV-Y13a. Public, no session. Newest first; only reports with `publication: PUBLIC` (issued while at
+        least the public cohort minimum of accounts, default 10, held YAP). Each is the signed envelope plus its
+        `record_hash`; the `prev_report_hash` chain shows skipped or replaced reports. Reports are immutable:
+        `Cache-Control: public, max-age=3600`. Rate-limited per IP.
+      x-priority: P1
+      security: []
+      parameters:
+      - *id002
+      - *id003
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReserveReport'
+                  next_cursor:
+                    $ref: '#/components/schemas/NextCursor'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrInvalidCursor'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /public/reserve/reports/latest:
+    get:
+      operationId: getLatestPublicReserveReport
+      tags: [reserve]
+      summary: The latest public reserve report (no login)
+      description: |
+        API-D13, PRV-Y13a. Public, no session. The latest report with `publication: PUBLIC`; `404` if none has been
+        public yet. The same envelope is served at `/.well-known/yapbet/reserve-report.json` (outside `/api/v1`).
+        `Cache-Control: public, max-age=300`. Rate-limited per IP.
+      x-priority: P1
+      security: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReserveReport'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
@@ -11524,9 +11807,10 @@ paths:
     post:
       operationId: staffFreezeWallet
       tags: [staff]
-      summary: Freeze withdrawals and/or settlement
-      description: 'Protective: OPERATOR or MODERATOR. Takes effect for every later approval and signing decision (read under
-        the member lock, §11.5). Audited; members see `WITHDRAWALS_PAUSED`.'
+      summary: Freeze withdrawals, settlement and/or new exposure
+      description: 'Protective: OPERATOR or MODERATOR. Scopes `WITHDRAWALS`, `SETTLEMENT`, `EXPOSURE` (cause `MANUAL`). Takes
+        effect for every later approval and signing decision (read under the member lock, §11.5). Audited; members see
+        `WITHDRAWALS_PAUSED`, `SETTLEMENT_FROZEN` or `RESERVE_FROZEN`.'
       x-priority: P0
       security:
       - staffSession: [OPERATOR, MODERATOR]
@@ -11622,7 +11906,8 @@ paths:
       tags: [staff]
       summary: Lift a freeze
       description: OPERATOR only. Refused (`INVALID_STATE`) unless a reconciliation that started after the freeze has passed
-        and no gateway sender is `HALTED`. Audited.
+        (`PASS`) and no gateway sender is `HALTED`; a freeze with cause `RECONCILE_STALLED` cannot be lifted here at all —
+        only the gateway lifts it when it records a later `PASS`. Audited.
       x-priority: P0
       security: *id006
       parameters:
@@ -12431,6 +12716,25 @@ components:
                 code:
                   type: string
                   enum: [SERVICE_UNAVAILABLE, MAINTENANCE]
+    UnavailableOrReserveFrozen:
+      description: 'Service Unavailable: `SERVICE_UNAVAILABLE`, `MAINTENANCE`, `RESERVE_FROZEN` (api.md §3).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  const: 503
+                code:
+                  type: string
+                  enum: [SERVICE_UNAVAILABLE, MAINTENANCE, RESERVE_FROZEN]
     UnavailableOrSettlementFrozen:
       description: 'Service Unavailable: `SERVICE_UNAVAILABLE`, `MAINTENANCE`, `SETTLEMENT_FROZEN` (api.md §3).'
       headers:
@@ -15881,31 +16185,97 @@ components:
           type: boolean
           default: false
           description: Also erase comment texts at execution (PRV-DL6; owner/legal decision pending).
-        forfeit_remaining_yap:
+        remainder_handling:
+          allOf:
+          - $ref: '#/components/schemas/RemainingBalanceChoice'
+          default: WITHDRAW
+        forfeit_acknowledged:
           type: boolean
           default: false
-          description: |
-            Required to be `true` when the caller still holds YAP in YapBet (available, locked in open items,
-            or in a withdrawal in progress); otherwise 409 `BALANCE_NOT_EMPTY`. Confirms that YAP still held at execution, and YAP
-            credited later by settlements, is forfeited to operator equity (PRV-DL10, SEC-W14; legal question
-            L17). The client offers "Withdraw first" before this option.
+          description: Must be `true` when `remainder_handling` is `FORFEIT` (`VALIDATION_FAILED` otherwise).
+    AccountDeletionUpdate:
+      type: object
+      required: [remainder_handling]
+      additionalProperties: false
+      properties:
+        remainder_handling:
+          $ref: '#/components/schemas/RemainingBalanceChoice'
+        forfeit_acknowledged:
+          type: boolean
+          default: false
+          description: Must be `true` when `remainder_handling` is `FORFEIT` (`VALIDATION_FAILED` otherwise).
+    RemainingBalanceChoice:
+      type: string
+      enum: [WITHDRAW, KEEP_CLAIMABLE, FORFEIT]
+      description: |
+        What happens to YAP still available when nothing is locked and no withdrawal is in progress (PRV-DL10,
+        API-D20). `WITHDRAW` (default): the grace period waits until the member has withdrawn everything; the final
+        withdrawal of the whole available balance is fee-free (SEC-W14). `KEEP_CLAIMABLE`: the remainder stays recorded,
+        unchanged, as a claimable balance of the deleted account (PRV-DB2); a one-time claim code is returned. `FORFEIT`:
+        explicit, opt-in release of the remainder, offered only after the other two; the YAP is held in
+        `operator_equity:unclaimed` and not spent while legal question L17 is open. Nothing is ever forfeited by default.
     AccountDeletion:
       type: object
       description: |
-        Pending deletion. All sessions are revoked when it is requested; during the 7-day grace period a login may
-        only read this and cancel (PRV-DL1).
-      required: [status, requested_at, erase_at, owned_communities]
+        A requested deletion (PRV-DL1, PRV-DL2). `CLOSING`: sessions stay valid, new participation is refused,
+        open items settle and the member withdraws. `PENDING`: the 7-day grace period; all sessions were revoked and a
+        login may only read this, cancel and log out.
+      required: [status, requested_at, remainder_handling, closing, grace_started_at, erase_at, owned_communities]
       additionalProperties: false
       properties:
         status:
           type: string
-          enum: [PENDING]
+          enum: [CLOSING, PENDING]
         requested_at:
           $ref: '#/components/schemas/Timestamp'
-        erase_at:
-          allOf:
+        remainder_handling:
+          $ref: '#/components/schemas/RemainingBalanceChoice'
+        closing:
+          oneOf:
+          - type: object
+            description: What still keeps the account in `CLOSING` (the caller's own figures).
+            required: [available, locked, pending_withdrawals, open_positions, open_challenges, final_withdrawal_fee_free]
+            additionalProperties: false
+            properties:
+              available:
+                $ref: '#/components/schemas/YipAmount'
+              locked:
+                allOf:
+                - $ref: '#/components/schemas/YipAmount'
+                description: In open predictions and accepted challenges; released by their settlement.
+              pending_withdrawals:
+                allOf:
+                - $ref: '#/components/schemas/YipAmount'
+                description: Withdrawals in `REQUESTED` … `SENT`; they complete normally.
+              open_positions:
+                type: integer
+                minimum: 0
+                description: Markets in which the caller holds an unsettled position.
+              open_challenges:
+                type: integer
+                minimum: 0
+                description: Accepted challenges of the caller that are not settled.
+              final_withdrawal_fee_free:
+                type: boolean
+                description: '`true` while a withdrawal of the whole available balance would be fee-free (SEC-W14).'
+          - type: 'null'
+          description: '`null` once the grace period has started.'
+        grace_started_at:
+          oneOf:
           - $ref: '#/components/schemas/Timestamp'
-          description: '`requested_at + 7 days` (REQ-V3).'
+          - type: 'null'
+        erase_at:
+          oneOf:
+          - $ref: '#/components/schemas/Timestamp'
+          - type: 'null'
+          description: '`grace_started_at + 7 days` (REQ-V3); `null` while `CLOSING`.'
+        claim_code:
+          type: string
+          pattern: ^[A-Z2-7]{26}$
+          description: |
+            Only in the response of the request that chose `KEEP_CLAIMABLE` (and its idempotent replay): a random
+            128-bit code, shown once, never emailed; YapBet stores only its HMAC (PRV-DB2). Whoever presents it can
+            claim the kept balance after deletion.
         owned_communities:
           type: array
           description: What happens to communities the user owns (PRV-DL3).
@@ -15944,7 +16314,7 @@ components:
         available:
           allOf:
           - $ref: '#/components/schemas/YipAmount'
-          description: With `INSUFFICIENT_BALANCE`, `BALANCE_NOT_EMPTY`, `WITHDRAWAL_LIMIT_EXCEEDED`.
+          description: With `INSUFFICIENT_BALANCE`, `WITHDRAWAL_LIMIT_EXCEEDED`.
         current_version:
           type: integer
           minimum: 1
@@ -15960,12 +16330,12 @@ components:
         reason:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
-            ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, COMMUNITY_CAP, RECONCILIATION_FAILED, OPERATOR_PAUSE,
+            ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, RECONCILIATION_FAILED, OPERATOR_PAUSE,
             SIGNING_HALTED]
           description: |
             With `INVITATION_UNAVAILABLE` (`EXPIRED`, `REVOKED`, `USED_UP`, `COMMUNITY_CLOSED`); with `ADDRESS_INVALID`
             (`MALFORMED`, `BAD_CHECKSUM`, `WRONG_NETWORK`, `RESERVE_ADDRESS`); with `GRANT_UNAVAILABLE` (`NOT_ELIGIBLE`,
-            `ALREADY_CREDITED`, `BUDGET_EXHAUSTED`, `DAILY_CAP`, `INVITER_CAP`, `COMMUNITY_CAP`); with `WITHDRAWALS_PAUSED`
+            `ALREADY_CREDITED`, `BUDGET_EXHAUSTED`, `DAILY_CAP`, `INVITER_CAP`, `PAUSED`); with `WITHDRAWALS_PAUSED`
             (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`).
         categories:
           type: array
@@ -15977,14 +16347,11 @@ components:
           minimum: 0
           description: With `RATE_LIMITED`, `IDEMPOTENCY_IN_PROGRESS`, `MAINTENANCE`, `WITHDRAWALS_PAUSED`, `CHAIN_UNAVAILABLE`
             (same value as `Retry-After`).
-        locked:
-          allOf:
-          - $ref: '#/components/schemas/YipAmount'
-          description: With `BALANCE_NOT_EMPTY` (YAP locked in open items).
-        pending_withdrawals:
-          allOf:
-          - $ref: '#/components/schemas/YipAmount'
-          description: With `BALANCE_NOT_EMPTY`.
+        phase:
+          type: string
+          enum: [CLOSING, GRACE]
+          description: 'With `ACCOUNT_DELETION_PENDING`: `CLOSING` (the account is winding down and the operation starts
+            new participation, PRV-DL2) or `GRACE` (the 7-day grace period, only status, cancel and logout, PRV-DL1).'
         fee:
           allOf:
           - $ref: '#/components/schemas/YipAmount'
@@ -16338,10 +16705,16 @@ components:
         accepted and canonicalised; anything else that is not a valid address of this network → 422
         `ADDRESS_INVALID` with `params.reason` (`MALFORMED`, `BAD_CHECKSUM`, `WRONG_NETWORK`,
         `RESERVE_ADDRESS`).
-    TxId:
+    YapTxId:
       type: string
       pattern: ^[0-9a-f]{64}$
-      description: YapChain transaction id `H_tag("YAP/txid/v1", tx_bytes)` (32 bytes, lower-case hex).
+      description: '`yap_tx_id`: the YapChain transaction id `H_tag("YAP/txid/v1", tx_bytes)` (32 bytes, lower-case hex),
+        used with the node''s `/tx` and `/executed` queries. Canonical records name the same value `tx_id` (api.md §1.3).'
+    CometbftTxHash:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: '`cometbft_tx_hash`: `SHA-256(tx_bytes)` (32 bytes, lower-case hex), the hash CometBFT RPC and block
+        explorers use for the same transaction. Never used as YapBet''s key; shown for lookup only.'
     ChainNetwork:
       type: object
       description: Identity of the YapChain network YapBet is connected to (checked by the gateway before every signing).
@@ -16376,8 +16749,12 @@ components:
       description: '`VERIFIED` once a deposit **credited to the caller** arrived from this address.'
     WithdrawalStatus:
       type: string
-      enum: [REQUESTED, COOLING_OFF, APPROVED, SENT, FINAL, REJECTED]
-      description: 'State machines §11.2. A member''s cancellation ends as `REJECTED` with `end_reason: MEMBER_CANCELLED`.'
+      enum: [REQUESTED, COOLING_OFF, APPROVED, SENT, CANCEL_PENDING_PROOF, FINAL, REJECTED]
+      description: |
+        State machines §11.2. A cancellation ends as `REJECTED` (with `end_reason`) when no signed transaction can
+        execute; once a transaction may have been signed (`APPROVED` with a signature, `SENT`) it enters
+        `CANCEL_PENDING_PROOF`: nothing more is signed or broadcast, the gross stays locked, and it ends `REJECTED`
+        (released) when every attempt is proven not executed, or `FINAL` if an attempt executed despite the cancel.
     DepositStatus:
       type: string
       enum: [SEEN, CREDITED, SUSPENSE, RETURNED]
@@ -16427,10 +16804,11 @@ components:
         refusal_reason:
           oneOf:
           - type: string
-            enum: [BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, COMMUNITY_CAP, NOT_ELIGIBLE]
+            enum: [BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_ELIGIBLE]
           - type: 'null'
-          description: 'Set when `REFUSED`. `BUDGET_EXHAUSTED` and `DAILY_CAP` are temporary: `claimWelcomeGrant` may succeed
-            later.'
+          description: 'Set when `REFUSED`. `BUDGET_EXHAUSTED` (the budget never goes negative), `DAILY_CAP` (20 grants per UTC
+            day) and `PAUSED` (grants frozen with `exposure_frozen`) are temporary: `claimWelcomeGrant` may succeed later.
+            `INVITER_CAP` (20 grants per inviter, ever) and `NOT_ELIGIBLE` are final.'
         claimable:
           type: boolean
           description: '`true` if a refused grant may be claimed now (`claimWelcomeGrant`).'
@@ -16456,7 +16834,7 @@ components:
       description: |
         One movement of the caller's available balance (newest first). `reason` values must match the posting
         reasons of accounting-invariants.md (that document is authoritative if they differ).
-      required: [entry_id, posted_at, delta, available_after, reason, ref, tx_id]
+      required: [entry_id, posted_at, delta, available_after, reason, ref, yap_tx_id]
       additionalProperties: false
       properties:
         entry_id:
@@ -16479,9 +16857,9 @@ components:
           - $ref: '#/components/schemas/Uuid'
           - type: 'null'
           description: Community of the market or challenge, for links; `null` for wallet entries.
-        tx_id:
+        yap_tx_id:
           oneOf:
-          - $ref: '#/components/schemas/TxId'
+          - $ref: '#/components/schemas/YapTxId'
           - type: 'null'
           description: 'On-chain transaction: the deposit for `DEPOSIT`; the executed withdrawal for `WITHDRAWAL_REQUEST`
             once `FINAL`; otherwise `null`.'
@@ -16561,7 +16939,7 @@ components:
           default: ''
     WithdrawalFees:
       type: object
-      required: [network_fee, account_creation_fee, fee]
+      required: [network_fee, account_creation_fee, operator_paid_fee, fee]
       additionalProperties: false
       properties:
         network_fee:
@@ -16572,10 +16950,18 @@ components:
           allOf:
           - *id008
           description: '`"0"`, or 1 000 000 yip (1 YAP, burned by YapChain) if the address does not exist on chain.'
+        operator_paid_fee:
+          allOf:
+          - *id008
+          description: '`"0"`, except for the fee-free **final withdrawal** of an account in `CLOSING` (SEC-W14, WD-6): a
+            withdrawal of the whole available balance, for which YapBet pays the network fee and, at most once per closing,
+            the account-creation fee. The waived fee is reserved from operator fees at request time, so the payout never
+            depends on a later operator balance.'
         fee:
           allOf:
-          - *id010
-          description: '`network_fee + account_creation_fee`.'
+          - *id008
+          description: 'What the member pays: `network_fee + account_creation_fee − operator_paid_fee` (`"0"` for a final
+            withdrawal).'
     WithdrawalQuote:
       type: object
       description: |
@@ -16600,7 +16986,7 @@ components:
         net_amount:
           allOf:
           - *id010
-          description: '`amount − fees.fee`, what arrives at the address.'
+          description: '`amount − fees.fee`, what arrives at the address (the whole `amount` for a final withdrawal).'
         address_exists_on_chain:
           type: boolean
         checked_at_height: &id013
@@ -16633,13 +17019,13 @@ components:
           description: Gross amount; `amount − fee ≥ 1` yip.
         fee:
           allOf:
-          - *id010
-          description: The total fee the member confirmed (`WithdrawalQuote.fees.fee`); differs from the current fee → 409
-            `FEE_CHANGED`.
+          - *id008
+          description: The fee the member confirmed (`WithdrawalQuote.fees.fee`, `"0"` for a final withdrawal); differs from
+            the current fee → 409 `FEE_CHANGED`.
     Withdrawal:
       type: object
       required: [withdrawal_id, address, amount, fees, net_amount, status, requested_at, cooling_off_until, review_required,
-        tx_id, explorer_url, delay]
+        cancel_requested_at, cancel_reason, yap_tx_id, cometbft_tx_hash, explorer_url, delay]
       additionalProperties: false
       properties:
         withdrawal_id:
@@ -16663,9 +17049,10 @@ components:
           description: Fees confirmed at request.
         fee_charged:
           oneOf:
-          - *id010
+          - *id008
           - type: 'null'
-          description: Fee actually signed, after `FINAL` (≤ `fees.fee`; the difference was released, WD-2).
+          description: Fee charged to the member, after `FINAL` (≤ `fees.fee`; the difference was released, WD-2); `"0"` for a
+            final withdrawal (SEC-W14).
         net_amount: *id010
         status:
           $ref: '#/components/schemas/WithdrawalStatus'
@@ -16689,16 +17076,35 @@ components:
             enum: [MEMBER_CANCELLED, STAFF_REJECTED, ADDRESS_REVOKED, FEE_INCREASED]
           - type: 'null'
           description: Why a withdrawal ended as `REJECTED`; the gross amount was returned to the available balance.
-        tx_id:
+            `FEE_INCREASED` means that `min_fee` rose above the gateway's `max_fee` after approval, so the transaction could
+            never be signed.
+        cancel_requested_at:
+          allOf:
+          - *id011
+          description: When a cancellation (member, staff, address revocation or `FEE_INCREASED`) was requested; kept when it
+            ended in `CANCEL_PENDING_PROOF` and then `FINAL`.
+        cancel_reason:
           oneOf:
-          - $ref: '#/components/schemas/TxId'
+          - type: string
+            enum: [MEMBER_CANCELLED, STAFF_REJECTED, ADDRESS_REVOKED, FEE_INCREASED]
+          - type: 'null'
+          description: The requested reason; equals `end_reason` if the withdrawal ended `REJECTED`. With `FINAL` it means
+            "the cancellation came too late, the transaction executed".
+        yap_tx_id:
+          oneOf:
+          - $ref: '#/components/schemas/YapTxId'
           - type: 'null'
           description: Set from `SENT` (the signed transaction's id; final only with `FINAL`).
+        cometbft_tx_hash:
+          oneOf:
+          - $ref: '#/components/schemas/CometbftTxHash'
+          - type: 'null'
+          description: Set together with `yap_tx_id`.
         explorer_url:
           oneOf:
           - $ref: '#/components/schemas/HttpUrl'
           - type: 'null'
-          description: Link to a block explorer for `tx_id`, when one is configured; `null` until a YapChain explorer exists.
+          description: Link to a block explorer for the transaction, when one is configured; `null` until a YapChain explorer exists.
             Never the authority for status.
         delay:
           oneOf:
@@ -16709,9 +17115,10 @@ components:
     ReserveReportSummary:
       type: object
       description: |
-        Display summary derived from the signed record; verifiers use `record`. Totals only — no per-member
-        line (PRV-Y13).
-      required: [reserve, reserve_total, liabilities, liabilities_total, difference]
+        Display summary derived from the signed record; verifiers use `record`. Totals only: no per-member line
+        (PRV-Y13) and no split of member liabilities into available, escrow and pending (PRV-Y13a), so stakes and
+        settlements cannot be followed by comparing reports.
+      required: [reserve, reserve_total, liabilities, liabilities_total, operator_fees, grant_budget, operator_equity]
       additionalProperties: false
       properties:
         reserve:
@@ -16724,42 +17131,56 @@ components:
             properties:
               role:
                 type: string
-                enum: [HOT, COLD, ANCHOR]
+                enum: [HOT, COLD]
               address:
                 $ref: '#/components/schemas/ChainAddress'
               balance: *id008
         reserve_total: *id008
         liabilities:
           type: object
-          required: [members_available, members_locked, pending_withdrawals, suspense, operator_fees, operator_equity]
+          required: [members, suspense]
           additionalProperties: false
           properties:
-            members_available: *id008
-            members_locked: *id008
-            pending_withdrawals: *id008
-            suspense: *id008
-            operator_fees: *id008
-            operator_equity:
+            members:
               allOf:
               - *id008
-              description: Includes the remaining grant budget.
+              description: All YAP owed to members and former members (available, in play, pending withdrawals, kept or
+                released balances of deleted accounts; canonical-formats.md §5.13).
+            suspense:
+              allOf:
+              - *id008
+              description: Unattributed deposits.
         liabilities_total: *id008
-        difference:
+        operator_fees: *id008
+        grant_budget: *id008
+        operator_equity:
           allOf:
           - *id012
-          description: '`reserve_total − liabilities_total`; anything ≠ 0 is explained in the record.'
+          description: '`reserve_total − liabilities_total − operator_fees − grant_budget`; negative = a shortfall declared by
+            the operator.'
     ReserveReport:
       type: object
       description: |
         Daily operator-signed reserve report (REQ-W8, YapChain-first §5.5): reserve balances at a stated
-        height, liabilities by category, a commitment to per-member balances. A consistency claim by the
-        operator — **not a proof of solvency**. `record` + `signature` + `key_id` form the signed envelope of
+        height, two merged liability totals, operator-owned amounts and a commitment to per-member balances. An
+        **operator-signed consistency statement — not an independent proof of solvency**: it cannot show that all
+        liabilities are listed or that the reserve is not claimed elsewhere. `record` + `signature` + `key_id` form the signed envelope of
         canonical-formats.md; the key is listed by `getVerificationKeys`.
-      required: [report_id, issued_at, as_of_height, as_of_block_time, summary, record, signature, key_id]
+      required: [report_id, publication, issued_at, as_of_height, as_of_block_time, summary, record, record_hash, signature,
+        key_id]
       additionalProperties: false
       properties:
         report_id:
           $ref: '#/components/schemas/Uuid'
+        publication:
+          type: string
+          enum: [MEMBERS, PUBLIC]
+          description: '`PUBLIC` when the report''s real balance-line count reached the public cohort minimum (default 10,
+            PRV-Y13a) and it is served without login; `MEMBERS` otherwise.'
+        record_hash:
+          allOf:
+          - $ref: '#/components/schemas/Sha256Hex'
+          description: '`record_hash(record)` (canonical-formats.md §4.3); the next report''s `prev_report_hash`.'
         issued_at: *id009
         as_of_height: *id013
         as_of_block_time: *id009
@@ -16842,7 +17263,7 @@ components:
         checked_at: *id009
     WalletFreezeState:
       type: object
-      required: [frozen, source, since]
+      required: [frozen, source, cause, since]
       additionalProperties: false
       properties:
         frozen:
@@ -16852,6 +17273,12 @@ components:
           - type: string
             enum: [RECONCILIATION, STAFF, SIGNING_HALT]
           - type: 'null'
+        cause:
+          oneOf:
+          - type: string
+            enum: [INVARIANT, RESERVE_SHORTFALL, RECONCILE_STALLED, MANUAL]
+          - type: 'null'
+          description: The `system_flag.cause`. A `RECONCILE_STALLED` freeze is lifted only by a later `PASS`.
         since: *id011
         reason:
           type: string
@@ -16863,13 +17290,15 @@ components:
           - type: 'null'
     StaffSuspenseDeposit:
       type: object
-      required: [deposit_id, tx_id, height, block_time, sender_address, amount, memo_hex, status, seen_at]
+      required: [deposit_id, yap_tx_id, cometbft_tx_hash, height, block_time, sender_address, amount, memo_hex, status, seen_at]
       additionalProperties: false
       properties:
         deposit_id:
           $ref: '#/components/schemas/Uuid'
-        tx_id:
-          $ref: '#/components/schemas/TxId'
+        yap_tx_id:
+          $ref: '#/components/schemas/YapTxId'
+        cometbft_tx_hash:
+          $ref: '#/components/schemas/CometbftTxHash'
         height: *id013
         block_time: *id009
         sender_address:
@@ -16892,9 +17321,9 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Uuid'
           - type: 'null'
-        return_tx_id:
+        return_yap_tx_id:
           oneOf:
-          - $ref: '#/components/schemas/TxId'
+          - $ref: '#/components/schemas/YapTxId'
           - type: 'null'
     StaffAttributeDepositRequest:
       type: object
@@ -17007,13 +17436,21 @@ components:
         as_of: *id009
     ReconciliationStatus:
       type: object
-      required: [last_run, withdrawals_freeze, settlement_freeze, gateway]
+      description: |
+        Staff view (accounting-invariants.md §9.4–§9.5). `withdrawals_freeze`, `settlement_freeze` and `exposure_freeze`
+        report the system flags `withdrawals_frozen`, `settlement_frozen` and `exposure_frozen`. A `SHORTFALL` raises all
+        three (cause `RESERVE_SHORTFALL`); **escalation** — 6 consecutive scheduled runs, or 60 minutes since the last
+        `PASS`, without a `PASS` — raises the same three with cause `RECONCILE_STALLED`. Only a later `PASS` lifts a
+        `RECONCILE_STALLED` freeze (the gateway, in the transaction that records the `PASS`); a `RESERVE_SHORTFALL` or
+        `INVARIANT` freeze is lifted by an operator after a `PASS`.
+      required: [last_run, last_pass_at, runs_without_pass, withdrawals_freeze, settlement_freeze, exposure_freeze, gateway]
       additionalProperties: false
       properties:
         last_run:
           oneOf:
           - type: object
-            required: [run_id, started_at, finished_at, status, height, reserve_total, liabilities_total, difference, findings]
+            required: [run_id, started_at, finished_at, status, height, reserve_total, liabilities_total, difference,
+              explained_low, explained_high, findings]
             additionalProperties: false
             properties:
               run_id:
@@ -17021,12 +17458,26 @@ components:
               started_at: *id009
               finished_at: *id009
               status:
-                type: string
-                enum: [PASSED, FAILED]
-              height: *id013
+                $ref: '#/components/schemas/ReconciliationOutcome'
+              height:
+                oneOf:
+                - *id013
+                - type: 'null'
+                description: The cut height; `null` for an `INCONCLUSIVE` run without a consistent cut.
               reserve_total: *id008
               liabilities_total: *id008
               difference: *id012
+              explained_low:
+                oneOf:
+                - *id008
+                - type: 'null'
+                description: Lowest on-chain reserve the ledger can explain at the cut (pending attempts and unobserved
+                  nonces at their least favourable effect); `null` without a consistent cut.
+              explained_high:
+                oneOf:
+                - *id008
+                - type: 'null'
+                description: Highest explainable reserve; `null` when unbounded (watcher cursor below the cut) or without a cut.
               findings:
                 type: array
                 maxItems: 100
@@ -17043,15 +17494,25 @@ components:
                     detail:
                       type: string
                       maxLength: 2000
-                    tx_id:
+                    yap_tx_id:
                       oneOf:
-                      - $ref: '#/components/schemas/TxId'
+                      - $ref: '#/components/schemas/YapTxId'
                       - type: 'null'
           - type: 'null'
+        last_pass_at: *id011
+        runs_without_pass:
+          type: integer
+          minimum: 0
+          description: Consecutive scheduled runs without `PASS`; escalation at 6 (or 60 minutes after `last_pass_at`).
         withdrawals_freeze:
           $ref: '#/components/schemas/WalletFreezeState'
         settlement_freeze:
           $ref: '#/components/schemas/WalletFreezeState'
+        exposure_freeze:
+          allOf:
+          - $ref: '#/components/schemas/WalletFreezeState'
+          description: New stakes, challenge locks and acceptances, and grants are refused (`RESERVE_FROZEN`); deposits are
+            still credited.
         gateway:
           type: object
           required: [intents_unknown, intents_halted, oldest_unknown_since, hot_balance, hot_cap]
@@ -17077,19 +17538,21 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [WITHDRAWALS, SETTLEMENT]
+            enum: [WITHDRAWALS, SETTLEMENT, EXPOSURE]
         reason:
           type: string
           minLength: 1
           maxLength: 2000
     WalletFreezeResult:
       type: object
-      required: [withdrawals_freeze, settlement_freeze, audit_event_id]
+      required: [withdrawals_freeze, settlement_freeze, exposure_freeze, audit_event_id]
       additionalProperties: false
       properties:
         withdrawals_freeze:
           $ref: '#/components/schemas/WalletFreezeState'
         settlement_freeze:
+          $ref: '#/components/schemas/WalletFreezeState'
+        exposure_freeze:
           $ref: '#/components/schemas/WalletFreezeState'
         audit_event_id:
           $ref: '#/components/schemas/Uuid'
@@ -17120,6 +17583,107 @@ components:
           $ref: '#/components/schemas/Signature'
         key_id:
           $ref: '#/components/schemas/KeyId'
+    ReconciliationOutcome:
+      type: string
+      enum: [PASS, INCONCLUSIVE, SHORTFALL, SURPLUS]
+      description: |
+        Outcome of a reserve reconciliation run (accounting-invariants.md §9.4–§9.5). `PASS`: the on-chain reserve
+        equals the ledger mirror at one cut. `INCONCLUSIVE`: no consistent cut could be taken (never a failure).
+        `SHORTFALL`: on-chain below the mirror. `SURPLUS`: on-chain above the mirror. Both mismatches freeze
+        withdrawals and settlement.
+    PublicReserveStatus:
+      type: object
+      description: |
+        Public, unauthenticated reserve status (API-D13, PRV-Y13a). Aggregate, operator-reported facts and hashes
+        only — no member, balance line, salt, proof, address of a member or count of members.
+      required: [network, addresses_record_hash, reconciliation, last_pass, latest_public_report, latest_anchor, notice]
+      additionalProperties: false
+      properties:
+        network:
+          $ref: '#/components/schemas/ChainNetwork'
+        addresses_record_hash:
+          allOf:
+          - $ref: '#/components/schemas/Sha256Hex'
+          description: '`record_hash` of the current signed `yapbet.addresses/1` publication (`getPublishedAddresses`).'
+        reconciliation:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReconciliation'
+          - type: 'null'
+          description: The latest run; `null` before the first.
+        last_pass:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReconciliation'
+          - type: 'null'
+          description: The latest run with `PASS`.
+        latest_public_report:
+          oneOf:
+          - type: object
+            required: [report_id, period, as_of_height, signed_at, record_hash]
+            additionalProperties: false
+            properties:
+              report_id:
+                $ref: '#/components/schemas/Uuid'
+              period:
+                type: integer
+                minimum: 0
+              as_of_height: *id013
+              signed_at: *id009
+              record_hash:
+                $ref: '#/components/schemas/Sha256Hex'
+          - type: 'null'
+        latest_anchor:
+          oneOf:
+          - type: object
+            description: Reference to the latest community-log anchor (canonical-formats.md §5.12). The root is on
+              YapChain in the anchor memo; the record itself, with its community count, goes only to members.
+            required: [period, record_hash, yap_tx_id, height, block_time]
+            additionalProperties: false
+            properties:
+              period:
+                type: integer
+                minimum: 0
+              record_hash:
+                $ref: '#/components/schemas/Sha256Hex'
+              yap_tx_id:
+                oneOf:
+                - $ref: '#/components/schemas/YapTxId'
+                - type: 'null'
+                description: '`null` until the anchor transaction is final (the anchor proof calls it `tx_id`).'
+              height:
+                oneOf:
+                - *id013
+                - type: 'null'
+              block_time:
+                oneOf:
+                - *id009
+                - type: 'null'
+          - type: 'null'
+        notice:
+          type: string
+          const: OPERATOR_STATEMENT_NOT_SOLVENCY_PROOF
+          description: Clients display the localised sentence "This is YapBet's own signed statement, not an independent
+            proof that YapBet can pay everyone" (PRV-Y14).
+    PublicReconciliation:
+      type: object
+      required: [status, height, block_time, checked_at]
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/ReconciliationOutcome'
+        height:
+          oneOf:
+          - *id013
+          - type: 'null'
+          description: The cut height (observation point); `null` for `INCONCLUSIVE` without a consistent cut.
+        block_time:
+          oneOf:
+          - *id009
+          - type: 'null'
+          description: Block time at `height`.
+        checked_at:
+          allOf:
+          - *id009
+          description: When the run finished (observation time).
     PublishedAddresses:
       type: object
       description: |

@@ -320,8 +320,8 @@ OBJ = {
                "introduced_by": "h?"},
     "reserve": {"address": "addr", "role": "e:rrole", "balance": "u"},
     "pubaddr": {"role": "e:arole", "address": "addr"},
-    "liabilities": {"member_available": "u", "market_escrow": "u", "challenge_escrow": "u",
-                    "pending_withdrawals": "u", "suspense": "u"},
+    # two merged totals only: internal stakes and settlements never move YAP between them (PRV-Y13a)
+    "liabilities": {"members": "u", "suspense": "u"},
     # an observed YapChain transaction as reported by the verifier's own node (not a YapBet record)
     "chaintx": {"chain_id": "chain", "tx_id": "h", "height": "u", "block_time": "t", "code": "u", "type": "e:txtype",
                 "sender": "addr", "to": "addr?", "amount": "u", "fee": "u", "memo": "hexb"},
@@ -2771,9 +2771,8 @@ def balance_lines(period):
 def make_report(period, lines, key=None):
     ds = padded_items([rhash(x) for x in lines], pad_salt("BALANCES", str(period)))
     S = lambda k: sum(int(x[k]) for x in lines)
-    liab = {"member_available": str(S("available")), "market_escrow": "12000000", "challenge_escrow": "3000000",
-            "pending_withdrawals": str(S("pending_withdrawal")), "suspense": "2500000"}
-    assert int(liab["market_escrow"]) + int(liab["challenge_escrow"]) == S("in_play")
+    # members = sum of the lines' totals (+ YAP held for deleted accounts that released it; none here)
+    liab = {"members": str(S("total")), "suspense": "2500000"}
     reserves = sorted([{"address": WALLET["HOT"], "role": "HOT", "balance": "300000000"},
                        {"address": WALLET["COLD"], "role": "COLD", "balance": "1000000000"}],
                       key=lambda r: r["address"])
@@ -3019,7 +3018,7 @@ def gen_reserve(w):
     env, ds = make_report(PERIOD, lines)
     r = env["record"]
     exp = {"operator_id": OPERATOR_ID, "chain_id": CHAIN_ID}
-    c.append(case("RPT-01", "signed reserve report: hot + cold reserve, liabilities by category, padded balance "
+    c.append(case("RPT-01", "signed reserve report: hot + cold reserve, merged liability totals, padded balance "
                             "commitment (5 members, tree of 8)", "verify_reserve_report",
                   {"envelope": env, "expect": exp}, reserve_total=r["reserve_total"],
                   liabilities_total=r["liabilities_total"], operator_equity=r["operator_equity"],

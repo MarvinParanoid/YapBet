@@ -206,7 +206,7 @@ const OBJ = {
     retired_at: 't?', compromised_since: 't?', introduced_by: 'h?' },
   reserve: { address: 'addr', role: 'e:rrole', balance: 'u' },
   pubaddr: { role: 'e:arole', address: 'addr' },
-  liabilities: { member_available: 'u', market_escrow: 'u', challenge_escrow: 'u', pending_withdrawals: 'u', suspense: 'u' },
+  liabilities: { members: 'u', suspense: 'u' },
   chaintx: { chain_id: 'chain', tx_id: 'h', height: 'u', block_time: 't', code: 'u', type: 'e:txtype', sender: 'addr', to: 'addr?',
     amount: 'u', fee: 'u', memo: 'hexb' },
 };

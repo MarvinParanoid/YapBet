@@ -625,10 +625,7 @@
      ],
      "reserve_total": "1300000000",
      "liabilities": {
-      "member_available": "604000000",
-      "market_escrow": "12000000",
-      "challenge_escrow": "3000000",
-      "pending_withdrawals": "25000000",
+      "members": "644000000",
       "suspense": "2500000"
      },
      "liabilities_total": "646500000",
@@ -644,8 +641,8 @@
    "expected": {
     "result": "OK",
     "tag": "YAPBET/v1/reserve-report",
-    "canonical": "{\"as_of\":\"2027-01-13T00:00:01.000000Z\",\"balances_root\":\"f354bd0957dd32f52f4477ade1d86e51555fcd2bb5fcf63387f1d00af04c0de5\",\"balances_tree_size\":\"8\",\"block_time\":\"2027-01-13T00:00:00.750000Z\",\"chain_id\":\"yapchain-testnet-2\",\"grant_budget\":\"600000000\",\"height\":\"123400\",\"liabilities\":{\"challenge_escrow\":\"3000000\",\"market_escrow\":\"12000000\",\"member_available\":\"604000000\",\"pending_withdrawals\":\"25000000\",\"suspense\":\"2500000\"},\"liabilities_total\":\"646500000\",\"operator_equity\":\"53488000\",\"operator_fees\":\"12000\",\"operator_id\":\"yapbet-test\",\"period\":\"20830\",\"prev_report_hash\":null,\"reserve_total\":\"1300000000\",\"reserves\":[{\"address\":\"tyap1q7d8cmtjqwrk24zkfzsta5xme0ss7l2a3t2qlvahymfh28vxncurqhppwfm\",\"balance\":\"300000000\",\"role\":\"HOT\"},{\"address\":\"tyap1qdgltpytlzw5fpgp29f0xqlmkvwhvmtj5gep9lhz2qfvl8fdudrzqdzx8m5\",\"balance\":\"1000000000\",\"role\":\"COLD\"}],\"schema\":\"yapbet.reserve-report/1\",\"signed_at\":\"2027-01-13T00:10:00.000000Z\"}",
-    "hash": "61947ac9a75d6aded15df0c3ffe8a768e15afa48e06c6984e362e1d4fe899c0c"
+    "canonical": "{\"as_of\":\"2027-01-13T00:00:01.000000Z\",\"balances_root\":\"f354bd0957dd32f52f4477ade1d86e51555fcd2bb5fcf63387f1d00af04c0de5\",\"balances_tree_size\":\"8\",\"block_time\":\"2027-01-13T00:00:00.750000Z\",\"chain_id\":\"yapchain-testnet-2\",\"grant_budget\":\"600000000\",\"height\":\"123400\",\"liabilities\":{\"members\":\"644000000\",\"suspense\":\"2500000\"},\"liabilities_total\":\"646500000\",\"operator_equity\":\"53488000\",\"operator_fees\":\"12000\",\"operator_id\":\"yapbet-test\",\"period\":\"20830\",\"prev_report_hash\":null,\"reserve_total\":\"1300000000\",\"reserves\":[{\"address\":\"tyap1q7d8cmtjqwrk24zkfzsta5xme0ss7l2a3t2qlvahymfh28vxncurqhppwfm\",\"balance\":\"300000000\",\"role\":\"HOT\"},{\"address\":\"tyap1qdgltpytlzw5fpgp29f0xqlmkvwhvmtj5gep9lhz2qfvl8fdudrzqdzx8m5\",\"balance\":\"1000000000\",\"role\":\"COLD\"}],\"schema\":\"yapbet.reserve-report/1\",\"signed_at\":\"2027-01-13T00:10:00.000000Z\"}",
+    "hash": "1cfa0dcb0aea4f13bc78ad160dd6cc848e80c5a8a26501bc011ff49d0279aa42"
    }
   },
   {
