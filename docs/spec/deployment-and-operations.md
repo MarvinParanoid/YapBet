@@ -128,11 +128,77 @@ the component that needs them, and the node host can be rebuilt from public data
 | Process | its own container and uid `yapbet-gw` (SEC-GW1); reads obligations, writes intents and chain facts ([state machines §11](domain-state-machines.md#11-yap-flows-deposits-withdrawals-chain-intents-grants)); jobs `gateway_outbox`, `chain_watcher`, `reserve_reconcile`, `anchor` run here; `reserve_report` is signed by the worker with the log-signing key from gateway-written facts |
 | Signing bridge (alpha phase 1) | the pinned `yap` CLI as a subprocess: offline signing with explicit `--nonce --fee --expires --chain-id` and `--out`, `network send` of stored bytes, `network tx` / `wait`, `network query account` / `chain` / `block`, `--json` output; the CLI's `unknown` (exit code 8) is mapped to intent `UNKNOWN`, never to a failure. The CLI's JSON schema and exit codes are not yet a published contract (proposal X2 of the [ecosystem dependencies](../plans/ecosystem-dependencies.md)); the gateway checks the CLI version against the pin at start |
 | Later bridge | a C++ service on the YapChain SDK after M2.8.5 (P2 unless the SDK is ready before the alpha); the database contract does not change |
-| Keys mounted | **only into `gateway`**: hot reserve keystore + passphrase file; anchor keystore + passphrase file (SEC-GW2, SEC-YK5). The cold reserve key is **never** on any host (§11a.3). The faucet key is never held by YapBet. The log-signing key and HMAC keys are **not** mounted into the gateway |
+| Keys mounted | **only into `gateway`, read-only**: hot reserve keystore + passphrase file; anchor keystore + passphrase file (SEC-GW2, SEC-YK5). The cold reserve key is **never** on any host (§11a.3). The faucet key is never held by YapBet. The log-signing key and HMAC keys are **not** mounted into the gateway. A mandatory deployment acceptance requirement (§3b.2) |
 | Limits | own configuration file (per-user rolling limit, review threshold, hot cap, hot floor) re-checked before every signature (SEC-GW4) |
 | Single instance | the gateway refuses to start if another instance holds its advisory lock; nonce allocation per sender is serialised in the database |
 | Start-up | (1) network identity (§3c); (2) key files present, `0400`, owned by `yapbet-gw`; (3) CLI binary hash and version equal the pin; (4) no sender in `HALTED`, otherwise start in halted mode (watcher and reconciliation only, no signing); (5) resume every intent at its recorded step ([state machines §11.3](domain-state-machines.md#113-chain-obligation-and-intent-gateway)) |
 | Reconcile mode | after a database restore, a network-identity change or an operator command: watcher and reconciliation run, **no signing**, `withdrawals_frozen` stays set until reconciliation is clean (§7.3, §11a.5) |
+| Own node or database unavailable | at start: the process keeps running **not ready**, retries the start-up with backoff and signs, broadcasts and records nothing until the start-up check has passed; after start: no decision while the node does not answer, not ready (§3b.1) |
+
+### 3b.1 Gateway supervisor behaviour (M1.3, implemented)
+
+`yapbet-gateway serve` (code: `gateway/src/yapbet_gateway/service/supervisor.py`) treats an unreachable own node at
+start as a condition to wait for, not as a reason to exit, and keeps every other start-up failure fail-closed.
+
+| Situation | Behaviour |
+|---|---|
+| Own node unreachable at start (`ChainUnavailable`: connection refused, timeout, no or malformed answer) | the **whole** start-up is retried after 1, 2, 4, 8, 16, 30, 30, … s (capped exponential backoff: `[service] startup_backoff_initial_seconds` = 1, `startup_backoff_max_seconds` = 30); each retry is logged (`start-up not possible yet: {json}`, level WARNING) and announced as a JSON line on stdout (`{"ready": false, "phase": "waiting", "attempt": n, "retry_in_s": s, "error_type": …, "error": …}`); readiness stays `false` |
+| Database unreachable at start (connection refused, host not resolvable, timeout, server starting up or shutting down, too many clients) | retried the same way |
+| While waiting | nothing is signed, broadcast, journaled or recorded and no heartbeat is written: the network identity and parameter check (§3c) is the first step of every start-up attempt, and the watcher, service and reconciliation loops are built and stepped only after the start-up has passed |
+| Optional bound | `[service] startup_timeout_seconds` (or `serve --startup-timeout S`) > 0: after that time the process exits **1** (`StartupTimeout`); 0 (default) waits until stopped. A supervisor restart (below) then starts it again |
+| **Never retried — exit non-zero at once (fail closed)** | `NetworkMismatch` (chain id or genesis hash ≠ configuration), `ParamsMismatch` (node parameters ≠ pin), `PinMismatch`, `JournalAhead` and every other journal error, `DatabaseRoleMismatch` (exit 1); configuration errors — missing or unsafe configuration, no dev/test signing configuration, a second instance holding the journal lock (exit **2**); a database that refuses the login (authentication, unknown role or database) and any other error (exit 1) |
+| Own node lost **after** start | the loop keeps running: the watcher waits at its cursor, the service tick takes **no decision** (an unanswered node call is never a statement about a transaction), reconciliation records `INCONCLUSIVE` / `CHAIN_UNAVAILABLE`; readiness is `false` (`phase: "own_node_unavailable"`) until the node answers again, then `true` without a restart |
+| Node of another network after start | `NetworkMismatch` before the next signature: the process exits 1 and stays down until the configuration is fixed (§11a.6) |
+| Database lost after start | the process exits 1; the supervisor restarts it and the start-up retries until the database is back |
+| `serve --once` | one start-up attempt, one tick; a node or database that is down exits **1** (no retry) — the M1.2 acceptance step 10b relies on it |
+| `SIGTERM` / `SIGINT` | ends the backoff wait or the poll wait at once; the current tick finishes; exit 0; readiness `false` (`phase: "stopped"`) |
+
+**Readiness** is observable two ways: the JSON lines on stdout (`{"tick": n, "ready": true|false, …}` per tick) and,
+if `[service] ready_file` is set, a JSON file replaced atomically (temporary file, `fsync`, `rename`) on every
+change, retry and tick: `{"ready", "phase" (starting | waiting | running | own_node_unavailable | stopped | failed),
+"attempt", "retry_in_s", "error_type", "error", "tick", "pid", "updated_at_ms"}`. The file is not removed: after a
+`SIGKILL` it can be stale, so a probe treats the gateway as ready only if `ready` is `true`, `pid` is the running
+process and `updated_at_ms` is younger than `max(3 × poll_seconds, 2 × startup_backoff_max_seconds)` plus the longest
+reconciliation ingest wait. The gateway has no HTTP endpoint (SEC-GW3); the probe reads the file inside the
+container (Compose `healthcheck`) or on the host.
+
+**Supervised restart.** The gateway is always run under a supervisor that restarts it after a non-zero exit, with a
+delay, so a lost database or a bounded start-up timeout heals itself while the fail-closed exits stay visible
+(alert on restarts, §6):
+
+- **Docker Compose** (OPS-1): `restart: unless-stopped` on the `gateway` service, plus a `healthcheck` that runs a
+  small probe of the ready file (`interval: 30s`, `start_period: 60s`); Compose restarts on every exit, so a
+  fail-closed exit (`NetworkMismatch`, configuration) restarts into the same refusal — it never signs, and the
+  restart loop is the alert (`GatewayRestarting`);
+- **systemd** (hosts without containers): `Restart=on-failure`, `RestartSec=10s`, `StartLimitIntervalSec=10min`,
+  `StartLimitBurst=10` (after ten failed starts in ten minutes systemd stops trying and the unit is `failed` — the
+  alert), `User=yapbet-gw`, `KillSignal=SIGTERM`, `TimeoutStopSec=60s`.
+
+### 3b.2 Mandatory deployment acceptance requirements (deployment only, not exercised by the M1.3 tests)
+
+The M1.2/M1.3 tests run every process as one OS user with a localnet **dev/test wallet** in a temporary directory;
+they do not and cannot show the following. Each is a **mandatory acceptance requirement of every deployment** (the
+staging rehearsal OPS-D5 and production): a deployment that does not demonstrate all three is not accepted, and the
+gateway is not started with real keys on it. Nothing here weakens SEC-GW1, SEC-GW2, SEC-YK1, SEC-YK5 or SEC-K1.
+
+| # | Requirement | How it is shown at acceptance |
+|---|---|---|
+| DA-1 | **OS-user separation** (SEC-GW1): the gateway runs as its own uid `yapbet-gw`; `api`, `worker`, `migrate`, the node and the backup jobs run as other uids; none of them can read the gateway's configuration, journal or key files; only the operator is in the `docker` group | `id` / `ps -o user` (or `docker inspect … .Config.User`) per service; a read attempt of the gateway's key and journal paths as the application uid fails with permission denied |
+| DA-2 | **Key mount** (SEC-GW2, SEC-YK5, §9): the hot and anchor keystores and their passphrase files are mounted **read-only** and **only** into the `gateway` container (files `0400`, owner `yapbet-gw`, directory `0700`); never into `api`, `worker`, `migrate`, the node, backups or images; never environment variables or command-line arguments | `docker inspect` of every container lists the keystore mount only for `gateway`, with `"RW": false`; `stat` of the files; an image scan finds no keystore |
+| DA-3 | **Offline cold-key isolation** (SEC-YK1, §11a.3): the cold reserve key is generated and used only on an offline machine that never connects to a network; no online host holds it; online systems know only the cold **address** (watch-only); cold transfers enter only as signed bytes via `yapbet-gateway import-signed` | the operator's written key ceremony record (machine, date, escrow of keystore and passphrase separately, SEC-K5); a search of every online host and backup for the cold keystore finds nothing |
+
+### 3b.3 What the localnet evidence cannot show (F5)
+
+A **failed inclusion** (pinned interface [F5](yapchain-pinned-interface.md): a decided block containing a transaction
+with a non-zero result code; it does not consume the nonce and is never final while its window is open) cannot be
+produced on an honest localnet: honest YapChain proposers drop failing transactions at PrepareProposal. The gateway
+still never assumes it impossible (the watcher records only `executed` transactions; confirmation uses
+`executed(sender, nonce)`, not the first inclusion). Its evidence is the **fake chain's byzantine-proposer model**
+only (`gateway/tests/watcher/test_watcher_fake.py`, the fake environment of `gateway/tests/conformance/`); the
+real-chain tests (`gateway/tests/conformance/` on the localnet, `gateway/tests/reconcile/test_localnet_e2e.py`, the
+M1.2 integrated acceptance `gateway/tests/integration/test_m12_e2e.py`) state that they cannot exercise it. This
+limitation stays explicit in every acceptance report until YapChain offers a way to produce it (a byzantine
+proposer in the localnet tooling) or the read contract S-2 of the pinned interface covers it.
 
 ## 3c. Network identity configuration
 
@@ -157,6 +223,7 @@ The application shows the network name next to every address and amount on walle
 | `GET /readyz` | api | **readiness** | (1) database reachable (`SELECT 1` within 1 s); (2) `alembic_version` equals the head built into the image; (3) log-signing key loaded and its key id equals the active public key in the database; (4) the last `invariant_check` run did not fail; (5) `yb_now()` has the production definition and no test-clock table exists ([test strategy §2.1](test-strategy.md#21-test-clock)); (6) required secret files present with safe permissions (SEC-K1). **Chain state is not a readiness condition** (REQ-N12: play continues during a chain stall) |
 | worker heartbeat | worker → table `worker_heartbeat` every 30 s | worker alive | heartbeat younger than 2 min (metric) |
 | gateway heartbeat and status | gateway → a status row every 30 s | gateway alive; mode (`normal`, `halted`, `reconcile`); node height, latest block time, `catching_up`; last reconciliation result | heartbeat younger than 2 min (metric); shown to members only as "deposits and withdrawals are delayed" |
+| gateway readiness | gateway → `[service] ready_file` (JSON, atomic) and the stdout JSON lines (§3b.1) | start-up check passed and the own node answers | `ready` true, `pid` alive, `updated_at_ms` recent; not ready while waiting for the node or database at start or while the own node does not answer; no heartbeat is written before the start-up check has passed |
 
 `/readyz` returns `503` with the names of failed checks (no secrets, no data). Settlement freeze and withdrawal
 freeze (§11) are **not** readiness failures; they are reported in the body and as metrics. Both endpoints are
@@ -196,6 +263,7 @@ Initial values are proposals, tuned after M1.11 and the first weeks on the testn
 | `SettlementFrozen` | freeze flag on for more than 5 min (reminder every 6 h) | warning |
 | `WorkerDown` / `GatewayDown` | worker or gateway heartbeat older than 2 min | critical |
 | `ApiNotReady` | `/readyz` failing for 2 min | critical |
+| **`GatewayNotReady`** / **`GatewayRestarting`** | gateway readiness (§3b.1) `false` for > 5 min (waiting for its node or database, or the own node not answering), or more than 3 gateway restarts in 30 min (a fail-closed exit such as `NetworkMismatch` restarting into the same refusal) | warning / critical |
 | **`ChainStall`** | no new block on the own node for longer than the network heartbeat + 60 s (YapChain's own stall definition, operations guide §17.2; idle with heartbeat blocks is **not** a stall) → warning; **> 15 min** → critical (withdrawals queue, WD-5) | warning / critical |
 | **`NodeLagging`** | own node `catching_up = true` for > 5 min, or its height behind the second node by more than a configured number of blocks for > 5 min, or block time ahead of the host clock by > 30 s | warning |
 | **`IntentUnknownTooLong`** | an intent in `UNKNOWN` for > 30 min while the chain produces blocks, or still `UNKNOWN` 15 min after its `expires_at` (a non-execution proof should be possible by then) | warning → critical |

@@ -357,6 +357,10 @@ cases = [
     ("Probability", 100, False, "probability 100 rejected"),
     ("Rational", {"num": 3, "den": 2}, True, "rational"),
     ("Rational", {"num": 3, "den": 0}, False, "rational with zero denominator"),
+    ("NamedSettlementLine", dict(line, member=member), True, "open settlement line names its member"),
+    ("SettlementLine", dict(line, member=member), False, "the caller's own line carries no member"),
+    ("ProblemParams", {"flag": "exposure_frozen", "cause": "RESERVE_SHORTFALL", "operation": "STAKE"}, True,
+     "freeze refusal params (public system state)"),
 ]
 for schema, inst, ok, label in cases:
     valid = validator(schema).is_valid(inst)

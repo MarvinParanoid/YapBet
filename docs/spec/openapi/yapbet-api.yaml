@@ -129,6 +129,8 @@ paths:
                     $ref: '#/components/schemas/ServerTime'
         '400':
           $ref: '#/components/responses/ValidationFailed'
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -191,6 +193,8 @@ paths:
                     code:
                       type: string
                       enum: [VALIDATION_FAILED, TOKEN_INVALID]
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -258,7 +262,7 @@ paths:
                       type: string
                       enum: [VALIDATION_FAILED, TOKEN_INVALID]
         '403':
-          $ref: '#/components/responses/AccountSuspended'
+          $ref: '#/components/responses/OriginForbiddenOrSuspended'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -327,7 +331,7 @@ paths:
                       type: string
                       enum: [VALIDATION_FAILED, TOKEN_INVALID]
         '403':
-          $ref: '#/components/responses/AccountSuspended'
+          $ref: '#/components/responses/OriginForbiddenOrSuspended'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -392,6 +396,8 @@ paths:
                     code:
                       type: string
                       enum: [VALIDATION_FAILED, TOKEN_INVALID]
+        '403':
+          $ref: '#/components/responses/OriginForbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1541,6 +1547,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/CsrfSuspendedOrDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/IdempotencyInProgress'
         '413':
@@ -1619,6 +1627,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4047,6 +4057,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4720,6 +4732,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -6155,7 +6169,8 @@ paths:
       summary: Open the dispute, or join it
       description: M11 in `PROPOSED`, M13 in `DISPUTED` (one operation, so two participants disputing at once both succeed).
         Participants only; the proposer → `NOT_ELIGIBLE`. At `t ≥ window_ends_at` with no dispute, `advance` settles and the
-        request gets `DISPUTE_WINDOW_CLOSED` (state machines §8.2).
+        request gets `DISPUTE_WINDOW_CLOSED` (state machines §8.2). In the M1.3 slice only the named-reviewer decider exists;
+        without an eligible named reviewer → `INVALID_STATE` with `params.reason` `NO_DECIDER_IN_SLICE`, nothing written.
       x-priority: P1
       security:
       - sessionCookie: []
@@ -6886,6 +6901,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -7288,6 +7305,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -7794,6 +7813,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -9912,6 +9933,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -9963,6 +9986,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -10005,6 +10030,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -10069,6 +10096,8 @@ paths:
                     code:
                       type: string
                       enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, ACCOUNT_DELETION_PENDING]
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS` (api.md §3).'
           headers:
@@ -10142,6 +10171,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -10210,6 +10241,8 @@ paths:
                     code:
                       type: string
                       enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED, ACCOUNT_DELETION_PENDING]
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `ADDRESS_ALREADY_REGISTERED` (api.md §3).'
           headers:
@@ -10472,6 +10505,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -10832,6 +10867,8 @@ paths:
                     code:
                       type: string
                       enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, ACCOUNT_DELETION_PENDING]
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `GRANT_UNAVAILABLE` (api.md §3).'
           headers:
@@ -12044,6 +12081,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -12353,23 +12392,6 @@ components:
                 code:
                   type: string
                   enum: [ACCOUNT_DELETION_PENDING]
-    AccountSuspended:
-      description: 'Forbidden: `ACCOUNT_SUSPENDED` (api.md §3).'
-      headers:
-        X-Request-Id:
-          $ref: '#/components/headers/RequestId'
-      content:
-        application/problem+json:
-          schema:
-            allOf:
-            - $ref: '#/components/schemas/Problem'
-            - type: object
-              properties:
-                status:
-                  const: 403
-                code:
-                  type: string
-                  enum: [ACCOUNT_SUSPENDED]
     ContentRemoved:
       description: 'Gone: `CONTENT_REMOVED` (api.md §3).'
       headers:
@@ -12610,6 +12632,42 @@ components:
                 code:
                   type: string
                   enum: [NOT_FOUND]
+    OriginForbidden:
+      description: 'Forbidden: `FORBIDDEN` (api.md §3). `FORBIDDEN`: the `Origin` check of a public
+        login operation failed (SEC-CS2, SEC-L11; there is no session CSRF token yet).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  const: 403
+                code:
+                  type: string
+                  enum: [FORBIDDEN]
+    OriginForbiddenOrSuspended:
+      description: 'Forbidden: `FORBIDDEN`, `ACCOUNT_SUSPENDED` (api.md §3). `FORBIDDEN`: the `Origin` check of a public
+        login operation failed (SEC-CS2, SEC-L11; there is no session CSRF token yet).'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  const: 403
+                code:
+                  type: string
+                  enum: [FORBIDDEN, ACCOUNT_SUSPENDED]
     PayloadTooLarge:
       description: 'Content Too Large: `PAYLOAD_TOO_LARGE` (api.md §3).'
       headers:
@@ -15016,10 +15074,10 @@ components:
           - type: 'null'
         settled_at:
           $ref: '#/components/schemas/Timestamp'
-    SettlementLine:
+    SettlementLineBase:
       type: object
+      description: The fields of a settlement line; closed by `SettlementLine` and `NamedSettlementLine`.
       required: [side, staked, payout, net, outcome, scored]
-      additionalProperties: false
       properties:
         side:
           $ref: '#/components/schemas/Side'
@@ -15037,9 +15095,15 @@ components:
           $ref: '#/components/schemas/PredictionOutcome'
         scored:
           type: boolean
-    NamedSettlementLine:
+    SettlementLine:
+      description: The caller's own settlement line (no member reference).
       allOf:
-      - $ref: '#/components/schemas/SettlementLine'
+      - $ref: '#/components/schemas/SettlementLineBase'
+      unevaluatedProperties: false
+    NamedSettlementLine:
+      description: A settlement line with its member (open markets and challenges only).
+      allOf:
+      - $ref: '#/components/schemas/SettlementLineBase'
       - type: object
         required: [member]
         properties:
@@ -16330,13 +16394,30 @@ components:
         reason:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
-            ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, RECONCILIATION_FAILED, OPERATOR_PAUSE,
-            SIGNING_HALTED]
+            ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW,
+            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, NO_DECIDER_IN_SLICE]
           description: |
             With `INVITATION_UNAVAILABLE` (`EXPIRED`, `REVOKED`, `USED_UP`, `COMMUNITY_CLOSED`); with `ADDRESS_INVALID`
             (`MALFORMED`, `BAD_CHECKSUM`, `WRONG_NETWORK`, `RESERVE_ADDRESS`); with `GRANT_UNAVAILABLE` (`NOT_ELIGIBLE`,
-            `ALREADY_CREDITED`, `BUDGET_EXHAUSTED`, `DAILY_CAP`, `INVITER_CAP`, `PAUSED`); with `WITHDRAWALS_PAUSED`
-            (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`).
+            `ALREADY_CREDITED`, `BUDGET_EXHAUSTED`, `DAILY_CAP`, `INVITER_CAP`, `PAUSED`, and the not-yet-met grant
+            eligibility of D57: `NOT_YET_ELIGIBLE`, `COMMUNITY_TOO_NEW`, see `WelcomeGrant.refusal_reason`); with
+            `WITHDRAWALS_PAUSED` (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`); with `INVALID_STATE` on
+            `openDispute` (`NO_DECIDER_IN_SLICE`: the M1.3 slice implements only the named-reviewer decider and the market
+            has no eligible named reviewer; nothing is written).
+        flag:
+          type: string
+          enum: [settlement_frozen, withdrawals_frozen, exposure_frozen]
+          description: 'With `SETTLEMENT_FROZEN`, `RESERVE_FROZEN` and `WITHDRAWALS_PAUSED` raised by a freeze (accounting
+            §9.5): the active system flag that refused the operation. Global system state, the same for every caller.'
+        cause:
+          type: string
+          enum: [INVARIANT, RESERVE_SHORTFALL, RECONCILE_STALLED, MANUAL]
+          description: 'With `flag`: the flag''s `system_flag.cause` (global system state, as in `WalletFreezeState.cause`).'
+        operation:
+          type: string
+          enum: [WITHDRAWAL_REQUEST, WITHDRAWAL_APPROVAL, WITHDRAWAL_SIGNING, DEPOSIT_RETURN, ANCHOR, TOP_UP_HOT, TOP_UP_ANCHOR,
+            FEE_WAIVER, STAKE, CHALLENGE_LOCK, CHALLENGE_ACCEPT, GRANT, UNCLAIMED_CLAIM, UNCLAIMED_SWEEP, SETTLEMENT, REFUND]
+          description: 'With `flag`: the refused operation class of the accounting §9.5 table (the caller''s own request).'
         categories:
           type: array
           items:
@@ -16804,11 +16885,16 @@ components:
         refusal_reason:
           oneOf:
           - type: string
-            enum: [BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_ELIGIBLE]
+            enum: [BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_ELIGIBLE, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW]
           - type: 'null'
           description: 'Set when `REFUSED`. `BUDGET_EXHAUSTED` (the budget never goes negative), `DAILY_CAP` (20 grants per UTC
-            day) and `PAUSED` (grants frozen with `exposure_frozen`) are temporary: `claimWelcomeGrant` may succeed later.
-            `INVITER_CAP` (20 grants per inviter, ever) and `NOT_ELIGIBLE` are final.'
+            day) and `PAUSED` (grants frozen with `exposure_frozen`) are temporary: `claimWelcomeGrant` may succeed later
+            (D56). `NOT_YET_ELIGIBLE` (the inviter''s account is younger than 7 days or the inviter is temporarily not
+            eligible; one neutral reason that discloses no moderation detail) and `COMMUNITY_TOO_NEW` (the community of
+            the first join is younger than 24 hours) mean that grant eligibility (SEC-GR3) is not met yet: no terminal
+            decision is made, nothing is posted or reserved, and the grant becomes claimable once the condition clears,
+            keeping the first join''s attribution (D57, state machines §11.4). `INVITER_CAP` (20 grants per inviter, ever)
+            and `NOT_ELIGIBLE` are final.'
         claimable:
           type: boolean
           description: '`true` if a refused grant may be claimed now (`claimWelcomeGrant`).'

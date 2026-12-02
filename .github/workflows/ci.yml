@@ -190,11 +190,11 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
           uv run mypy
-      - name: Tests, including every crypto vector (125 positive, 164 negative)
+      - name: Tests, including every crypto vector (127 positive, 164 negative)
         run: uv run pytest -q
 
   backend:
-    name: M1.2 backend — lint, types, import boundaries, migrations vs ddl.sql, PostgreSQL tests
+    name: M1.3 backend — lint, types, import boundaries, migrations vs ddl.sql, PostgreSQL tests (incl. API contract)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -228,11 +228,12 @@ jobs:
           uv run ruff format --check src tests migrations
           uv run mypy
           uv run lint-imports
-      - name: Revisions 0005 and 0006 are the frozen generations from ddl.sql
+      - name: Revisions 0005, 0006 and 0007 are the frozen generations from ddl.sql
         run: |
           python3 migrations/tools/gen_0005_from_ddl.py --check
           python3 migrations/tools/gen_0006_from_ddl.py --check
-      - name: Tests against real PostgreSQL 18.1 (no SQLite; every database test, worker and CLI processes)
+          python3 migrations/tools/gen_0007_from_ddl.py --check
+      - name: Tests against real PostgreSQL 18.1 (no SQLite; every database test, API responses vs OpenAPI, worker and CLI processes)
         run: uv run pytest -q
 
   gateway:
@@ -277,7 +278,7 @@ jobs:
         run: uv run pytest -q -m "not localnet"
 
   localnet:
-    name: M1.2 real YapChain localnet (C2) — T-CHAIN-CONF, service, watcher/reconcile, integrated acceptance
+    name: Real YapChain localnet (C2) — T-CHAIN-CONF, service, watcher/reconcile, supervisor, M1.2 and M1.3 integrated scenarios
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
@@ -308,7 +309,7 @@ jobs:
       - name: Install uv (pinned)
         run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
       - run: uv sync --locked
-      - name: Backend environment (yapbet-migrate, yapbet-worker, yapbet-admin and the test drivers run as subprocesses)
+      - name: Backend environment (yapbet-migrate, yapbet-api, yapbet-worker, yapbet-admin and the test drivers run as subprocesses)
         working-directory: backend
         run: uv sync --locked
       - name: PostgreSQL client image for pg_dump/pg_restore (pinned by digest, tagged as the tests expect)
@@ -338,16 +339,19 @@ jobs:
           python3 -I localnet/yapchain_localnet.py start --dir "$LN_DIR"
       - name: Gateway start-up check against the real network (identity, pinned binaries)
         run: uv run yapbet-gateway check --config "$LN_DIR/yapbet-gateway.toml"
-      - name: Every real-chain test (C2) — conformance, service, watcher/reconcile, M1.2 integrated acceptance
+      - name: Every real-chain test (C2) — conformance, service, watcher/reconcile, supervisor, M1.2 acceptance, M1.3 API scenario
         run: |
           YAPBET_LOCALNET=1 YAPBET_LOCALNET_CONFIG="$LN_DIR/yapbet-localnet.json" \
-          YAPBET_E2E_EVIDENCE="$RUNNER_TEMP/m12-evidence.json" uv run pytest -q -m localnet
-      - name: Keep the real-chain evidence (M1.2 integrated acceptance)
+          YAPBET_E2E_EVIDENCE="$RUNNER_TEMP/m12-evidence.json" YAPBET_M13_EVIDENCE="$RUNNER_TEMP/m13-evidence.json" \
+          uv run pytest -q -rs -m localnet
+      - name: Keep the real-chain evidence (M1.2 acceptance, M1.3 API scenario)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: m12-real-chain-evidence
-          path: ${{ runner.temp }}/m12-evidence.json
+          name: real-chain-evidence
+          path: |
+            ${{ runner.temp }}/m12-evidence.json
+            ${{ runner.temp }}/m13-evidence.json
           if-no-files-found: warn
           retention-days: 30
       - name: Tear down
