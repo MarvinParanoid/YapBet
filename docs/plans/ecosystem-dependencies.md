@@ -66,6 +66,7 @@ amount, memo, result code) and an address's transactions. Used for display and s
 | X7 | Pinned build/publish of node images for downstream CI | YapChain (CI/ops) | YapBet's localnet integration tests |
 | X8 | (Later) Python binding or local gateway service on the SDK | YapChain SDK after M2.8.5 | replaces the CLI bridge without duplicating serialization |
 | X9 | Historical account queries or a per-address history index | YapChain (M2.8 checklist item) or YapScan M2.9 | lets members verify reserve reports and anchors without trusting YapBet's data |
+| X10 | SDK/contract candidates S-1…S-6 found by the pinned-interface verification (JSON output for offline signing, versioned read contract, `tx_id` lookup in the CLI, fee ceiling on signing/send, CheckTx-expiry documentation, a library decoder) | YapChain M2.8.5 | [YapChain interface at the pin §4](../spec/yapchain-pinned-interface.md#4-candidates-for-the-future-yapchain-public-sdk-and-integration-contract-m285) |
 
 ## 4. What can proceed now
 

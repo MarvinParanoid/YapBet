@@ -18,6 +18,11 @@ Network `yapchain-testnet-2`, protocol v2. Sources: `docs/protocol.md` (v2), `do
 `docs/cli-network.md`, `docs/roadmap.md`, `docs/plans/m2.8.4a-protocol-design.md`,
 `docs/plans/m2.8.4b-economic-design.md`, `docs/plans/m2.8.5-sdk-requirements.md`, `docs/fault-tolerance.md`.
 
+The gateway-relevant behaviour was later **verified on a real localnet at the accepted pin `093927a`**
+([YapChain interface at the pin](../spec/yapchain-pinned-interface.md)), including two corrections to assumptions:
+the CLI's `tx`/`wait` take the CometBFT hash, not the YapChain `tx_id`, and neither offline signing nor `send`
+enforces a fee limit.
+
 Legend: **V** implemented and accepted (pushed with owner acceptance) · **I** implemented, acceptance in progress
 (M2.8.4e) · **P-SDK / P-Wallet / P-Scan / P-Lab** planned in M2.8.5 / M2.10 / M2.9 / M2.11 (not started) ·
 **✗** missing, not planned.
@@ -226,18 +231,19 @@ Builds on M0.2 §2 and M0.3 accounting §6, and on YapChain SDK requirements R1�
 |---|---|
 | Network identity | at start and before every signing: expected `chain_id` and genesis hash from config compared with the node (`status`, `/chain`); mismatch → refuse and alert |
 | Obligation | each withdrawal, grant-funding move, sweep or anchor is an **obligation** row with a unique key; amounts fixed |
-| Intent | one intent per obligation attempt chain; `(sender, nonce)` is allocated **once** and persisted before signing; nonces are allocated sequentially per gateway-owned sender |
-| Signing | via the bridge with explicit `--nonce --fee --expires` (expiry from the node's latest block time + TTL ≤ 1 h); fee = `min_fee` (+ creation surcharge if the recipient does not exist at signing) within local limits |
-| Persist | exact signed bytes, `tx_id`, sender, nonce, expiry, chain id stored **before** the first broadcast |
-| Broadcast | identical bytes, repeatedly while pending; "already known"/"already executed" are not errors |
+| Intent | one intent per obligation; `(sender, nonce)` is allocated **once**, sequentially per gateway-owned sender, in the same database transaction as the first signed attempt (no committed nonce without signed bytes, so a cancellation can never leave a nonce hole); the nonce of an obligation cancelled after a non-execution proof is re-bound to the sender's next obligation |
+| Signing | under the obligation's row lock (the lock a cancellation takes); via the bridge with explicit `--nonce --fee --expires` (expiry from the node's latest block time + TTL ≤ 1 h); fee = `min_fee` (+ creation surcharge if the recipient does not exist at signing), never above the gateway ceiling or `max_fee`; the signed binary file is decoded by a read-only verification decoder and every field compared with the obligation — a mismatch destroys the bytes before anything is stored or sent |
+| Persist | exact signed bytes, `yap_tx_id` and `cometbft_tx_hash` (both derived from the bytes), sender, nonce, expiry, chain id committed, then appended to the gateway's journal (fsync) **before** the first broadcast |
+| Broadcast | identical bytes, repeatedly while pending, each time only after re-checking under the obligation lock that no cancellation was requested; "already known"/"already executed" are not errors |
+| Cancellation | member cancel, staff rejection, address revocation or an unsignable fee set the obligation's cancel state under its row lock: `CANCELLED` (funds released) only if nothing was signed or every attempt is proven not executed; otherwise `CANCEL_REQUESTED` (stop broadcasting) until the proof (→ released) or the execution (→ completes; the member is told). Timeouts, expiry by the clock, missing answers, CLI "unknown" or CheckTx `ERR_EXPIRED` never release funds ([state machines §11.2–§11.3](../spec/domain-state-machines.md#112-withdrawal)) |
 | Final execution | `executed(sender, nonce) = tx_id` with code 0 on the own node → obligation fulfilled, ledger posting (once); code ≠ 0 in a block is not final while the window is open (same bytes may still execute) |
 | Ambiguous outcome | timeout, lost response, empty index → **unknown**, never "failed"; keep checking with the same `tx_id` |
-| Non-execution | only by proof: a final block with `T > expires_at_ms` and trusted `nonce(sender) ≤ n` |
+| Non-execution | only by proof: a final block with `T > expires_at_ms` and trusted `nonce(sender) ≤ n` (a mempool/CheckTx `ERR_EXPIRED` is not a proof) |
 | Replacement | allowed only after a non-execution proof, **with the same nonce** (re-sign the same obligation with a fresh window); a new nonce for the same obligation is never used while any earlier attempt could execute |
 | Superseded | `nonce(sender) > n` and our `tx_id` not executed ⇒ a foreign transaction used the nonce ⇒ **halt the gateway** (key compromise or out-of-band signing) |
 | Reconciliation | continuous: on-chain reserve balance and nonce vs the ledger (§5.4); every reserve transaction on chain must map to exactly one obligation, and every fulfilled obligation to exactly one executed transaction |
 | Chain stall | play continues (stakes are internal); deposits stay "on its way", withdrawals "sent, waiting for the network"; anchors queue; alerts after 15 min without blocks |
-| Gateway or app crash | restart reads persisted intents and resumes at the recorded step; nothing is re-signed without a non-execution proof |
+| Gateway or app crash | restart first reconciles the journal with the database (journals committed attempts not yet journaled; re-imports journal entries missing from a restored database as potentially executable), then resumes at the recorded step; nothing is re-signed without a non-execution proof |
 
 **Deposit detection.** The watcher follows final blocks on the own full node from a persisted cursor, decodes each
 transaction to the reserve address, and records `(tx_id, height, sender, amount, memo, code)`. Only code 0 in a
@@ -256,8 +262,12 @@ source (the faucet, outside YapBet). Creating each YapBet address costs 1 YAP on
 See [accounting invariants](../spec/accounting-invariants.md). In short, at every reconciliation point:
 `hot + cold + anchor (on chain) = Σ member + Σ escrow (markets, challenges) + Σ pending withdrawals + suspense +
 operator fees + operator equity (incl. grant budget and unclaimed)`; in the ledger the on-chain total is mirrored as
-−(`chain_reserve` + `network_fees`), and in-flight withdrawals are accounted by their intent state (a cut between
-execution and ingestion is inconclusive, not a failure). Inflows from the faucet with an unknown memo go to suspense.
+−(`chain_reserve` + `network_fees`) (`chain_reserve ≤ 0`, `network_fees ≥ 0`, derivation in accounting §9.2). The
+cut reads all reserve addresses at one reported height (no historical queries exist) and classifies the run
+`PASS`, `INCONCLUSIVE` (no consistent cut, or executed transactions not yet posted/observed — bounded using the
+nonces), `SHORTFALL` (less on chain than anything pending can explain, or a foreign outbound transaction) or
+`SURPLUS`; a shortfall, or 6 runs / 60 min without a `PASS`, freezes withdrawals, settlement and new exposure. Inflows
+from the faucet with an unknown memo go to suspense.
 Restoring the database from a backup requires the gateway's append-only intent journal (kept outside the database)
 so that no signed transaction is forgotten.
 A public reserve balance or a Merkle root of liabilities alone is **not** proof of solvency: the operator can omit
