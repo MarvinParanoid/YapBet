@@ -304,6 +304,9 @@ Notes:
   `BAD_PROBABILITY`, `EVIDENCE_REQUIRED`, `SAME_PARTY` → `VALIDATION_FAILED`; `NOT_YET_CLOSED` → `INVALID_STATE`;
   `PROBABILITY_REQUIRED` → none (the forecast is optional, D29); `SIMULATED_FAILURE` → none.
 
+
+**Unsupported methods.** A request with a method a path does not support is answered `404 NOT_FOUND`, not `405`: the catalogue has no 405 code, and a distinct 405 would reveal which paths exist (some only for some roles), contrary to the existence-hiding policy of §8. Clients never rely on `Allow` headers.
+
 ## 4. Pagination, filtering and sorting
 
 | Rule | Statement |
