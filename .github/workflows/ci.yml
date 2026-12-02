@@ -167,7 +167,7 @@ jobs:
         run: uv run pytest -q
 
   backend:
-    name: M1.1 backend — lint, types, import boundaries, PostgreSQL tests
+    name: M1.2 backend — lint, types, import boundaries, migrations vs ddl.sql, PostgreSQL tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -201,11 +201,13 @@ jobs:
           uv run ruff format --check src tests migrations
           uv run mypy
           uv run lint-imports
-      - name: Tests against real PostgreSQL 18.1 (no SQLite)
+      - name: Revision 0005 is the frozen generation from ddl.sql
+        run: python3 migrations/tools/gen_0005_from_ddl.py --check
+      - name: Tests against real PostgreSQL 18.1 (no SQLite; every database test, worker and CLI processes)
         run: uv run pytest -q
 
   gateway:
-    name: M1.1 gateway — decoder vectors, fake chain (C1; not real-chain evidence)
+    name: M1.2 gateway — fake chain (C1; NOT real-chain evidence), database tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -242,19 +244,31 @@ jobs:
           uv run ruff check src tests localnet
           uv run ruff format --check src tests localnet
           uv run mypy
-      - name: Unit tests, T-CHAIN-CONF on the fake chain, database role tests
+      - name: Unit tests, T-CHAIN-CONF and the service/watcher/reconcile suites on the FAKE chain, database tests
         run: uv run pytest -q -m "not localnet"
 
   localnet:
-    name: M1.1 real YapChain localnet (C2) — pinned public source, T-CHAIN-CONF
+    name: M1.2 real YapChain localnet (C2) — T-CHAIN-CONF, service, watcher/reconcile, integrated acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
       run:
         working-directory: gateway
+    services:
+      postgres:
+        image: postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_INITDB_ARGS: --data-checksums
+          TZ: UTC
+        ports: ["127.0.0.1:55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
     env:
       YAPCHAIN_SRC: ${{ github.workspace }}/../yapchain-src
       LN_DIR: ${{ github.workspace }}/../yapbet-localnet
+      YAPBET_TEST_PG_URL: postgresql://postgres:ci-only-password@127.0.0.1:55432/postgres
+      YAPBET_TEST_REQUIRE_PG: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,6 +279,13 @@ jobs:
       - name: Install uv (pinned)
         run: python3 -m pip install --disable-pip-version-check "uv==0.13.7"
       - run: uv sync --locked
+      - name: Backend environment (yapbet-migrate, yapbet-worker, yapbet-admin and the test drivers run as subprocesses)
+        working-directory: backend
+        run: uv sync --locked
+      - name: PostgreSQL client image for pg_dump/pg_restore (pinned by digest, tagged as the tests expect)
+        run: |
+          docker pull postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
+          docker tag postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f postgres:18.1
       - name: Fetch YapChain at the pin (public repository, SHA verified; no credentials)
         run: python3 -I localnet/yapchain_localnet.py fetch --src "$YAPCHAIN_SRC"
       - name: Restore pinned images (keyed by the pin and the lock file)
@@ -288,9 +309,18 @@ jobs:
           python3 -I localnet/yapchain_localnet.py start --dir "$LN_DIR"
       - name: Gateway start-up check against the real network (identity, pinned binaries)
         run: uv run yapbet-gateway check --config "$LN_DIR/yapbet-gateway.toml"
-      - name: T-CHAIN-CONF and R-6 regressions on the real localnet
+      - name: Every real-chain test (C2) — conformance, service, watcher/reconcile, M1.2 integrated acceptance
         run: |
-          YAPBET_LOCALNET=1 YAPBET_LOCALNET_CONFIG="$LN_DIR/yapbet-localnet.json" uv run pytest -q -m localnet
+          YAPBET_LOCALNET=1 YAPBET_LOCALNET_CONFIG="$LN_DIR/yapbet-localnet.json" \
+          YAPBET_E2E_EVIDENCE="$RUNNER_TEMP/m12-evidence.json" uv run pytest -q -m localnet
+      - name: Keep the real-chain evidence (M1.2 integrated acceptance)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m12-real-chain-evidence
+          path: ${{ runner.temp }}/m12-evidence.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Tear down
         if: always()
         run: python3 -I localnet/yapchain_localnet.py destroy --dir "$LN_DIR" || true
