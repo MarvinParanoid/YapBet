@@ -160,12 +160,18 @@ CREATE TABLE app_user (
   created_at            timestamptz NOT NULL DEFAULT clock_timestamp(),
   deletion_requested_at timestamptz,
   erased_at             timestamptz,
+  -- revision 0008 (M1.5): SEC-W8 security hold after an email change or operator reassignment (withdrawals enter
+  -- COOLING_OFF until then); suspension end (staffSuspendUser.until; automatic reinstatement); SEC-W7 anomaly flag
+  security_hold_until   timestamptz,
+  suspended_until       timestamptz,
+  anomaly_flagged_at    timestamptz,
   CHECK (email IS NULL OR length(email) BETWEEN 3 AND 254),
   CHECK (display_name IS NULL OR length(display_name) BETWEEN 1 AND 40),
   CHECK ((status = 'DELETED') = (erased_at IS NOT NULL)),
   CHECK (status = 'DELETED' OR (email IS NOT NULL AND display_name IS NOT NULL AND locale IS NOT NULL
                                 AND age_confirmed_at IS NOT NULL AND terms_accepted_at IS NOT NULL)),
-  CHECK (status <> 'DELETED' OR (email IS NULL AND display_name IS NULL AND webauthn_user_handle IS NULL))
+  CHECK (status <> 'DELETED' OR (email IS NULL AND display_name IS NULL AND webauthn_user_handle IS NULL)),
+  CONSTRAINT app_user_suspended_until_check CHECK (suspended_until IS NULL OR status = 'SUSPENDED')
 );
 CREATE UNIQUE INDEX app_user_email_uq ON app_user (lower(email)) WHERE email IS NOT NULL;
 COMMENT ON COLUMN app_user.email             IS 'PD: erase (NULL) at deletion (PRV-DL4)';
@@ -186,7 +192,7 @@ CREATE TABLE login_request (                     -- SEC-L1..L8; deleted 24 h aft
   id                uuid PRIMARY KEY,
   email_hash        sha256 NOT NULL,
   user_id           uuid REFERENCES app_user(id),
-  purpose           text NOT NULL CHECK (purpose IN ('LOGIN','SIGNUP','EMAIL_CHANGE','STEP_UP')),
+  purpose           text NOT NULL CHECK (purpose IN ('LOGIN','SIGNUP','EMAIL_CHANGE','STEP_UP','STAFF_PASSKEY_ENROL')),
   token_hash        sha256 NOT NULL UNIQUE,
   code_hmac         sha256 NOT NULL,
   handle_hash       sha256 NOT NULL,
@@ -200,13 +206,25 @@ CREATE TABLE login_request (                     -- SEC-L1..L8; deleted 24 h aft
   signup_ticket_hash        sha256 UNIQUE,
   signup_ticket_expires_at  timestamptz,
   signup_completed_at       timestamptz,
+  -- revision 0008 (M1.5): the target address of an EMAIL_CHANGE (SEC-E1..E5) and, for an operator-assisted
+  -- reassignment (SEC-R3), the ticket reference, the in-app confirmation and the earliest application time (72 h)
+  email_change_to           text CHECK (length(email_change_to) BETWEEN 3 AND 254),
+  reassignment_ref          text CHECK (length(reassignment_ref) BETWEEN 1 AND 64),
+  reassignment_confirmed_at timestamptz,
+  reassignment_effective_at timestamptz,
   CHECK (expires_at > created_at),
+  CONSTRAINT login_request_email_change_check CHECK ((purpose = 'EMAIL_CHANGE') = (email_change_to IS NOT NULL)
+    AND (purpose NOT IN ('EMAIL_CHANGE','STAFF_PASSKEY_ENROL') OR user_id IS NOT NULL)),
+  CONSTRAINT login_request_reassignment_check CHECK ((reassignment_ref IS NULL OR purpose = 'EMAIL_CHANGE')
+    AND (reassignment_ref IS NOT NULL OR (reassignment_confirmed_at IS NULL AND reassignment_effective_at IS NULL))
+    AND (reassignment_confirmed_at IS NULL OR reassignment_effective_at IS NOT NULL)),
   CONSTRAINT login_request_signup_purpose_check CHECK ((purpose = 'SIGNUP') = (signup_email IS NOT NULL)),
   CONSTRAINT login_request_signup_ticket_check CHECK ((signup_ticket_hash IS NULL) = (signup_ticket_expires_at IS NULL)
     AND (signup_ticket_hash IS NULL OR (purpose = 'SIGNUP' AND consumed_at IS NOT NULL))
     AND (signup_completed_at IS NULL OR signup_ticket_hash IS NOT NULL))
 );
 COMMENT ON COLUMN login_request.signup_email IS 'PD: row deleted 24 h after expiry (SEC-L6)';
+COMMENT ON COLUMN login_request.email_change_to IS 'PD: row deleted 24 h after expiry (SEC-L6)';
 CREATE INDEX login_request_email_idx ON login_request (email_hash) WHERE consumed_at IS NULL;
 CREATE INDEX login_request_expires_idx ON login_request (expires_at);
 
@@ -225,7 +243,8 @@ CREATE TABLE user_session (                      -- SEC-SE3
   revoked_at           timestamptz,
   revoked_reason       text,
   user_agent_summary   text CHECK (length(user_agent_summary) <= 100),
-  ip_hash              hash128
+  ip_hash              hash128,
+  link_other_device    boolean NOT NULL DEFAULT false   -- 0008: SEC-L10 "signed in by email link on another device"
 );
 CREATE INDEX user_session_user_idx ON user_session (user_id) WHERE revoked_at IS NULL;
 COMMENT ON COLUMN user_session.user_agent_summary IS 'PD: row deleted 30 days after expiry/revocation and at deletion';
@@ -254,7 +273,11 @@ CREATE TABLE webauthn_challenge (                -- SEC-PK5: 5-minute TTL, singl
   purpose       text NOT NULL CHECK (purpose IN ('REGISTER','AUTHENTICATE','STEP_UP')),
   created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at    timestamptz NOT NULL,
-  consumed_at   timestamptz
+  consumed_at   timestamptz,
+  -- revision 0008 (M1.5): REGISTER and STEP_UP challenges are bound to the session that began them (SEC-PK3/PK5)
+  session_id    uuid REFERENCES user_session(id) ON DELETE CASCADE,
+  CONSTRAINT webauthn_challenge_session_check CHECK (purpose = 'AUTHENTICATE' OR session_id IS NOT NULL),
+  CONSTRAINT webauthn_challenge_challenge_key UNIQUE (challenge)
 );
 
 CREATE TABLE challenge_block (                   -- privacy §5 row 25
@@ -293,7 +316,8 @@ CREATE TABLE community (
   created_at              timestamptz NOT NULL DEFAULT clock_timestamp(),
   current_policy_version  integer NOT NULL DEFAULT 1 CHECK (current_policy_version >= 1),
   version                 integer NOT NULL DEFAULT 1 CHECK (version >= 1),   -- If-Match (state machines §9.3)
-  closed_at               timestamptz
+  closed_at               timestamptz,
+  house_rules_version     integer NOT NULL DEFAULT 1 CHECK (house_rules_version >= 1)   -- 0008: TERMS_CHANGED echo
 );
 CREATE TRIGGER community_immutable BEFORE UPDATE ON community
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','created_by_user_id','created_at');
@@ -898,14 +922,38 @@ CREATE TRIGGER chain_tx_guard BEFORE INSERT OR UPDATE OR DELETE ON chain_tx
 CREATE TABLE deposit_code (                       -- random, rotatable; never derived from identity (yapchain-first §4.3)
   id           uuid PRIMARY KEY,
   user_id      uuid NOT NULL REFERENCES app_user(id),
-  code         text NOT NULL UNIQUE CHECK (code ~ '^[A-Z2-7]{16}$'),   -- 10 random bytes, base32; the memo carries it
+  code         text UNIQUE CHECK (code ~ '^[A-Z2-7]{16}$'),   -- 10 random bytes, base32; the memo carries it.
+                                                              -- 0008: plaintext only until sealed (SEC-DC2), then NULL
   created_at   timestamptz NOT NULL DEFAULT yb_now(),               -- 0007: database clock (TIME-1), was clock_timestamp()
   revoked_at   timestamptz,                                          -- still attributed for 30 days (DEP-5); set to yb_now()
-  UNIQUE (id, user_id)
+  -- revision 0008 (M1.5, SEC-DC2): HMAC-SHA-256(k_deposit, "yapbet/v1/deposit-code" ‖ code) for the memo lookup and
+  -- the AES-256-GCM copy (key derived from k_deposit, associated data = the code id) shown only to the owner;
+  -- key_version = the k_deposit version both were made with (SEC-K2). Set once, never changed afterwards.
+  code_hmac       sha256 UNIQUE,
+  code_ciphertext bytea CHECK (octet_length(code_ciphertext) BETWEEN 28 AND 64),
+  key_version     smallint CHECK (key_version >= 1),
+  UNIQUE (id, user_id),
+  CONSTRAINT deposit_code_sealed_check CHECK ((code_hmac IS NULL) = (code_ciphertext IS NULL)
+    AND (code_hmac IS NULL) = (key_version IS NULL)),
+  CONSTRAINT deposit_code_stored_check CHECK (code IS NOT NULL OR code_hmac IS NOT NULL)
 );
 CREATE UNIQUE INDEX deposit_code_active_uq ON deposit_code (user_id) WHERE revoked_at IS NULL;
 CREATE TRIGGER deposit_code_immutable BEFORE UPDATE ON deposit_code
-  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','code','created_at');
+  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','created_at');
+-- 0008: sealing is set-once; the plaintext may only be cleared (never set or changed) and only once sealed
+CREATE FUNCTION deposit_code_seal_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.code IS DISTINCT FROM OLD.code AND NOT (NEW.code IS NULL AND NEW.code_hmac IS NOT NULL) THEN
+    RAISE EXCEPTION 'deposit_code.code may only be cleared after sealing' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF OLD.code_hmac IS NOT NULL AND (NEW.code_hmac IS DISTINCT FROM OLD.code_hmac
+       OR NEW.code_ciphertext IS DISTINCT FROM OLD.code_ciphertext OR NEW.key_version IS DISTINCT FROM OLD.key_version) THEN
+    RAISE EXCEPTION 'a sealed deposit code is immutable' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER deposit_code_seal_guard BEFORE UPDATE ON deposit_code
+  FOR EACH ROW EXECUTE FUNCTION deposit_code_seal_guard();
 
 CREATE TABLE withdrawal_address (                 -- REQ-W3
   id                       uuid PRIMARY KEY,
@@ -1157,6 +1205,12 @@ END $$;
 CREATE TRIGGER welcome_grant_caps BEFORE INSERT OR UPDATE ON welcome_grant FOR EACH ROW EXECUTE FUNCTION welcome_grant_caps();
 CREATE TRIGGER welcome_grant_immutable BEFORE UPDATE ON welcome_grant
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','user_id','invitation_id','inviter_user_id');
+
+CREATE TABLE grant_email_exclusion (              -- 0008, SEC-GR1: addresses ever used by a granted account (fact)
+  email_hash   sha256 PRIMARY KEY,                -- HMAC-SHA-256(k_member, "yapbet/v1/grant-email" ‖ normalised address)
+  user_id      uuid NOT NULL REFERENCES app_user(id),
+  created_at   timestamptz NOT NULL DEFAULT yb_now()
+);
 
 CREATE TABLE log_anchor (                         -- fact: daily anchor of all community heads (yapchain-first §6)
   id          uuid PRIMARY KEY,
@@ -2199,6 +2253,21 @@ CREATE TABLE receipt (                             -- fact: server copy of a mem
 );
 CREATE INDEX receipt_user_idx ON receipt (user_id, community_id, created_at);
 
+CREATE TABLE account_receipt (                     -- 0008, fact: server copy of a signed account receipt (canonical
+  id             uuid PRIMARY KEY,                 -- formats §5.11); id = record.receipt_id. Per user, never
+  user_id        uuid NOT NULL REFERENCES app_user(id),   -- community-scoped: never purged with a community
+  receipt_type   text NOT NULL CHECK (receipt_type IN ('DEPOSIT','GRANT','WITHDRAWAL')),
+  source_id      uuid NOT NULL,                    -- deposit, welcome_grant or withdrawal id
+  stage          text NOT NULL CHECK (stage IN ('CREDITED','REQUESTED','FINAL','REJECTED')),
+  body           bytea NOT NULL,                   -- JCS bytes of the yapbet.{deposit,grant,withdrawal}-receipt/1 record
+  key_id         text NOT NULL REFERENCES signing_key(key_id),
+  signature      bytea NOT NULL CHECK (octet_length(signature) = 64),
+  created_at     timestamptz NOT NULL,             -- = record.issued_at
+  CONSTRAINT account_receipt_source_stage_uq UNIQUE (user_id, receipt_type, source_id, stage),
+  CONSTRAINT account_receipt_type_stage_check CHECK ((receipt_type = 'WITHDRAWAL') = (stage <> 'CREDITED'))
+);
+CREATE INDEX account_receipt_user_idx ON account_receipt (user_id, created_at DESC, id DESC);
+
 -- ----------------------------------------------------------------------------------------------------------
 -- 14. Moderation and audit
 -- ----------------------------------------------------------------------------------------------------------
@@ -2554,10 +2623,11 @@ DECLARE
     'forecast_revision','challenge_cancel_consent','resolution','dispute_claim','dispute_reviewer_claim',
     'challenge_decider_nomination','dispute_vote','dispute_verdict','evidence_item',
     'settlement','settlement_line','forecast_score','log_entry','private_leaf','signed_head','receipt',
-    'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint'];
+    'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',
+    'grant_email_exclusion'];
   -- ledger, wallet and chain facts: never updated by anyone, never deleted (not even by a community purge)
   ledger_facts text[] := ARRAY['posting','entry','correction','grant_policy','log_anchor',
-    'reserve_report','reserve_report_line'];
+    'reserve_report','reserve_report_line','account_receipt'];
 BEGIN
   FOREACH t IN ARRAY facts LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation()',
@@ -2611,7 +2681,8 @@ GRANT INSERT ON community_policy, invitation_use, market_rules, market_position,
   challenge_cancel_consent, resolution, dispute_claim, dispute_reviewer_claim, challenge_decider_nomination,
   dispute_vote, dispute_verdict, evidence_item, correction, entry, settlement, settlement_line, forecast_score,
   log_entry, private_leaf, signed_head, receipt, moderation_action, invariant_check_run, audit_event,
-  chain_obligation, grant_policy, log_anchor, reserve_report, reserve_report_line
+  chain_obligation, grant_policy, log_anchor, reserve_report, reserve_report_line, account_receipt,
+  grant_email_exclusion
   TO yapbet_app;
 -- chain_obligation: terms are immutable; the app may set the cancellation columns (guarded by chain_obligation_cancel)
 GRANT UPDATE (cancel_state, cancel_reason, cancel_requested_at, cancelled_at, cancel_actor_user_id) ON chain_obligation TO yapbet_app;

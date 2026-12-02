@@ -1301,6 +1301,117 @@ END $$;
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------
+-- 13c. Revision 0008 (M1.5 foundation): account receipts (append-only, one per source and stage, never deleted);
+--      house-rules version; security hold and suspension end; email-change target and operator reassignment;
+--      email-link session label; session-bound WebAuthn challenges; grant e-mail exclusion; sealed deposit codes;
+--      the staff passkey enrolment purpose
+-- ---------------------------------------------------------------------------------------------------
+BEGIN;
+INSERT INTO signing_key (key_id, purpose, algorithm, public_key, activated_at)
+  VALUES (encode(pg_temp.h('smoke key 0008'), 'hex'), 'LOG_SIGNING', 'ED25519', pg_temp.h('smoke pub 0008'), now() - interval '1 day');
+SET LOCAL ROLE yapbet_app;
+INSERT INTO account_receipt (id, user_id, receipt_type, source_id, stage, body, key_id, signature, created_at) VALUES
+  ('00000000-0000-7000-8000-000000000801', '00000000-0000-7000-8000-000000000001', 'DEPOSIT',
+   '00000000-0000-7000-8000-000000000d01', 'CREDITED', '\x7b7d', encode(pg_temp.h('smoke key 0008'), 'hex'),
+   pg_temp.h('s1') || pg_temp.h('s2'), now()),
+  ('00000000-0000-7000-8000-000000000802', '00000000-0000-7000-8000-000000000001', 'WITHDRAWAL',
+   '00000000-0000-7000-8000-000000000d02', 'REQUESTED', '\x7b7d', encode(pg_temp.h('smoke key 0008'), 'hex'),
+   pg_temp.h('s1') || pg_temp.h('s2'), now()),
+  ('00000000-0000-7000-8000-000000000803', '00000000-0000-7000-8000-000000000001', 'WITHDRAWAL',
+   '00000000-0000-7000-8000-000000000d02', 'FINAL', '\x7b7d', encode(pg_temp.h('smoke key 0008'), 'hex'),
+   pg_temp.h('s1') || pg_temp.h('s2'), now());
+SELECT pg_temp.expect_error('a second account receipt for the same source and stage (revision 0008)', $q$
+  INSERT INTO account_receipt (id, user_id, receipt_type, source_id, stage, body, key_id, signature, created_at) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-000000000001', 'DEPOSIT', '00000000-0000-7000-8000-000000000d01',
+     'CREDITED', '\x7b7d', encode(pg_temp.h('smoke key 0008'), 'hex'), pg_temp.h('s1') || pg_temp.h('s2'), now()) $q$, '23505');
+SELECT pg_temp.expect_error('a grant receipt at a withdrawal stage (revision 0008)', $q$
+  INSERT INTO account_receipt (id, user_id, receipt_type, source_id, stage, body, key_id, signature, created_at) VALUES
+    (gen_random_uuid(), '00000000-0000-7000-8000-000000000001', 'GRANT', gen_random_uuid(), 'FINAL', '\x7b7d',
+     encode(pg_temp.h('smoke key 0008'), 'hex'), pg_temp.h('s1') || pg_temp.h('s2'), now()) $q$, '23514');
+SELECT pg_temp.expect_error('app role: an account receipt is never updated (revision 0008)', $q$
+  UPDATE account_receipt SET body = '\x5b5d' WHERE id = '00000000-0000-7000-8000-000000000801' $q$, '42501');
+INSERT INTO grant_email_exclusion (email_hash, user_id) VALUES (pg_temp.h('old@example.test'), '00000000-0000-7000-8000-000000000002');
+SELECT pg_temp.expect_error('an address excluded twice (revision 0008)', $q$
+  INSERT INTO grant_email_exclusion (email_hash, user_id) VALUES (pg_temp.h('old@example.test'), '00000000-0000-7000-8000-000000000003') $q$, '23505');
+SELECT pg_temp.expect_error('suspended_until on an active account (revision 0008)', $q$
+  UPDATE app_user SET suspended_until = now() + interval '1 day' WHERE id = '00000000-0000-7000-8000-000000000003' $q$, '23514');
+UPDATE app_user SET status = 'SUSPENDED', suspended_until = now() + interval '7 days',
+       security_hold_until = now() + interval '24 hours' WHERE id = '00000000-0000-7000-8000-000000000003';
+UPDATE community SET house_rules_version = house_rules_version + 1 WHERE id = '00000000-0000-7000-8000-0000000000c1';
+SELECT pg_temp.expect_error('house_rules_version 0 (revision 0008)', $q$
+  UPDATE community SET house_rules_version = 0 WHERE id = '00000000-0000-7000-8000-0000000000c1' $q$, '23514');
+INSERT INTO login_request (id, email_hash, user_id, purpose, token_hash, code_hmac, handle_hash, expires_at, email_change_to)
+  VALUES (gen_random_uuid(), pg_temp.h('ec'), '00000000-0000-7000-8000-000000000001', 'EMAIL_CHANGE', pg_temp.h('ec-t'),
+          pg_temp.h('ec-c'), pg_temp.h('ec-h'), now() + interval '15 minutes', 'alice.new@example.test');
+INSERT INTO login_request (id, email_hash, user_id, purpose, token_hash, code_hmac, handle_hash, expires_at, email_change_to,
+                           reassignment_ref, reassignment_confirmed_at, reassignment_effective_at)
+  VALUES (gen_random_uuid(), pg_temp.h('ra'), '00000000-0000-7000-8000-000000000002', 'EMAIL_CHANGE', pg_temp.h('ra-t'),
+          pg_temp.h('ra-c'), pg_temp.h('ra-h'), now() + interval '7 days', 'bob.new@example.test', 'TICKET-1', now(),
+          now() + interval '72 hours');
+INSERT INTO login_request (id, email_hash, user_id, purpose, token_hash, code_hmac, handle_hash, expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('en'), '00000000-0000-7000-8000-000000000009', 'STAFF_PASSKEY_ENROL', pg_temp.h('en-t'),
+          pg_temp.h('en-c'), pg_temp.h('en-h'), now() + interval '24 hours');
+SELECT pg_temp.expect_error('an EMAIL_CHANGE request without its target (revision 0008)', $q$
+  INSERT INTO login_request (id, email_hash, user_id, purpose, token_hash, code_hmac, handle_hash, expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('ec2'), '00000000-0000-7000-8000-000000000001', 'EMAIL_CHANGE', pg_temp.h('ec2-t'),
+          pg_temp.h('ec2-c'), pg_temp.h('ec2-h'), now() + interval '15 minutes') $q$, '23514');
+SELECT pg_temp.expect_error('a LOGIN request with an email-change target (revision 0008)', $q$
+  INSERT INTO login_request (id, email_hash, purpose, token_hash, code_hmac, handle_hash, expires_at, email_change_to)
+  VALUES (gen_random_uuid(), pg_temp.h('ec3'), 'LOGIN', pg_temp.h('ec3-t'), pg_temp.h('ec3-c'), pg_temp.h('ec3-h'),
+          now() + interval '15 minutes', 'x@example.test') $q$, '23514');
+SELECT pg_temp.expect_error('a staff passkey enrolment without its staff user (revision 0008)', $q$
+  INSERT INTO login_request (id, email_hash, purpose, token_hash, code_hmac, handle_hash, expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('en2'), 'STAFF_PASSKEY_ENROL', pg_temp.h('en2-t'), pg_temp.h('en2-c'),
+          pg_temp.h('en2-h'), now() + interval '24 hours') $q$, '23514');
+SELECT pg_temp.expect_error('a reassignment confirmed without its effective time (revision 0008)', $q$
+  INSERT INTO login_request (id, email_hash, user_id, purpose, token_hash, code_hmac, handle_hash, expires_at,
+                             email_change_to, reassignment_ref, reassignment_confirmed_at)
+  VALUES (gen_random_uuid(), pg_temp.h('ra2'), '00000000-0000-7000-8000-000000000002', 'EMAIL_CHANGE', pg_temp.h('ra2-t'),
+          pg_temp.h('ra2-c'), pg_temp.h('ra2-h'), now() + interval '7 days', 'b2@example.test', 'TICKET-2', now()) $q$, '23514');
+INSERT INTO user_session (id, user_id, token_hash, csrf_token_hash, auth_method, authenticated_at, idle_expires_at,
+                          absolute_expires_at, link_other_device)
+  VALUES ('00000000-0000-7000-8000-000000000810', '00000000-0000-7000-8000-000000000001', pg_temp.h('st'), pg_temp.h('sc'),
+          'EMAIL_LINK', now(), now() + interval '14 days', now() + interval '60 days', true);
+INSERT INTO webauthn_challenge (id, user_id, challenge, purpose, expires_at, session_id)
+  VALUES (gen_random_uuid(), '00000000-0000-7000-8000-000000000001', pg_temp.h('wa1'), 'REGISTER', now() + interval '5 minutes',
+          '00000000-0000-7000-8000-000000000810');
+INSERT INTO webauthn_challenge (id, challenge, purpose, expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('wa2'), 'AUTHENTICATE', now() + interval '5 minutes');
+SELECT pg_temp.expect_error('a REGISTER challenge without its session (revision 0008)', $q$
+  INSERT INTO webauthn_challenge (id, user_id, challenge, purpose, expires_at)
+  VALUES (gen_random_uuid(), '00000000-0000-7000-8000-000000000001', pg_temp.h('wa3'), 'REGISTER', now() + interval '5 minutes') $q$, '23514');
+SELECT pg_temp.expect_error('the same challenge twice (revision 0008)', $q$
+  INSERT INTO webauthn_challenge (id, challenge, purpose, expires_at)
+  VALUES (gen_random_uuid(), pg_temp.h('wa2'), 'AUTHENTICATE', now() + interval '5 minutes') $q$, '23505');
+-- sealed deposit codes (SEC-DC2): seal once, then clear the plaintext; a sealed row never changes again
+UPDATE deposit_code SET code_hmac = pg_temp.h('hmac A'), code_ciphertext = pg_temp.h('ct A') || '\x000102030405060708090a0b'::bytea,
+       key_version = 1 WHERE id = '00000000-0000-7000-8000-0000000002c1';
+UPDATE deposit_code SET code = NULL WHERE id = '00000000-0000-7000-8000-0000000002c1';
+INSERT INTO deposit_code (id, user_id, code_hmac, code_ciphertext, key_version)
+  VALUES ('00000000-0000-7000-8000-0000000002c3', '00000000-0000-7000-8000-000000000003', pg_temp.h('hmac C'),
+          pg_temp.h('ct C') || '\x000102030405060708090a0b'::bytea, 1);
+SELECT pg_temp.expect_error('clearing an unsealed plaintext code (revision 0008)', $q$
+  UPDATE deposit_code SET code = NULL WHERE id = '00000000-0000-7000-8000-0000000002c2' $q$, '23000');
+SELECT pg_temp.expect_error('re-sealing a sealed code (revision 0008)', $q$
+  UPDATE deposit_code SET code_hmac = pg_temp.h('hmac A2') WHERE id = '00000000-0000-7000-8000-0000000002c1' $q$, '23000');
+SELECT pg_temp.expect_error('setting a plaintext on a sealed code (revision 0008)', $q$
+  UPDATE deposit_code SET code = 'CCCCCCCCCCCCCCCC' WHERE id = '00000000-0000-7000-8000-0000000002c3' $q$, '23000');
+SELECT pg_temp.expect_error('a half-sealed code (revision 0008)', $q$
+  INSERT INTO deposit_code (id, user_id, code, code_hmac) VALUES (gen_random_uuid(), '00000000-0000-7000-8000-000000000009',
+    'DDDDDDDDDDDDDDDD', pg_temp.h('hmac D')) $q$, '23514');
+SELECT pg_temp.expect_error('a code stored neither plain nor sealed (revision 0008)', $q$
+  INSERT INTO deposit_code (id, user_id) VALUES (gen_random_uuid(), '00000000-0000-7000-8000-000000000009') $q$, '23514');
+RESET ROLE;
+SELECT pg_temp.expect_error('owner: an account receipt is never deleted, not even by a community purge (revision 0008)', $q$
+  DELETE FROM account_receipt WHERE id = '00000000-0000-7000-8000-000000000801' $q$, '42501');
+SET LOCAL ROLE yapbet_maintenance;
+SELECT pg_temp.expect_error('maintenance: an excluded grant address is never deleted (revision 0008)', $q$
+  DELETE FROM grant_email_exclusion $q$, '42501');
+RESET ROLE;
+DO $$ BEGIN RAISE NOTICE 'ok   revision 0008 account receipts, account flags, email change, passkey challenges, sealed codes'; END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------------------------------
 -- 14. Invariant queries from accounting-invariants.md §7 return no violations; the reserve identity holds
 -- ---------------------------------------------------------------------------------------------------
 DO $$
