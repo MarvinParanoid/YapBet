@@ -979,6 +979,13 @@ CREATE TABLE withdrawal (                         -- REQ-W4, WD-1…WD-5
   -- a cancellation requested after an attempt was signed (CANCEL_PENDING_PROOF): set once, kept if the attempt executes
   cancel_requested_at timestamptz,
   cancel_reason      text CHECK (cancel_reason IN ('MEMBER_CANCELLED','STAFF_REJECTED','ADDRESS_REVOKED','FEE_INCREASED')),
+  -- staff review (SEC-W7, SEC-GR5; API `review_required`; M1.2 revision 0004): required at the request (or added before
+  -- approval), decided once by an active staff member other than the member; approval needs APPROVED, and a review
+  -- rejection ends the withdrawal REJECTED / STAFF_REJECTED in the same statement
+  review_required    boolean NOT NULL DEFAULT false,
+  review_decision    text CHECK (review_decision IN ('APPROVED','REJECTED')),
+  reviewed_by_user_id uuid REFERENCES app_user(id),
+  reviewed_at        timestamptz,
   FOREIGN KEY (address_id, user_id, address) REFERENCES withdrawal_address(id, user_id, address),
   CHECK (gross = net + CASE WHEN fee_waived THEN 0 ELSE fee_reserved END),
   CHECK ((status = 'REJECTED') = (rejected_at IS NOT NULL AND reject_reason IS NOT NULL)),
@@ -988,17 +995,46 @@ CREATE TABLE withdrawal (                         -- REQ-W4, WD-1…WD-5
   CHECK (status <> 'COOLING_OFF' OR cooling_off_until IS NOT NULL),
   CHECK (status NOT IN ('APPROVED','SENT','CANCEL_PENDING_PROOF','FINAL') OR approved_at IS NOT NULL),
   CHECK (status NOT IN ('SENT','FINAL') OR sent_at IS NOT NULL),
-  CHECK ((status = 'FINAL') = (final_at IS NOT NULL))
+  CHECK ((status = 'FINAL') = (final_at IS NOT NULL)),
+  CONSTRAINT withdrawal_review_recorded_check CHECK ((review_decision IS NULL) = (reviewed_by_user_id IS NULL)
+                                                     AND (review_decision IS NULL) = (reviewed_at IS NULL)
+                                                     AND (review_decision IS NULL OR review_required)),
+  CONSTRAINT withdrawal_review_approval_check CHECK (NOT review_required OR review_decision IS NOT DISTINCT FROM 'APPROVED'
+                                                     OR status NOT IN ('APPROVED','SENT','CANCEL_PENDING_PROOF','FINAL')),
+  CONSTRAINT withdrawal_review_rejection_check CHECK (review_decision IS DISTINCT FROM 'REJECTED'
+                                                      OR (status = 'REJECTED' AND reject_reason = 'STAFF_REJECTED'))
 );
 CREATE INDEX withdrawal_user_idx ON withdrawal (user_id, requested_at);
 CREATE INDEX withdrawal_open_idx ON withdrawal (status) WHERE status NOT IN ('FINAL','REJECTED');   -- incl. CANCEL_PENDING_PROOF
 -- Transitions of state machines §11.2. Once an obligation exists (APPROVED onwards), a cancellation is decided by the
 -- obligation's cancel state, which only chain_obligation_cancel_guard() can set (ACC-23: no release from an
 -- ambiguous obligation): REJECTED needs the obligation CANCELLED; CANCEL_PENDING_PROOF needs CANCEL_REQUESTED.
+-- Staff review (SEC-W7): a review is required or decided only before approval, never dropped, decided once, and only
+-- by an active staff member who is not the member (the CHECKs tie approval and rejection to the decision).
 CREATE FUNCTION withdrawal_transition_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   cs text;
 BEGIN
+  IF OLD.review_required AND NOT NEW.review_required THEN
+    RAISE EXCEPTION 'withdrawal %: a required review cannot be dropped', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.review_required AND NOT OLD.review_required AND OLD.status NOT IN ('REQUESTED','COOLING_OFF') THEN
+    RAISE EXCEPTION 'withdrawal %: a review can be required only before approval', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.review_decision IS NOT NULL AND (NEW.review_decision IS DISTINCT FROM OLD.review_decision
+       OR NEW.reviewed_by_user_id IS DISTINCT FROM OLD.reviewed_by_user_id OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at) THEN
+    RAISE EXCEPTION 'withdrawal %: the review decision is recorded once', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.review_decision IS NULL AND NEW.review_decision IS NOT NULL THEN
+    IF OLD.status NOT IN ('REQUESTED','COOLING_OFF') THEN
+      RAISE EXCEPTION 'withdrawal %: reviewed only before approval (status %)', OLD.id, OLD.status USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.reviewed_by_user_id = OLD.user_id
+       OR NOT EXISTS (SELECT 1 FROM staff_grant g WHERE g.user_id = NEW.reviewed_by_user_id AND g.revoked_at IS NULL) THEN
+      RAISE EXCEPTION 'withdrawal %: reviewed by an active staff member other than the member', OLD.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (OLD.status, NEW.status) IN (
        ('REQUESTED','COOLING_OFF'), ('REQUESTED','APPROVED'), ('REQUESTED','REJECTED'),
        ('COOLING_OFF','APPROVED'), ('COOLING_OFF','REJECTED'), ('APPROVED','SENT'), ('SENT','FINAL'),

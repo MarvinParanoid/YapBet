@@ -16,21 +16,14 @@ from yapbet.db.schema_version import EXPECTED_HEAD
 pytestmark = pytest.mark.db
 
 DDL_PATH = Path(__file__).resolve().parents[2] / "docs" / "spec" / "schema" / "ddl.sql"
-FOUNDATION_TABLES = (
-    "audit_event",
-    "outbox_message",
-    "idempotency_record",
-    "job_item_failure",
-    "worker_heartbeat",
-    "job",
-)
-FOUNDATION_FUNCTIONS = ("yb_now", "forbid_fact_mutation")
-FOUNDATION_DOMAINS = ("sha256", "hash128")
-# Constraints of ddl.sql that the foundation migration leaves out on purpose (FKs to app_user, created in M1.3/M1.5).
-OMITTED_CONSTRAINTS = {
-    ("idempotency_record", "idempotency_record_user_id_fkey"),
-    ("outbox_message", "outbox_message_user_id_fkey"),
-}
+# Relations that exist only in migrated (alembic_version) or test (test_clock, test_effect) databases.
+NOT_IN_DDL = ("alembic_version", "test_clock", "test_effect")
+# Known, accepted catalog differences between `upgrade head` and ddl.sql: revision 0002 put a table comment on `job`
+# (ddl.sql has none). Comments carry no semantics; published revisions are immutable.
+KNOWN_DIFFERENCES = frozenset({"table.job.comment"})
+
+ACL = """(SELECT array_agg(coalesce(pg_get_userbyid(nullif(a.grantee, 0)), 'PUBLIC') || ':' || a.privilege_type
+                          || CASE WHEN a.is_grantable THEN '*' ELSE '' END ORDER BY 1) FROM aclexplode({col}) a)"""
 
 
 def _rows(conn: psycopg.Connection[Any], query: str, *params: Any) -> list[tuple[Any, ...]]:
@@ -38,88 +31,109 @@ def _rows(conn: psycopg.Connection[Any], query: str, *params: Any) -> list[tuple
 
 
 def describe(conn: psycopg.Connection[Any]) -> dict[str, Any]:
-    """Catalog description of the foundation objects in schema yapbet (columns, constraints, indexes, grants…)."""
+    """Catalog description of every object in schema yapbet, keyed by object (generic: no list of names).
+
+    Tables (owner, columns with types/defaults/generation/comments, table comment, constraints with deferrability,
+    indexes, triggers with enabled state, table and column privileges, row security), functions (body, language,
+    volatility, strictness, security definer, settings, result, owner, privileges, comment), domains, other types,
+    sequences, views, the schema's owner/privileges/default privileges and the group roles' settings.
+    """
     out: dict[str, Any] = {}
-    for table in FOUNDATION_TABLES:
-        rel = f"yapbet.{table}"
-        out[f"{table}.owner"] = _rows(
-            conn, "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = %s::regclass", rel
-        )
-        out[f"{table}.columns"] = _rows(
+    relations = _rows(
+        conn,
+        """SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'yapbet' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+              AND c.relname <> ALL (%s) ORDER BY 1""",
+        list(NOT_IN_DDL),
+    )
+    out["relations"] = relations
+    for name, kind in relations:
+        rel = f"yapbet.{name}"
+        key = f"table.{name}"
+        out[f"{key}.class"] = _rows(
             conn,
-            """SELECT a.attnum, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
-                      pg_get_expr(d.adbin, d.adrelid), col_description(a.attrelid, a.attnum)
+            f"""SELECT pg_get_userbyid(relowner), relkind, relrowsecurity, relforcerowsecurity, reloptions,
+                      relpersistence, {ACL.format(col="relacl")}
+                 FROM pg_class WHERE oid = %s::regclass""",
+            rel,
+        )
+        out[f"{key}.comment"] = _rows(conn, "SELECT obj_description(%s::regclass, 'pg_class')", rel)[0][0]
+        out[f"{key}.columns"] = _rows(
+            conn,
+            f"""SELECT a.attnum, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attgenerated,
+                      a.attidentity, pg_get_expr(d.adbin, d.adrelid), col_description(a.attrelid, a.attnum),
+                      {ACL.format(col="a.attacl")}
                  FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                 WHERE a.attrelid = %s::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum""",
             rel,
         )
-        out[f"{table}.constraints"] = sorted(
-            r
-            for r in _rows(
-                conn,
-                "SELECT conname, contype, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = %s::regclass",
-                rel,
-            )
-            if (table, r[0]) not in OMITTED_CONSTRAINTS
-        )
-        out[f"{table}.indexes"] = sorted(
+        if kind in {"v", "m"}:
+            out[f"{key}.view"] = _rows(conn, "SELECT pg_get_viewdef(%s::regclass)", rel)
+        out[f"{key}.constraints"] = sorted(
             _rows(
                 conn,
-                "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'yapbet' AND tablename = %s",
-                table,
-            )
-        )
-        out[f"{table}.triggers"] = sorted(
-            _rows(
-                conn,
-                "SELECT tgname, pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = %s::regclass AND NOT tgisinternal",
+                """SELECT conname, contype, pg_get_constraintdef(oid), condeferrable, condeferred, convalidated
+                     FROM pg_constraint WHERE conrelid = %s::regclass""",
                 rel,
             )
         )
-        out[f"{table}.table_acl"] = sorted(
+        out[f"{key}.indexes"] = sorted(
+            _rows(
+                conn, "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'yapbet' AND tablename = %s", name
+            )
+        )
+        out[f"{key}.triggers"] = sorted(
             _rows(
                 conn,
-                """SELECT coalesce(pg_get_userbyid(nullif(a.grantee, 0)), 'PUBLIC'), a.privilege_type
-                     FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = %s::regclass""",
+                """SELECT tgname, pg_get_triggerdef(oid), tgenabled, tgdeferrable, tginitdeferred
+                     FROM pg_trigger WHERE tgrelid = %s::regclass AND NOT tgisinternal""",
                 rel,
             )
         )
-        out[f"{table}.column_acl"] = sorted(
-            _rows(
-                conn,
-                """SELECT at.attname, coalesce(pg_get_userbyid(nullif(a.grantee, 0)), 'PUBLIC'), a.privilege_type
-                     FROM pg_attribute at, aclexplode(at.attacl) a
-                    WHERE at.attrelid = %s::regclass AND at.attacl IS NOT NULL""",
-                rel,
-            )
-        )
-    for fn in FOUNDATION_FUNCTIONS:
-        out[f"function.{fn}"] = _rows(
-            conn,
-            """SELECT p.prosrc, l.lanname, p.provolatile, p.prosecdef, pg_get_function_result(p.oid),
-                      pg_get_userbyid(p.proowner),
-                      (SELECT array_agg(coalesce(pg_get_userbyid(nullif(a.grantee, 0)), 'PUBLIC') || ':' || a.privilege_type
-                                        ORDER BY 1) FROM aclexplode(p.proacl) a)
-                 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
-                WHERE n.nspname = 'yapbet' AND p.proname = %s""",
-            fn,
-        )
-    for dom in FOUNDATION_DOMAINS:
-        out[f"domain.{dom}"] = _rows(
-            conn,
-            """SELECT format_type(t.typbasetype, t.typtypmod), t.typnotnull,
-                      (SELECT array_agg(pg_get_constraintdef(c.oid) ORDER BY c.conname) FROM pg_constraint c
-                        WHERE c.contypid = t.oid)
-                 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
-                WHERE n.nspname = 'yapbet' AND t.typname = %s""",
-            dom,
-        )
+    for row in _rows(
+        conn,
+        f"""SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', p.prokind, p.prosrc,
+                  l.lanname, p.provolatile, p.proisstrict, p.prosecdef, p.proleakproof, p.proconfig,
+                  pg_get_function_result(p.oid), pg_get_userbyid(p.proowner), {ACL.format(col="p.proacl")},
+                  obj_description(p.oid, 'pg_proc')
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
+            WHERE n.nspname = 'yapbet'""",
+    ):
+        out[f"function.{row[0]}"] = row[1:]
+    for row in _rows(
+        conn,
+        f"""SELECT t.typname, t.typtype, format_type(t.typbasetype, t.typtypmod), t.typnotnull, t.typdefault,
+                  pg_get_userbyid(t.typowner), {ACL.format(col="t.typacl")},
+                  (SELECT array_agg(pg_get_constraintdef(c.oid) ORDER BY c.conname) FROM pg_constraint c
+                    WHERE c.contypid = t.oid),
+                  (SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid)
+             FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+            WHERE n.nspname = 'yapbet' AND (t.typtype IN ('d', 'e', 'r', 'm')
+                  OR (t.typtype = 'c' AND (SELECT relkind FROM pg_class WHERE oid = t.typrelid) = 'c'))""",
+    ):
+        out[f"type.{row[0]}"] = row[1:]
     out["schema"] = _rows(
         conn,
-        """SELECT pg_get_userbyid(nspowner),
-                  (SELECT array_agg(coalesce(pg_get_userbyid(nullif(a.grantee, 0)), 'PUBLIC') || ':' || a.privilege_type
-                                    ORDER BY 1) FROM aclexplode(nspacl) a)
+        f"""SELECT pg_get_userbyid(nspowner), {ACL.format(col="nspacl")}
              FROM pg_namespace WHERE nspname = 'yapbet'""",
+    )
+    out["default_acl"] = sorted(
+        _rows(
+            conn,
+            f"""SELECT pg_get_userbyid(d.defaclrole), d.defaclobjtype, {ACL.format(col="d.defaclacl")}
+                 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                WHERE n.nspname = 'yapbet' OR d.defaclnamespace = 0""",
+        )
+    )
+    out["role_settings"] = sorted(
+        _rows(
+            conn,
+            """SELECT r.rolname, s.setdatabase <> 0, s.setconfig FROM pg_db_role_setting s
+                 JOIN pg_roles r ON r.oid = s.setrole
+                WHERE r.rolname IN ('yapbet_owner', 'yapbet_app', 'yapbet_gateway', 'yapbet_maintenance',
+                                    'yapbet_readonly')
+                  AND s.setdatabase IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))""",
+        )
     )
     return out
 
@@ -140,11 +154,52 @@ def _diff(a: dict[str, Any], b: dict[str, Any]) -> dict[str, tuple[Any, Any]]:
 
 
 def test_mig01_head_equals_reference_ddl(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:
-    """T-MIG-01 (foundation subset): migrations at head reproduce ddl.sql for every foundation object (incl. job)."""
+    """T-MIG-01 (full): `upgrade head` on an empty database reproduces ddl.sql — every table, column, constraint,
+    index, trigger, function, domain and privilege of schema yapbet — except the listed comment difference."""
     cluster.bootstrap(empty_db.name)
     cluster.migrate(empty_db.name)
     with empty_db.admin() as conn:
-        assert _diff(reference, describe(conn)) == {}
+        diff = _diff(reference, describe(conn))
+    assert set(diff) == KNOWN_DIFFERENCES, {k: v for k, v in diff.items() if k not in KNOWN_DIFFERENCES}
+    assert diff["table.job.comment"][0] is None
+    assert len([r for r in reference["relations"] if r[1] == "r"]) == 80  # ddl.sql's 79 tables + job (M1.1)
+
+
+def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:
+    """A database at the M1.1 head (0002) with foundation rows upgrades to 0003 and then equals ddl.sql."""
+    cluster.bootstrap(empty_db.name)
+    cluster.migrate(empty_db.name, "0002")
+    with empty_db.owner() as conn:
+        conn.execute(
+            """INSERT INTO yapbet.job (id, kind, dedupe_key, due_at) VALUES (gen_random_uuid(), 'm11_job', 'k', now());
+               INSERT INTO yapbet.worker_heartbeat VALUES ('w1', now(), now());"""
+        )
+    cluster.migrate(empty_db.name)
+    with empty_db.admin() as conn:
+        assert migrate.current_revision(conn) == EXPECTED_HEAD
+        assert conn.execute("SELECT count(*) FROM yapbet.job").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM yapbet.worker_heartbeat").fetchone() == (1,)
+        assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
+
+
+@pytest.mark.parametrize("target", ["0003", "0002"])
+def test_mig04_downgrade_restores_the_earlier_schema(cluster: Cluster, empty_db: TestDatabase, target: str) -> None:
+    """Downgrading from head to 0003 (or 0002, the M1.1 head) on an empty database gives exactly the catalog of a
+    fresh database migrated to that revision; upgrading again reaches head."""
+    with fresh_database(cluster, template=None) as earlier:
+        cluster.bootstrap(earlier.name)
+        cluster.migrate(earlier.name, target)
+        with earlier.admin() as conn:
+            expected = describe(conn)
+    cluster.bootstrap(empty_db.name)
+    cluster.migrate(empty_db.name)
+    migrate.downgrade(cluster.target("migrate", "yapbet_migrator", empty_db.name), target)
+    with empty_db.admin() as conn:
+        assert migrate.current_revision(conn) == target
+        assert _diff(expected, describe(conn)) == {}
+    cluster.migrate(empty_db.name)
+    with empty_db.admin() as conn:
+        assert migrate.current_revision(conn) == EXPECTED_HEAD
 
 
 def test_mig01_revision_0001_lacks_only_the_job_queue(cluster: Cluster, empty_db: TestDatabase) -> None:

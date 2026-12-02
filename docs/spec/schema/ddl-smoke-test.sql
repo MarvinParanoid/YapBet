@@ -474,6 +474,38 @@ SELECT pg_temp.expect_error('a second obligation for the same withdrawal', $q$
 SELECT pg_temp.expect_error('reject after APPROVED without cancelling the obligation (ACC-23)', $q$
   UPDATE withdrawal SET status = 'REJECTED', rejected_at = now(), reject_reason = 'MEMBER_CANCELLED'
    WHERE id = '00000000-0000-7000-8000-0000000003b1' $q$, '23514');
+-- staff review (SEC-W7, revision 0004): approval needs an APPROVED review; decided once, by staff, before approval;
+-- a review rejection ends REJECTED / STAFF_REJECTED. Rolled back: only the guards are exercised here.
+BEGIN;
+SELECT count(*) FROM ledger_lock_accounts(ARRAY['00000000-0000-7000-8000-0000000001f1']::uuid[]);
+INSERT INTO withdrawal (id, user_id, address_id, address, gross, fee_reserved, net, requested_at, review_required) VALUES
+  ('00000000-0000-7000-8000-0000000003b2', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003a1',
+   pg_temp.ad('n'), 1000000, 1000, 999000, now(), true),
+  ('00000000-0000-7000-8000-0000000003b3', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-0000000003a1',
+   pg_temp.ad('n'), 1000000, 1000, 999000, now(), true);
+SELECT pg_temp.expect_error('approval of a withdrawal under review without an APPROVED review (SEC-W7)', $q$
+  UPDATE withdrawal SET status = 'APPROVED', approved_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b2' $q$, '23514');
+SELECT pg_temp.expect_error('a review decided by the member, not staff', $q$
+  UPDATE withdrawal SET review_decision = 'APPROVED', reviewed_by_user_id = '00000000-0000-7000-8000-000000000001',
+         reviewed_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b2' $q$, '23514');
+SELECT pg_temp.expect_error('a review decision without its time', $q$
+  UPDATE withdrawal SET review_decision = 'APPROVED', reviewed_by_user_id = '00000000-0000-7000-8000-000000000009'
+   WHERE id = '00000000-0000-7000-8000-0000000003b2' $q$, '23514');
+SELECT pg_temp.expect_error('a required review cannot be dropped', $q$
+  UPDATE withdrawal SET review_required = false WHERE id = '00000000-0000-7000-8000-0000000003b2' $q$, '23514');
+UPDATE withdrawal SET review_decision = 'APPROVED', reviewed_by_user_id = '00000000-0000-7000-8000-000000000009',
+       reviewed_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b2';
+SELECT pg_temp.expect_error('the review decision is recorded once', $q$
+  UPDATE withdrawal SET review_decision = 'REJECTED' WHERE id = '00000000-0000-7000-8000-0000000003b2' $q$, '23514');
+UPDATE withdrawal SET status = 'APPROVED', approved_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b2';
+SELECT pg_temp.expect_error('a review rejection that does not end the withdrawal STAFF_REJECTED', $q$
+  UPDATE withdrawal SET review_decision = 'REJECTED', reviewed_by_user_id = '00000000-0000-7000-8000-000000000009',
+         reviewed_at = now() WHERE id = '00000000-0000-7000-8000-0000000003b3' $q$, '23514');
+UPDATE withdrawal SET review_decision = 'REJECTED', reviewed_by_user_id = '00000000-0000-7000-8000-000000000009',
+       reviewed_at = now(), status = 'REJECTED', rejected_at = now(), reject_reason = 'STAFF_REJECTED'
+ WHERE id = '00000000-0000-7000-8000-0000000003b3';
+DO $$ BEGIN RAISE NOTICE 'ok   staff review: approved after an APPROVED review; review rejection ends STAFF_REJECTED'; END $$;
+ROLLBACK;
 SELECT pg_temp.expect_error('app may not create intents', $q$
   INSERT INTO chain_intent (id, obligation_id, sender, nonce) VALUES
     (gen_random_uuid(), '00000000-0000-7000-8000-0000000004b1', pg_temp.ad('h'), 0) $q$, '42501');
