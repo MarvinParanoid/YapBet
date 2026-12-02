@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/anchor.schema.json",
+  "title": "Anchor record",
+  "description": "Operator-signed daily anchor {record, key_id, signature}: root over all communities' latest heads and the exact memo of the YapChain Burn that publishes it. canonical-formats §5.12.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "chain_id",
+        "anchor_address",
+        "period",
+        "as_of",
+        "leaf_count",
+        "root",
+        "memo",
+        "prev_anchor_hash",
+        "signed_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.anchor/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "chain_id": {
+          "$ref": "common.schema.json#/$defs/chain_id"
+        },
+        "anchor_address": {
+          "$ref": "common.schema.json#/$defs/address"
+        },
+        "period": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "as_of": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "leaf_count": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "root": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "memo": {
+          "$ref": "common.schema.json#/$defs/hex_bytes"
+        },
+        "prev_anchor_hash": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        },
+        "signed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/reserve-report.schema.json",
+  "title": "Reserve report",
+  "description": "Operator-signed daily reserve report {record, key_id, signature}: observed reserve balances, liability totals and a padded commitment to member balance lines. A consistency claim, not a proof of solvency. canonical-formats §5.13.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "chain_id",
+        "period",
+        "height",
+        "block_time",
+        "as_of",
+        "reserves",
+        "reserve_total",
+        "liabilities",
+        "liabilities_total",
+        "operator_fees",
+        "grant_budget",
+        "operator_equity",
+        "balances_root",
+        "balances_tree_size",
+        "prev_report_hash",
+        "signed_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.reserve-report/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "chain_id": {
+          "$ref": "common.schema.json#/$defs/chain_id"
+        },
+        "period": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "height": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "block_time": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "as_of": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "reserves": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/reserve"
+          },
+          "minItems": 1
+        },
+        "reserve_total": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "liabilities": {
+          "$ref": "common.schema.json#/$defs/liabilities"
+        },
+        "liabilities_total": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "operator_fees": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "grant_budget": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "operator_equity": {
+          "$ref": "common.schema.json#/$defs/int"
+        },
+        "balances_root": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "balances_tree_size": {
+          "$ref": "common.schema.json#/$defs/padded_size"
+        },
+        "prev_report_hash": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        },
+        "signed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

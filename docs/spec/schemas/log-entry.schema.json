@@ -648,7 +648,7 @@
           "entry": {
             "properties": {
               "type": {
-                "const": "POINTS_CORRECTED"
+                "const": "BALANCE_CORRECTED"
               }
             }
           }
@@ -662,7 +662,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/$defs/payload_POINTS_CORRECTED"
+                "$ref": "#/$defs/payload_BALANCE_CORRECTED"
               }
             ]
           }
@@ -1018,7 +1018,7 @@
             "MARKET_SETTLED",
             "MODERATION_ACTION",
             "OPERATOR_NOTICE",
-            "POINTS_CORRECTED",
+            "BALANCE_CORRECTED",
             "CHALLENGE_CREATED",
             "CHALLENGE_ACCEPTED",
             "CHALLENGE_DECLINED",
@@ -1125,7 +1125,6 @@
       "required": [
         "member",
         "role",
-        "allowance",
         "invitation_id"
       ],
       "additionalProperties": false,
@@ -1139,9 +1138,6 @@
             "ADMIN",
             "MEMBER"
           ]
-        },
-        "allowance": {
-          "$ref": "common.schema.json#/$defs/uint"
         },
         "invitation_id": {
           "anyOf": [
@@ -1677,7 +1673,8 @@
             "RESTORE_FROM_BACKUP",
             "KEY_COMPROMISE",
             "SETTLEMENT_FROZEN",
-            "SETTLEMENT_UNFROZEN"
+            "SETTLEMENT_UNFROZEN",
+            "RESERVE_MISMATCH"
           ]
         },
         "valid_through": {
@@ -1707,41 +1704,6 @@
             },
             {
               "$ref": "common.schema.json#/$defs/hash"
-            }
-          ]
-        }
-      }
-    },
-    "payload_POINTS_CORRECTED": {
-      "type": "object",
-      "required": [
-        "correction_id",
-        "member",
-        "amount",
-        "reason_hash",
-        "ref"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "correction_id": {
-          "$ref": "common.schema.json#/$defs/uuid"
-        },
-        "member": {
-          "$ref": "common.schema.json#/$defs/member_id"
-        },
-        "amount": {
-          "$ref": "common.schema.json#/$defs/uint"
-        },
-        "reason_hash": {
-          "$ref": "common.schema.json#/$defs/hash"
-        },
-        "ref": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "common.schema.json#/$defs/pos"
             }
           ]
         }
@@ -2074,6 +2036,41 @@
         },
         "payout_opponent": {
           "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "payload_BALANCE_CORRECTED": {
+      "type": "object",
+      "required": [
+        "correction_id",
+        "member",
+        "amount",
+        "reason_hash",
+        "ref"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "correction_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "member": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "amount": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "reason_hash": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/pos"
+            }
+          ]
         }
       }
     }

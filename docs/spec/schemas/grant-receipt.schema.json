@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/grant-receipt.schema.json",
+  "title": "Grant receipt",
+  "description": "Operator-signed welcome-grant receipt {record, key_id, signature}. Per-user account receipt, never part of a community log; amounts in yip. canonical-formats §5.11.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "chain_id",
+        "account",
+        "receipt_id",
+        "grant_id",
+        "kind",
+        "amount",
+        "issued_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.grant-receipt/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "chain_id": {
+          "$ref": "common.schema.json#/$defs/chain_id"
+        },
+        "account": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "receipt_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "grant_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "kind": {
+          "enum": [
+            "WELCOME"
+          ]
+        },
+        "amount": {
+          "$ref": "common.schema.json#/$defs/positive_uint"
+        },
+        "issued_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

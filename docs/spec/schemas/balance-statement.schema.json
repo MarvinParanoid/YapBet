@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/balance-statement.schema.json",
+  "title": "Balance statement (container)",
+  "description": "A member's own balance line with its inclusion proof under the signed reserve report. Not hashed or signed. canonical-formats §5.13.",
+  "type": "object",
+  "required": [
+    "schema",
+    "report",
+    "line",
+    "leaf_index",
+    "tree_size",
+    "path"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.balance-statement/1"
+    },
+    "report": {
+      "$ref": "reserve-report.schema.json"
+    },
+    "line": {
+      "$ref": "balance-line.schema.json"
+    },
+    "leaf_index": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "tree_size": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "path": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/hash"
+      }
+    }
+  }
+}

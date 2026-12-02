@@ -2,12 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://spec.yapbet.invalid/schemas/payout-line.schema.json",
   "title": "Payout line",
-  "description": "One participant's settlement line; leaf of the settlement output tree. canonical-formats §5.6.",
+  "description": "One participant's settlement line (amounts in yip); leaf of the settlement output tree. Names-hidden lines carry no first_seq. canonical-formats §5.6.",
   "type": "object",
   "required": [
     "schema",
     "community_id",
     "market_id",
+    "visibility",
     "participant",
     "side",
     "stake_total",
@@ -29,6 +30,12 @@
     },
     "market_id": {
       "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "visibility": {
+      "enum": [
+        "OPEN",
+        "NAMES_HIDDEN"
+      ]
     },
     "participant": {
       "$ref": "common.schema.json#/$defs/member_id"
@@ -58,10 +65,42 @@
       "$ref": "common.schema.json#/$defs/uint"
     },
     "first_seq": {
-      "$ref": "common.schema.json#/$defs/uint"
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
     },
     "salt": {
       "$ref": "common.schema.json#/$defs/hash"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "NAMES_HIDDEN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "first_seq": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "first_seq": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
 }

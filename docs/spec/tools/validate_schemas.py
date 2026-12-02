@@ -28,13 +28,30 @@ FILE = {"yapbet.policy/1": "policy", "yapbet.rules/1": "rules", "yapbet.clarific
         "yapbet.head/1": "signed-head", "yapbet.key-rotation/1": "key-rotation", "yapbet.key-set/1": "key-set",
         "yapbet.inclusion-proof/1": "inclusion-proof", "yapbet.export/1": "export-bundle",
         "yapbet.set-totals/1": "set-totals", "yapbet.settlement-totals/1": "settlement-totals", "yapbet.vote/1": "vote",
-        "yapbet.audit-head/1": "audit-head"}
-INNER = {"yapbet.receipt/1", "yapbet.head/1", "yapbet.key-set/1", "yapbet.audit-head/1", "yapbet.log-entry/1"}  # record under #/$defs/record
+        "yapbet.audit-head/1": "audit-head", "yapbet.deposit-receipt/1": "deposit-receipt",
+        "yapbet.grant-receipt/1": "grant-receipt", "yapbet.withdrawal-receipt/1": "withdrawal-receipt",
+        "yapbet.anchor-leaf/1": "anchor-leaf", "yapbet.anchor/1": "anchor", "yapbet.anchor-proof/1": "anchor-proof",
+        "yapbet.reserve-report/1": "reserve-report", "yapbet.balance-line/1": "balance-line",
+        "yapbet.balance-statement/1": "balance-statement", "yapbet.addresses/1": "addresses"}
+# signed records: the record itself is validated against #/$defs/record of its envelope schema
+INNER = {"yapbet.receipt/1", "yapbet.head/1", "yapbet.key-set/1", "yapbet.audit-head/1", "yapbet.log-entry/1",
+         "yapbet.deposit-receipt/1", "yapbet.grant-receipt/1", "yapbet.withdrawal-receipt/1", "yapbet.anchor/1",
+         "yapbet.reserve-report/1", "yapbet.addresses/1"}
 STRUCTURAL = {"E_UNKNOWN_FIELD", "E_MISSING_FIELD", "E_BAD_VALUE", "E_SCHEMA_MISMATCH", "E_JSON_NUMBER"}
 SCHEMA_BLIND = {
     "LOG-N14": "KEY_ROTATED payload may not be withheld (type-dependent nullability)",
     "MRK-N10": "tree kind vs item schema is a cross-field rule",
     "REC-N05": "the expected schema is a parameter of the verifier, not part of the record",
+    "ACC-N05": "the expected schema is a parameter of the verifier, not part of the record",
+    "ACC-N08": "withdrawal amount identity gross = net + fee + returned (arithmetic)",
+    "ACC-N11": "Bech32m checksum of an address",
+    "ANC-N15": "anchor time relation as_of = end of period <= signed_at",
+    "ANC-N16": "Bech32m checksum of an address",
+    "PAD-N09": "Open tree_size = leaf_count (equality of two fields)",
+    "RPT-N01": "reserve report arithmetic (sums of categories)",
+    "RPT-N05": "canonical order of the reserves array",
+    "BST-N03": "balance line arithmetic (total = sum of parts)",
+    "ADR-N04": "canonical order of the addresses array",
 }
 
 

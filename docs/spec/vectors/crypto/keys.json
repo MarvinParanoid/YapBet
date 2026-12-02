@@ -595,13 +595,13 @@
        "visibility": "NAMES_HIDDEN",
        "participant": "ccejqttkxwll6spwafdv75x5mm",
        "side": "YES",
-       "stake": "10",
+       "stake": "10000000",
        "probability": null,
        "accepted_at": "2027-01-20T12:00:00.000000Z",
        "rules_hash": "116d5fc1b00adcd39726eda777d62de26257b3610f709bdcb26aff607116f8a7",
        "salt": "f415abe3236a856c42c7d3fabe09688594a66a0b0ebcd2ea34ce9350fba46dc5"
       },
-      "leaf_hash": "464d5611a9673e3a98b7396109cdbb0376324f8c749ae6dbc036033cc810a224",
+      "leaf_hash": "7bb27ddcdf5375faae43f5ea790abe23da68b2db9b75d9015886dbf1ada73af4",
       "log_entry": null,
       "head": {
        "index": "17",
@@ -610,7 +610,7 @@
       "party_probability": null
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "13f0438cb0d931adec4393ae489fb8480f526a049bdb7b192d7a8678f408623fb4253bcb5110286dd667c24a413a8bdf067c21bcd37d0381f3784f5c711b9302"
+     "signature": "379ce06961df35b23fb2a8dd2d495c283bea80c369a158f6c78a73057698617017edb344b526185b157120f3a17ea4c155e2254e2644120db035bc225ff70805"
     },
     "trust": {
      "root_key": {
@@ -683,13 +683,13 @@
        "visibility": "NAMES_HIDDEN",
        "participant": "ccejqttkxwll6spwafdv75x5mm",
        "side": "YES",
-       "stake": "10",
+       "stake": "10000000",
        "probability": null,
        "accepted_at": "2027-01-26T12:00:00.000000Z",
        "rules_hash": "116d5fc1b00adcd39726eda777d62de26257b3610f709bdcb26aff607116f8a7",
        "salt": "bdafad4311e40277d507716e6923bac02268a614202d5be522eb105dd9afc1fd"
       },
-      "leaf_hash": "a8d29023fae8cc8647a0a308b1e414660986ad48ccb120ab11bbfc332590aab1",
+      "leaf_hash": "3b9b2fb7b1b51dfe48de1a5466680a74260e19982a8adadbf4d629485d463e7c",
       "log_entry": null,
       "head": {
        "index": "17",
@@ -698,7 +698,7 @@
       "party_probability": null
      },
      "key_id": "b782d63927bf1a111eb3c86ce22735f167aa55123868cbd595f05683f04b4d40",
-     "signature": "10a48446a19c07ba1cda0c794a05182672fcd4152b4cb89ba6416ab8ef728ab0c4ac5cb0da0cf1498b50b65185fd48243e1d1636d4dc732257a525c662545d02"
+     "signature": "408790b61aab08fb39872c80b6c64c17835c332f6a4e0ccd6d7ab8291649727ee17f4d6b72f9894df4ca95547035b352bfeb8c68bbf4a1a61c9ce62d6c7a2204"
     },
     "trust": {
      "root_key": {
@@ -771,13 +771,13 @@
        "visibility": "NAMES_HIDDEN",
        "participant": "ccejqttkxwll6spwafdv75x5mm",
        "side": "YES",
-       "stake": "10",
+       "stake": "10000000",
        "probability": null,
        "accepted_at": "2027-02-02T12:00:00.000000Z",
        "rules_hash": "116d5fc1b00adcd39726eda777d62de26257b3610f709bdcb26aff607116f8a7",
        "salt": "72ffa6c392f8c89df1981e6720177dc8e8425616c2665d8786f24b5d10328104"
       },
-      "leaf_hash": "e49b7fb85ee0c713b7f21d058c1d974c23c77825a1e8d12e8a7d83531baae747",
+      "leaf_hash": "d852f9010a4d9c031d01999de810d0ebe577c6bfab7d43a606b56d4d17f4d7b2",
       "log_entry": null,
       "head": {
        "index": "17",
@@ -786,7 +786,7 @@
       "party_probability": null
      },
      "key_id": "0555bbe44a3887e69044848cba175467aaabe1fdce0718d9e1135c0b5e2ec30d",
-     "signature": "b22b17a4fe308ef4bc1e1f273c019268ae7b7f4bb9d0b619633705c09abd760022d1094126e69abc6dcdf0b93e38bba7317232bbf4f7aa3e511020c6eec0f605"
+     "signature": "6987f36c690b76c7c3e11af7fb2b9691d9fccc7e0de9b04f50f826b72e951a559b360dfbddfd902a34d52cafb72950aecf7145f6eb445a1a84917dbafa68f405"
     },
     "trust": {
      "root_key": {
@@ -859,13 +859,13 @@
        "visibility": "NAMES_HIDDEN",
        "participant": "ccejqttkxwll6spwafdv75x5mm",
        "side": "YES",
-       "stake": "10",
+       "stake": "10000000",
        "probability": null,
        "accepted_at": "2027-01-30T12:00:00.000000Z",
        "rules_hash": "116d5fc1b00adcd39726eda777d62de26257b3610f709bdcb26aff607116f8a7",
        "salt": "57dc8dc4708397a14567508d3a72d96bf1b87f11b01c9e231a51dfefd4421014"
       },
-      "leaf_hash": "cfdd35a8ab2ce0429215f21e852ec993364cc88bf933644a50c3f902e5056d5d",
+      "leaf_hash": "fd89729751f2907d14bb7d88cbf818662363ee898a8f219092cf4c5423d6581e",
       "log_entry": null,
       "head": {
        "index": "17",
@@ -874,7 +874,7 @@
       "party_probability": null
      },
      "key_id": "0555bbe44a3887e69044848cba175467aaabe1fdce0718d9e1135c0b5e2ec30d",
-     "signature": "34dfcd35c4f46b469f7ec8bd7105983212a6a002b5726007826081552d4054d87eea23dab7667cd5706a45b344e95cef57458960d6d4337938d6498c0f9efa04"
+     "signature": "003ec0e06fb0e42db4366801695d3f5ba959166fef4ac049f343e1fedae9a08532ed2d34d5e481bea9081076caabb5140677fd365285b2a5bfe0f03447e38f08"
     },
     "trust": {
      "root_key": {

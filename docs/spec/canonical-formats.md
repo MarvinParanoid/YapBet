@@ -1,17 +1,24 @@
 # Canonical Receipt and Log Formats
 
-Status: **DRAFT (M0.5)**. Normative for the MVP (stage S0). Turns the accepted direction of
-[verifiable markets](../architecture/verifiable-markets.md) (commitments C1–C6, tagged hashing, JCS, Ed25519) into
-exact byte-level formats, JSON Schemas ([`schemas/`](schemas/)), test vectors ([`vectors/crypto/`](vectors/crypto/))
-and two independent verifiers ([`tools/`](tools/)). Public blockchain anchoring (C7, stage S1) is **out of scope**;
-§14 only records what keeps the formats forward-compatible with it. Enum names follow the
+Status: **DRAFT (M0.5.1, YapChain-first)**. Normative for the first testnet alpha. Turns the accepted direction of
+[verifiable markets](../architecture/verifiable-markets.md) (commitments C1–C7, tagged hashing, JCS, Ed25519) and of
+[YapChain-first](../architecture/yapchain-first.md) (§5.5 reserve reports, §6 anchors, §6.1 D46 names-hidden
+metadata) into exact byte-level formats, JSON Schemas ([`schemas/`](schemas/)), test vectors
+([`vectors/crypto/`](vectors/crypto/)) and two independent verifiers ([`tools/`](tools/)). Enum names follow the
 [spec conventions](README.md#enumerations-single-source-of-truth).
+
+M0.5.1 changes in one paragraph: every amount is native testnet YAP in **yip** (1 YAP = 10⁶ yip), still a decimal
+string; the points allowance and every issuance concept are gone; names-hidden trees are padded and hash-sorted
+(§7.1, D46); deposits, grants and withdrawals are per-user **account receipts** (§5.11), never community-log
+entries; daily **anchors** publish one root over all community heads on YapChain (§5.12); daily **reserve reports**
+and member **balance statements** (§5.13) state the operator's reserve and liability claims.
 
 Only established constructions are used: JSON (RFC 8259) canonicalised by JCS (RFC 8785), SHA-256 (FIPS 180-4),
 HMAC-SHA-256 (RFC 2104), Ed25519 (RFC 8032), Merkle trees and inclusion proofs as in RFC 9162 §2.1, and a hash chain
-with signed heads. Nothing here is a new cryptographic primitive. **A valid receipt, log or proof shows what the
-operator signed and committed to; it does not show that an event happened, that the log is complete, or that the
-operator is honest** (§11).
+with signed heads. Nothing here is a new cryptographic primitive. **A valid receipt, log, proof, anchor or reserve
+report shows what the operator signed and committed to (and, for anchors, that a commitment reached YapChain no
+later than a block time); it does not show that an event happened, that the log or a liability list is complete,
+that the operator is honest, or that the operator is solvent** (§11).
 
 ## 1. Scope and conformance
 
@@ -46,6 +53,13 @@ IEEE 754 doubles.
 | `language` | ISO 639-1 | `^[a-z]{2}$` |
 | `code` | upper-case code | `^[A-Z][A-Z0-9_]{0,39}$` |
 | `text` | user or system text | NFC, 1…4 000 Unicode scalar values |
+| `amount` | a `uint` in **yip** | every stake, payout, balance, fee and reserve figure; 1 YAP = 1 000 000 yip; YAP never appears as a unit in a record |
+| `int` | signed decimal string | `^(0\|-?[1-9][0-9]{0,18})$`, \|value\| ≤ 2⁶³ − 1 (only `operator_equity`, §5.13) |
+| `account` | §3.2 | `^[a-z2-7]{26}$` |
+| `chain_id` | YapChain chain id | `^[a-z0-9][a-z0-9-]{0,31}$` (e.g. `yapchain-testnet-2`) |
+| `address` | YapChain account address, canonical form | lower-case Bech32m (BIP-350) per YapChain protocol §5.3: HRP `tyap` (every chain id until YapChain defines the mainnet one, whose HRP is `yap`), separator `1`, version character `q` (0), 52 data characters encoding the 32-byte `account_id`, zero padding bits, 6-character checksum with constant `0x2bc830a3`; 64 characters. Upper case, Bech32 (constant 1), another HRP, version or length → `E_BAD_VALUE` |
+| `hex_bytes` | byte string | lower-case hex, even length, ≤ 1 024 bytes (YapChain memos) |
+| `tx_id` | `hash` | YapChain `tx_id = H_tag("YAP/txid/v1", tx_bytes)` (protocol §6.1), lower-case hex — **not** the CometBFT transaction hash |
 | enums | upper-case names | exactly the [conventions](README.md#enumerations-single-source-of-truth) plus the format enums defined here |
 
 All bytes (hashes, keys, signatures, salts) use lower-case hex; one encoding everywhere keeps verifiers simple
@@ -97,8 +111,8 @@ procedure-specific checks (§10).
 
 ### 3.1 Internal identifiers
 
-Communities, markets, challenges, predictions, disputes, receipts, invitations and cases have UUIDv7 primary keys
-(text form §2.1). `user_id` never appears in any record of this document.
+Communities, markets, challenges, predictions, disputes, receipts, invitations, cases, deposits, grants and
+withdrawals have UUIDv7 primary keys (text form §2.1). `user_id` never appears in any record of this document.
 
 ### 3.2 Member identifiers (`cmid`, `pmid`)
 
@@ -106,8 +120,9 @@ Communities, markets, challenges, predictions, disputes, receipts, invitations a
 |---|---|
 | `cmid` | `base32(HMAC-SHA-256(k_member, "yapbet/v1/cmid" ‖ uuid16(community_id) ‖ uuid16(user_id))[0..16))` |
 | `pmid` | `base32(HMAC-SHA-256(k_member, "yapbet/v1/pmid" ‖ uuid16(market_id) ‖ uuid16(user_id))[0..16))` |
+| `account` | `base32(HMAC-SHA-256(k_member, "yapbet/v1/acct" ‖ uuid16(user_id))[0..16))` |
 
-- `"yapbet/v1/cmid"`, `"yapbet/v1/pmid"`: the 14 ASCII bytes, no terminator. `uuid16(x)`: the 16 bytes of the UUID
+- `"yapbet/v1/cmid"`, `"yapbet/v1/pmid"`, `"yapbet/v1/acct"`: the 14 ASCII bytes, no terminator. `uuid16(x)`: the 16 bytes of the UUID
   in network order (the hex digits of the text form). All parts have fixed lengths, so the concatenation is
   unambiguous (this is the README construction with its encoding made exact).
 - The 32-byte HMAC output is truncated to its first **16 bytes** (128 bits) and encoded as RFC 4648 base32, lower
@@ -119,10 +134,15 @@ Communities, markets, challenges, predictions, disputes, receipts, invitations a
   `cmid` (§9).
 - `cmid` appears in Open-market leaves, membership, role, resolution and dispute entries. `pmid` replaces it for
   **participants** of a `NAMES_HIDDEN` market: in their prediction leaves, payout lines and as dispute claimants.
+- `account` names the user in **account records only** (account receipts §5.11, balance lines §5.13). It is
+  stable across communities, because balances are per user, and it never appears in a community log, an export
+  bundle (§9) or anything another member receives: every account record is delivered to its own user only. It is
+  not a YapChain address and is not derivable from one.
 - The displayed label "Participant *n*" uses a **random** `n` in 1…99 assigned and stored at the member's first
   prediction or first comment in the market ([privacy requirements](privacy-requirements.md)); `n` is not derived
   from `pmid` and appears in no canonical record.
-- Vectors: `encoding.json` `ID-*` (TEST-ONLY `k_member`).
+- Vectors: `encoding.json` `ID-*` (TEST-ONLY `k_member`); YapChain addresses `ADDR-*` (including YapChain's own
+  `address.json` vector).
 
 ### 3.3 Operator id
 
@@ -132,9 +152,14 @@ Communities, markets, challenges, predictions, disputes, receipts, invitations a
 
 ### 3.4 Signing keys and key ids
 
-- One **log-signing key** (Ed25519, RFC 8032) per deployment signs heads, receipts, key sets, audit heads and key
-  rotations for all communities (decision CF-6). It is not a YapChain key and never signs anything else; storage
-  and escrow: [auth §9.1](auth-and-security.md#91-secret-inventory-and-storage) (SEC-K1, SEC-K4, SEC-K5).
+- **One log-signing key** (Ed25519, RFC 8032) per deployment signs **every** YapBet record that is signed: heads,
+  prediction/vote/challenge receipts, key sets, audit heads, key rotations, account receipts, anchor records,
+  reserve reports (and therefore the report inside every balance statement) and address publications (decision
+  CF-6). Its `purpose = LOG_SIGNING` covers all of them; there is no second YapBet signing key. It is **not a
+  YapChain key**: it never signs a YapChain transaction, controls no address and holds no YAP. The anchor `Burn` is signed by the gateway's anchor-address
+  key and reserve transactions by the reserve keys ([YapChain-first §5.1](../architecture/yapchain-first.md#51-boundary));
+  an anchor record binds the two by naming `anchor_address` (§5.12). Storage and escrow:
+  [auth §9.1](auth-and-security.md#91-secret-inventory-and-storage) (SEC-K1, SEC-K4, SEC-K5).
 - `key_id = hex(H("YAPBET/v1/key-id", 0x00 ‖ public_key))`, where `0x00` is the algorithm byte for Ed25519 and
   `public_key` the 32-byte RFC 8032 encoding (the YapChain `YAP/addr/v1` pattern). Full 32 bytes, 64 hex
   characters.
@@ -257,10 +282,22 @@ One tag per structure, versioned. For records the tag is **derived from the sche
 | `YAPBET/v1/key-set` | key set | signed |
 | `YAPBET/v1/audit-entry` | operator audit-log entry (§5.10) | `entry_hash` of the audit chain |
 | `YAPBET/v1/audit-head` | operator audit-log head | signed |
+| `YAPBET/v1/deposit-receipt` | deposit credit receipt (§5.11) | signed |
+| `YAPBET/v1/grant-receipt` | welcome-grant receipt (§5.11) | signed |
+| `YAPBET/v1/withdrawal-receipt` | withdrawal receipt (§5.11) | signed |
+| `YAPBET/v1/anchor-leaf` | one community's head in an anchor (§5.12) | Merkle item |
+| `YAPBET/v1/anchor` | anchor record C7 (§5.12) | signed; `prev_anchor_hash` |
+| `YAPBET/v1/reserve-report` | reserve report (§5.13) | signed; `prev_report_hash` |
+| `YAPBET/v1/balance-line` | one member's balance line (§5.13) | Merkle item |
+| `YAPBET/v1/addresses` | published addresses (§5.14) | signed; `prev_publication_hash` |
 | `YAPBET/v1/key-id` | `0x00 ‖ public_key` | `key_id` |
+| `YAPBET/v1/anchor-key` | `uuid16(community_id)` (not a record) | `anchor_key` (§5.12) |
+| `YAPBET/v1/dummy-leaf` | `pad_salt ‖ u32be(i)` (not a record) | dummy item hash of a padded tree (§7.1) |
 | `YAPBET/v1/signature` | (not a hash) domain prefix of the signed bytes | §4.4 |
 
-`yapbet.inclusion-proof/1` and `yapbet.export/1` are containers; they are never hashed or signed.
+`yapbet.inclusion-proof/1`, `yapbet.export/1`, `yapbet.anchor-proof/1` and `yapbet.balance-statement/1` are
+containers; they are never hashed or signed. YapChain's own tags (`YAP/addr/v1`, `YAP/txid/v1`, protocol §4.3) are
+used only to interpret YapChain data, never for YapBet records; no YapBet tag starts with `YAP/`.
 
 ### 4.3 Record hash
 
@@ -283,7 +320,10 @@ signature    = Ed25519-Sign(private_key, signed_bytes)                          
   up, so a signature cannot be re-attributed to another listed key (`RCP-N07`).
 - Verification uses the library's RFC 8032 verify (OpenSSL via `node:crypto`, `cryptography`, Web Crypto). Both
   reject non-canonical `S`; batch verification is not used.
-- Signed record types: `receipt`, `head`, `key-set`, `audit-head`, and `key-rotation` (by two keys).
+- Signed record types: `receipt`, `head`, `key-set`, `audit-head`, `deposit-receipt`, `grant-receipt`,
+  `withdrawal-receipt`, `anchor`, `reserve-report`, `addresses`, and `key-rotation` (by two keys), all with the one
+  log-signing key (§3.4). The key must be valid at the record's own time: `issued_at` (receipts, key sets),
+  `signed_at` (heads, anchors, reserve reports), `valid_from` (address publications).
   Log entries, rules, leaves, checkpoints, resolutions and settlements are not signed individually: they are covered
   by the hash chain and the signed heads (§6).
 
@@ -310,7 +350,7 @@ before any prediction can be accepted (REQ-M4, transitions M1/M3).
 | `question`, `yes_means`, `source` | text | `visibility` | `OPEN`, `NAMES_HIDDEN` |
 | `language` | language | `subject`, `subject_consented_at` | cmid?, timestamp? |
 | `close_at`, `resolve_by` | timestamp | `resolver_may_predict`, `subject_may_predict` | bool |
-| `min_stake`, `stake_cap` | uint | `dispute_window_seconds` | uint |
+| `min_stake`, `stake_cap` | amount (yip) | `dispute_window_seconds` | uint |
 | `policy_version` | uint | `opened_at` | timestamp (time of the opening transition) |
 | `salt` | hash (32 random bytes) | | |
 
@@ -331,7 +371,7 @@ probability is one leaf (the revision shares its `seq`, [state machines §4](dom
 | `kind` | `PREDICTION`, `FORECAST_REVISION` | |
 | `visibility` | `OPEN`, `NAMES_HIDDEN` | the market's visibility |
 | `participant` | member_id | `cmid` (Open) or `pmid` (names hidden) |
-| `side`, `stake` | `YES`/`NO`, uint ≥ 1 | non-null iff `PREDICTION` |
+| `side`, `stake` | `YES`/`NO`, amount ≥ 1 yip | non-null iff `PREDICTION` |
 | `probability` | probability? | null = no forecast (or forecast withdrawn by a revision) |
 | `accepted_at` | timestamp | recorded time `t` (TIME-2) |
 | `rules_hash` | hash | current rules hash at acceptance (§5.1) |
@@ -371,9 +411,10 @@ The member learns the position of an own leaf only from its inclusion proof, aft
 | `community_id`, `market_id`, `visibility` | | |
 | `rules_hash` | hash | current rules hash at close |
 | `closed_at` | timestamp | `close_at` (or the cancellation time, below) |
-| `root` | hash | RFC 9162 root over the leaves' `leaf_hash`: `OPEN` in `seq` order, `NAMES_HIDDEN` in ascending `leaf_hash` order (§7) |
-| `leaf_count`, `total_yes`, `total_no` | uint? | Open markets: number of leaves and Σ stakes per side. **Null for names-hidden markets** |
-| `totals_commitment` | hash? | Names-hidden markets only: `record_hash` of `yapbet.set-totals/1` `{community_id, market_id, leaf_count, total_yes, total_no, salt}` |
+| `root` | hash | RFC 9162 root: `OPEN` over the leaves' `leaf_hash` in `seq` order; `NAMES_HIDDEN` over the **padded** item list (leaf hashes plus dummies, ascending bytewise, §7.1) |
+| `tree_size` | uint | number of tree items: `OPEN` = `leaf_count`; `NAMES_HIDDEN` = the padded size (a power of two ≥ 8), the **only** size published |
+| `leaf_count`, `total_yes`, `total_no` | uint / amount? | Open markets: number of leaves and Σ stakes per side (yip). **Null for names-hidden markets** |
+| `totals_commitment` | hash? | Names-hidden markets only: `record_hash` of `yapbet.set-totals/1` `{community_id, market_id, leaf_count, total_yes, total_no, salt}` (unchanged; `leaf_count` there is the real count) |
 
 Exact totals of a names-hidden market are never shown to members (PRV-A8), and the log is member-visible, so the
 log carries only a salted commitment. The opening stays with the operator; it binds the operator to one set of
@@ -409,19 +450,27 @@ settling transaction and carried inside `MARKET_SETTLED` (`checkpoint` non-null)
 | `outcome`, `event_time`, `void_cause` | | copied from C4 |
 | `kind`, `reason` | settlement_kind, settlement_reason | |
 | `scored` | bool | false only for `EVENT_VOID` |
-| `rake_bps` | uint | `"0"` in S0 |
+| `rake_bps` | uint | `"0"` in the alpha |
 | `residual_policy` | `LARGEST_REMAINDER` | |
 | `total`, `eligible_total`, `late_refund_total`, `residual`, `line_count` | uint? | Open: values. Names hidden: null |
 | `winning_pool`, `losing_pool` | uint? | Open: values, null iff `EVENT_VOID`. Names hidden: null |
 | `totals_commitment` | hash? | names hidden only: `record_hash` of `yapbet.settlement-totals/1` (the null fields above plus `salt`) |
-| `output_root` | hash | RFC 9162 root over the payout lines (§7) |
+| `output_root` | hash | RFC 9162 root over the payout lines: `OPEN` in `first_seq` order; `NAMES_HIDDEN` over the padded, hash-sorted item list (§7.1) |
+| `output_tree_size` | uint | `OPEN` = `line_count`; `NAMES_HIDDEN` = padded size (power of two ≥ 8) |
 | `settled_at` | timestamp | |
 
-`yapbet.payout-line/1` — one per member with at least one prediction, in ascending `first_seq` order:
-`community_id`, `market_id`, `participant` (cmid or pmid), `side`, `stake_total`, `eligible_stake`, `late_refund`,
-`payout` (winner: share + residual point; refund kinds: eligible stake; loser: 0), `residual_share` (0 or 1),
-`amount` (= `payout + late_refund`, the credited points), `first_seq` (the member's first prediction in the market),
-`salt`. The lines are the public form of the settlement posting's entries ([accounting §5.2](accounting-invariants.md)).
+`yapbet.payout-line/1` — one per member with at least one prediction: `community_id`, `market_id`, `visibility`
+(the market's), `participant` (cmid or pmid), `side`, `stake_total`, `eligible_stake`, `late_refund`, `payout`
+(winner: share + residual yip; refund kinds: eligible stake; loser: 0), `residual_share` (0 or 1), `amount`
+(= `payout + late_refund`, the credited yip), `first_seq`, `salt`. All amounts in yip. The lines are the public
+form of the settlement posting's entries ([accounting §5.2](accounting-invariants.md)).
+
+- `OPEN`: `first_seq` = the member's first prediction in the market; lines in ascending `first_seq` order.
+- `NAMES_HIDDEN` (D46): `first_seq` is **null** (`E_BAD_VALUE` otherwise): it would tell the member how many
+  predictions preceded theirs. The residual tie-break (largest remainder, then eligible `first_seq`) is applied by
+  the operator from its internal sequence; its result is in `payout`/`residual_share`, and the totals stay committed
+  by `totals_commitment` (`yapbet.settlement-totals/1`, unchanged). Lines are ordered by `record_hash` and padded
+  (§7.1).
 
 | Market | `MARKET_SETTLED.lines` | Who gets which line |
 |---|---|---|
@@ -456,9 +505,10 @@ When a vote decides a dispute, `DISPUTE_DECIDED.votes_root` is the RFC 9162 root
 ### 5.10 Policy and audit heads
 
 `yapbet.policy/1` (embedded in `COMMUNITY_CREATED` and `POLICY_CHANGED`): `community_id`, `policy_version`,
-`allowance`, `min_stake`, `stake_cap`, `dispute_window_seconds`, `resolver_may_predict`, `subject_may_predict`,
+`min_stake`, `stake_cap` (yip), `dispute_window_seconds`, `resolver_may_predict`, `subject_may_predict`,
 `default_visibility`, `members_may_invite`, `challenges_enabled`, `member_markets_allowed`, `effective_at`
-([requirements §10](mvp-requirements.md#10-community-policy-fields-and-defaults)).
+([requirements §10](mvp-requirements.md#10-community-policy-fields-and-defaults)). There is no allowance: community
+membership never creates or moves YAP.
 
 Operator audit log (SEC-AL1, SEC-AL4): each `audit_event` row is hashed as the record `yapbet.audit-entry/1`, whose
 fields are the row's columns of SEC-AL1 except `entry_hash` (`seq`, `at`, `actor_kind`, `actor_id`, `action`,
@@ -468,6 +518,177 @@ fields are the row's columns of SEC-AL1 except `entry_hash` (`seq`, `at`, `actor
 individually and never leaves the operator. `yapbet.audit-head/1` (`operator_id`, `seq`, `entry_hash`, `signed_at`)
 is the format for the daily signed head of that chain. It uses the same key and envelope; its own tag keeps it apart
 from community heads.
+
+### 5.11 Account receipts (deposits, grants, withdrawals)
+
+Balances are per user, not per community ([state machines §11](domain-state-machines.md#11-yap-flows-deposits-withdrawals-chain-intents-grants)),
+so YAP entering or leaving a member's balance is **never** a community-log entry. Each such event produces a signed
+**account receipt** for its user only (envelope §4.5), identified by `account` (§3.2). Common fields:
+`operator_id`, `chain_id` (the YapChain network whose YAP the balance holds), `account`, `receipt_id` (uuid),
+`issued_at` (timestamp; the key must be valid then).
+
+`yapbet.deposit-receipt/1` — issued when a deposit is `CREDITED` (DEP-1…DEP-5):
+
+| Field | Format | Rule |
+|---|---|---|
+| `deposit_id` | uuid | the deposit row |
+| `tx_id`, `height`, `block_time` | tx_id, uint, timestamp | the final YapChain transaction as observed on YapBet's own node; `block_time` is consensus time (ms precision) |
+| `sender` | address | the transfer's sender |
+| `reserve_address` | address | the YapBet reserve address it was sent to |
+| `amount` | amount ≥ 1 | the amount credited = the transfer amount (the sender paid the fee) |
+| `attribution` | `DEPOSIT_CODE`, `VERIFIED_ADDRESS`, `STAFF` | how it was attributed (D55); the deposit code itself is not in the receipt |
+
+`yapbet.grant-receipt/1` — issued when a welcome grant is credited: `grant_id` (uuid), `kind` (`WELCOME`),
+`amount` (≥ 1), see [state machines §11.4](domain-state-machines.md#114-welcome-grant). A grant moves reserve-backed YAP from the operator's grant budget to the member; it issues nothing
+and has no transaction of its own (the budget was funded on chain earlier).
+
+`yapbet.withdrawal-receipt/1` — issued at `REQUESTED`, at `FINAL` and at `REJECTED` (WD-1…WD-5), one receipt per
+stage:
+
+| Field | Format | Rule |
+|---|---|---|
+| `withdrawal_id` | uuid | |
+| `stage` | `REQUESTED`, `FINAL`, `REJECTED` | |
+| `to_address` | address | the member's withdrawal address |
+| `from_address` | address? | the reserve address that signed the transfer; non-null iff `FINAL` |
+| `gross` | amount | moved from the balance to `pending_withdrawal` at request |
+| `net` | amount ≥ 1 | what the recipient receives (fixed at request) |
+| `fee` | amount | `REQUESTED`/`REJECTED`: the previewed fee (`min_fee`, plus `account_creation_fee` if the address did not exist); `FINAL`: the fee actually signed |
+| `returned` | amount | `REQUESTED`: 0; `FINAL`: `gross − net − fee` (the creation surcharge returned when the address was created meanwhile, WD-2); `REJECTED`: `gross` |
+| `tx_id`, `height`, `block_time` | tx_id?, uint?, timestamp? | non-null iff `FINAL` |
+| `requested_at` | timestamp | ≤ `issued_at` |
+
+Identities (`E_BAD_VALUE`): `REQUESTED`: `gross = net + fee`, `returned = 0`; `FINAL`: `gross = net + fee +
+returned`; `REJECTED`: `gross = net + fee = returned`.
+
+**Memos of YapBet-signed transfers.** Every YapChain transfer YapBet signs — withdrawals, deposit returns, hot-reserve
+top-ups — carries an **empty memo**. Memos are public and permanent; a member's account id, withdrawal id, deposit
+code or any other member data in a memo would link the member's chain activity to YapBet records. Correlation with
+the obligation uses the persisted `tx_id` ([YapChain-first §5.2](../architecture/yapchain-first.md#52-lifecycle-obligation-level-exactly-once)),
+never the memo. A `FINAL` withdrawal whose transaction has a non-empty memo fails §10.10 (`E_CHAIN_MISMATCH`). The
+only YapBet memo on chain is the anchor memo (§5.12). Deposit memos are written by the member (the deposit code).
+
+A deposit receipt and a `FINAL` withdrawal receipt each name one YapChain transaction; a member (or the open
+verification tool) can compare them with that transaction (§10.10). An account receipt proves what the operator
+credited or paid out under its signature; whether the balance it implies is covered by the reserve is the subject
+of §5.13, and is not proven there either.
+
+### 5.12 Anchors on YapChain (C7)
+
+Once per **period** (one UTC day: period *p* covers `[p·86 400 s, (p+1)·86 400 s)` after the Unix epoch) the
+`anchor` job ([state machines §10](domain-state-machines.md#10-background-jobs)) commits the latest signed head of
+every community to YapChain with one `Burn {amount: 1 yip}` from the **anchor address**, memo = the anchor memo
+([verifiable markets §3.2–§3.3](../architecture/verifiable-markets.md#32-periodic-anchors-vs-critical-market-checkpoints)).
+
+**Anchor leaf** `yapbet.anchor-leaf/1`: `anchor_key` (hash), `index` (uint), `entry_hash` (hash) — the head of one
+community, where `anchor_key = H("YAPBET/v1/anchor-key", uuid16(community_id))`. The key hides the community id from
+anyone who does not already know it (community ids are not public) while letting a member locate their own leaf.
+The leaf set contains, for every community with at least one head, the head with the greatest `index` among the
+heads with `signed_at < as_of`; leaves are ordered by ascending `anchor_key` (unique), tree `ANCHOR` (§7), not
+padded (CF-18).
+
+**Anchor record** `yapbet.anchor/1`, signed by the log-signing key:
+
+| Field | Format | Rule |
+|---|---|---|
+| `operator_id`, `chain_id` | | deployment and YapChain network |
+| `anchor_address` | address | the only address whose `Burn`s are this deployment's anchors |
+| `period` | uint | UTC day number |
+| `as_of` | timestamp | exactly the end of the period: `(period + 1) · 86 400 s` (`E_BAD_VALUE`) |
+| `leaf_count` | uint | number of anchor leaves = tree size |
+| `root` | hash | RFC 9162 root over the leaves' record hashes |
+| `memo` | hex_bytes | the exact memo bytes of the `Burn` (below) |
+| `prev_anchor_hash` | hash? | record hash of the anchor of the previous anchored period (null for the first): anchors form a chain, so a replaced or skipped anchor is visible to anyone holding a later one |
+| `signed_at` | timestamp | ≥ `as_of` (`E_BAD_VALUE`) |
+
+**Memo, version 1** (exact bytes, 43 ≤ `max_memo_bytes` = 128):
+
+```
+memo = "YB" (0x59 0x42) ‖ version u8 = 0x01 ‖ period u64 big-endian ‖ root (32 bytes)      -- 43 bytes
+```
+
+Decoding rules (`E_ANCHOR_MEMO`): longer than 128 bytes (the chain would reject it anyway, YapChain S5); fewer than
+3 bytes or a prefix other than `"YB"`; a version other than `0x01`; a version-1 memo of any length other than 43;
+a `period` above 2⁶³ − 1. Lengths 44…128 are reserved for later versions, which get a new version byte and a new
+`yapbet.anchor/<n>`; a version-1 verifier rejects them instead of guessing.
+
+**What is signed and what lives only on chain.** The operator signs the anchor record **before** the transaction
+is broadcast: it fixes the period, the leaf set, the root and the exact memo. The transaction itself (`tx_id`,
+height, block time, fee, the 1 yip burned, the anchor-address signature) exists only on YapChain; the operator never
+signs it with the log-signing key and the record never contains it, because the outcome of a broadcast is unknown
+until it is final ([YapChain-first §5.2](../architecture/yapchain-first.md#52-lifecycle-obligation-level-exactly-once)).
+Once final, the `tx_id` is delivered next to the record in the unsigned container **`yapbet.anchor-proof/1`**:
+`anchor` (envelope), `tx_id` (tx_id? — null until final), `leaf` (anchor leaf? — one community's leaf),
+`leaf_index` (uint?), `path` (array of hash; empty iff `leaf` is null). The chain is the evidence for the
+transaction; the container only tells the verifier where to look.
+
+Rules: one anchor per period. **Two different anchors for one period** (different `root`, `leaf_count` or
+`prev_anchor_hash`), whether as signed records or as two `Burn`s from the anchor address with different memos, are
+**equivocation** (`E_EQUIVOCATION`); two transactions carrying the same memo are a harmless duplicate. **A period
+without a final anchor transaction is a visible gap**, reported by §10.8, not an error: the chain may have been
+stalled, the operator may have failed, or the operator may be hiding that period. Costs: 1 001 yip per anchor
+(1 yip burned + `min_fee`), [verifiable markets §3.3](../architecture/verifiable-markets.md#33-anchoring-cost-testnet-2-parameters).
+
+### 5.13 Reserve reports and balance statements
+
+**Balance line** `yapbet.balance-line/1`: `operator_id`, `period` (the report's), `account`, `available`, `in_play`
+(the member's share of market and challenge escrow), `pending_withdrawal`, `total` (= the sum of the three,
+`E_BAD_VALUE`), `salt` (32 random bytes, fresh per line **per report**, so lines of successive reports cannot be
+linked by hash or guessed from the small set of plausible amounts). One line per user with a non-zero total at
+`as_of`. Each line is thus **salted and padded**: the salt is delivered only to that member, inside their balance
+statement, and the tree is padded and hash-sorted (§7.1); other members see neither the line nor its salt.
+
+**Reserve report** `yapbet.reserve-report/1`, signed by the log-signing key, daily (`reserve_report` job):
+
+| Field | Format | Rule |
+|---|---|---|
+| `operator_id`, `chain_id`, `period` | | |
+| `height`, `block_time` | uint, timestamp | the final block at which the reserve balances were read on YapBet's own node |
+| `as_of` | timestamp | ledger snapshot reconciled with that height (the gateway processed every block ≤ `height` and none after) |
+| `reserves` | array of `{address, role (HOT, COLD), balance}` | non-empty, unique, ascending by `address` (`E_BAD_VALUE`) |
+| `reserve_total` | amount | Σ `balance` |
+| `liabilities` | `{member_available, market_escrow, challenge_escrow, pending_withdrawals, suspense}` | amounts at `as_of` |
+| `liabilities_total` | amount | Σ `liabilities` |
+| `operator_fees`, `grant_budget` | amount | operator-owned YAP held in the reserve |
+| `operator_equity` | int | the remainder; **negative = a declared shortfall** |
+| `balances_root`, `balances_tree_size` | hash, uint | root and padded size (§7.1) of tree `BALANCES` over the balance lines |
+| `prev_report_hash` | hash? | record hash of the previous report (null for the first) |
+| `signed_at` | timestamp | ≥ `as_of` |
+
+Identity checked by every verifier (`E_BAD_VALUE`): `reserve_total = liabilities_total + operator_fees +
+grant_budget + operator_equity` — the [YapChain-first §5.4](../architecture/yapchain-first.md#54-reserve-identity-and-solvency)
+reserve identity, as stated by the operator. The anchor address's float is operator money outside the reserve and is
+not listed. Σ over lines of `available`, `in_play`, `pending_withdrawal` equals `member_available`,
+`market_escrow + challenge_escrow`, `pending_withdrawals`; members cannot check these sums (they see one line),
+an auditor given all lines can.
+
+**Balance statement** `yapbet.balance-statement/1` (container, delivered to its member only): `report` (the signed
+report envelope), `line` (the member's own balance line, including its salt), `leaf_index`, `tree_size`, `path`.
+
+> **A reserve report is not a proof of solvency.** It is a signed consistency claim. The reserve balances can be
+> checked on YapChain; the liabilities cannot. The operator can omit members or liabilities, understate pending
+> obligations, count the same reserve for another service, or show different reports to different people. A
+> member who verifies their statement learns only that **their own** line, as they see it, is included in the
+> committed total. This wording is part of every report the product displays (REQ-W8).
+
+### 5.14 Published addresses
+
+`yapbet.addresses/1`, signed by the log-signing key, served unauthenticated at `/.well-known/yapbet/addresses.json`
+and by the API operation `getPublishedAddresses` ([API contract](api.md)) as an envelope (§4.5). It tells members
+and verifiers which YapChain addresses are YapBet's, so that deposits go to the right reserve and anchors (§10.8)
+and reserve reports (§10.9) are checked against the right addresses.
+
+| Field | Format | Rule |
+|---|---|---|
+| `operator_id`, `chain_id` | | deployment and YapChain network |
+| `genesis_hash` | hash | the network's genesis hash (YapChain tag `YAP/genesis/v2`), as configured in the gateway and compared with the node at start ([YapChain-first §5.2](../architecture/yapchain-first.md#52-lifecycle-obligation-level-exactly-once)); binds the publication to one network instance even if a chain id is reused |
+| `addresses` | array of `{role (HOT, COLD, ANCHOR), address}` | unique, ascending by `address`; exactly one `ANCHOR`, at least one `HOT`, any number of `COLD` (`E_BAD_VALUE`) |
+| `valid_from` | timestamp | the key must be valid at this time; strictly later than the previous publication's |
+| `prev_publication_hash` | hash? | record hash of the previous publication (null for the first): publications form a chain, so an address change is never silent to someone holding an earlier one (`E_CHAIN_LINK`) |
+
+A publication is the operator's signed claim about which addresses it controls; it does not prove control (YapChain
+has no message signing). An address change takes effect at `valid_from`; reserve reports and anchors after that
+time must use the new set. The first publication is pinned trust-on-first-use together with the key (CF-11).
 
 ## 6. Community log
 
@@ -495,8 +716,10 @@ Each community has one append-only log. A **log item** is `{"entry": <header>, "
 
 ### 6.2 What is in a payload
 
-Payloads contain only **ids** (uuid, cmid, pmid, key ids), **enums**, **integers**, **times** and **hashes** —
-never names, e-mail addresses, `user_id`s or free text (REQ-V3, PRV-DL7). Embedded records (`leaf`, `checkpoint`,
+Payloads contain only **ids** (uuid, cmid, pmid, key ids), **enums**, **integers** (amounts in yip), **times** and
+**hashes** — never names, e-mail addresses, `user_id`s, `account` ids, YapChain addresses, transaction ids or free
+text (REQ-V3, PRV-DL7). Deposits, grants and withdrawals are per user and appear only in account receipts (§5.11):
+a community log never shows that a member moved YAP in or out of YapBet. Embedded records (`leaf`, `checkpoint`,
 `policy`, `resolution`, `settlement`, `lines`, `rotation`) are complete records with their own `schema`; every
 `community_id` inside a payload MUST equal the entry's (`E_CONTEXT_MISMATCH`).
 
@@ -511,13 +734,13 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `POLICY_CHANGED` | `changed_by` cmid, `policy` | REQ-C7 |
 | `INVITATION_CREATED` | `invitation_id`, `created_by` cmid, `expires_at`, `max_uses` | SEC-I2 (the code itself is never logged) |
 | `INVITATION_REVOKED` | `invitation_id`, `revoked_by` cmid | SEC-I2 |
-| `MEMBER_JOINED` | `member` cmid, `role`, `allowance` (points issued; `"0"` on re-join), `invitation_id`? (the invitation used; null for the creator) | REQ-C4, SEC-I2 |
+| `MEMBER_JOINED` | `member` cmid, `role`, `invitation_id`? (the invitation used; null for the creator) | REQ-C4, SEC-I2 (joining creates or moves no YAP) |
 | `MEMBER_LEFT` | `member` | REQ-C6 |
 | `MEMBER_REMOVED` | `member`, `removed_by` cmid | REQ-C6 (staff removals: `MODERATION_ACTION`) |
 | `ROLE_CHANGED` | `member`, `old_role`, `new_role`, `changed_by` | REQ-C5, ownership transfer |
 | `COMMUNITY_CLOSED` | `closed_by` cmid | REQ-C8 |
 | `KEY_ROTATED` | `rotation` (statement), `old_key_signature`, `new_key_signature` | §3.5 |
-| `OPERATOR_NOTICE` | `notice_id`, `kind` (`RESTORE_FROM_BACKUP`, `KEY_COMPROMISE`, `SETTLEMENT_FROZEN`, `SETTLEMENT_UNFROZEN`), `valid_through` `{index, entry_hash}`?, `reference_hash`?, `detail_hash`? | §6.8 |
+| `OPERATOR_NOTICE` | `notice_id`, `kind` (`RESTORE_FROM_BACKUP`, `KEY_COMPROMISE`, `SETTLEMENT_FROZEN`, `SETTLEMENT_UNFROZEN`, `RESERVE_MISMATCH`), `valid_through` `{index, entry_hash}`?, `reference_hash`?, `detail_hash`? | §6.8 |
 | `MARKET_OPENED` | `market_id`, `rules_hash`, `visibility`, `creator`, `resolver`, `close_at` | M1, M3 |
 | `RULES_CLARIFIED` | `market_id`, `rules_version`, `prev_hash`, `clarification_hash` | REQ-M4 |
 | `PREDICTION_ACCEPTED` | `leaf` (prediction leaf) | P1, **Open only** |
@@ -530,7 +753,7 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `DISPUTE_DECIDED` | `market_id`, `dispute_id`, `decided_by` (`REVIEWER`, `ADMIN`, `VOTE`), `decider`?, `decision`, `outcome` (`YES`, `NO`, `INVALID`), `event_time`?, `votes` [`{voter, vote}`], `tally` `{yes, no, invalid}`?, `votes_root`?, `reason_hash`? | M14, M15; *N.H.:* `votes` = `[]`, only `tally` and `votes_root` |
 | `MARKET_SETTLED` | `resolution` (C4), `settlement` (C5), `checkpoint` (C3? — only if no `MARKET_CLOSED`), `lines` (payout lines; `[]` for N.H.) | M6–M8, M10, M12, M14–M16 |
 | `MODERATION_ACTION` | `case_id`, `target_type` (`MARKET`, `CHALLENGE`, `COMMENT`, `EVIDENCE`, `MEMBER`), `target_id` (uuid or cmid as text), `action` (`HIDE`, `REMOVE`, `RESTORE`, `APPROVE`, `REJECT`), `reason_code` (category code, [auth](auth-and-security.md)) | M8, SEC-ST5; never the reporter |
-| `POINTS_CORRECTED` | `correction_id`, `member`, `amount`, `reason_hash`, `ref` `{index, entry_hash}`? | REQ-R8, [accounting §8](accounting-invariants.md) |
+| `BALANCE_CORRECTED` | `correction_id`, `member` cmid, `amount` (yip credited from operator equity; never a debit, never issuance), `reason_hash`, `ref` `{index, entry_hash}`? (the entry being corrected) | REQ-R8, [accounting §8](accounting-invariants.md) |
 | `CHALLENGE_CREATED` | `challenge_id`, `terms_hash`, `proposer`, `opponent`, `arbiter`?, `proposer_side`, `a`, `c`, `accept_deadline`, `close_at` | H1 |
 | `CHALLENGE_ACCEPTED` | `challenge_id`, `accepted` (F), `matched` (A), `released` (a − A) | H2 |
 | `CHALLENGE_DECLINED`, `CHALLENGE_WITHDRAWN`, `CHALLENGE_EXPIRED` | `challenge_id`, `released` | H3, H4, H5 |
@@ -582,7 +805,7 @@ withheld entries as unverified content.
 |---|---|
 | Active members (any role) of the community | every entry and payload from index 0, all heads |
 | Former members | what they downloaded while they were members; nothing appended later |
-| Other communities' members, the public | nothing (logs are not published in S0) |
+| Other communities' members, the public | nothing of the log itself (logs are not published); only the daily anchor root on YapChain (§5.12), which reveals nothing about content |
 | Operator staff | everything, per [auth §7](auth-and-security.md#7-roles-and-permissions) |
 
 Because every member sees the whole log, the log contains nothing a member may not see: no names, no free text, no
@@ -597,6 +820,7 @@ names-hidden predictions or totals, no reporters, no voters of names-hidden mark
 | `RESTORE_FROM_BACKUP` | the database was restored ([operations §7.3](deployment-and-operations.md)); entries after `valid_through` that were issued before the restore **are void**; the notice is the first entry after the retained prefix (its `index` = `valid_through.index + 1`) | `valid_through` = last retained entry; `detail_hash` = hash of the published incident note |
 | `KEY_COMPROMISE` | §3.6 | `reference_hash` = hash of the compromise rotation |
 | `SETTLEMENT_FROZEN`, `SETTLEMENT_UNFROZEN` | settlements are paused / resumed (invariant failure, incident) | `detail_hash`? |
+| `RESERVE_MISMATCH` | reserve reconciliation failed: withdrawals and settlement are frozen ([decisions D26′](decisions.md)) | `detail_hash` = hash of the published incident note |
 
 After a restore, members may hold heads for indexes above `valid_through` whose `entry_hash` differs from the new
 entries at those indexes. Verifiers still report this as `E_EQUIVOCATION`; tools show the notice next to it. A
@@ -616,9 +840,11 @@ MTH(D[0:n])   = SHA-256(0x01 ‖ MTH(D[0:k]) ‖ MTH(D[k:n]))   -- k = largest p
 
 | Tree | Items, order | Root carried in | Proof delivered to |
 |---|---|---|---|
-| `PREDICTION_SET` | `OPEN`: prediction leaves by `seq`, **item index = `seq − 1`**; `NAMES_HIDDEN`: by ascending `leaf_hash` (bytewise; salted, so the index says nothing about time) | C3 `root` (`MARKET_CLOSED`) | each predictor, for each own leaf, at close (names hidden); Open markets need none (leaves are in the log) |
-| `PAYOUT_LINES` | payout lines, by `first_seq` | C5 `output_root` | each participant, own line (names hidden) |
-| `VOTES` | votes, by (`cast_at`, `voter`) | `DISPUTE_DECIDED.votes_root` | each voter |
+| `PREDICTION_SET` | `OPEN`: prediction leaves by `seq`, **item index = `seq − 1`**, not padded; `NAMES_HIDDEN`: **padded** (§7.1), leaf hashes and dummies by ascending item hash | C3 `root`, `tree_size` (`MARKET_CLOSED`) | each predictor, for each own leaf, at close (names hidden); Open markets need none (leaves are in the log) |
+| `PAYOUT_LINES` | `OPEN`: payout lines by `first_seq`, not padded; `NAMES_HIDDEN`: **padded**, by ascending item hash | C5 `output_root`, `output_tree_size` | each participant, own line (names hidden) |
+| `VOTES` | votes, by (`cast_at`, `voter`), not padded (the tally already publishes the count) | `DISPUTE_DECIDED.votes_root` | each voter |
+| `ANCHOR` | anchor leaves by ascending `anchor_key`, not padded | anchor `root`, `leaf_count` (§5.12) | each member, for their community |
+| `BALANCES` | balance lines, **padded**, by ascending item hash | reserve report `balances_root`, `balances_tree_size` (§5.13) | each member, own line (balance statement) |
 
 Item hashes are tagged, so an item of one tree can never be presented as an item of another; the 0x00/0x01
 prefixes separate leaf and interior nodes (no second-preimage confusion).
@@ -641,10 +867,41 @@ for p in path:
 ok iff sn = 0 and r = root
 ```
 
-For an Open `PREDICTION_SET`, `leaf_index` must equal `seq − 1`, so the proof also shows the leaf's position. Where the
-tree size is published (Open C3 `leaf_count`, Open C5 `line_count`) it must equal `tree_size`. Vectors: roots for
-0, 1, 2, 3 and 5 items and a proof for every item (`merkle.json`). Consistency proofs are not used in S0 (the log is
-a hash chain, §14).
+For an Open `PREDICTION_SET`, `leaf_index` must equal `seq − 1`, so the proof also shows the leaf's position. The
+proof's `tree_size` must equal the committed size (C3 `tree_size`, C5 `output_tree_size`, `balances_tree_size`,
+anchor `leaf_count`). Vectors: roots for 0, 1, 2, 3 and 5 items and a proof for every item (`merkle.json`), padded
+trees (`padding.json`). Consistency proofs are not used (the community log is a hash chain, §14).
+
+### 7.1 Padded trees (D46)
+
+Names-hidden prediction sets, names-hidden payout trees and reserve-report balance trees hide their exact item count
+([YapChain-first §6.1](../architecture/yapchain-first.md#61-d46-resolved-names-hidden-metadata)):
+
+```
+n          = number of real items (record hashes d_0 … d_{n−1})
+P          = padded_size(n) = max(8, smallest power of two ≥ n)          -- 0→8, 1→8, 3→8, 5→8, 8→8, 9→16
+pad_salt   = 32 bytes from the OS CSPRNG, one per padded tree, generated when the tree is first built
+dummy_i    = H("YAPBET/v1/dummy-leaf", pad_salt ‖ u32be(i))                 for i = 0 … P − n − 1
+items      = sort_ascending_bytewise(d_0 … d_{n−1}, dummy_0 … dummy_{P−n−1})
+root       = MTH(items);  tree_size = P
+```
+
+- **Only `P` is ever published** (C3 `tree_size`, C5 `output_tree_size`, `balances_tree_size`, and every proof's
+  `tree_size`); `n` exists only in the operator's database and in the operator-held totals openings
+  (`yapbet.set-totals/1`, `yapbet.settlement-totals/1`, unchanged). A verifier rejects a padded tree whose size is
+  not a power of two ≥ 8 or differs from the committed size (`E_PADDING_INVALID`). The proof depth is log₂ P.
+- **Dummy items are indistinguishable from real ones** to anyone without `pad_salt`: both are SHA-256 outputs over
+  inputs that contain 32 secret random bytes (a real item's record contains its own salt). No record can hash to a
+  dummy (different tag, barring a SHA-256 collision), so a dummy can never be presented as a member's leaf.
+- **`pad_salt` is never revealed** to members, never logged, never exported and never published. Members do not
+  need it: an inclusion proof carries sibling hashes only. It may be given, with the full item list and the totals
+  opening, to an auditor, who can then recompute `P` and the root (§10.7). The dummy index `i` makes dummies of one
+  tree distinct; `pad_salt` makes them distinct across trees.
+- **Sorting by item hash** makes a member's `leaf_index` a pseudo-random position: it reveals neither acceptance
+  order nor how many items precede it. A revision is an ordinary leaf and is hidden in the same bucket.
+- The set of real items is fixed when the tree is built (at close for C3, at settlement for C5, at `as_of` for a
+  reserve report); the tree is never extended.
+- Open trees are never padded: their items are public in the log anyway.
 
 ## 8. Salts, context binding and replay protection
 
@@ -662,6 +919,11 @@ seed for determinism; production MUST NOT.)
 | vote | a vote has three possible values | the voter |
 | evidence / claim descriptor | short notes and links are guessable | members of the community |
 | set-totals, settlement-totals | totals of a small pool are guessable | operator only |
+| balance line | balances are guessable; fresh per report so lines are unlinkable across reports | that member only (in their balance statement) |
+| `pad_salt` of a padded tree (§7.1) | makes dummies unpredictable and unlinkable | operator only (optionally an auditor); never published |
+
+Anchor leaves, anchor records, reserve reports and account receipts carry no salt: their content is either
+high-entropy (head hashes) or delivered only to the parties entitled to it.
 
 ### 8.2 Context binding
 
@@ -675,12 +937,19 @@ seed for determinism; production MUST NOT.)
 | head, Open receipt | log position | `index` + `entry_hash` |
 | signature | key and record | `key_id` and `record_hash` in the signed bytes |
 | rotation, key set, audit head | deployment | `operator_id` |
+| account receipt | deployment, network, user | `operator_id`, `chain_id`, `account`; deposit and `FINAL` withdrawal also `tx_id` |
+| anchor record | deployment, network, publishing address, period | `operator_id`, `chain_id`, `anchor_address`, `period`, `memo`; `prev_anchor_hash` to the previous anchor |
+| anchor leaf | community | `anchor_key = H("YAPBET/v1/anchor-key", uuid16(community_id))` |
+| reserve report, balance line | deployment, network, period | report: `operator_id`, `chain_id`, `period`; line: `operator_id`, `period`, `account` |
+| address publication | deployment, network instance, predecessor | `operator_id`, `chain_id`, `genesis_hash`, `prev_publication_hash` |
 | C4 → C3, C5 → C3 + C4 | inputs | `checkpoint_hash`, `resolution_hash` |
 | leaf → rules | rules version | `rules_hash` |
 
 Consequences (vectors in brackets): a receipt from another community (`RCP-N04`) or market (`RCP-N05`), an entry
 spliced from another log (`LOG-N07`), a head of another community (`LOG-N10`), a proof for another market
-(`MRK-N08`) or tree (`MRK-N10`), and a signature made for another record type (`RCP-N02`) are all rejected. No
+(`MRK-N08`) or tree (`MRK-N10`), a signature made for another record type (`RCP-N02`), an anchor for another chain
+(`ANC-N01`, `ANC-N02`), an address publication for another network (`ADR-N01`, `ADR-N02`), a leaf of another community (`ANC-N11`), an account receipt or balance statement of another
+member (`ACC-N01`, `BST-N01`) and a balance line of another report (`BST-N04`) are all rejected. No
 nonce is needed: every record names its own unique ids. Receipts cannot be replayed into a log, because a log
 verifier never accepts a receipt as an entry.
 
@@ -691,7 +960,8 @@ A member's verifiable bundle for one community (`yapbet.export/1`, REQ-V2, PRV-X
 
 | Field | Content |
 |---|---|
-| `community_id`, `member` (the member's cmid), `exported_at` | |
+| `community_id`, `member` (the member's cmid) | |
+| `exported_at` | **not** the wall-clock export time: the latest time covered by the bundle, i.e. the maximum of every included `logged_at`, head `signed_at` and receipt `issued_at` |
 | `key_set` | current signed key set (§3.7) |
 | `log` | every log item from index 0 to the latest index visible to the member |
 | `heads` | every signed head of the community up to that index (at least the one for the last index) |
@@ -706,6 +976,14 @@ Privacy rules for bundles:
   (PRV-X5, SEC-K4). Vector `EXP-N01`/`EXP-N05`: a verifier rejects bundles that contain another member's records.
 - After a `k_member` rotation the export contains one bundle per `cmid` of the member (§3.2).
 - The bundle is not signed as a whole: every part is independently verifiable (§10.6).
+- **Deterministic** (D46): a bundle is a function of the state it covers, so two exports of the same state are
+  byte-identical after JCS and repeated exports reveal nothing but new state. Order: `log` by `index`; `heads` by
+  `index` (one per index); `documents` by ascending record hash; `receipts` by (`issued_at`, `receipt_id`);
+  `proofs` by (`tree`, `market_id`, `leaf_index`). A names-hidden proof shows the padded `tree_size` only.
+  Verifiers reject other orders or another `exported_at` (`E_NOT_CANONICAL`).
+- Account records (§5.11 receipts, §5.13 balance statements) are per user, not per community, and are never in a
+  community bundle; the personal export carries them as a list of their envelopes and containers
+  ([privacy requirements](privacy-requirements.md)).
 
 **Data availability.** The bundle is the member's own copy. Verification works offline from it; if the operator
 stops serving data, only what members exported (and the heads their clients cached) remains. Members are
@@ -759,15 +1037,20 @@ head at `a − 1` the verifier already trusts), heads, community id, pinned root
 
 ### 10.3 (c) Inclusion of an own leaf, line or vote
 
-Input: proof, the root from the verified log (C3 `root`, C5 `output_root`, `votes_root`), expected tree and context.
+Input: proof, the root and committed size from the verified log (C3 `root`/`tree_size`, C5
+`output_root`/`output_tree_size`, `votes_root`), expected tree, context and market visibility.
 
-1. Proof structure; `item.schema` matches the tree (`E_SCHEMA_MISMATCH`).
-2. `tree`, `community_id`, `market_id` of proof and item equal the expected ones (`E_CONTEXT_MISMATCH`).
-3. Open `PREDICTION_SET`: `leaf_index = seq − 1`; published size (if any) = `tree_size` (`E_MERKLE_PROOF_INVALID`).
+1. Proof structure, including the item's own rules (a names-hidden payout line with a `first_seq` → `E_BAD_VALUE`);
+   `item.schema` matches the tree (`E_SCHEMA_MISMATCH`).
+2. `tree`, `community_id`, `market_id` of proof and item, and the item's `visibility`, equal the expected ones
+   (`E_CONTEXT_MISMATCH`).
+3. Names-hidden item: `tree_size` is a power of two ≥ 8 and equals the committed size (`E_PADDING_INVALID`).
+   Open item: `PREDICTION_SET` `leaf_index = seq − 1`; `tree_size` = committed size (`E_MERKLE_PROOF_INVALID`).
 4. RFC 9162 verification (§7) against the root (`E_MERKLE_PROOF_INVALID`).
 5. The member also checks that the proven item equals the item in their receipt (same leaf, same salt) and, for a
    names-hidden payout line, that `stake_total` equals the sum of their own predictions and that the payout is
-   plausible for the outcome (the exact pools are hidden, PRV-A8).
+   plausible for the outcome (the exact pools are hidden, PRV-A8). The member cannot check the order of the
+   other items or how many of them are dummies; that is the auditor's check (§10.7).
 
 ### 10.4 (d) Settlement recomputation for an Open market
 
@@ -777,15 +1060,15 @@ C3 (from `MARKET_CLOSED` or `MARKET_SETTLED.checkpoint`), C4, C5 and the lines (
 1. Structure of every record; all share `community_id` and `market_id` (`E_CONTEXT_MISMATCH`); visibility `OPEN`
    (`E_BAD_VALUE`; names-hidden markets cannot be recomputed by members).
 2. Leaves sorted by `seq` are exactly `1…n`; every `accepted_at < close_at` (`E_CHECKPOINT_MISMATCH`).
-3. C3: `root` = MTH of the leaf hashes, `leaf_count` = n, `total_yes`/`total_no` = Σ stakes, `rules_hash` = the
-   rules hash (`E_CHECKPOINT_MISMATCH`).
+3. C3: `root` = MTH of the leaf hashes, `leaf_count` = `tree_size` = n, `total_yes`/`total_no` = Σ stakes,
+   `rules_hash` = the rules hash (`E_CHECKPOINT_MISMATCH`).
 4. C4 `checkpoint_hash`, C5 `checkpoint_hash` and `resolution_hash`, and C5 `outcome`/`event_time`/`void_cause`
    equal C4's (`E_SETTLEMENT_MISMATCH`).
 5. Run `settle(leaves, outcome, event_time)` exactly as [accounting invariants §5.2](accounting-invariants.md)
    (event voids ignore `event_time`; cutoff; `T`, `W`, `L`; evaluation order; `q_i`, `r_i`; residual by
    (`r_i` desc, eligible `first_seq_i` asc, member id asc)); compare `kind`, `reason`, `scored`, `total`,
    `eligible_total`, `late_refund_total`, `winning_pool`, `losing_pool`, `residual`, `rake_bps = 0`, `line_count`,
-   and every line's fields except `salt` (`E_SETTLEMENT_MISMATCH`).
+   and every line's fields except `salt`; every line has `visibility = OPEN` (`E_SETTLEMENT_MISMATCH`).
 6. `output_root` = MTH of the given lines' hashes (`E_SETTLEMENT_MISMATCH`).
 
 The member-id tie-break key is never reached (`first_seq` is unique); the public lines use `cmid`, the database
@@ -810,27 +1093,109 @@ entries or the trust store).
 ### 10.6 Export bundle
 
 1. Bundle structure. 2. (b) over the whole log from index 0 with the pinned root key; the last index must be covered
-by a head (`E_HEAD_MISMATCH`). 3. (e) key set. 4. Each rules document hashes to its `MARKET_OPENED.rules_hash`
-(`E_HASH_MISMATCH`). 5. (a) every receipt with `recipient = member` (`E_CONTEXT_MISMATCH`) including step 7.
-6. For every own names-hidden leaf of a closed market, a proof exists (`E_PROOF_MISSING`) and passes (c) against
-C3. 7. Payout-line and vote proofs pass (c) and belong to the member (`E_CONTEXT_MISMATCH`). 8. (d) for every
-settled Open market (`E_DOCUMENT_MISSING` if its rules are absent); names-hidden settlements: no lines in the log,
-`checkpoint_hash` matches (`E_SETTLEMENT_MISMATCH`).
+by a head (`E_HEAD_MISMATCH`). 3. (e) key set. 4. Canonical order and `exported_at` (§9, `E_NOT_CANONICAL`).
+5. Each rules document hashes to its `MARKET_OPENED.rules_hash` (`E_HASH_MISMATCH`). 6. (a) every receipt with
+`recipient = member` (`E_CONTEXT_MISMATCH`) including step 7. 7. For every own names-hidden leaf of a closed
+market, a proof exists (`E_PROOF_MISSING`) and passes (c) against C3 `root`/`tree_size`. 8. Payout-line and vote
+proofs pass (c) (payout lines against C5 `output_root`/`output_tree_size`) and belong to the member
+(`E_CONTEXT_MISMATCH`). 9. (d) for every settled Open market (`E_DOCUMENT_MISSING` if its rules are absent);
+names-hidden settlements: no lines in the log, `checkpoint_hash` matches (`E_SETTLEMENT_MISMATCH`).
+
+### 10.7 (f) A padded tree, by an auditor
+
+Input: tree kind, every real item, `pad_salt`, the committed `tree_size` and root. Only someone the operator gives
+`pad_salt` and all items (with the totals opening) can run it; members cannot.
+
+1. Structure of every item; all share the context (`community_id`/`market_id`, or `operator_id`/`period`); market
+   items are `NAMES_HIDDEN` (`E_CONTEXT_MISMATCH`); no duplicate items (`E_BAD_VALUE`).
+2. `tree_size = padded_size(n)` (`E_PADDING_INVALID`): over-padding is as invalid as under-padding.
+3. Recompute the dummies and the sorted item list (§7.1); `root` = MTH (`E_ROOT_MISMATCH`: wrong order, missing or
+   extra items, wrong dummies).
+4. With the opening: `leaf_count`/`line_count` there = n; for `BALANCES`, the line sums match the report (§5.13).
+
+### 10.8 (g) An anchor
+
+Input: anchor proof container (§5.12), optionally the transaction as observed on a YapChain node the verifier
+trusts, optionally a head the member holds; expected `operator_id`, `chain_id`, `anchor_address` (from the verified
+address publication valid at the anchor's period, §5.14 and §10.11) and community.
+
+1. Container and record structure, including `as_of` = end of `period` and `signed_at ≥ as_of` (`E_BAD_VALUE`) and
+   the address encoding.
+2. Signature and key validity at `signed_at` (§10.5).
+3. `operator_id`, `chain_id`, `anchor_address` = expected (`E_CONTEXT_MISMATCH`).
+4. `memo` = the version-1 encoding of (`period`, `root`) (`E_ANCHOR_MEMO`).
+5. Transaction (when available): its `chain_id` = the anchor's (`E_CONTEXT_MISMATCH`); `tx_id` = the container's,
+   type `BURN`, sender = `anchor_address`, amount ≥ 1, result code 0 in a committed block, memo bytes = `memo`,
+   block time ≥ `as_of` (`E_CHAIN_MISMATCH`). Without a transaction the anchor is only a signed claim
+   (`on_chain = false`).
+6. Leaf (when present): `anchor_key` = H(`YAPBET/v1/anchor-key`, the member's community id)
+   (`E_CONTEXT_MISMATCH`); RFC 9162 inclusion with `tree_size = leaf_count` (`E_MERKLE_PROOF_INVALID`).
+7. Held head (when present, verified as in §10.2 step 5): same index and different `entry_hash` →
+   `E_EQUIVOCATION`. A held head with a higher index is checked against the log segment from the anchored index
+   (§10.2); a lower one is simply older.
+
+**Chain-side scan** (anyone, no YapBet data needed): list the final transactions of the anchor address on a trusted
+node; ignore everything that is not a `Burn` with code 0; decode each memo (`E_ANCHOR_MEMO` for a malformed memo
+from the anchor address); two different roots for one period → `E_EQUIVOCATION`; identical memos → one anchor;
+report every period in the requested range without an anchor as a **gap**. Two signed anchor records for one
+period with different `root`, `leaf_count` or `prev_anchor_hash` are equivocation as well. YapChain offers no
+per-address history yet ([YapChain-first §1](../architecture/yapchain-first.md#1-yapchain-capabilities-inspected-read-only)):
+the scan reads blocks, or a YapScan index once it exists (whose answers are then trusted, not proven).
+
+### 10.9 (h) A reserve report and a balance statement
+
+1. Report structure (arithmetic identity, sorted unique reserves, `signed_at ≥ as_of`: `E_BAD_VALUE`; padded
+   `balances_tree_size`: `E_PADDING_INVALID`), signature, key validity at `signed_at`, `operator_id` and `chain_id`
+   (`E_CONTEXT_MISMATCH`).
+2. Statement: line structure (`total` identity, `E_BAD_VALUE`); `line.operator_id`/`period` = the report's and
+   `line.account` = the member's own account (`E_CONTEXT_MISMATCH`); `tree_size = balances_tree_size`
+   (`E_PADDING_INVALID`); RFC 9162 inclusion under `balances_root` (`E_MERKLE_PROOF_INVALID`).
+3. The member compares the line with the balance the application shows for `as_of`.
+4. Optionally, each reserve balance against YapChain. YapChain answers account queries **at the latest height
+   only**, so a balance at `height` can be checked only by someone who queried at that height or who replays the
+   address's transactions; a mismatch is reported to the operator and other members, not decided by the tool.
+
+### 10.10 (i) An account receipt
+
+1. The receipt type is a parameter (deposit, grant or withdrawal; `E_SCHEMA_MISMATCH`); structure including the
+   withdrawal identities (`E_BAD_VALUE`); signature and key validity at `issued_at`.
+2. `operator_id`, `chain_id`, `account` = expected (`E_CONTEXT_MISMATCH`).
+3. Transaction (optional): only deposit receipts and `FINAL` withdrawal receipts name one (`E_CHAIN_MISMATCH`
+   otherwise). Same `chain_id` (`E_CONTEXT_MISMATCH`); same `tx_id`, `height`, `block_time`, type `TRANSFER`, code
+   0, and — deposit: sender = `sender`, recipient = `reserve_address`, amount = `amount`; withdrawal: sender =
+   `from_address`, recipient = `to_address`, amount = `net`, fee = `fee`, **empty memo** (`E_CHAIN_MISMATCH`).
+   `reserve_address` and `from_address` should be in the address publication valid at the time.
+
+### 10.11 (j) An address publication
+
+Input: the publication envelope, optionally the previous publication the verifier holds, expected `operator_id`,
+`chain_id`, `genesis_hash`.
+
+1. Structure (unique sorted addresses, one `ANCHOR`, at least one `HOT`, valid Bech32m: `E_BAD_VALUE`); signature
+   and key validity at `valid_from`.
+2. `operator_id`, `chain_id`, `genesis_hash` = expected (`E_CONTEXT_MISMATCH`).
+3. Without a held predecessor: `prev_publication_hash` must be null (`E_CHAIN_LINK`) — otherwise the verifier must
+   first obtain the chain back to a publication it holds. With one: same deployment (`E_CONTEXT_MISMATCH`),
+   `prev_publication_hash` = its record hash and `valid_from` later (`E_CHAIN_LINK`).
 
 ## 11. Limitations
 
-What receipts, logs, proofs and exports **do not** prove:
+What receipts, logs, proofs, exports, anchors, reserve reports and account receipts **do not** prove:
 
 | Limitation | Detail |
 |---|---|
 | **Event truth** | A resolution record shows which outcome was decided and on which evidence hashes. Whether the event happened is a social judgement (evidence, disputes, review), not a cryptographic fact. |
 | **Completeness** | A log shows the entries the operator chose to append. A prediction omitted consistently from C3, C4 and C5 recomputes correctly (vector `STL-02`); only the omitted member detects it, by failing to obtain a valid inclusion proof (`STL-N05`) or by holding an Open receipt for an entry that is not in the log. Members who do not check are not protected. |
 | **Operator honesty** | Every signature is the operator's own. The operator can sign false times, false orders and false outcomes; the formats make such claims non-repudiable and comparable, not true. The operator always knows who is behind every `cmid` and `pmid`. |
-| **No equivocation prevention** | The operator can show different logs to different members. This is **detected** only when members compare heads of the same index (`E_EQUIVOCATION`) or check held heads against a later log; nothing in S0 prevents it, and members who never compare learn nothing. Public anchoring (S1) improves detection, not prevention. |
+| **No equivocation prevention** | The operator can show different logs to different members. This is **detected** only when members compare heads of the same index (`E_EQUIVOCATION`) or check held heads against a later log; nothing prevents it, and members who never compare learn nothing. Daily anchors (§5.12) improve detection, not prevention: a fork that persists across a period end becomes checkable against a public root, but only by a member who checks their head against it. |
 | **Omission and selective service** | The operator can refuse to serve entries, proofs or documents, or delay heads. A missing proof is detectable by its member (`E_PROOF_MISSING`); a missing entry is detectable only against a held head or receipt. |
 | **Backdating before close** | A prediction inserted before close with a false `accepted_at` and a fitting `seq` is indistinguishable from a real one. Receipts constrain the operator only relative to what members hold: a held head at index *i* proves entries ≤ *i* existed when it was obtained. Times are the operator's claims; nothing gives a lower bound on time. |
+| **Names hidden is not anonymity; what still leaks** (D46) | Padding and hash-sorting (§7.1) hide the exact number of predictions, revisions and paying participants, the proof depth and the leaf positions, and leaves and receipts carry no `seq`. What remains: (1) the **size bucket** — `tree_size` tells every community member that a market had P/2 + 1 … P real items when P > 8, or at most 8 when P = 8 (and the output tree tells participants the same about paying participants); (2) **colluders** — k − 1 members who pool their own receipts, lines and pseudonym labels learn about the k-th, and in a small community the remaining participant is often obvious; (3) **published aggregates and tallies** (batched every 30 min, PRV-A3) and the timing of public entries such as `DISPUTE_OPENED`; (4) **chain linkage** — deposits and withdrawals are public YapChain transactions between a member's address and the reserve: anyone can see when an address deposits or withdraws and how much, and someone who knows the address's owner can watch their YapBet funding (they are never tied to a market, a community or an `account`, but timing near a market's close can suggest a connection); (5) **the operator** knows everything, including every identity behind every pseudonym. |
 | **Names-hidden markets: weaker ordering evidence** | Their leaves are not in the log. Ordering among leaves rests on the `accepted_at` claimed by the operator (the leaves carry no `seq`); each receipt only shows the head that existed at acceptance, and the C3 root at close fixes the set. A member cannot see others' leaves, so they cannot check others' times, the totals (committed but not opened, PRV-A8), or the settlement of anyone but themselves. |
-| **Hidden totals are unopened** | The `totals_commitment` binds the operator to one set of totals, but no member can check it; only an auditor given the opening could. |
+| **Hidden totals are unopened** | The `totals_commitment` binds the operator to one set of totals, but no member can check it; only an auditor given the opening could. Likewise no member can check that a padded tree has the right number of dummies or real items (§10.7); a member checks only that their own item is in it. |
+| **Anchors** | An anchor proves that its root existed **no later than** its block time ([verifiable markets §3.2](../architecture/verifiable-markets.md#32-periodic-anchors-vs-critical-market-checkpoints), limitations 1–7). It does not prove ordering inside a period, that rules preceded predictions, that a set was fixed before resolution, any lower time bound, completeness, truth or uniqueness: the operator can publish two anchors for one period (detected as equivocation by whoever compares) or skip a period (a visible gap, not a proof of misconduct). The chain stores 43 bytes; the log stays with the operator and with members' exports. A verifier trusts the YapChain node it queries (there are no light clients or state proofs). The leaf count reveals the number of communities with a head to members who receive an anchor record. |
+| **Reserve reports are not solvency proofs** | A report states balances the operator observed and liabilities the operator chose to list. Reserve balances are checkable on YapChain (at the stated height only with effort, §10.9); liabilities are not: omitted members or obligations, understated pending withdrawals, a reserve shared with another service, or different reports for different readers are not detected by the formats. A member's balance statement shows that their own line is in the committed total. The bucketed balance tree still reveals the member count bucket. |
+| **Account receipts** | A deposit or withdrawal receipt shows what the operator credited or paid and can be matched with a public transaction; it says nothing about the balance the operator will honour later, and a grant receipt has no on-chain counterpart. Receipts are delivered to their user only, but the transactions they name are public. |
 | **Data availability** | Verification needs data from the operator or from members' exports. If the operator disappears, what members did not export is gone; signed heads members hold remain evidence of what existed. |
 | **Restores and key compromise** | A restore (§6.8) produces exactly the fork pattern of an equivocating operator; the `OPERATOR_NOTICE` explains it but cannot prove good faith. After a key compromise, any object signed by the old key may be forged and backdated; only objects obtained before the announcement are reliable. |
 | **Small-group inference** | Formats hide nothing that the product shows: pseudonyms, tallies and aggregates still allow inference in small communities ([privacy model §3.1](../architecture/privacy-model.md#31-inference-risks-in-hidden-identity-mode)). |
@@ -859,7 +1224,7 @@ What receipts, logs, proofs and exports **do not** prove:
 | `E_CONTEXT_MISMATCH` | wrong community, market, tree, recipient or operator binding (replay) |
 | `E_HASH_MISMATCH` | a committed hash does not match its content |
 | `E_CHAIN_INDEX` | entry index gap, duplicate or reordering |
-| `E_CHAIN_LINK` | `prev_hash` does not match the previous entry |
+| `E_CHAIN_LINK` | `prev_hash` does not match the previous entry, or an address publication does not link to its predecessor |
 | `E_TIME_ORDER` | `logged_at` decreases |
 | `E_HEAD_MISMATCH` | a head does not match the log (or the log end is not covered by a head) |
 | `E_EQUIVOCATION` | two valid heads for one index with different entry hashes |
@@ -869,13 +1234,18 @@ What receipts, logs, proofs and exports **do not** prove:
 | `E_CHECKPOINT_MISMATCH` | C3 does not match the leaves |
 | `E_SETTLEMENT_MISMATCH` | C4/C5 or the lines do not match the recomputation |
 | `E_DOCUMENT_MISSING` | a document needed for verification is absent |
+| `E_PADDING_INVALID` | a padded tree's size is not a power of two ≥ 8, differs from the committed size, or is not `padded_size(n)` (§7.1) |
+| `E_ROOT_MISMATCH` | a recomputed padded tree (§10.7) does not give the committed root |
+| `E_ANCHOR_MEMO` | an anchor memo is too long, not an anchor memo, of an unsupported version or length, or does not encode the record's period and root |
+| `E_CHAIN_MISMATCH` | an observed YapChain transaction differs from the record that names it, or no transaction belongs to the record |
+| `E_NOT_CANONICAL` | an export bundle is not in its canonical order or its `exported_at` is not the latest covered time |
 
 ## 13. Schemas, vectors and tools
 
 | Artefact | Path |
 |---|---|
-| JSON Schemas (draft 2020-12), one per record type + `common.schema.json` | [`schemas/`](schemas/) (22 files; `$id` base `https://spec.yapbet.invalid/schemas/`) |
-| Test vectors (79 positive, 80 negative) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
+| JSON Schemas (draft 2020-12), one per record type + `common.schema.json` | [`schemas/`](schemas/) (32 files; `$id` base `https://spec.yapbet.invalid/schemas/`) |
+| Test vectors (125 positive, 164 negative, 13 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
 | Generator + Python reference verifier | [`tools/gen_crypto_vectors.py`](tools/gen_crypto_vectors.py) |
 | Independent verifier (Node.js built-ins only) | [`tools/verify_crypto_vectors.mjs`](tools/verify_crypto_vectors.mjs) |
 | Schema validation of all vectors | [`tools/validate_schemas.py`](tools/validate_schemas.py) |
@@ -889,15 +1259,21 @@ uv run --no-project --with jsonschema==4.25.1 --with referencing==0.37.0 python 
 Pinned: Python `rfc8785==0.1.4`, `cryptography==50.0.2`, `jsonschema==4.25.1`, `referencing==0.37.0`; Node.js
 v26 (`node:crypto` only). Generation is deterministic: TEST-ONLY seeds, salts derived by HMAC from a labelled test
 seed, Ed25519 deterministic signatures; `--check` compares a fresh generation with the files byte for byte. JSON
-Schema cannot express NFC, duplicate names, the 2⁶³ − 1 bound, hashes or signatures; the three structural negatives
-it cannot catch are listed in `validate_schemas.py` and rejected by both verifiers.
+Schema cannot express NFC, duplicate names, the 2⁶³ − 1 bound, hashes, signatures, Bech32m checksums, sums or
+field equalities; the thirteen structural negatives it cannot catch are listed in `validate_schemas.py` and rejected by
+both verifiers. YapChain transactions in the vectors are **observations** (the fields a node reports for a final
+transaction) with placeholder TEST-ONLY `tx_id`s; the verifiers compare fields and do not decode YapChain bytes
+(no second YCS implementation, [YapChain-first §5.1](../architecture/yapchain-first.md#51-boundary)).
 
 ## 14. Versioning and forward compatibility
 
-- **S1 public anchoring** ([verifiable markets §3.2](../architecture/verifiable-markets.md#32-periodic-anchors-vs-critical-market-checkpoints)):
-  the anchor root will be a Merkle tree over `(community anchor key → latest head)`; the head (`index`,
-  `entry_hash`) defined here is that input unchanged. The anchor memo, tag `YAPBET/v1/anchor` and the anchor
-  inclusion proof are S1 work; nothing in S0 records depends on them, and no S0 record is published on chain.
+- **Anchors** are defined in §5.12 (memo version 1). Critical market checkpoints (K1–K4,
+  [verifiable markets §3.2](../architecture/verifiable-markets.md#32-periodic-anchors-vs-critical-market-checkpoints))
+  are deferred; they would need a new memo version (lengths 44…128 are reserved) and a new record schema. No record
+  other than the 43-byte anchor memo is ever published on chain.
+- **Other networks:** `chain_id` is in every account receipt, anchor and reserve report; a mainnet deployment uses
+  its own `operator_id`, keys, addresses (HRP `yap`) and chain id, so testnet records can never verify as mainnet
+  records.
 - **Merkle-tree log** (later): a `yapbet.log-entry/2` with RFC 9162 consistency proofs can start at a new index with
   a `prev_hash` link to the last v1 entry; v1 entries keep verifying.
 - **Algorithms:** `algorithm` and the `0x00` byte in `key_id` leave room for another signature scheme; a new scheme
@@ -921,7 +1297,16 @@ it cannot catch are listed in `validate_schemas.py` and rejected by both verifie
 | CF-9 | Payload hash separate from the header | hash the whole entry | allows withheld payloads (future erasure duty) without breaking the chain |
 | CF-10 | Rotation signed by old **and** new key | old key only | proof of possession; one more signature |
 | CF-11 | Trust-on-first-use key pinning + displayed fingerprint | key published in several independent channels | simple; a first-contact attack is possible but visible on comparison |
-| CF-12 | Log entry types added beyond the state-machine tables (`INVITATION_*`, `RULES_CLARIFIED`, `DISPUTE_DECIDER_ASSIGNED`, `CHALLENGE_DECIDER_ASSIGNED`, `CHALLENGE_SETTLED`, `POLICY_CHANGED`, `ROLE_CHANGED`, `POINTS_CORRECTED`, `OPERATOR_NOTICE`, membership types) | fewer, generic entries | every state change of S0 has a defined entry |
+| CF-12 | Log entry types added beyond the state-machine tables (`INVITATION_*`, `RULES_CLARIFIED`, `DISPUTE_DECIDER_ASSIGNED`, `CHALLENGE_DECIDER_ASSIGNED`, `CHALLENGE_SETTLED`, `POLICY_CHANGED`, `ROLE_CHANGED`, `BALANCE_CORRECTED`, `OPERATOR_NOTICE`, membership types) | fewer, generic entries | every community state change has a defined entry |
+| CF-13 | D46 padding: `P = max(8, next power of two)`, dummies `H("YAPBET/v1/dummy-leaf", pad_salt ‖ u32be(i))`, items sorted by hash; `pad_salt` never revealed to members or published (auditor only) | publish `pad_salt` after settlement; random dummies without a salt | only the bucket leaks; an auditor can still recompute the tree; members cannot check padding |
+| CF-14 | Pad **also** the names-hidden payout tree and the reserve-report balance tree | pad the prediction set only (D46 text) | otherwise `output_tree_size` would reveal the exact number of paying participants, and `balances_tree_size` the exact number of funded users |
+| CF-15 | `account` id = HMAC of `user_id` under `k_member`, only in account records | `user_id`; the member's YapChain address | no internal id and no chain linkage in signed records; one stable id per user |
+| CF-16 | Anchor record signed **before** broadcast; `tx_id` delivered unsigned next to it | sign after finality with `tx_id` inside | the signature never depends on an ambiguous broadcast outcome; the chain itself is the evidence of the transaction |
+| CF-17 | Memo version 1 is exactly 43 bytes; 44…128 reserved | allow trailing data in version 1 | one byte string per (period, root); no ambiguity |
+| CF-18 | Anchor tree keyed by `anchor_key`, sorted, **not padded** | padded like D46 | the community count is operator-level metadata and is shown only to members who receive anchor records |
+| CF-19 | M0.5 drafts were never deployed: field changes (`allowance` removed, `tree_size`, `output_tree_size`, `visibility` and nullable `first_seq` in lines) keep version `/1` | bump to `/2` | no old records exist; once any record is produced, §2.5 applies strictly |
+| CF-21 | Signed address publication (`yapbet.addresses/1`) chained by `prev_publication_hash` and bound to `genesis_hash`; YapBet-signed transfers carry an empty memo | addresses only in documentation; memo with a reference | verifiers know which addresses to check; no member data on chain |
+| CF-20 | Reserve report: signed `operator_equity` (may be negative), arithmetic checked by verifiers, `prev_report_hash` chain | unsigned figures; no chain | a declared shortfall is representable; skipped or replaced reports are visible |
 
 ### 15.2 Changes from the M0.3 conceptual formats
 
@@ -933,12 +1318,29 @@ it cannot catch are listed in `validate_schemas.py` and rejected by both verifie
 | C2 leaf = H(tag ‖ salt ‖ market ‖ pseudonym ‖ seq ‖ time ‖ outcome ‖ stake ‖ probability) | JCS leaf record with `community_id`, `kind`, `visibility`, `rules_hash`; Open leaves use `cmid` | binds rules and community; one leaf type for predictions and revisions |
 | C3 with count and totals | totals inline only for Open markets; commitment for names hidden | PRV-A8 |
 | C5 output root over payouts per pseudonym | Open: lines in the log; names hidden: root only, own line + proof | PRV-S1, PRV-S2 |
+| Anchor memo `"YB" ‖ version ‖ period ‖ root` | unchanged, exactly specified (§5.12) | — |
+
+### 15.3 Changes from M0.5 (YapChain-first, M0.5.1)
+
+| M0.5 | M0.5.1 | Why |
+|---|---|---|
+| amounts in points | amounts in yip (still decimal strings) | native YAP is the only currency |
+| `policy.allowance`, `MEMBER_JOINED.allowance` | removed | no issuance; membership moves no YAP |
+| `POINTS_CORRECTED` | `BALANCE_CORRECTED` (credit from operator equity) | no issuance account |
+| names-hidden C3 sorted by leaf hash, exact size | padded to a power of two ≥ 8 with dummies (§7.1); `tree_size` added to C3 | D46 |
+| payout lines by `first_seq` in every market | names hidden: `first_seq` null, padded, hash-sorted; `visibility` added; `output_tree_size` added to C5 | D46 |
+| export with wall-clock `exported_at` | deterministic bundle (§9) | D46 |
+| anchoring out of scope (S1) | anchor leaf, anchor record, anchor proof, memo v1 (§5.12) | D52 |
+| — | deposit, grant and withdrawal receipts (§5.11) | per-user YAP flows, never in community logs |
+| — | reserve report, balance line, balance statement (§5.13) | D56 |
+| — | address publication (§5.14) | verifiers need signed YapBet addresses |
 
 ## 16. References
 
 RFC 8259 (JSON); RFC 8785 (JCS); RFC 8032 (EdDSA/Ed25519); FIPS 180-4 (SHA-256); RFC 2104 (HMAC); RFC 4648
-(base32); RFC 9162 §2.1 (Merkle tree hash, inclusion proofs); Unicode UAX #15 (normalization forms); JSON Schema
-draft 2020-12; YapChain protocol §4.2 (tagged hash); [verifiable markets](../architecture/verifiable-markets.md),
+(base32); RFC 9162 §2.1 (Merkle tree hash, inclusion proofs); BIP-350 (Bech32m); Unicode UAX #15 (normalization
+forms); JSON Schema draft 2020-12; YapChain protocol v2 §2 (chain id, HRP), §4.2 (tagged hash), §5.3 (addresses),
+§6.1 (transactions, `tx_id`), §6.2 (`max_memo_bytes`); [YapChain-first](../architecture/yapchain-first.md); [verifiable markets](../architecture/verifiable-markets.md),
 [privacy model](../architecture/privacy-model.md), [privacy requirements](privacy-requirements.md),
 [accounting invariants](accounting-invariants.md), [auth and security](auth-and-security.md),
 [database design](database-design.md), [API contract](api.md),

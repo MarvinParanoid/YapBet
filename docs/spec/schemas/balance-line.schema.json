@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/balance-line.schema.json",
+  "title": "Balance line",
+  "description": "One member's liabilities in a reserve report (yip); item of the padded balance tree. canonical-formats §5.13.",
+  "type": "object",
+  "required": [
+    "schema",
+    "operator_id",
+    "period",
+    "account",
+    "available",
+    "in_play",
+    "pending_withdrawal",
+    "total",
+    "salt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.balance-line/1"
+    },
+    "operator_id": {
+      "$ref": "common.schema.json#/$defs/operator_id"
+    },
+    "period": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "account": {
+      "$ref": "common.schema.json#/$defs/member_id"
+    },
+    "available": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "in_play": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "pending_withdrawal": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "total": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
+    "salt": {
+      "$ref": "common.schema.json#/$defs/hash"
+    }
+  }
+}

@@ -28,6 +28,7 @@
     "line_count",
     "totals_commitment",
     "output_root",
+    "output_tree_size",
     "settled_at"
   ],
   "additionalProperties": false,
@@ -195,6 +196,9 @@
     "output_root": {
       "$ref": "common.schema.json#/$defs/hash"
     },
+    "output_tree_size": {
+      "$ref": "common.schema.json#/$defs/uint"
+    },
     "settled_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     }
@@ -316,6 +320,22 @@
           },
           "losing_pool": {
             "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "NAMES_HIDDEN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "output_tree_size": {
+            "$ref": "common.schema.json#/$defs/padded_size"
           }
         }
       }

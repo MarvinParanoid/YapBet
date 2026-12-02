@@ -139,6 +139,36 @@ function base32(buf) {
 const uuidBytes = (u) => Buffer.from(u.replaceAll('-', ''), 'hex');
 const memberId = (k, label, scope, user) =>
   base32(createHmac('sha256', k).update(Buffer.concat([Buffer.from(label, 'ascii'), uuidBytes(scope), uuidBytes(user)])).digest().subarray(0, 16));
+const accountId = (k, user) => base32(createHmac('sha256', k).update(Buffer.concat([Buffer.from('yapbet/v1/acct', 'ascii'), uuidBytes(user)])).digest().subarray(0, 16));
+
+// YapChain address (protocol 5.3): Bech32m (BIP-350), HRP "tyap", witness-style version 0, 32-byte account id.
+const BECH = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+const HRP = 'tyap';
+function bechPolymod(vals) {
+  const G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of vals) {
+    const b = chk >>> 25;
+    chk = (((chk & 0x1ffffff) << 5) ^ v) >>> 0;
+    for (let i = 0; i < 5; i++) if ((b >>> i) & 1) chk = (chk ^ G[i]) >>> 0;
+  }
+  return chk;
+}
+function addressToAccountId(addr) {
+  // canonical form only: lower case, expected HRP, 59 data characters, Bech32m constant, version 0, zero padding
+  if (typeof addr !== 'string' || addr !== addr.toLowerCase() || addr.length > 90) return null;
+  const sep = addr.lastIndexOf('1');
+  if (sep < 1 || addr.slice(0, sep) !== HRP) return null;
+  const data = [];
+  for (const ch of addr.slice(sep + 1)) { const v = BECH.indexOf(ch); if (v < 0) return null; data.push(v); }
+  if (data.length !== 59 || data[0] !== 0) return null;
+  const hx = [...HRP].map((c) => c.charCodeAt(0) >> 5).concat([0], [...HRP].map((c) => c.charCodeAt(0) & 31));
+  if (bechPolymod([...hx, ...data]) !== 0x2bc830a3) return null;
+  let acc = 0, bits = 0; const out = [];
+  for (const v of data.slice(1, -6)) { acc = ((acc << 5) | v) & 0xfff; bits += 5; if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 0xff); } }
+  if (bits >= 5 || ((acc << (8 - bits)) & 0xff) !== 0 || out.length !== 32) return null;
+  return Buffer.from(out);
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Record definitions (kept independently of the Python generator; both follow canonical-formats.md)
@@ -149,6 +179,7 @@ const ATOM = {
   u: /^(0|[1-9][0-9]{0,18})$/, p: /^[1-9][0-9]?$/, id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   t: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$/, h: /^[0-9a-f]{64}$/, sig: /^[0-9a-f]{128}$/,
   m: /^[a-z2-7]{26}$/, op: /^[a-z0-9][a-z0-9-]{0,31}$/, lang: /^[a-z]{2}$/, code: /^[A-Z][A-Z0-9_]{0,39}$/,
+  i: /^(0|-?[1-9][0-9]{0,18})$/, chain: /^[a-z0-9][a-z0-9-]{0,31}$/, hexb: /^(?:[0-9a-f]{2}){0,1024}$/, addr: /^.+$/,
 };
 const E = (s) => s.split(',');
 const VOID = 'CREATOR_CANCELLED,ADMIN_CANCELLED,MODERATION_REMOVED,RESOLVER_UNAVAILABLE,NO_ELIGIBLE_REVIEWER,CHALLENGE_NO_AGREEMENT,COMMUNITY_CLOSED';
@@ -163,7 +194,9 @@ const ENUMS = {
   tree: E('PREDICTION_SET,PAYOUT_LINES,VOTES'), proposer_role: E('RESOLVER,ADMIN'), dstep: E('REVIEWER,ADMIN,VOTE'),
   decided_by: E('REVIEWER,ADMIN,VOTE'), hdecided_by: E('PARTIES,ARBITER,DECIDER,NONE'),
   modtarget: E('MARKET,CHALLENGE,COMMENT,EVIDENCE,MEMBER'), modaction: E('HIDE,REMOVE,RESTORE,APPROVE,REJECT'),
-  notice: E('RESTORE_FROM_BACKUP,KEY_COMPROMISE,SETTLEMENT_FROZEN,SETTLEMENT_UNFROZEN'),
+  notice: E('RESTORE_FROM_BACKUP,KEY_COMPROMISE,SETTLEMENT_FROZEN,SETTLEMENT_UNFROZEN,RESERVE_MISMATCH'),
+  attribution: E('DEPOSIT_CODE,VERIFIED_ADDRESS,STAFF'), grantkind: E('WELCOME'), wstage: E('REQUESTED,FINAL,REJECTED'),
+  rrole: E('HOT,COLD'), arole: E('HOT,COLD,ANCHOR'), txtype: E('TRANSFER,BURN'), ptree: E('PREDICTION_SET,PAYOUT_LINES,BALANCES'),
 };
 const OBJ = {
   pos: { index: 'u', entry_hash: 'h' },
@@ -171,9 +204,14 @@ const OBJ = {
   tally: { yes: 'u', no: 'u', invalid: 'u' },
   keyrec: { key_id: 'h', algorithm: 'e:alg', public_key: 'h', purpose: 'e:purpose', status: 'e:kstatus', activated_at: 't',
     retired_at: 't?', compromised_since: 't?', introduced_by: 'h?' },
+  reserve: { address: 'addr', role: 'e:rrole', balance: 'u' },
+  pubaddr: { role: 'e:arole', address: 'addr' },
+  liabilities: { member_available: 'u', market_escrow: 'u', challenge_escrow: 'u', pending_withdrawals: 'u', suspense: 'u' },
+  chaintx: { chain_id: 'chain', tx_id: 'h', height: 'u', block_time: 't', code: 'u', type: 'e:txtype', sender: 'addr', to: 'addr?',
+    amount: 'u', fee: 'u', memo: 'hexb' },
 };
 const RECORDS = {
-  'yapbet.policy/1': { community_id: 'id', policy_version: 'u', allowance: 'u', min_stake: 'u', stake_cap: 'u', dispute_window_seconds: 'u',
+  'yapbet.policy/1': { community_id: 'id', policy_version: 'u', min_stake: 'u', stake_cap: 'u', dispute_window_seconds: 'u',
     resolver_may_predict: 'b', subject_may_predict: 'b', default_visibility: 'e:visibility', members_may_invite: 'b',
     challenges_enabled: 'b', member_markets_allowed: 'b', effective_at: 't' },
   'yapbet.rules/1': { community_id: 'id', market_id: 'id', rules_version: 'u', creator: 'm', question: 's', yes_means: 's', source: 's',
@@ -186,18 +224,18 @@ const RECORDS = {
   'yapbet.receipt/1': { community_id: 'id', receipt_id: 'id', kind: 'e:rkind', item_type: 'e:itemtype', item_id: 'id', recipient: 'm',
     issued_at: 't', leaf: 'leafitem?', leaf_hash: 'h?', log_entry: 'o:pos?', head: 'o:pos', party_probability: 'p?' },
   'yapbet.prediction-set/1': { community_id: 'id', market_id: 'id', visibility: 'e:visibility', rules_hash: 'h', closed_at: 't',
-    root: 'h', leaf_count: 'u?', total_yes: 'u?', total_no: 'u?', totals_commitment: 'h?' },
+    root: 'h', tree_size: 'u', leaf_count: 'u?', total_yes: 'u?', total_no: 'u?', totals_commitment: 'h?' },
   'yapbet.set-totals/1': { community_id: 'id', market_id: 'id', leaf_count: 'u', total_yes: 'u', total_no: 'u', salt: 'h' },
   'yapbet.resolution/1': { community_id: 'id', market_id: 'id', checkpoint_hash: 'h', outcome: 'e:outcome', event_time: 't?',
     basis: 'e:basis', void_cause: 'e:void?', proposal_entry: 'o:pos?', decision_entry: 'o:pos?', evidence_hashes: 'L:h', finalized_at: 't' },
   'yapbet.settlement/1': { community_id: 'id', market_id: 'id', visibility: 'e:visibility', checkpoint_hash: 'h', resolution_hash: 'h',
     outcome: 'e:outcome', event_time: 't?', kind: 'e:skind', reason: 'e:sreason', void_cause: 'e:void?', scored: 'b', rake_bps: 'u',
     residual_policy: 'e:residual', total: 'u?', eligible_total: 'u?', late_refund_total: 'u?', winning_pool: 'u?', losing_pool: 'u?',
-    residual: 'u?', line_count: 'u?', totals_commitment: 'h?', output_root: 'h', settled_at: 't' },
+    residual: 'u?', line_count: 'u?', totals_commitment: 'h?', output_root: 'h', output_tree_size: 'u', settled_at: 't' },
   'yapbet.settlement-totals/1': { community_id: 'id', market_id: 'id', total: 'u', eligible_total: 'u', late_refund_total: 'u',
     winning_pool: 'u?', losing_pool: 'u?', residual: 'u', line_count: 'u', salt: 'h' },
-  'yapbet.payout-line/1': { community_id: 'id', market_id: 'id', participant: 'm', side: 'e:side', stake_total: 'u',
-    eligible_stake: 'u', late_refund: 'u', payout: 'u', residual_share: 'u', amount: 'u', first_seq: 'u', salt: 'h' },
+  'yapbet.payout-line/1': { community_id: 'id', market_id: 'id', visibility: 'e:visibility', participant: 'm', side: 'e:side',
+    stake_total: 'u', eligible_stake: 'u', late_refund: 'u', payout: 'u', residual_share: 'u', amount: 'u', first_seq: 'u?', salt: 'h' },
   'yapbet.vote/1': { community_id: 'id', market_id: 'id', dispute_id: 'id', voter: 'm', vote: 'e:vote', cast_at: 't', salt: 'h' },
   'yapbet.audit-head/1': { operator_id: 'op', seq: 'u', entry_hash: 'h', signed_at: 't' },
   'yapbet.evidence/1': { community_id: 'id', item_type: 'e:itemtype', item_id: 'id', kind: 'e:evkind', content_sha256: 'h',
@@ -213,6 +251,26 @@ const RECORDS = {
   'yapbet.inclusion-proof/1': { tree: 'e:tree', community_id: 'id', market_id: 'id', leaf_index: 'u', tree_size: 'u', path: 'L:h', item: 'item' },
   'yapbet.export/1': { community_id: 'id', member: 'm', exported_at: 't', key_set: 'env:yapbet.key-set/1', log: 'L:logitem',
     heads: 'L:env:yapbet.head/1', documents: 'L:doc', receipts: 'L:env:yapbet.receipt/1', proofs: 'L:r:yapbet.inclusion-proof/1' },
+  'yapbet.deposit-receipt/1': { operator_id: 'op', chain_id: 'chain', account: 'm', receipt_id: 'id', deposit_id: 'id', tx_id: 'h',
+    height: 'u', block_time: 't', sender: 'addr', reserve_address: 'addr', amount: 'u', attribution: 'e:attribution', issued_at: 't' },
+  'yapbet.grant-receipt/1': { operator_id: 'op', chain_id: 'chain', account: 'm', receipt_id: 'id', grant_id: 'id', kind: 'e:grantkind',
+    amount: 'u', issued_at: 't' },
+  'yapbet.withdrawal-receipt/1': { operator_id: 'op', chain_id: 'chain', account: 'm', receipt_id: 'id', withdrawal_id: 'id',
+    stage: 'e:wstage', to_address: 'addr', from_address: 'addr?', gross: 'u', net: 'u', fee: 'u', returned: 'u', tx_id: 'h?',
+    height: 'u?', block_time: 't?', requested_at: 't', issued_at: 't' },
+  'yapbet.anchor-leaf/1': { anchor_key: 'h', index: 'u', entry_hash: 'h' },
+  'yapbet.anchor/1': { operator_id: 'op', chain_id: 'chain', anchor_address: 'addr', period: 'u', as_of: 't', leaf_count: 'u', root: 'h',
+    memo: 'hexb', prev_anchor_hash: 'h?', signed_at: 't' },
+  'yapbet.anchor-proof/1': { anchor: 'env:yapbet.anchor/1', tx_id: 'h?', leaf: 'r:yapbet.anchor-leaf/1?', leaf_index: 'u?', path: 'L:h' },
+  'yapbet.reserve-report/1': { operator_id: 'op', chain_id: 'chain', period: 'u', height: 'u', block_time: 't', as_of: 't',
+    reserves: 'L:o:reserve', reserve_total: 'u', liabilities: 'o:liabilities', liabilities_total: 'u', operator_fees: 'u',
+    grant_budget: 'u', operator_equity: 'i', balances_root: 'h', balances_tree_size: 'u', prev_report_hash: 'h?', signed_at: 't' },
+  'yapbet.addresses/1': { operator_id: 'op', chain_id: 'chain', genesis_hash: 'h', addresses: 'L:o:pubaddr', valid_from: 't',
+    prev_publication_hash: 'h?' },
+  'yapbet.balance-line/1': { operator_id: 'op', period: 'u', account: 'm', available: 'u', in_play: 'u', pending_withdrawal: 'u',
+    total: 'u', salt: 'h' },
+  'yapbet.balance-statement/1': { report: 'env:yapbet.reserve-report/1', line: 'r:yapbet.balance-line/1', leaf_index: 'u',
+    tree_size: 'u', path: 'L:h' },
 };
 const LEAF = 'r:yapbet.prediction-leaf/1';
 const PAYLOADS = {
@@ -220,7 +278,7 @@ const PAYLOADS = {
   POLICY_CHANGED: { changed_by: 'm', policy: 'r:yapbet.policy/1' },
   INVITATION_CREATED: { invitation_id: 'id', created_by: 'm', expires_at: 't', max_uses: 'u' },
   INVITATION_REVOKED: { invitation_id: 'id', revoked_by: 'm' },
-  MEMBER_JOINED: { member: 'm', role: 'e:role', allowance: 'u', invitation_id: 'id?' },
+  MEMBER_JOINED: { member: 'm', role: 'e:role', invitation_id: 'id?' },
   MEMBER_LEFT: { member: 'm' },
   MEMBER_REMOVED: { member: 'm', removed_by: 'm' },
   ROLE_CHANGED: { member: 'm', old_role: 'e:role', new_role: 'e:role', changed_by: 'm' },
@@ -242,7 +300,7 @@ const PAYLOADS = {
     lines: 'L:r:yapbet.payout-line/1' },
   MODERATION_ACTION: { case_id: 'id', target_type: 'e:modtarget', target_id: 's', action: 'e:modaction', reason_code: 'code' },
   OPERATOR_NOTICE: { notice_id: 'id', kind: 'e:notice', valid_through: 'o:pos?', reference_hash: 'h?', detail_hash: 'h?' },
-  POINTS_CORRECTED: { correction_id: 'id', member: 'm', amount: 'u', reason_hash: 'h', ref: 'o:pos?' },
+  BALANCE_CORRECTED: { correction_id: 'id', member: 'm', amount: 'u', reason_hash: 'h', ref: 'o:pos?' },
   CHALLENGE_CREATED: { challenge_id: 'id', terms_hash: 'h', proposer: 'm', opponent: 'm', arbiter: 'm?', proposer_side: 'e:side',
     a: 'u', c: 'u', accept_deadline: 't', close_at: 't' },
   CHALLENGE_ACCEPTED: { challenge_id: 'id', accepted: 'u', matched: 'u', released: 'u' },
@@ -275,7 +333,8 @@ function checkValue(v, t, path) {
     if (typeof v !== 'string' || v.length === 0 || [...v].length > 4000) fail('E_BAD_VALUE', path);
   } else if (t in ATOM) {
     if (typeof v !== 'string' || !ATOM[t].test(v)) fail('E_BAD_VALUE', path);
-    if (t === 'u' && BigInt(v) > 2n ** 63n - 1n) fail('E_BAD_VALUE', path);
+    if ((t === 'u' || t === 'i') && (BigInt(v) > 2n ** 63n - 1n || BigInt(v) < -(2n ** 63n - 1n))) fail('E_BAD_VALUE', path);
+    if (t === 'addr' && addressToAccountId(v) === null) fail('E_BAD_VALUE', `${path}: address`);
     if (t === 't' && !validTime(v)) fail('E_BAD_VALUE', path);
   } else if (t === 'b') { if (typeof v !== 'boolean') fail('E_BAD_VALUE', path); }
   else if (t.startsWith('e:')) { if (!ENUMS[t.slice(2)].includes(v)) fail('E_BAD_VALUE', path); }
@@ -329,7 +388,50 @@ function checkRecord(obj, schema, path = '$') {
     }
   } else if (schema === 'yapbet.key-rotation/1') {
     if ((obj.reason === 'COMPROMISE') !== (obj.compromised_since !== null)) fail('E_BAD_VALUE', path);
+  } else if (schema === 'yapbet.payout-line/1') {
+    if ((obj.first_seq === null) !== (obj.visibility === 'NAMES_HIDDEN')) fail('E_BAD_VALUE', `${path} first_seq iff OPEN`);
+  } else if (schema === 'yapbet.deposit-receipt/1' || schema === 'yapbet.grant-receipt/1') {
+    if (obj.amount === '0') fail('E_BAD_VALUE', `${path} amount`);
+  } else if (schema === 'yapbet.withdrawal-receipt/1') {
+    const fin = obj.stage === 'FINAL';
+    if (['from_address', 'tx_id', 'height', 'block_time'].some((k) => (obj[k] === null) === fin)) fail('E_BAD_VALUE', `${path} chain fields`);
+    const [g, n, f, r] = ['gross', 'net', 'fee', 'returned'].map((k) => BigInt(obj[k]));
+    const ok = obj.stage === 'REQUESTED' ? r === 0n && g === n + f : fin ? g === n + f + r : r === g && g === n + f;
+    if (n < 1n || !ok || obj.issued_at < obj.requested_at) fail('E_BAD_VALUE', `${path} amounts`);
+  } else if (schema === 'yapbet.anchor/1') {
+    if (obj.as_of !== periodEnd(obj.period) || obj.signed_at < obj.as_of) fail('E_BAD_VALUE', `${path} as_of/signed_at`);
+  } else if (schema === 'yapbet.anchor-proof/1') {
+    if ((obj.leaf === null) !== (obj.leaf_index === null) || (obj.leaf === null && obj.path.length > 0)) fail('E_BAD_VALUE', path);
+  } else if (schema === 'yapbet.reserve-report/1') {
+    const addrs = obj.reserves.map((r) => r.address);
+    const sorted = [...addrs].sort();
+    const rt = obj.reserves.reduce((a, r) => a + BigInt(r.balance), 0n);
+    const lt = Object.values(obj.liabilities).reduce((a, x) => a + BigInt(x), 0n);
+    if (addrs.length === 0 || new Set(addrs).size !== addrs.length || addrs.some((a, k) => a !== sorted[k]) || obj.reserve_total !== String(rt) ||
+        obj.liabilities_total !== String(lt) || obj.signed_at < obj.as_of ||
+        rt !== lt + BigInt(obj.operator_fees) + BigInt(obj.grant_budget) + BigInt(obj.operator_equity)) fail('E_BAD_VALUE', `${path} arithmetic`);
+    if (!isPadded(obj.balances_tree_size)) fail('E_PADDING_INVALID', `${path} balances_tree_size`);
+  } else if (schema === 'yapbet.addresses/1') {
+    const addrs = obj.addresses.map((a) => a.address), roles = obj.addresses.map((a) => a.role);
+    const sorted = [...new Set(addrs)].sort();
+    if (sorted.length !== addrs.length || addrs.some((a, k) => a !== sorted[k]) || roles.filter((r) => r === 'ANCHOR').length !== 1 ||
+        !roles.includes('HOT')) fail('E_BAD_VALUE', `${path} addresses`);
+  } else if (schema === 'yapbet.balance-line/1') {
+    if (BigInt(obj.total) !== BigInt(obj.available) + BigInt(obj.in_play) + BigInt(obj.pending_withdrawal)) fail('E_BAD_VALUE', `${path} total`);
   }
+  if (schema === 'yapbet.prediction-set/1' || schema === 'yapbet.settlement/1') {
+    const [sz, cnt] = schema === 'yapbet.prediction-set/1' ? ['tree_size', 'leaf_count'] : ['output_tree_size', 'line_count'];
+    if (obj.visibility === 'OPEN') { if (obj[sz] !== obj[cnt]) fail('E_BAD_VALUE', `${path} ${sz}`); }
+    else if (!isPadded(obj[sz])) fail('E_PADDING_INVALID', `${path} ${sz}`);
+  }
+}
+// padded size (section 7.1): a power of two, at least 8
+const isPadded = (v) => { const n = BigInt(v); return n >= 8n && (n & (n - 1n)) === 0n; };
+const paddedSize = (n) => { let p = 8; while (p < n) p *= 2; return p; };
+function periodEnd(period) {
+  const ms = (BigInt(period) + 1n) * 86400000n;
+  if (ms > 253402300799999n) fail('E_BAD_VALUE', 'period out of range');
+  return new Date(Number(ms)).toISOString().replace(/\.(\d{3})Z$/, '.$1000Z');
 }
 function checkEnvelope(env, schema, path = '$') {
   checkKeys(env, ['record', 'key_id', 'signature'], path);
@@ -536,10 +638,16 @@ function inclusionCore(proof, rootHex, expect) {
   const want = { PREDICTION_SET: 'yapbet.prediction-leaf/1', PAYOUT_LINES: 'yapbet.payout-line/1', VOTES: 'yapbet.vote/1' }[proof.tree];
   if (item.schema !== want) fail('E_SCHEMA_MISMATCH', 'proof item');
   if (proof.tree !== expect.tree || proof.community_id !== expect.community_id || proof.market_id !== expect.market_id ||
-      item.community_id !== proof.community_id || item.market_id !== proof.market_id) fail('E_CONTEXT_MISMATCH', 'proof context');
+      item.community_id !== proof.community_id || item.market_id !== proof.market_id ||
+      (expect.visibility != null && item.visibility !== expect.visibility)) fail('E_CONTEXT_MISMATCH', 'proof context');
   const idx = Number(proof.leaf_index), size = Number(proof.tree_size);
-  if (proof.tree === 'PREDICTION_SET' && item.seq !== null && idx !== Number(item.seq) - 1) fail('E_MERKLE_PROOF_INVALID', 'leaf_index != seq - 1');
-  if (expect.tree_size != null && size !== Number(expect.tree_size)) fail('E_MERKLE_PROOF_INVALID', 'tree_size');
+  if (item.visibility === 'NAMES_HIDDEN') {
+    // D46: a names-hidden tree is padded; only the padded size is ever published
+    if (!isPadded(proof.tree_size) || (expect.tree_size != null && proof.tree_size !== expect.tree_size)) fail('E_PADDING_INVALID', 'padded size');
+  } else {
+    if (proof.tree === 'PREDICTION_SET' && idx !== Number(item.seq) - 1) fail('E_MERKLE_PROOF_INVALID', 'leaf_index != seq - 1');
+    if (expect.tree_size != null && size !== Number(expect.tree_size)) fail('E_MERKLE_PROOF_INVALID', 'tree_size');
+  }
   const ih = rhash(item);
   if (!merkleVerify(idx, size, ih, proof.path.map((p) => Buffer.from(p, 'hex')), Buffer.from(rootHex, 'hex'))) fail('E_MERKLE_PROOF_INVALID');
   return { item_hash: ih.toString('hex') };
@@ -572,7 +680,10 @@ function settlementCore(rules, leaves, cp, res, st, lines) {
     if (st[k] !== summary[k]) fail('E_SETTLEMENT_MISMATCH', k);
   }
   if (st.rake_bps !== '0' || st.line_count !== String(lines.length) || lines.length !== want.length) fail('E_SETTLEMENT_MISMATCH', 'line_count/rake');
-  want.forEach((w, k) => { for (const f of Object.keys(w)) if (lines[k][f] !== w[f]) fail('E_SETTLEMENT_MISMATCH', `line ${w.participant}`); });
+  want.forEach((w, k) => {
+    for (const f of Object.keys(w)) if (lines[k][f] !== w[f]) fail('E_SETTLEMENT_MISMATCH', `line ${w.participant}`);
+    if (lines[k].visibility !== 'OPEN') fail('E_SETTLEMENT_MISMATCH', 'line visibility');
+  });
   if (st.output_root !== mth(lines.map(rhash)).toString('hex')) fail('E_SETTLEMENT_MISMATCH', 'output_root');
   return { output_root: st.output_root, kind: st.kind };
 }
@@ -600,6 +711,14 @@ function exportCore(b, tl) {
   const { res, hashes } = logCore(b.log, b.heads, { index: '0', prev_hash: ZERO32 }, cid, tl);
   if (res.verified_to === null || Number(res.verified_to) !== b.log.length - 1) fail('E_HEAD_MISMATCH', 'log not covered by a signed head');
   keysetCore(b.key_set, tl);
+  // section 9: deterministic bundle (canonical order; exported_at = latest time covered)
+  const ordered = (keys, cmp) => keys.every((k, i) => i === 0 || cmp(keys[i - 1], k) < 0);
+  const lex = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; };
+  const times = [...b.log.map((it) => it.entry.logged_at), ...b.heads.map((h) => h.record.signed_at), ...b.receipts.map((e) => e.record.issued_at)];
+  if (!ordered(b.heads.map((h) => [BigInt(h.record.index)]), lex) || !ordered(b.receipts.map((e) => [e.record.issued_at, e.record.receipt_id]), lex) ||
+      !ordered(b.proofs.map((p) => [p.tree, p.market_id, BigInt(p.leaf_index)]), lex) ||
+      !ordered(b.documents.map((d) => [rhash(d).toString('hex')]), lex) || b.exported_at !== times.reduce((a, x) => (x > a ? x : a)))
+    fail('E_NOT_CANONICAL', 'export order');
   const opened = new Map(), closed = new Map(), settled = new Map(), leavesBy = new Map(), votesRoots = new Map();
   for (const { entry: e, payload: p } of b.log) {
     if (p === null) continue;
@@ -648,7 +767,7 @@ function exportCore(b, tl) {
     for (const lf of lfs) {
       const pr = b.proofs.find((p) => p.tree === 'PREDICTION_SET' && same(p.item, lf));
       if (!pr) fail('E_PROOF_MISSING', `${mid} leaf ${lf.accepted_at}`);
-      inclusionCore(pr, cp.root, { tree: 'PREDICTION_SET', community_id: cid, market_id: mid, tree_size: null });
+      inclusionCore(pr, cp.root, { tree: 'PREDICTION_SET', community_id: cid, market_id: mid, tree_size: cp.tree_size, visibility: cp.visibility });
     }
   }
   b.proofs.forEach((pr, k) => {
@@ -662,7 +781,7 @@ function exportCore(b, tl) {
     const s = settled.get(pr.market_id);
     if (!s) fail('E_CONTEXT_MISMATCH', `$.proofs[${k}] unsettled market`);
     const st = s.p.settlement;
-    inclusionCore(pr, st.output_root, { tree: 'PAYOUT_LINES', community_id: cid, market_id: pr.market_id, tree_size: null });
+    inclusionCore(pr, st.output_root, { tree: 'PAYOUT_LINES', community_id: cid, market_id: pr.market_id, tree_size: st.output_tree_size, visibility: st.visibility });
     if (!(myLeaves.get(pr.market_id) ?? []).some((lf) => lf.participant === pr.item.participant)) fail('E_CONTEXT_MISMATCH', `$.proofs[${k}] not the member's line`);
   });
   let recomputed = 0;
@@ -677,6 +796,65 @@ function exportCore(b, tl) {
   return { verified_to: res.verified_to, receipts: String(b.receipts.length), settlements_recomputed: String(recomputed) };
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// YapChain-facing records: anchors, reserve reports, account receipts (sections 5.11-5.13, 10.7-10.10)
+// ---------------------------------------------------------------------------------------------------------
+function anchorMemo(period, rootHex) {
+  const p = Buffer.alloc(8); p.writeBigUInt64BE(BigInt(period));
+  return Buffer.concat([Buffer.from('YB', 'ascii'), Buffer.from([1]), p, Buffer.from(rootHex, 'hex')]);
+}
+function decodeMemo(hex) {
+  const m = Buffer.from(hex, 'hex');
+  if (m.length > 128) fail('E_ANCHOR_MEMO', 'longer than max_memo_bytes');
+  if (m.length < 3 || m[0] !== 0x59 || m[1] !== 0x42) fail('E_ANCHOR_MEMO', 'prefix');
+  if (m[2] !== 1) fail('E_ANCHOR_MEMO', 'version');
+  if (m.length !== 43) fail('E_ANCHOR_MEMO', 'length');
+  const period = m.readBigUInt64BE(3);
+  if (period > 2n ** 63n - 1n) fail('E_ANCHOR_MEMO', 'period');
+  return { period: String(period), root: m.subarray(11).toString('hex') };
+}
+function checkChainTx(tx, path) {
+  checkFields(tx, OBJ.chaintx, path);
+  if ((tx.type === 'BURN') !== (tx.to === null)) fail('E_BAD_VALUE', `${path} to`);
+}
+function anchorCore(inp, tl) {
+  const { proof, expect: exp, chain_tx: tx, held_head: held } = inp;
+  checkRecord(proof, 'yapbet.anchor-proof/1', '$.proof');
+  const a = proof.anchor.record;
+  tl.verify(proof.anchor, a.signed_at);
+  if (a.operator_id !== exp.operator_id || a.chain_id !== exp.chain_id || a.anchor_address !== exp.anchor_address) fail('E_CONTEXT_MISMATCH', 'anchor context');
+  if (a.memo !== anchorMemo(a.period, a.root).toString('hex')) fail('E_ANCHOR_MEMO', 'memo');
+  if (tx !== null) {
+    checkChainTx(tx, '$.chain_tx');
+    if (tx.chain_id !== a.chain_id) fail('E_CONTEXT_MISMATCH', 'chain');
+    if (tx.tx_id !== proof.tx_id || tx.type !== 'BURN' || tx.sender !== a.anchor_address || tx.amount === '0' || tx.code !== '0' ||
+        tx.memo !== a.memo || tx.block_time < a.as_of) fail('E_CHAIN_MISMATCH', 'anchor transaction');
+  }
+  let anchored = null;
+  if (proof.leaf !== null) {
+    const lf = proof.leaf;
+    const key = th('YAPBET/v1/anchor-key', uuidBytes(exp.community_id ?? '')).toString('hex');
+    if (exp.community_id == null || lf.anchor_key !== key) fail('E_CONTEXT_MISMATCH', 'anchor leaf');
+    if (!merkleVerify(Number(proof.leaf_index), Number(a.leaf_count), rhash(lf), proof.path.map((x) => Buffer.from(x, 'hex')), Buffer.from(a.root, 'hex')))
+      fail('E_MERKLE_PROOF_INVALID', 'anchor leaf');
+    anchored = lf.index;
+    if (held !== null) {
+      checkEnvelope(held, 'yapbet.head/1', '$.held_head');
+      tl.verify(held, held.record.signed_at);
+      if (held.record.community_id !== exp.community_id) fail('E_CONTEXT_MISMATCH', 'held head');
+      if (held.record.index === lf.index && held.record.entry_hash !== lf.entry_hash) fail('E_EQUIVOCATION', `index ${lf.index}`);
+    }
+  }
+  return { period: a.period, root: a.root, on_chain: tx !== null, anchored_index: anchored };
+}
+function reportCore(env, tl, exp) {
+  checkEnvelope(env, 'yapbet.reserve-report/1', '$.report');
+  const r = env.record;
+  tl.verify(env, r.signed_at);
+  if (r.operator_id !== exp.operator_id || r.chain_id !== exp.chain_id) fail('E_CONTEXT_MISMATCH', 'report context');
+  return r;
+}
+
 const load = (inp, objKey, textKey) => (textKey in inp ? strictParse(inp[textKey]) : inp[objKey]);
 const OPS = {
   canonicalize(inp) { const c = canon(load(inp, 'value', 'text')); return { canonical: c.toString('utf8'), sha256: sha(c).toString('hex') }; },
@@ -687,7 +865,8 @@ const OPS = {
   },
   derive_ids(inp) {
     const k = Buffer.from(inp.k_member_hex_TEST_ONLY, 'hex');
-    return { cmid: memberId(k, 'yapbet/v1/cmid', inp.community_id, inp.user_id), pmid: memberId(k, 'yapbet/v1/pmid', inp.market_id, inp.user_id) };
+    return { cmid: memberId(k, 'yapbet/v1/cmid', inp.community_id, inp.user_id), pmid: memberId(k, 'yapbet/v1/pmid', inp.market_id, inp.user_id),
+      account: accountId(k, inp.user_id) };
   },
   key_id(inp) { return { key_id: keyIdOf(inp.public_key) }; },
   signed_bytes(inp) { return { signed_bytes_hex: signedBytes(inp.key_id, Buffer.from(inp.record_hash, 'hex')).toString('hex') }; },
@@ -722,8 +901,130 @@ const OPS = {
   },
   verify_key_set(inp) { checkProfile(inp.envelope); return keysetCore(inp.envelope, buildTimeline(inp.trust)); },
   verify_export(inp) { const b = load(inp, 'bundle', 'bundle_text'); checkProfile(b); return exportCore(b, buildTimeline(inp.trust)); },
+  parse_address(inp) {
+    checkProfile(inp); checkValue(inp.address, 'addr', '$.address');
+    return { account_id: addressToAccountId(inp.address).toString('hex') };
+  },
+  verify_padded_tree(inp) {
+    checkProfile(inp); checkValue(inp.tree, 'e:ptree', '$.tree'); checkValue(inp.pad_salt_hex_TEST_ONLY, 'h', '$.pad_salt');
+    checkFields(inp.claimed, { tree_size: 'u', root: 'h' }, '$.claimed');
+    const schema = { PREDICTION_SET: 'yapbet.prediction-leaf/1', PAYOUT_LINES: 'yapbet.payout-line/1', BALANCES: 'yapbet.balance-line/1' }[inp.tree];
+    const ctx = inp.tree === 'BALANCES' ? ['operator_id', 'period'] : ['community_id', 'market_id'];
+    if (!Array.isArray(inp.items)) fail('E_BAD_VALUE', '$.items');
+    inp.items.forEach((it, k) => {
+      checkRecord(it, schema, `$.items[${k}]`);
+      if (ctx.some((f) => it[f] !== inp.items[0][f]) || (inp.tree !== 'BALANCES' && it.visibility !== 'NAMES_HIDDEN')) fail('E_CONTEXT_MISMATCH', `$.items[${k}]`);
+    });
+    const real = inp.items.map(rhash);
+    if (new Set(real.map((h) => h.toString('hex'))).size !== real.length) fail('E_BAD_VALUE', 'duplicate item');
+    const size = paddedSize(real.length);
+    if (inp.claimed.tree_size !== String(size)) fail('E_PADDING_INVALID', `${real.length} items pad to ${size}`);
+    const salt = Buffer.from(inp.pad_salt_hex_TEST_ONLY, 'hex');
+    const dummies = [];
+    for (let i = 0; i < size - real.length; i++) { const ib = Buffer.alloc(4); ib.writeUInt32BE(i); dummies.push(th('YAPBET/v1/dummy-leaf', Buffer.concat([salt, ib]))); }
+    const ds = [...real, ...dummies].sort(Buffer.compare);
+    const root = mth(ds).toString('hex');
+    if (inp.claimed.root !== root) fail('E_ROOT_MISMATCH');
+    return { tree_size: String(size), root, item_hashes: ds.map((d) => d.toString('hex')) };
+  },
+  encode_anchor_memo(inp) {
+    checkProfile(inp); checkValue(inp.period, 'u', '$.period'); checkValue(inp.root, 'h', '$.root');
+    const m = anchorMemo(inp.period, inp.root);
+    return { memo: m.toString('hex'), length: String(m.length) };
+  },
+  decode_anchor_memo(inp) {
+    checkProfile(inp); checkValue(inp.memo, 'hexb', '$.memo');
+    const { period, root } = decodeMemo(inp.memo);
+    return { version: '1', period, root };
+  },
+  verify_anchor(inp) { checkProfile(inp); return anchorCore(inp, buildTimeline(inp.trust)); },
+  compare_anchors(inp) {
+    checkProfile(inp); const tl = buildTimeline(inp.trust);
+    for (const k of ['a', 'b']) { checkEnvelope(inp[k], 'yapbet.anchor/1', `$.${k}`); tl.verify(inp[k], inp[k].record.signed_at); }
+    const a = inp.a.record, b = inp.b.record;
+    if (a.operator_id !== b.operator_id || a.chain_id !== b.chain_id || a.anchor_address !== b.anchor_address) fail('E_CONTEXT_MISMATCH');
+    const samePeriod = a.period === b.period;
+    if (samePeriod && (a.root !== b.root || a.leaf_count !== b.leaf_count || a.prev_anchor_hash !== b.prev_anchor_hash)) fail('E_EQUIVOCATION', `period ${a.period}`);
+    return { comparable: samePeriod };
+  },
+  scan_anchors(inp) {
+    checkProfile(inp); checkValue(inp.chain_id, 'chain', '$.chain_id'); checkValue(inp.anchor_address, 'addr', '$.anchor_address');
+    const byPeriod = new Map();
+    inp.txs.forEach((tx, k) => {
+      checkChainTx(tx, `$.txs[${k}]`);
+      if (tx.chain_id !== inp.chain_id) fail('E_CONTEXT_MISMATCH', `$.txs[${k}]`);
+      if (tx.sender !== inp.anchor_address || tx.type !== 'BURN' || tx.code !== '0') return;
+      const { period, root } = decodeMemo(tx.memo);
+      if (!byPeriod.has(period)) byPeriod.set(period, { period, root, tx_ids: [] });
+      const e = byPeriod.get(period);
+      if (e.root !== root) fail('E_EQUIVOCATION', `period ${period}`);
+      e.tx_ids.push(tx.tx_id);
+    });
+    const anchored = [...byPeriod.values()].sort((x, y) => (BigInt(x.period) < BigInt(y.period) ? -1 : 1));
+    const gaps = [];
+    for (let p = BigInt(inp.from_period); p <= BigInt(inp.to_period); p++) if (!byPeriod.has(String(p))) gaps.push(String(p));
+    return { anchored, gaps };
+  },
+  verify_reserve_report(inp) {
+    checkProfile(inp.envelope);
+    const r = reportCore(inp.envelope, buildTimeline(inp.trust), inp.expect);
+    return { reserve_total: r.reserve_total, liabilities_total: r.liabilities_total, operator_equity: r.operator_equity, balances_tree_size: r.balances_tree_size };
+  },
+  verify_balance_statement(inp) {
+    const st = load(inp, 'statement', 'statement_text'); checkProfile(st);
+    checkRecord(st, 'yapbet.balance-statement/1', '$.statement');
+    const r = reportCore(st.report, buildTimeline(inp.trust), inp.expect);
+    const ln = st.line;
+    if (ln.operator_id !== r.operator_id || ln.period !== r.period) fail('E_CONTEXT_MISMATCH', 'line of another report');
+    if (ln.account !== inp.expect.account) fail('E_CONTEXT_MISMATCH', 'line of another member');
+    if (st.tree_size !== r.balances_tree_size) fail('E_PADDING_INVALID', 'tree_size');
+    const ih = rhash(ln);
+    if (!merkleVerify(Number(st.leaf_index), Number(st.tree_size), ih, st.path.map((x) => Buffer.from(x, 'hex')), Buffer.from(r.balances_root, 'hex')))
+      fail('E_MERKLE_PROOF_INVALID', 'balance line');
+    return { total: ln.total, item_hash: ih.toString('hex') };
+  },
+  verify_account_receipt(inp) {
+    const env = load(inp, 'envelope', 'envelope_text'); checkProfile(env); checkProfile(inp.chain_tx);
+    const kinds = ['yapbet.deposit-receipt/1', 'yapbet.grant-receipt/1', 'yapbet.withdrawal-receipt/1'];
+    if (!kinds.includes(inp.schema)) fail('E_SCHEMA_MISMATCH', inp.schema);
+    checkEnvelope(env, inp.schema);
+    const rec = env.record, exp = inp.expect, tx = inp.chain_tx;
+    buildTimeline(inp.trust).verify(env, rec.issued_at);
+    if (rec.operator_id !== exp.operator_id || rec.chain_id !== exp.chain_id || rec.account !== exp.account) fail('E_CONTEXT_MISMATCH', 'account context');
+    if (tx !== null) {
+      checkChainTx(tx, '$.chain_tx');
+      if (tx.chain_id !== rec.chain_id) fail('E_CONTEXT_MISMATCH', 'chain');
+      let want;
+      if (rec.schema === 'yapbet.deposit-receipt/1') want = { sender: rec.sender, to: rec.reserve_address, amount: rec.amount };
+      else if (rec.schema === 'yapbet.withdrawal-receipt/1' && rec.stage === 'FINAL') want = { sender: rec.from_address, to: rec.to_address, amount: rec.net, fee: rec.fee };
+      else fail('E_CHAIN_MISMATCH', 'no transaction for this receipt');
+      if (rec.schema === 'yapbet.withdrawal-receipt/1' && tx.memo !== '') fail('E_CHAIN_MISMATCH', 'memo must be empty');
+      Object.assign(want, { tx_id: rec.tx_id, height: rec.height, block_time: rec.block_time, type: 'TRANSFER', code: '0' });
+      if (Object.entries(want).some(([k, v]) => tx[k] !== v)) fail('E_CHAIN_MISMATCH', 'transaction');
+    }
+    return { record_hash: rhash(rec).toString('hex') };
+  },
+  verify_addresses(inp) {
+    checkProfile(inp);
+    const tl = buildTimeline(inp.trust), { envelope: env, previous: prev, expect: exp } = inp;
+    checkEnvelope(env, 'yapbet.addresses/1', '$.envelope');
+    const r = env.record;
+    tl.verify(env, r.valid_from);
+    const ctx = ['operator_id', 'chain_id', 'genesis_hash'];
+    if (ctx.some((k) => r[k] !== exp[k])) fail('E_CONTEXT_MISMATCH', 'publication context');
+    if (prev === null) { if (r.prev_publication_hash !== null) fail('E_CHAIN_LINK', 'previous missing'); }
+    else {
+      checkEnvelope(prev, 'yapbet.addresses/1', '$.previous');
+      tl.verify(prev, prev.record.valid_from);
+      if (ctx.some((k) => prev.record[k] !== r[k])) fail('E_CONTEXT_MISMATCH', 'previous of another deployment');
+      if (r.prev_publication_hash !== rhash(prev.record).toString('hex') || r.valid_from <= prev.record.valid_from) fail('E_CHAIN_LINK', 'chain');
+    }
+    const of = (role) => r.addresses.filter((a) => a.role === role).map((a) => a.address);
+    return { anchor_address: of('ANCHOR')[0], hot: of('HOT'), cold: of('COLD'), record_hash: rhash(r).toString('hex') };
+  },
 };
-const NEEDS_TRUST = new Set(['verify_receipt', 'verify_log', 'compare_heads', 'verify_key_chain', 'verify_key_set', 'verify_export']);
+const NEEDS_TRUST = new Set(['verify_receipt', 'verify_log', 'compare_heads', 'verify_key_chain', 'verify_key_set', 'verify_export',
+  'verify_anchor', 'compare_anchors', 'verify_addresses', 'verify_reserve_report', 'verify_balance_statement', 'verify_account_receipt']);
 
 // ---------------------------------------------------------------------------------------------------------
 const dir = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors', 'crypto');

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/anchor-proof.schema.json",
+  "title": "Anchor proof (container)",
+  "description": "Signed anchor, the YapChain transaction id once final, and optionally one community's leaf with its inclusion path. Not hashed or signed. canonical-formats §5.12.",
+  "type": "object",
+  "required": [
+    "schema",
+    "anchor",
+    "tx_id",
+    "leaf",
+    "leaf_index",
+    "path"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "yapbet.anchor-proof/1"
+    },
+    "anchor": {
+      "$ref": "anchor.schema.json"
+    },
+    "tx_id": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/hash"
+        }
+      ]
+    },
+    "leaf": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "anchor-leaf.schema.json"
+        }
+      ]
+    },
+    "leaf_index": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      ]
+    },
+    "path": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/hash"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "leaf": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "leaf_index": {
+            "type": "null"
+          },
+          "path": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "leaf_index": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

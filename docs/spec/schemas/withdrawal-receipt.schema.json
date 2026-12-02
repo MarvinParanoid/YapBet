@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/withdrawal-receipt.schema.json",
+  "title": "Withdrawal receipt",
+  "description": "Operator-signed withdrawal receipt {record, key_id, signature} for the stages REQUESTED, FINAL and REJECTED. Per-user account receipt, never part of a community log; amounts in yip. canonical-formats §5.11. The amount identities (gross = net + fee + returned) are checked by verifiers.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "chain_id",
+        "account",
+        "receipt_id",
+        "withdrawal_id",
+        "stage",
+        "to_address",
+        "from_address",
+        "gross",
+        "net",
+        "fee",
+        "returned",
+        "tx_id",
+        "height",
+        "block_time",
+        "requested_at",
+        "issued_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.withdrawal-receipt/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "chain_id": {
+          "$ref": "common.schema.json#/$defs/chain_id"
+        },
+        "account": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "receipt_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "withdrawal_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "stage": {
+          "enum": [
+            "REQUESTED",
+            "FINAL",
+            "REJECTED"
+          ]
+        },
+        "to_address": {
+          "$ref": "common.schema.json#/$defs/address"
+        },
+        "from_address": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/address"
+            }
+          ]
+        },
+        "gross": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "net": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "fee": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "returned": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "tx_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/hash"
+            }
+          ]
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/uint"
+            }
+          ]
+        },
+        "block_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          ]
+        },
+        "requested_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "issued_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "FINAL"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "from_address": {
+                "type": "string"
+              },
+              "tx_id": {
+                "type": "string"
+              },
+              "height": {
+                "type": "string"
+              },
+              "block_time": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "from_address": {
+                "type": "null"
+              },
+              "tx_id": {
+                "type": "null"
+              },
+              "height": {
+                "type": "null"
+              },
+              "block_time": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -210,6 +210,162 @@
           "$ref": "#/$defs/signature"
         }
       }
+    },
+    "int": {
+      "type": "string",
+      "pattern": "^(0|-?[1-9][0-9]{0,18})$",
+      "description": "Signed integer as decimal string, no leading zeros, |value| at most 2^63-1."
+    },
+    "chain_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+      "description": "YapChain chain id, e.g. yapchain-testnet-2 (YapChain protocol §2)."
+    },
+    "address": {
+      "type": "string",
+      "pattern": "^tyap1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{59}$",
+      "description": "Canonical lower-case YapChain Bech32m address (YapChain protocol §5.3). The schema cannot check the BIP-350 checksum, the version character or the zero padding; verifiers do."
+    },
+    "hex_bytes": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{2}){0,1024}$",
+      "description": "Byte string as lower-case hex (YapChain memo)."
+    },
+    "padded_size": {
+      "enum": [
+        "8",
+        "16",
+        "32",
+        "64",
+        "128",
+        "256",
+        "512",
+        "1024",
+        "2048",
+        "4096",
+        "8192",
+        "16384",
+        "32768",
+        "65536",
+        "131072",
+        "262144",
+        "524288",
+        "1048576",
+        "2097152",
+        "4194304",
+        "8388608",
+        "16777216",
+        "33554432",
+        "67108864",
+        "134217728",
+        "268435456",
+        "536870912",
+        "1073741824",
+        "2147483648",
+        "4294967296",
+        "8589934592",
+        "17179869184",
+        "34359738368",
+        "68719476736",
+        "137438953472",
+        "274877906944",
+        "549755813888",
+        "1099511627776",
+        "2199023255552",
+        "4398046511104",
+        "8796093022208",
+        "17592186044416",
+        "35184372088832",
+        "70368744177664",
+        "140737488355328",
+        "281474976710656",
+        "562949953421312",
+        "1125899906842624",
+        "2251799813685248",
+        "4503599627370496",
+        "9007199254740992",
+        "18014398509481984",
+        "36028797018963968",
+        "72057594037927936",
+        "144115188075855872",
+        "288230376151711744",
+        "576460752303423488",
+        "1152921504606846976",
+        "2305843009213693952",
+        "4611686018427387904"
+      ],
+      "description": "Size of a padded tree: a power of two, at least 8 (canonical-formats §7.1)."
+    },
+    "reserve": {
+      "type": "object",
+      "required": [
+        "address",
+        "role",
+        "balance"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "$ref": "common.schema.json#/$defs/address"
+        },
+        "role": {
+          "enum": [
+            "HOT",
+            "COLD"
+          ]
+        },
+        "balance": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "liabilities": {
+      "type": "object",
+      "required": [
+        "member_available",
+        "market_escrow",
+        "challenge_escrow",
+        "pending_withdrawals",
+        "suspense"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "member_available": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "market_escrow": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "challenge_escrow": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "pending_withdrawals": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "suspense": {
+          "$ref": "common.schema.json#/$defs/uint"
+        }
+      }
+    },
+    "published_address": {
+      "type": "object",
+      "required": [
+        "role",
+        "address"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "HOT",
+            "COLD",
+            "ANCHOR"
+          ]
+        },
+        "address": {
+          "$ref": "common.schema.json#/$defs/address"
+        }
+      }
     }
   }
 }

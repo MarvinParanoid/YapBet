@@ -8,7 +8,6 @@
     "schema",
     "community_id",
     "policy_version",
-    "allowance",
     "min_stake",
     "stake_cap",
     "dispute_window_seconds",
@@ -29,9 +28,6 @@
       "$ref": "common.schema.json#/$defs/uuid"
     },
     "policy_version": {
-      "$ref": "common.schema.json#/$defs/uint"
-    },
-    "allowance": {
       "$ref": "common.schema.json#/$defs/uint"
     },
     "min_stake": {

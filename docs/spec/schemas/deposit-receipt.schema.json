@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.yapbet.invalid/schemas/deposit-receipt.schema.json",
+  "title": "Deposit credit receipt",
+  "description": "Operator-signed deposit credit receipt {record, key_id, signature}. Per-user account receipt, never part of a community log; amounts in yip. canonical-formats §5.11.",
+  "$ref": "common.schema.json#/$defs/envelope",
+  "properties": {
+    "record": {
+      "$ref": "#/$defs/record"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operator_id",
+        "chain_id",
+        "account",
+        "receipt_id",
+        "deposit_id",
+        "tx_id",
+        "height",
+        "block_time",
+        "sender",
+        "reserve_address",
+        "amount",
+        "attribution",
+        "issued_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "yapbet.deposit-receipt/1"
+        },
+        "operator_id": {
+          "$ref": "common.schema.json#/$defs/operator_id"
+        },
+        "chain_id": {
+          "$ref": "common.schema.json#/$defs/chain_id"
+        },
+        "account": {
+          "$ref": "common.schema.json#/$defs/member_id"
+        },
+        "receipt_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "deposit_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "tx_id": {
+          "$ref": "common.schema.json#/$defs/hash"
+        },
+        "height": {
+          "$ref": "common.schema.json#/$defs/uint"
+        },
+        "block_time": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "sender": {
+          "$ref": "common.schema.json#/$defs/address"
+        },
+        "reserve_address": {
+          "$ref": "common.schema.json#/$defs/address"
+        },
+        "amount": {
+          "$ref": "common.schema.json#/$defs/positive_uint"
+        },
+        "attribution": {
+          "enum": [
+            "DEPOSIT_CODE",
+            "VERIFIED_ADDRESS",
+            "STAFF"
+          ]
+        },
+        "issued_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}
