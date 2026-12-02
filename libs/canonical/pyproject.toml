@@ -1,0 +1,50 @@
+[project]
+name = "yapbet-canonical"
+version = "0.1.0"
+description = "YapBet canonical formats: JCS encoding, tagged hashing, ids, Ed25519 envelopes, Merkle trees, anchor memos and the verification procedures of docs/spec/canonical-formats.md"
+requires-python = ">=3.14"
+dependencies = [
+    "rfc8785==0.1.4",
+    "cryptography==50.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "hypothesis==6.170.27",
+    "jsonschema==4.25.1",
+    "referencing==0.37.0",
+    "mypy==2.4.1",
+    "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "yapbet_canonical"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["jsonschema", "jsonschema.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL", "C4", "PT", "RET", "N"]
+ignore = [
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",  # verification procedures are long, linear check lists
+    "RUF001", "RUF002", "RUF003",                           # spec notation uses Unicode symbols in docstrings
+]

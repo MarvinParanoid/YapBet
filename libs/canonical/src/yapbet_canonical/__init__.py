@@ -1,0 +1,105 @@
+"""YapBet canonical formats (docs/spec/canonical-formats.md): encoding, hashing, ids, signatures, Merkle trees,
+anchor memos, record validation and the verification procedures of §10.
+
+Pure library: no I/O, no database, no network, no key storage. Signing (:class:`TestSigner`) is for tests and
+tools only.
+"""
+
+from __future__ import annotations
+
+from .address import ADDRESS_HRP, encode_address, parse_address, yapchain_account_id
+from .anchor import AnchorMemo, decode_anchor_memo, encode_anchor_memo, period_end
+from .encoding import JsonValue, Record, canonicalize, check_profile, parse_canonical_value, parse_json
+from .errors import ErrorCode, Outcome, VerificationError, run_check
+from .hashing import ZERO_HASH, payload_hash, record_hash, sha256, tag_for_schema, tagged_hash
+from .ids import anchor_key, derive_account, derive_cmid, derive_pmid, key_id, uuid16
+from .keys import KeyTimeline, TimelineKey
+from .merkle import (
+    PaddedTree,
+    build_padded_tree,
+    dummy_item_hashes,
+    inclusion_path,
+    is_padded_size,
+    merkle_root,
+    padded_item_hashes,
+    padded_size,
+    verify_inclusion_path,
+)
+from .records import (
+    SCHEMA_IDS,
+    build_log_item,
+    build_payload,
+    build_record,
+    check_envelope,
+    check_record,
+    decode_record,
+    encode_record,
+    entry_hash,
+    hash_record,
+    validate_record,
+)
+from .settlement import SettlementSummary, compute_settlement
+from .signing import TestSigner, ed25519_verify, signed_bytes, verify_record_signature
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "ADDRESS_HRP",
+    "SCHEMA_IDS",
+    "ZERO_HASH",
+    "AnchorMemo",
+    "ErrorCode",
+    "JsonValue",
+    "KeyTimeline",
+    "Outcome",
+    "PaddedTree",
+    "Record",
+    "SettlementSummary",
+    "TestSigner",
+    "TimelineKey",
+    "VerificationError",
+    "anchor_key",
+    "build_log_item",
+    "build_padded_tree",
+    "build_payload",
+    "build_record",
+    "canonicalize",
+    "check_envelope",
+    "check_profile",
+    "check_record",
+    "compute_settlement",
+    "decode_anchor_memo",
+    "decode_record",
+    "derive_account",
+    "derive_cmid",
+    "derive_pmid",
+    "dummy_item_hashes",
+    "ed25519_verify",
+    "encode_address",
+    "encode_anchor_memo",
+    "encode_record",
+    "entry_hash",
+    "hash_record",
+    "inclusion_path",
+    "is_padded_size",
+    "key_id",
+    "merkle_root",
+    "padded_item_hashes",
+    "padded_size",
+    "parse_address",
+    "parse_canonical_value",
+    "parse_json",
+    "payload_hash",
+    "period_end",
+    "record_hash",
+    "run_check",
+    "sha256",
+    "signed_bytes",
+    "tag_for_schema",
+    "tagged_hash",
+    "uuid16",
+    "validate_record",
+    "verify_inclusion_path",
+    "verify_record_signature",
+    "yapchain_account_id",
+]
