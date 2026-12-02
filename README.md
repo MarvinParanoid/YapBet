@@ -9,7 +9,7 @@
 > **Status: interactive prototype, not a production service.** What runs today is a clickable React/TypeScript
 > prototype on fictional data stored in your browser. There is no server, no accounts, no real signatures and
 > **no blockchain integration yet**. The product is being specified **YapChain-first**: native testnet YAP is its
-> only currency (M0.5.1, awaiting acceptance). Nothing is deployed and no real users are admitted.
+> only currency (M0.5.1, accepted). Nothing is deployed and no real users are admitted.
 
 ## Vision
 
@@ -90,7 +90,7 @@ python3 tools/check_links.py                      # documentation links
 
 ## Architecture
 
-Planned production architecture (M0.3 style and stack; YapChain-first specification in M0.5.1, awaiting acceptance):
+Planned production architecture (M0.3 style and stack; YapChain-first specification accepted in M0.5.1):
 
 - **Modular monolith** (D16): Python/FastAPI API and a background worker, PostgreSQL, React/TypeScript frontend
   (D17).
@@ -131,8 +131,8 @@ ecosystem that are still planned (a reachable testnet, wallet, explorer, faucet)
 | M0.3 Architecture, Web3 and privacy | accepted |
 | M0.4 Interactive UX prototype + M0.4.1 refinement | accepted 2026-12-02 (`b09b8c5`) |
 | M0.5 MVP specification (points-first) | reviewed; direction rejected by the owner |
-| M0.5.1 YapChain-first realignment | complete, awaiting owner acceptance ([report](docs/research/m0.5.1-yapchain-first-report.md), [docs/spec](docs/spec/README.md)) |
-| M1 YapChain-first MVP implementation | not started |
+| M0.5.1 YapChain-first realignment | accepted 2026-12-02, with corrections ([report](docs/research/m0.5.1-yapchain-first-report.md), [docs/spec](docs/spec/README.md)) |
+| M1 YapChain-first MVP implementation | M1.1 (foundation, CI, chain test harness) in progress |
 
 Details: [roadmap](docs/plans/roadmap.md), [decision register](docs/product/decision-register.md).
 

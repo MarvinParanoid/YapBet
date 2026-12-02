@@ -7,6 +7,19 @@ given, awaiting decision) · **DEFERRED** (decided in a named later milestone) �
 Last updated: 2026-12-02 (**M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
 
+## M0.5.1 acceptance (owner, 2026-12-02, review of `21447c7`)
+
+The YapChain-first direction is **accepted**; **Model A** (strictly reserve-backed native YAP ledger with an
+independent self-custody exit) is **accepted** for the initial testnet alpha. **Accepted:** D3′, D20, D24, D35
+(100 YAP grant, 10 000 YAP initial budget, invitation and daily caps, no automatic replenishment), D47, D48, D49,
+D50, D51, D25′, D53, D54, D26′, D52, D55 (with public aggregate reserve reporting, API-D13 revised), D46. **Accepted
+provisionally** as working defaults: all other recommended product and operational defaults in
+[MVP decisions](../spec/decisions.md), with API-D13 and API-D20 revised. **Owner approval still required before the
+alpha:** legal decisions (L1–L17), the exact prohibited-topic list (D6), the identity-disclosure policy (D42) and
+testnet operational agreements (RM-1, OPS-D11). There is no separate production points economy. YapChain interface
+facts at the pin `093927a` were verified on a real localnet and accepted (item F,
+[YapChain interface at the pin](../spec/yapchain-pinned-interface.md)).
+
 ## YapChain-first owner decision (2026-12-02, after review of M0.5 at `0c65b68`)
 
 The owner rejected the points-first direction of M0.5. **Decided:** YapChain is a mandatory component; native YAP is
@@ -136,11 +149,11 @@ Recorded for subsequent milestones; they do not start any work.
 | D17 | Technology stack | **APPROVED** 2026-12-01: Python/FastAPI, PostgreSQL, React/TypeScript | — |
 | D18 | Reserve key and withdrawal-limit policy | **REFINED** as D51 (M0.5.1) | owner |
 | D19 | Wallet approach and YapWallet relationship | **APPROVED** 2026-12-01: YapWallet is an independent product; YapBet integrates by address | — |
-| D20 | Source of YAP for grants and the operator fee float | **PROPOSED (M0.5.1) for the alpha**: testnet faucet allocation moved on chain into YapBet's reserve; mainnet open | owner |
+| D20 | Source of YAP for grants and the operator fee float | **ACCEPTED** 2026-12-02 for the alpha: testnet faucet allocation moved on chain into YapBet's reserve; mainnet open | owner |
 | D21 | Request an incoming-transfer history interface from YapChain | **DEFERRED** (owner, 2026-12-01) until the SDK and explorer integration contracts are reviewed; nothing requested | S2 |
 | D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.5 default)**: arbiter → jointly accepted member within 48 h → event void; no proposal within 14 days → void | owner (M0.5 acceptance) |
 | D23 | Minimum verification mechanism and anchoring | **APPROVED direction** 2026-12-01; **formats specified in M0.5** ([canonical formats](../spec/canonical-formats.md)), awaiting confirmation; anchoring S1, not implemented | owner (formats) / S1 |
-| D24 | Balance scope | **PROPOSED (M0.5.1)**: one YAP balance per user; community statistics separate | owner |
+| D24 | Balance scope | **ACCEPTED** 2026-12-02: one YAP balance per user; community statistics separate | owner |
 | D25 | Account-creation surcharge payer (D-M7) | **REFINED** as D25′ (M0.5.1) | owner |
 | D26 | Residual obligations and shutdown policy | **REFINED** as D26′ for the testnet alpha (M0.5.1); mainnet open | owner |
 | D27 | YAP communities vs points communities | **OBSOLETE** 2026-12-02 (no production points) | — |
@@ -151,7 +164,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D32 | Challenge acceptance confirmation | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: confirmation step retained (not empirically validated) | real-user validation |
 | D33 | Receipt detail | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: concise receipt, technical details expandable (not empirically validated) | real-user validation |
 | D34 | Forecasting board ordering | **ACCEPTED AS WORKING DEFAULT** 2026-12-02: everyone with ≥ 10 scored forecasts ordered by Brier, "provisional" label below 20; fewer than 10 listed separately (not empirically validated) | real-user validation |
-| D35 | Welcome grants and replenishment | **PROPOSED (M0.5.1)**: 100 YAP once per invited user from a 10 000 YAP faucet-funded budget, caps; no automatic replenishment | owner |
+| D35 | Welcome grants and replenishment | **ACCEPTED** 2026-12-02: 100 YAP once per invited user from a 10 000 YAP faucet-funded budget, caps; no automatic replenishment | owner |
 | D36 | Scoring edge cases | **PROPOSED (M0.5)**: challenge probabilities not scored; subject's forecast never scored | owner |
 | D37 | Names-hidden results on boards | **PROPOSED (M0.5)**: finalised season totals only | owner |
 | D38 | Email delivery | **PROPOSED (M0.5)**: transactional provider, EU region, tracking off | owner + legal |
@@ -162,19 +175,19 @@ Recorded for subsequent milestones; they do not start any work.
 | D43 | Member-key rotation | **PROPOSED (M0.5)**: only on compromise | owner |
 | D44 | M1 milestone naming | **PROPOSED (M0.5)**: M1.1–M1.9 build, M1.10 alpha run | owner |
 | D45 | API deprecation notice | **PROPOSED (M0.5)**: ≥ 30 days in the alpha, ≥ 90 days after | owner |
-| D46 | Post-close metadata in names-hidden markets | **PROPOSED (M0.5.1, formats updated)**: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
-| D3′ | Integration model for the testnet alpha | **PROPOSED (M0.5.1)**: Model A — reserve-backed YAP ledger with self-custody exit | owner |
-| D25′ | Withdrawal fees | **PROPOSED (M0.5.1)**: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |
-| D26′ | Insolvency and shutdown (testnet) | **PROPOSED (M0.5.1)**: freeze + notice + owner remedy, no silent haircut; ≥ 30 days' shutdown notice | owner |
-| D47 | Zero-stake forecasts | **PROPOSED (M0.5.1)**: allowed and scored; no economic effect | owner |
-| D48 | Chain gateway implementation | **PROPOSED (M0.5.1)**: separate process; YapChain CLI bridge first, SDK service later | owner |
-| D49 | Alpha wallet | **PROPOSED (M0.5.1)**: minimal YapWallet for non-technical cohorts; CLI for E2E and technical testers | owner |
-| D50 | Alpha network | **PROPOSED (M0.5.1)**: a closed YapChain testnet (YapChain M5) with YapBet's own full node | owner |
-| D51 | Reserve topology and limits | **PROPOSED (M0.5.1)**: hot (cap 5 000 YAP) / cold / anchor addresses; 1 000 YAP per user per day; review above 100 YAP | owner |
-| D52 | Anchoring in the alpha | **PROPOSED (M0.5.1)**: daily periodic anchors; critical checkpoints deferred | owner |
-| D53 | Withdrawal addresses | **PROPOSED (M0.5.1)**: verified by a deposit; otherwise step-up + 24 h cooling-off | owner |
-| D54 | Deposit attribution | **PROPOSED (M0.5.1)**: random rotatable deposit code in the memo; suspense otherwise | owner |
-| D55 | Reserve reports | **PROPOSED (M0.5.1)**: daily signed consistency report with per-member inclusion proofs; not a solvency proof | owner |
+| D46 | Post-close metadata in names-hidden markets | **ACCEPTED** 2026-12-02: padding to a power of two (min 8), hash-sorted leaves and payout lines, no `seq`/`first_seq` | owner |
+| D3′ | Integration model for the testnet alpha | **ACCEPTED** 2026-12-02: Model A — reserve-backed YAP ledger with self-custody exit | owner |
+| D25′ | Withdrawal fees | **ACCEPTED** 2026-12-02: deducted from the withdrawal, incl. the 1 YAP account-creation surcharge for new addresses | owner |
+| D26′ | Insolvency and shutdown (testnet) | **ACCEPTED** 2026-12-02: freeze + notice + owner remedy, no silent haircut; ≥ 30 days' shutdown notice | owner |
+| D47 | Zero-stake forecasts | **ACCEPTED** 2026-12-02: allowed and scored; no economic effect | owner |
+| D48 | Chain gateway implementation | **ACCEPTED** 2026-12-02: separate process; YapChain CLI bridge first, SDK service later | owner |
+| D49 | Alpha wallet | **ACCEPTED** 2026-12-02: minimal YapWallet for non-technical cohorts; CLI for E2E and technical testers | owner |
+| D50 | Alpha network | **ACCEPTED** 2026-12-02: a closed YapChain testnet (YapChain M5) with YapBet's own full node | owner |
+| D51 | Reserve topology and limits | **ACCEPTED** 2026-12-02: hot (cap 5 000 YAP) / cold / anchor addresses; 1 000 YAP per user per day; review above 100 YAP | owner |
+| D52 | Anchoring in the alpha | **ACCEPTED** 2026-12-02: daily periodic anchors; critical checkpoints deferred | owner |
+| D53 | Withdrawal addresses | **ACCEPTED** 2026-12-02: verified by a deposit; otherwise step-up + 24 h cooling-off | owner |
+| D54 | Deposit attribution | **ACCEPTED** 2026-12-02: random rotatable deposit code in the memo; suspense otherwise | owner |
+| D55 | Reserve reports | **ACCEPTED** 2026-12-02: daily signed consistency report with per-member inclusion proofs; not a solvency proof | owner |
 
 ## Details
 
