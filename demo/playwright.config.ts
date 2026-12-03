@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: 'pages.spec.ts', // the Pages subpath checks run with playwright.pages.config.ts
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],

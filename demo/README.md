@@ -22,6 +22,35 @@ What differs from the prototype:
   predictions and 1 337 YAP in open markets; a 10 YAP prediction in Sprint 42 pays 15 YAP (425.69 YAP).
   `src/state/teaser.test.ts` pins these figures.
 
+## Public demo (GitHub Pages)
+
+The static build is published at **https://marvinparanoid.github.io/YapBet/** by
+[`.github/workflows/demo-pages.yml`](../.github/workflows/demo-pages.yml). It runs on a push to `main` that changes
+`demo/**` (or the workflow) and on manual dispatch; backend-only changes do not trigger it, and `ci.yml` is unaffected.
+Only `demo/dist` is uploaded (the workflow fails if it contains anything other than HTML, JS, CSS and fonts).
+
+The public build shows a slim **"Interactive demo · Simulated YAP"** strip on every screen. Its **About this demo**
+dialog explains that no blockchain transactions occur, no wallet or registration is needed, balances are simulated
+and the demo is not the upcoming closed beta, and offers **Reset demo** (back to the first visit, keeping language and
+theme). State stays in the browser's `localStorage` under the key `yapbet-demo`.
+
+Static hosting works without a server because assets use relative URLs (`base: './'`), navigation uses hash routes
+(`#/c/…`, so reloads and direct links never hit a missing path), and fonts are bundled.
+
+Preview exactly as Pages serves it, under the `/YapBet/` subpath:
+
+```sh
+npm run build
+npm run preview:pages   # http://localhost:4175/YapBet/
+npm run e2e:pages       # builds, serves under /YapBet/ and runs e2e/pages.spec.ts on desktop and a 375 px phone
+PAGES_URL=https://marvinparanoid.github.io/YapBet/ npm run e2e:pages   # same checks against the live site
+```
+
+`e2e/pages.spec.ts` checks the demo notice and its dialog, a prediction with stake and forecast, simulated deposit and
+withdrawal, a receipt, reload persistence and a direct link in a new tab, EN/RU switching, keyboard access, reset, and
+fails on any console error or warning, any HTTP error, any request to another origin and any horizontal overflow.
+`SHOTS_DIR=…` saves desktop and mobile screenshots.
+
 Teaser media and how to regenerate them: [docs/media/teaser](../docs/media/teaser/README.md).
 
 ## Run it
@@ -47,8 +76,9 @@ Checks:
 |---|---|
 | `npm run lint` | ESLint (TypeScript and React hooks rules) |
 | `npm run typecheck` | `tsc -b` for the app, tests and configs (no output files) |
-| `npm test` | Vitest: settlement port against 800 cases generated from the M0.2 Python reference, the owner's flows A–I and the M0.4.1 rules on the state model (in yip), plus the teaser invariants — exact YAP parsing/formatting, address and tx-id formats, seed figures, the 10 YAP → 15 YAP payout (839 tests) |
+| `npm test` | Vitest: settlement port against 800 cases generated from the M0.2 Python reference, the owner's flows A–I and the M0.4.1 rules on the state model (in yip), plus the teaser invariants — exact YAP parsing/formatting, address and tx-id formats, seed figures, the 10 YAP → 15 YAP payout (840 tests) |
 | `npm run check` | lint + typecheck + test + build |
+| `npm run e2e:pages` | Playwright: the public demo under the `/YapBet/` subpath, desktop and phone (10 tests; see above) |
 | `npm run e2e` | Playwright: flows A–I and the wallet flow W through the UI, axe WCAG 2.1 A/AA in light and dark, keyboard, reduced motion, fixed bars not covering actions at 360/390/430 px, no overflow in EN/RU/pseudo-locale (25 tests). Uses Chromium from the Playwright cache; run `npx playwright install chromium` once if it is missing |
 | `REC_DIR=… npm run teaser` | Teaser screenshots, recordings, covers and contact sheet (see [docs/media/teaser](../docs/media/teaser/README.md)) |
 

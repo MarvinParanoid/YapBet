@@ -1,0 +1,76 @@
+name: Demo — GitHub Pages
+
+# Publishes only the static interactive demo (demo/dist) to https://marvinparanoid.github.io/YapBet/.
+# Backend-only changes do not trigger it. The main CI workflow (ci.yml) is unaffected.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - demo/**
+      - .github/workflows/demo-pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-pages
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "26.13.1"
+
+jobs:
+  build:
+    name: Build the static demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: demo/package-lock.json
+      - run: npm ci
+      - name: Lint, types, unit tests, build
+        run: npm run check
+      - name: Install Chromium for the subpath checks
+        run: npx playwright install --with-deps chromium
+      - name: Public demo checks under /YapBet/ (desktop and phone)
+        run: npm run e2e:pages
+      - name: Check the artifact contains only static demo assets
+        run: |
+          set -eu
+          test -f dist/index.html
+          # relative asset URLs, so the build works under the /YapBet/ subpath
+          if grep -Eq '(src|href)="/[^/]' dist/index.html; then echo "absolute asset path in index.html"; exit 1; fi
+          # no source maps, no stray files: only html, js, css and fonts
+          bad=$(find dist -type f ! -name '*.html' ! -name '*.js' ! -name '*.css' ! -name '*.woff' ! -name '*.woff2' -print)
+          if [ -n "$bad" ]; then echo "unexpected files:"; echo "$bad"; exit 1; fi
+          find dist -type f | sort
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: demo/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

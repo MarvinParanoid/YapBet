@@ -20,6 +20,9 @@
 
 <p align="center"><b>YapBet — Put your YAP where your mouth is.</b></p>
 
+**[Try the interactive demo →](https://marvinparanoid.github.io/YapBet/)** It runs entirely in your browser: fictional
+communities and markets, simulated YAP, no wallet and no registration. It is not the upcoming closed beta.
+
 > **Prototype preview.** A fictional team («Подливычи» / Podlivychi) in the YapChain-first demo build
 > (`demo/`) of the interactive prototype. YAP balances,
 > deposits and withdrawals are **simulated** with mock YapChain test-network identifiers; nothing is sent to a
