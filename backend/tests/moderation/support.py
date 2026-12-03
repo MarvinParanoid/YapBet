@@ -1,5 +1,4 @@
-"""Stream C (M1.8) test support: the world with the stream C routers mounted (``api/routes/__init__.py`` is the
-integrator's, contracts §2.3), staff sessions, and scenario builders over the real operations."""
+"""Stream C (M1.8) test support: the world (stream C routers are in ``ROUTERS``), staff sessions, and scenario builders over the real operations."""
 
 from __future__ import annotations
 
@@ -7,28 +6,18 @@ from collections.abc import Iterator
 from typing import Any
 from uuid import UUID
 
-from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 
 from tests.markets.a_support import Staff
 from tests.markets.s0_support import YAP, Cast, cast, close_market, make_market, place, refresh
 from tests.markets.world import Member, World, make_world
 from tests.support.testdb import TestDatabase
-from yapbet.api.routes import notifications, reports, staff_reveal, tasks
 
-__all__ = ["YAP", "Cast", "Staff", "cast", "close_market", "make_market", "mount", "place", "refresh", "stream_c_world"]
-
-
-def mount(app: FastAPI) -> None:
-    """What the integrator wires into ``ROUTERS``: the four stream C routers."""
-    for router in (reports.router, tasks.router, notifications.router, staff_reveal.router):
-        app.include_router(router)
+__all__ = ["YAP", "Cast", "Staff", "cast", "close_market", "make_market", "place", "refresh", "stream_c_world"]
 
 
 def stream_c_world(db: TestDatabase, app_pool: ConnectionPool) -> Iterator[World]:
-    for w in make_world(db, app_pool):
-        mount(w.app)
-        yield w
+    yield from make_world(db, app_pool)  # the stream C routers are in ``ROUTERS`` since the M1.8 integration
 
 
 def report(m: Member, cid: UUID, target_type: str, target_id: Any, category: str = "HARASSMENT", **extra: Any) -> Any:

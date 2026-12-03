@@ -463,11 +463,20 @@ def staff_decide(
 ) -> tuple[dict[str, Any], str, int | None]:  # fmt: skip
     """``staffDecideReport``: ``DISMISS`` or ``MARK_ACTIONED`` (module doc). Returns ``(StaffReport, audit_event_id,
     log_index)``; ``409 INVALID_STATE`` (``ALREADY_DECIDED``) for a decided report."""
-    head = tx.execute("SELECT community_id FROM report WHERE id = %s", (report_id,)).fetchone()
+    head = tx.execute("SELECT community_id, target_type FROM report WHERE id = %s", (report_id,)).fetchone()
     if head is None:
         raise NotFound("No such resource.")
     lock_community(tx, UUID(str(head[0])))
-    row = _lock_report(tx, report_id)
+    if head[1] in ("MARKET", "CHALLENGE") and action != "DISMISS":
+        # The item remover (stream B) takes the item's own ``ITEM`` lock and the ledger and log locks after the
+        # community lock (§5.1), and the tracker admits one ``ITEM`` lock per transaction. The report row is a leaf of
+        # this flow (nothing that holds an item lock ever waits for a report row), so it is locked directly, before
+        # the remover runs: two decisions of one report still serialise here and the second sees it decided.
+        locked = tx.execute(f"SELECT {_COLUMNS} FROM report r WHERE r.id = %s FOR UPDATE", (report_id,)).fetchone()
+        assert locked is not None
+        row: tuple[Any, ...] = tuple(locked)
+    else:
+        row = _lock_report(tx, report_id)
     if row[7] != "OPEN":
         raise _already(str(row[7]))
     ttype, tid, category = str(row[3]), UUID(str(row[4])), str(row[5])

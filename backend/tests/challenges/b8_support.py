@@ -1,7 +1,6 @@
 """Helpers of the M1.8 stream B tests (H13, moderation removal, closure void; M1.8 contracts §3.9, §10.1).
 
-* the ``b8world`` fixture: the shared world with the routers of stream B mounted locally (``api/routes/__init__.py`` is
-  the integrator's, so the new routers are included here until G wires them);
+* the ``b8world`` fixture: the shared world (the routers of stream B are in ``ROUTERS``);
 * HTTP helpers, a staff member, independent reference arithmetic and commitment recomputation with ``yapbet_canonical``
   — expected figures are computed here or in the tests, never imported from production code."""
 
@@ -24,7 +23,6 @@ from tests.challenges.c_support import staff_member
 from tests.challenges.support import Pair, Scenario, accepted, closed, create, pair, propose
 from tests.markets.world import YAP, Member, World, make_world
 from tests.support.testdb import TestDatabase
-from yapbet.api.routes import challenge_decider, staff_removals
 from yapbet.evidence import log
 
 __all__ = [
@@ -45,10 +43,7 @@ __all__ = [
 
 @pytest.fixture
 def b8world(db: TestDatabase, app_pool: ConnectionPool) -> Iterator[World]:
-    for w in make_world(db, app_pool):
-        w.app.include_router(challenge_decider.router)
-        w.app.include_router(staff_removals.router)
-        yield w
+    yield from make_world(db, app_pool)  # the routers are in ``ROUTERS`` since the M1.8 integration
 
 
 def nominate(m: Member, chid: str, nominee: str, *, key: Any = None, raw: Any = None) -> Any:

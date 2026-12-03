@@ -58,6 +58,9 @@ MODERATION_ACTIONS = (
     "STAFF_REVIEW_REQUEST_APPROVED",
     "STAFF_REVIEW_REQUEST_REJECTED",
     "STAFF_REVIEW_REQUEST_APPROVAL_FAILED",
+    # M1.8 integration (stream B): removing a market or a challenge is a moderation decision (D108)
+    "STAFF_MARKET_REMOVED",
+    "STAFF_CHALLENGE_REMOVED",
 )
 
 

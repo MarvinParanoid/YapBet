@@ -22,10 +22,10 @@ from fastapi import APIRouter
 from yapbet.api.routes import (
     activity,
     auth,
+    challenge_decider,
     challenge_exits,
     challenge_outcome,
     challenge_preferences,
-    challenge_decider,
     challenges,
     comments,
     communities,

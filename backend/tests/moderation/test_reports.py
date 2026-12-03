@@ -29,6 +29,7 @@ from tests.moderation.support import (
     report,
 )
 from yapbet.moderation import reports as mod_reports
+from yapbet.moderation import wiring as mod_reports_wiring
 
 pytestmark = pytest.mark.db
 
@@ -446,8 +447,13 @@ def test_actioning_a_market_or_challenge_report_uses_stream_b_removers(world: Wo
     staff = Staff(w)
     m = make_market(w, c.alice, c.cid)
     rid = report(c.carol, c.cid, "MARKET", m.id, "PROHIBITED_TOPIC").json()["data"]["report_id"]
-    # until stream B's functions are wired the report stays open and nothing is written
-    problem(decide(staff, rid, "MARK_ACTIONED"), 409, "INVALID_STATE", "NOT_IN_THIS_VERSION")
+    # without a registered remover (the integration registers stream B's at application start) the report stays open
+    mod_reports.set_item_remover("MARKET", None)
+    mod_reports.set_item_remover("CHALLENGE", None)
+    try:
+        problem(decide(staff, rid, "MARK_ACTIONED"), 409, "INVALID_STATE", "NOT_IN_THIS_VERSION")
+    finally:
+        mod_reports_wiring.install()
     assert w.scalar("SELECT status FROM report WHERE id = %s", UUID(rid)) == "OPEN"
     assert (
         w.scalar("SELECT count(*) FROM moderation_action") == 0 and notes(w, c.alice.user_id, "CONTENT_REMOVED") == []
@@ -467,7 +473,7 @@ def test_actioning_a_market_or_challenge_report_uses_stream_b_removers(world: Wo
         r = decide(staff, rid, "MARK_ACTIONED", "removed as prohibited")
         assert r.status_code == 200, r.text
     finally:
-        mod_reports.set_item_remover("MARKET", None)
+        mod_reports_wiring.install()
     assert r.json()["data"]["status"] == "ACTIONED"
     assert len(calls) == 1 and calls[0]["target_id"] == m.id and calls[0]["staff_user_id"] == staff.user_id
     assert calls[0]["report_id"] == UUID(rid) and calls[0]["category"] == "PROHIBITED_TOPIC"

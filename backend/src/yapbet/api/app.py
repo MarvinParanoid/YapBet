@@ -243,6 +243,10 @@ def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> Fas
     for _area, router in ROUTERS:
         app.include_router(router)
 
+    from yapbet.moderation import wiring as moderation_wiring  # noqa: PLC0415 - M1.8 report -> removal wiring
+
+    moderation_wiring.install()
+
     if settings.is_test:
         from yapbet.api.testing import router as test_router  # noqa: PLC0415
 
