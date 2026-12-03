@@ -1,0 +1,4334 @@
+{
+  "real_chain": true,
+  "pin": {
+    "repository": "https://github.com/MarvinParanoid/YapChain.git",
+    "commit": "093927a40d64a2b3f3a22d7591e495cd203cdcec",
+    "images": [
+      "yapbet-pin/yapchain-cometbft:093927a",
+      "yapbet-pin/yapchain:093927a"
+    ]
+  },
+  "fake_vs_real": {
+    "real": [
+      "YapChain localnet at the pin (4 validators + own full node)",
+      "gateway signing via the CLI bridge",
+      "PostgreSQL 18",
+      "yapbet-api (uvicorn) over HTTP",
+      "yapbet-worker (advance_due with the M1.7 time transitions H5, H7, H9, H11, H15; SIGKILL and restart; two workers at once)",
+      "yapbet-gateway serve",
+      "yapbet-admin (CLI): the settlement_frozen flag"
+    ],
+    "fake": [
+      "email delivery: development file sink outbox.jsonl",
+      "test clock (owner-role offset of yb_now())",
+      "test-generated keys and secrets",
+      "fictional users",
+      "localnet genesis key 'alice' as the faucet"
+    ],
+    "observed_from_db_not_written": [
+      "chain_tx rows",
+      "posting kinds and keys per challenge",
+      "settlement rows and commitments",
+      "receipt source ids",
+      "resolution and dispute ids",
+      "ledger escrow balances",
+      "membership cmids (as expectations only)"
+    ]
+  },
+  "aliases": {
+    "01a23bcd-c83b-774c-8fbf-db0a13d5d2e8": "C1",
+    "01a23bcd-c902-7352-8fe8-ed5830c16e9a": "C19",
+    "01a23bcd-c9d1-779b-b909-8c4f51e772b6": "C2",
+    "01a23bcd-ca13-72c1-9ea4-e1e80abc7652": "C3",
+    "01a23bcd-ca55-72ab-88af-d37dea7e0a0a": "C4",
+    "01a23bcd-ca7a-7360-902a-533e8ace4514": "C5",
+    "01a23bcd-caf2-7528-90f0-f642a79462e1": "C6",
+    "01a23bcd-cb2a-703f-8be0-9d8f583bb947": "C7",
+    "01a23bcd-cb62-7197-95b5-078a09be8cc5": "C8",
+    "01a23bcd-cb97-7389-a23b-5aa70eeed197": "C9",
+    "01a23bcd-cbd2-744c-a1c2-a123c9d78e55": "C10",
+    "01a23bcd-cc0a-73ee-8dda-193d5e526b24": "C11",
+    "01a23bcd-cc3d-71c4-88fe-56f556f6c513": "C12",
+    "01a23bcd-cc72-7150-8ec8-ded1a3c927ae": "C13",
+    "01a23bcd-cca7-713e-8c70-443a9c024327": "C20",
+    "01a23bcd-ccdc-7579-b5f2-2075c678ec42": "C21",
+    "01a23bcd-cf60-73b1-bb33-58fb9f17ebf3": "H1",
+    "01a23bcd-d00b-7647-81da-052f13503521": "P0",
+    "01a23bcd-d033-75c5-bb8a-25194fdabf6e": "P1",
+    "01a23bcd-d06f-71eb-a653-09c36f361619": "P2",
+    "01a23bcd-d0d6-7278-8af5-989542cc456a": "R0",
+    "01a23bcd-d0fd-75b2-996e-4786e5636e11": "R1",
+    "01a23bcd-d127-7736-8cb3-5e6bfc531a11": "R2",
+    "01a23bcd-d14f-72fe-9386-ad86b19578ba": "R3",
+    "01a23bcd-d177-7076-b99b-e68eb0e7429b": "R4",
+    "01a23bcd-d19c-71a7-b092-cd270c1a4fb0": "R5",
+    "01a23bcd-d1c1-738a-ac22-69dc78ae3a1c": "R6",
+    "01a23bcd-d1e6-7479-913e-d15505a2e6c3": "R7",
+    "01a23bcd-d20c-7723-aaf9-b37e537711c8": "R8",
+    "01a23bcd-d231-7774-a8cf-d220e419be99": "R9",
+    "01a23bce-02cb-70d3-bb47-4d4048e65934": "C14",
+    "01a23bce-191e-724b-8a3f-e5b1ee35fe60": "C15",
+    "01a23bce-1942-7303-82cc-972bb952488b": "C16",
+    "01a23bce-37c1-713b-ba22-5fcd60deb60d": "C17",
+    "01a23bce-37e6-7070-b08b-6a3f985a3325": "C18",
+    "01a23bce-380d-70ca-a5bf-c1d7fcfa2e22": "C22"
+  },
+  "bootstrap": {
+    "ledger": {
+      "singleton_accounts": {
+        "CHAIN_RESERVE": "01a23bcd-67a5-778e-9751-f7387d82a312",
+        "GRANT_BUDGET": "01a23bcd-67a6-76c2-90f6-de62fc2296a3",
+        "NETWORK_FEES": "01a23bcd-67a7-771f-bf23-f97f38292335",
+        "OPERATOR_EQUITY": "01a23bcd-67a7-771f-bf23-f9801f2ef574",
+        "OPERATOR_FEES": "01a23bcd-67a7-771f-bf23-f98118c40642",
+        "SUSPENSE_DEPOSIT": "01a23bcd-67a7-771f-bf23-f98202858109",
+        "UNCLAIMED": "01a23bcd-67a7-771f-bf23-f983e9fe21f8"
+      }
+    },
+    "network": {
+      "chain_network": "yapbet-localnet-1",
+      "inserted": true,
+      "start_height": 450
+    },
+    "reserve": [
+      {
+        "inserted": true,
+        "reserve_address": "tyap1qq0ru7cl2nlstv4wdcrgkp9atkuwhjwlfmy236ww0yek0tjv82aaq8zk9t9",
+        "role": "HOT"
+      },
+      {
+        "inserted": true,
+        "reserve_address": "tyap1qm9cgln7r5p7zcwt3hzsg4f65nrk9rfturz5c0vanqxca7pdsetmq2dz9ys",
+        "role": "COLD"
+      },
+      {
+        "inserted": true,
+        "reserve_address": "tyap1qu9utnw2tnqy4gljv4dzqvrhjjllyc3j6fluczq9s0u9snj2v3v8smn0sdr",
+        "role": "ANCHOR"
+      }
+    ],
+    "log_key": {
+      "key_id": "8128dcac31f31b7a8e4008fc889a8247123763b640f6d42d690190d80f2b71c8",
+      "inserted": true
+    },
+    "start_height": 450,
+    "chain_id": "yapbet-localnet-1",
+    "genesis_hash": "d0d4ced3bfb9cec812ebb67a02b650a64aef645b931cf296b7990cf59a5289ca",
+    "operator": {
+      "user_id": "01a23bcd-6af8-7228-a15f-e363f91b528d",
+      "role": "OPERATOR"
+    },
+    "grant_policy_v1": {
+      "daily_cap": "20",
+      "grant_amount": "100000000",
+      "paused": false,
+      "per_inviter_cap": "20",
+      "version": "1"
+    },
+    "seal_deposit_codes": {
+      "batches": 0,
+      "plaintext_remaining": 0,
+      "sealed": 0
+    }
+  },
+  "clock": [
+    {
+      "advance_s": 604801,
+      "offset_s": 604801.0,
+      "why": "SEC-GR3: community older than 24 h, inviter account older than 7 days"
+    },
+    {
+      "advance_s": 172800,
+      "offset_s": 777601.0,
+      "why": "the address is older than 24 h before a deposit verifies it"
+    },
+    {
+      "advance_s": 7320,
+      "offset_s": 784921.0,
+      "why": "past every accept_deadline and close_at of phase one (not C7)"
+    },
+    {
+      "advance_s": 86429.829024,
+      "offset_s": 871350.829024,
+      "why": "C9: window_ends_at passed without a response (H11 silence)"
+    },
+    {
+      "advance_s": 1133845.977511,
+      "offset_s": 2005196.806535,
+      "why": "C6/C20/C21 H9 and C10/C12/C13 H15 due"
+    },
+    {
+      "advance_s": 1260,
+      "offset_s": 2006456.806535,
+      "why": "C14 close_at"
+    },
+    {
+      "advance_s": 259194.990211,
+      "offset_s": 2265651.796746,
+      "why": "C14: five seconds before the decider deadline"
+    },
+    {
+      "advance_s": 1220400.0,
+      "offset_s": 3486051.796746,
+      "why": "C15 expiry due; C16 H7 + H9 due (worker down)"
+    },
+    {
+      "advance_s": 1220400.0,
+      "offset_s": 4706451.796746001,
+      "why": "C17/C18 expiry and C22 H7 + H9 due for two workers"
+    }
+  ],
+  "community": {
+    "community_id": "01a23bcd-788f-77d7-b827-1333ae26e6d0",
+    "members": 7,
+    "welcome_grants": {
+      "Bob": "CREDITED",
+      "Carol": "CREDITED",
+      "Dave": "CREDITED",
+      "Erin": "CREDITED",
+      "Frank": "CREDITED",
+      "Hank": "CREDITED"
+    }
+  },
+  "deposits": {
+    "Bob": [
+      {
+        "yap_tx_id": "c03c1e3af9c540a1da41ec8b2f31ba02a607309689550fca8a2d22bd96041830",
+        "height": 456,
+        "amount": 20000000
+      },
+      {
+        "yap_tx_id": "1bb7e91ae45b3119bdeaedb58f0c0459a64f744b9d005e385b74ad5208c77e58",
+        "height": 458,
+        "amount": 60000000
+      }
+    ],
+    "Carol": [
+      {
+        "yap_tx_id": "0643118a66dbf53698fd6b2ec34e746be387739651a313b14062775854cc0771",
+        "height": 460,
+        "amount": 60000000
+      }
+    ],
+    "Dave": [
+      {
+        "yap_tx_id": "e2da9c6eb325447d05fbb760a807ba39d222e57f1dfeeb647791708db43ad283",
+        "height": 462,
+        "amount": 20000000
+      }
+    ],
+    "Erin": [
+      {
+        "yap_tx_id": "79c04b5a95f476aa76ed872e69c57b5271299fae8792ce3d53eef3862d909f0d",
+        "height": 464,
+        "amount": 40000000
+      }
+    ],
+    "Frank": [
+      {
+        "yap_tx_id": "e06cb20a5efe3b66e1a784e6b4da778b5658ca7ef4525a32f82cd45d7eb67022",
+        "height": 466,
+        "amount": 40000000
+      }
+    ],
+    "Hank": [
+      {
+        "yap_tx_id": "6be0722ffee214c4331bae42c9416a0eee5df4a67c0e81162976ad4d4b459300",
+        "height": 468,
+        "amount": 5000000
+      }
+    ]
+  },
+  "clock_origin_t0": "2026-12-12T12:07:52.563513Z",
+  "review": {
+    "held_status": 202,
+    "approved": "APPROVED",
+    "log_after_approval": [
+      "CHALLENGE_CREATED"
+    ],
+    "audit_actions": [
+      "STAFF_REVIEW_REQUEST_APPROVED",
+      "STAFF_REVIEW_REQUEST_REJECTED"
+    ],
+    "rejected_author_facing_only": true
+  },
+  "rate_limit": {
+    "created_in_day": 10,
+    "eleventh": {
+      "status": 429,
+      "code": "RATE_LIMITED"
+    }
+  },
+  "not_eligible_byte_identical": {
+    "causes": [
+      "block",
+      "cooldown",
+      "pair_cap",
+      "switch_off"
+    ],
+    "status": 403,
+    "code": "NOT_ELIGIBLE",
+    "bodies_distinct": 1,
+    "headers_equal": true
+  },
+  "reconciliations": [
+    {
+      "at": "before lifting settlement_frozen",
+      "run": "a06c5e94-12e9-4f13-9812-7ce96c855009",
+      "result": "PASS",
+      "cut_height": 470,
+      "chain_balance": 965000000,
+      "mirror_balance": 965000000,
+      "explained": [
+        965000000,
+        965000000
+      ],
+      "causes": [],
+      "raised": []
+    },
+    {
+      "at": "final",
+      "run": "ba38f103-5746-4414-86e4-3a48a17745c1",
+      "result": "PASS",
+      "cut_height": 474,
+      "chain_balance": 945000000,
+      "mirror_balance": 945000000,
+      "explained": [
+        945000000,
+        945000000
+      ],
+      "causes": [],
+      "raised": []
+    }
+  ],
+  "settlement_frozen": {
+    "raised": {
+      "active": true,
+      "cause": "MANUAL",
+      "flag": "settlement_frozen"
+    },
+    "lifted": {
+      "active": false,
+      "flag": "settlement_frozen",
+      "set_by": "operator:01a23bcd-6af8-7228-a15f-e363f91b528d"
+    },
+    "reserve_pass_before_lift": {
+      "run": "a06c5e94-12e9-4f13-9812-7ce96c855009",
+      "result": "PASS",
+      "cut_height": 470,
+      "chain_balance": 965000000,
+      "mirror_balance": 965000000,
+      "explained": [
+        965000000,
+        965000000
+      ],
+      "causes": [],
+      "raised": []
+    },
+    "waited_unchanged": [
+      "C10",
+      "C12",
+      "C13",
+      "C20",
+      "C21",
+      "C6"
+    ],
+    "refused": [
+      "H6 cancel-consent 503",
+      "H14 decision 503 before the deadline",
+      "H14 decision DISPUTE_WINDOW_CLOSED after it"
+    ]
+  },
+  "race_at_deadline": {
+    "attempts": 4,
+    "accepted_decisions": 1,
+    "refusal_codes": [
+      "INVALID_STATE"
+    ],
+    "settlements": 1,
+    "winner": "arbiter decision"
+  },
+  "worker_restart": {
+    "killed_with": "SIGKILL",
+    "pending": [
+      "C15 expiry",
+      "C16 H7+H9"
+    ],
+    "worker_runs": 2,
+    "settled_once": true
+  },
+  "two_workers": {
+    "workers": 2,
+    "challenges": [
+      "C17",
+      "C18",
+      "C22"
+    ],
+    "duplicate_postings": 0
+  },
+  "independent_nets_yip": {
+    "Bob": 1000000,
+    "Carol": -3000000,
+    "Dave": 0,
+    "Erin": 1583334,
+    "Frank": 416666
+  },
+  "canonical_verification": {
+    "log": {
+      "entries": 123,
+      "verified_to": 122,
+      "heads_checked": 125,
+      "last_entry_hash": "0b65ba64369bc4900d83add225290bca928e6c4ab2332d969ea34984432506dc"
+    },
+    "schema_validated": {
+      "log_entries": 123,
+      "receipts": 124
+    },
+    "receipts_verified": 124,
+    "settled_challenges_verified": 13,
+    "deciding_entries": {
+      "CHALLENGE_CLOSED": 5,
+      "CHALLENGE_DISPUTED": 6,
+      "CHALLENGE_OUTCOME_PROPOSED": 2
+    },
+    "commitments": {
+      "C1": {
+        "deciding_entry": "CHALLENGE_DISPUTED",
+        "input_commitment": "e4961ca2e1287c2f34f378454b1d18feca0d408808f3874903b3c67615a9edd9",
+        "output_commitment": "f570dab8c6b2acaf797ea444109a81188abd790609c9d170c0f4907e0ceb3f83"
+      },
+      "C10": {
+        "deciding_entry": "CHALLENGE_DISPUTED",
+        "input_commitment": "b726c59b91506dda0bdf72447c04e5e6f2d2336b00fac7d71e715b867815ce87",
+        "output_commitment": "c053a58ff1cc0c2c9e9775ebcc59b5c5488d3b54d5067061a97e8f47b75ea64f"
+      },
+      "C11": {
+        "deciding_entry": "CHALLENGE_DISPUTED",
+        "input_commitment": "3053c787e0bda100587b0ae774d3537e36024f3c73f675e2bed57f625b87852a",
+        "output_commitment": "a6656ee5989ef0437b99b980f88255501849c9f0517aae8bca18fcc4afedb6c8"
+      },
+      "C12": {
+        "deciding_entry": "CHALLENGE_DISPUTED",
+        "input_commitment": "76052b36965dc3f1c5afb0c0f5c6f9a16788c10b7e1cfc1439dab1f713db1382",
+        "output_commitment": "a86adc87d7f60968a793dd371496aac1efb9825ed872019a484e68fdbf3fe7be"
+      },
+      "C13": {
+        "deciding_entry": "CHALLENGE_DISPUTED",
+        "input_commitment": "072907b0820f1d4d9df03e5efd0056792c403a95d5777ab528be3fade8ab58e9",
+        "output_commitment": "12c043fd5ad9faebbea1329779bdea41566a45efa755ee8139cc6d689a2406ce"
+      },
+      "C14": {
+        "deciding_entry": "CHALLENGE_DISPUTED",
+        "input_commitment": "afbf0416b8aefe1cc93236f339767742e7b8cb724ee3961579dec60a47d5237e",
+        "output_commitment": "47a910bde016bc38dd0c66f986b2942b0d2846d5cca2e5bad76fc28d56e7cfb9"
+      },
+      "C16": {
+        "deciding_entry": "CHALLENGE_CLOSED",
+        "input_commitment": "8a07c829e53e8fe25b54c33c055905cc686b46f50a8580a2593382baf0dfaa90",
+        "output_commitment": "7311a179b1c442b89e0538ba23c47906e401728b70aafb0aa7d46d266ccf07c8"
+      },
+      "C20": {
+        "deciding_entry": "CHALLENGE_CLOSED",
+        "input_commitment": "1931ccd1cef400869cafc4b76e115f7e0ce9c5124d056f554514d0a9eec8bb46",
+        "output_commitment": "5c265c9b8c3aeb47572eccfd14e4be181d5e274013a30810cdedf68c42aa5040"
+      },
+      "C21": {
+        "deciding_entry": "CHALLENGE_CLOSED",
+        "input_commitment": "f42a3e87cf4c9faaa7b21eb751d583268a7181c232bb4a196d7484329af44b14",
+        "output_commitment": "66a4a6cf4812368b5a72d7976ca9fcda2970a3583e03fbb825b476d2ab1f823c"
+      },
+      "C22": {
+        "deciding_entry": "CHALLENGE_CLOSED",
+        "input_commitment": "cc4f5ed1f85bce42fcc8c79626ceedf08e6181a1bbe49ec5f214306d77856215",
+        "output_commitment": "2eb4ec751eceab43bd166202d14131f39d94c66d6cca95d28bf9bbe24490812c"
+      },
+      "C6": {
+        "deciding_entry": "CHALLENGE_CLOSED",
+        "input_commitment": "50d705654f261aad2ba8aa92da30dbf750f811509e3791c52972779227982937",
+        "output_commitment": "43f925962602e47b25ebf217cf8f17be2505be6a910275f05caf0ca77ca5e932"
+      },
+      "C8": {
+        "deciding_entry": "CHALLENGE_OUTCOME_PROPOSED",
+        "input_commitment": "fda34c9dc63e29f41cf712d18cc3b83752dbd965c21f7d0b28b4d01aa4f40933",
+        "output_commitment": "b809e547f9043ec3f1c2fa4c4fd424eb531657c77de2edc61ac8190378e6a75d"
+      },
+      "C9": {
+        "deciding_entry": "CHALLENGE_OUTCOME_PROPOSED",
+        "input_commitment": "774536e2a55de52c2dee54ca3d4b16e8be3ed4b53613f4df2c3c54411952e2b7",
+        "output_commitment": "52094e96d63b268fd6c12dc296bc6f4129fcfcfab54c1624d9390cf062ba0970"
+      }
+    }
+  },
+  "leak_crawl": {
+    "challenges": 36,
+    "member_viewers": 7,
+    "staff_and_non_member_viewers": 2,
+    "requests": 956,
+    "private_markers": 20,
+    "findings": 0,
+    "probabilities_own_only": true,
+    "staff_and_non_member_404": true
+  },
+  "withdrawal": {
+    "status": "FINAL",
+    "yap_tx_id": "d50ad43eeb8fcfc32c7ed34af63583e018e49193f986d53892ae4741d2f2a26c",
+    "height": 472,
+    "net_amount": "19999000"
+  },
+  "reconciliation": {
+    "gateway_run": {
+      "run": "ba38f103-5746-4414-86e4-3a48a17745c1",
+      "result": "PASS",
+      "cut_height": 474,
+      "chain_balance": 945000000,
+      "mirror_balance": 945000000,
+      "explained": [
+        945000000,
+        945000000
+      ],
+      "causes": [],
+      "raised": []
+    },
+    "invariant_check": {
+      "ok": true,
+      "failures": []
+    }
+  },
+  "heights": {
+    "grant_budget_funding": 451,
+    "operator_fee_float": 452,
+    "member_wallet_funded": 454,
+    "deposit_bob_1": 456,
+    "deposit_bob_2": 458,
+    "deposit_carol_1": 460,
+    "deposit_dave_1": 462,
+    "deposit_erin_1": 464,
+    "deposit_frank_1": 466,
+    "deposit_hank_1": 468,
+    "withdrawal_final": 472
+  },
+  "challenges": {
+    "C1": {
+      "id": "01a23bcd-c83b-774c-8fbf-db0a13d5d2e8",
+      "proposer": "Bob",
+      "opponent": "Carol",
+      "arbiter": "Dave",
+      "a": 10000000,
+      "c": 20000000,
+      "F": 10000000,
+      "A": 5000000,
+      "released_at_acceptance": 5000000,
+      "status": "SETTLED",
+      "result": {
+        "kind": "WINNER",
+        "outcome": "NO",
+        "payouts": [
+          0,
+          15000000
+        ],
+        "decided_by": "ARBITER",
+        "decision": "CHANGE",
+        "void_cause": null,
+        "deciding_entry": "CHALLENGE_DISPUTED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_DISPUTED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "SETTLEMENT"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "propose"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Carol",
+          "create/accept"
+        ],
+        [
+          "Carol",
+          "disagree"
+        ],
+        [
+          "Carol",
+          "settled"
+        ],
+        [
+          "Dave",
+          "decide"
+        ]
+      ]
+    },
+    "C10": {
+      "id": "01a23bcd-cbd2-744c-a1c2-a123c9d78e55",
+      "proposer": "Bob",
+      "opponent": "Frank",
+      "arbiter": "Dave",
+      "a": 300000,
+      "c": 300000,
+      "F": 300000,
+      "A": 300000,
+      "released_at_acceptance": 0,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          300000,
+          300000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "CHALLENGE_NO_AGREEMENT",
+        "deciding_entry": "CHALLENGE_DISPUTED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_DISPUTED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "propose"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "disagree"
+        ],
+        [
+          "Frank",
+          "settled"
+        ]
+      ]
+    },
+    "C11": {
+      "id": "01a23bcd-cc0a-73ee-8dda-193d5e526b24",
+      "proposer": "Carol",
+      "opponent": "Bob",
+      "arbiter": "Dave",
+      "a": 5000000,
+      "c": 5000000,
+      "F": 5000000,
+      "A": 5000000,
+      "released_at_acceptance": 0,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "INVALID",
+        "payouts": [
+          5000000,
+          5000000
+        ],
+        "decided_by": "ARBITER",
+        "decision": "INVALID",
+        "void_cause": null,
+        "deciding_entry": "CHALLENGE_DISPUTED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_DISPUTED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "disagree"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Carol",
+          "create/accept"
+        ],
+        [
+          "Carol",
+          "propose"
+        ],
+        [
+          "Carol",
+          "settled"
+        ],
+        [
+          "Dave",
+          "decide"
+        ]
+      ]
+    },
+    "C12": {
+      "id": "01a23bcd-cc3d-71c4-88fe-56f556f6c513",
+      "proposer": "Erin",
+      "opponent": "Bob",
+      "arbiter": "Dave",
+      "a": 7,
+      "c": 3,
+      "F": 2,
+      "A": 4,
+      "released_at_acceptance": 3,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          4,
+          2
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "CHALLENGE_NO_AGREEMENT",
+        "deciding_entry": "CHALLENGE_DISPUTED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_DISPUTED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "disagree"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "propose"
+        ],
+        [
+          "Erin",
+          "settled"
+        ]
+      ]
+    },
+    "C13": {
+      "id": "01a23bcd-cc72-7150-8ec8-ded1a3c927ae",
+      "proposer": "Frank",
+      "opponent": "Bob",
+      "arbiter": "Dave",
+      "a": 3000000,
+      "c": 3000000,
+      "F": 3000000,
+      "A": 3000000,
+      "released_at_acceptance": 0,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          3000000,
+          3000000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "CHALLENGE_NO_AGREEMENT",
+        "deciding_entry": "CHALLENGE_DISPUTED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_DISPUTED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "disagree"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "propose"
+        ],
+        [
+          "Frank",
+          "settled"
+        ]
+      ]
+    },
+    "C14": {
+      "id": "01a23bce-02cb-70d3-bb47-4d4048e65934",
+      "proposer": "Carol",
+      "opponent": "Erin",
+      "arbiter": "Dave",
+      "a": 2000000,
+      "c": 2000000,
+      "F": 2000000,
+      "A": 2000000,
+      "released_at_acceptance": 0,
+      "status": "SETTLED",
+      "result": {
+        "kind": "WINNER",
+        "outcome": "NO",
+        "payouts": [
+          0,
+          4000000
+        ],
+        "decided_by": "ARBITER",
+        "decision": "CHANGE",
+        "void_cause": null,
+        "deciding_entry": "CHALLENGE_DISPUTED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_DISPUTED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "SETTLEMENT"
+      ],
+      "receipts": [
+        [
+          "Carol",
+          "create/accept"
+        ],
+        [
+          "Carol",
+          "propose"
+        ],
+        [
+          "Carol",
+          "settled"
+        ],
+        [
+          "Dave",
+          "decide"
+        ],
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "disagree"
+        ],
+        [
+          "Erin",
+          "settled"
+        ]
+      ]
+    },
+    "C15": {
+      "id": "01a23bce-191e-724b-8a3f-e5b1ee35fe60",
+      "proposer": "Frank",
+      "opponent": "Dave",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "released"
+        ]
+      ]
+    },
+    "C16": {
+      "id": "01a23bce-1942-7303-82cc-972bb952488b",
+      "proposer": "Erin",
+      "opponent": "Dave",
+      "arbiter": null,
+      "a": 10000000,
+      "c": 3000000,
+      "F": 1000000,
+      "A": 3333333,
+      "released_at_acceptance": 6666667,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          3333333,
+          1000000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "RESOLVER_UNAVAILABLE",
+        "deciding_entry": "CHALLENGE_CLOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Dave",
+          "create/accept"
+        ],
+        [
+          "Dave",
+          "settled"
+        ],
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "settled"
+        ]
+      ]
+    },
+    "C17": {
+      "id": "01a23bce-37c1-713b-ba22-5fcd60deb60d",
+      "proposer": "Dave",
+      "opponent": "Erin",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Dave",
+          "create/accept"
+        ],
+        [
+          "Dave",
+          "released"
+        ]
+      ]
+    },
+    "C18": {
+      "id": "01a23bce-37e6-7070-b08b-6a3f985a3325",
+      "proposer": "Dave",
+      "opponent": "Bob",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Dave",
+          "create/accept"
+        ],
+        [
+          "Dave",
+          "released"
+        ]
+      ]
+    },
+    "C19": {
+      "id": "01a23bcd-c902-7352-8fe8-ed5830c16e9a",
+      "proposer": "Bob",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 1,
+      "c": 3,
+      "status": "DECLINED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_DECLINED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "released"
+        ],
+        [
+          "Carol",
+          "decline"
+        ]
+      ]
+    },
+    "C2": {
+      "id": "01a23bcd-c9d1-779b-b909-8c4f51e772b6",
+      "proposer": "Frank",
+      "opponent": "Erin",
+      "arbiter": null,
+      "a": 3000000,
+      "c": 3000000,
+      "status": "DECLINED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_DECLINED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Erin",
+          "decline"
+        ],
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "released"
+        ]
+      ]
+    },
+    "C20": {
+      "id": "01a23bcd-cca7-713e-8c70-443a9c024327",
+      "proposer": "Erin",
+      "opponent": "Dave",
+      "arbiter": null,
+      "a": 10000000,
+      "c": 3000000,
+      "F": 1000000,
+      "A": 3333333,
+      "released_at_acceptance": 6666667,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          3333333,
+          1000000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "RESOLVER_UNAVAILABLE",
+        "deciding_entry": "CHALLENGE_CLOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Dave",
+          "create/accept"
+        ],
+        [
+          "Dave",
+          "settled"
+        ],
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "settled"
+        ]
+      ]
+    },
+    "C21": {
+      "id": "01a23bcd-ccdc-7579-b5f2-2075c678ec42",
+      "proposer": "Dave",
+      "opponent": "Frank",
+      "arbiter": null,
+      "a": 2000000,
+      "c": 4000000,
+      "F": 3000000,
+      "A": 1500000,
+      "released_at_acceptance": 500000,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          1500000,
+          3000000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "RESOLVER_UNAVAILABLE",
+        "deciding_entry": "CHALLENGE_CLOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Dave",
+          "create/accept"
+        ],
+        [
+          "Dave",
+          "settled"
+        ],
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "settled"
+        ]
+      ]
+    },
+    "C22": {
+      "id": "01a23bce-380d-70ca-a5bf-c1d7fcfa2e22",
+      "proposer": "Erin",
+      "opponent": "Frank",
+      "arbiter": null,
+      "a": 4000000,
+      "c": 4000000,
+      "F": 4000000,
+      "A": 4000000,
+      "released_at_acceptance": 0,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          4000000,
+          4000000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "RESOLVER_UNAVAILABLE",
+        "deciding_entry": "CHALLENGE_CLOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "settled"
+        ],
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "settled"
+        ]
+      ]
+    },
+    "C3": {
+      "id": "01a23bcd-ca13-72c1-9ea4-e1e80abc7652",
+      "proposer": "Frank",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 2000000,
+      "c": 4000000,
+      "status": "WITHDRAWN",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_WITHDRAWN"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "withdraw"
+        ]
+      ]
+    },
+    "C4": {
+      "id": "01a23bcd-ca55-72ab-88af-d37dea7e0a0a",
+      "proposer": "Frank",
+      "opponent": "Erin",
+      "arbiter": null,
+      "a": 3000000,
+      "c": 3000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "released"
+        ]
+      ]
+    },
+    "C5": {
+      "id": "01a23bcd-ca7a-7360-902a-533e8ace4514",
+      "proposer": "Bob",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 100000,
+      "c": 70000,
+      "F": 40000,
+      "A": 57142,
+      "released_at_acceptance": 42858,
+      "status": "CANCELLED_MUTUAL",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CANCELLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Carol",
+          "cancel-consent"
+        ],
+        [
+          "Carol",
+          "create/accept"
+        ],
+        [
+          "Carol",
+          "settled"
+        ]
+      ]
+    },
+    "C6": {
+      "id": "01a23bcd-caf2-7528-90f0-f642a79462e1",
+      "proposer": "Erin",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 300000,
+      "c": 200000,
+      "F": 100000,
+      "A": 150000,
+      "released_at_acceptance": 150000,
+      "status": "SETTLED",
+      "result": {
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED",
+        "payouts": [
+          150000,
+          100000
+        ],
+        "decided_by": "NONE",
+        "decision": null,
+        "void_cause": "RESOLVER_UNAVAILABLE",
+        "deciding_entry": "CHALLENGE_CLOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Carol",
+          "create/accept"
+        ],
+        [
+          "Carol",
+          "settled"
+        ],
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "settled"
+        ]
+      ]
+    },
+    "C7": {
+      "id": "01a23bcd-cb2a-703f-8be0-9d8f583bb947",
+      "proposer": "Dave",
+      "opponent": "Bob",
+      "arbiter": null,
+      "a": 2000000,
+      "c": 2000000,
+      "F": 2000000,
+      "A": 2000000,
+      "released_at_acceptance": 0,
+      "status": "CANCELLED_MUTUAL",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CANCELLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "REFUND"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "cancel-consent"
+        ],
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Dave",
+          "create/accept"
+        ],
+        [
+          "Dave",
+          "settled"
+        ]
+      ]
+    },
+    "C8": {
+      "id": "01a23bcd-cb62-7197-95b5-078a09be8cc5",
+      "proposer": "Bob",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 6000000,
+      "c": 6000000,
+      "F": 6000000,
+      "A": 6000000,
+      "released_at_acceptance": 0,
+      "status": "SETTLED",
+      "result": {
+        "kind": "WINNER",
+        "outcome": "YES",
+        "payouts": [
+          12000000,
+          0
+        ],
+        "decided_by": "PARTIES",
+        "decision": null,
+        "void_cause": null,
+        "deciding_entry": "CHALLENGE_OUTCOME_PROPOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "SETTLEMENT"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "propose"
+        ],
+        [
+          "Bob",
+          "settled"
+        ],
+        [
+          "Carol",
+          "confirm"
+        ],
+        [
+          "Carol",
+          "create/accept"
+        ],
+        [
+          "Carol",
+          "settled"
+        ]
+      ]
+    },
+    "C9": {
+      "id": "01a23bcd-cb97-7389-a23b-5aa70eeed197",
+      "proposer": "Erin",
+      "opponent": "Frank",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 600000,
+      "F": 250000,
+      "A": 416666,
+      "released_at_acceptance": 583334,
+      "status": "SETTLED",
+      "result": {
+        "kind": "WINNER",
+        "outcome": "NO",
+        "payouts": [
+          0,
+          666666
+        ],
+        "decided_by": "PARTIES",
+        "decision": null,
+        "void_cause": null,
+        "deciding_entry": "CHALLENGE_OUTCOME_PROPOSED"
+      },
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_ACCEPTED",
+        "CHALLENGE_CLOSED",
+        "CHALLENGE_OUTCOME_PROPOSED",
+        "CHALLENGE_SETTLED"
+      ],
+      "postings": [
+        "CHALLENGE_ACCEPT",
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE",
+        "SETTLEMENT"
+      ],
+      "receipts": [
+        [
+          "Erin",
+          "create/accept"
+        ],
+        [
+          "Erin",
+          "settled"
+        ],
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "propose"
+        ],
+        [
+          "Frank",
+          "settled"
+        ]
+      ]
+    },
+    "H1": {
+      "id": "01a23bcd-cf60-73b1-bb33-58fb9f17ebf3",
+      "proposer": "Bob",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "WITHDRAWN",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_WITHDRAWN"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Bob",
+          "create/accept"
+        ],
+        [
+          "Bob",
+          "withdraw"
+        ]
+      ]
+    },
+    "P0": {
+      "id": "01a23bcd-d00b-7647-81da-052f13503521",
+      "proposer": "Frank",
+      "opponent": "Hank",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "released"
+        ]
+      ]
+    },
+    "P1": {
+      "id": "01a23bcd-d033-75c5-bb8a-25194fdabf6e",
+      "proposer": "Frank",
+      "opponent": "Hank",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "released"
+        ]
+      ]
+    },
+    "P2": {
+      "id": "01a23bcd-d06f-71eb-a653-09c36f361619",
+      "proposer": "Frank",
+      "opponent": "Hank",
+      "arbiter": null,
+      "a": 1000000,
+      "c": 1000000,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Frank",
+          "create/accept"
+        ],
+        [
+          "Frank",
+          "released"
+        ]
+      ]
+    },
+    "R0": {
+      "id": "01a23bcd-d0d6-7278-8af5-989542cc456a",
+      "proposer": "Hank",
+      "opponent": "Bob",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R1": {
+      "id": "01a23bcd-d0fd-75b2-996e-4786e5636e11",
+      "proposer": "Hank",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R2": {
+      "id": "01a23bcd-d127-7736-8cb3-5e6bfc531a11",
+      "proposer": "Hank",
+      "opponent": "Dave",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R3": {
+      "id": "01a23bcd-d14f-72fe-9386-ad86b19578ba",
+      "proposer": "Hank",
+      "opponent": "Erin",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R4": {
+      "id": "01a23bcd-d177-7076-b99b-e68eb0e7429b",
+      "proposer": "Hank",
+      "opponent": "Frank",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R5": {
+      "id": "01a23bcd-d19c-71a7-b092-cd270c1a4fb0",
+      "proposer": "Hank",
+      "opponent": "Bob",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R6": {
+      "id": "01a23bcd-d1c1-738a-ac22-69dc78ae3a1c",
+      "proposer": "Hank",
+      "opponent": "Carol",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R7": {
+      "id": "01a23bcd-d1e6-7479-913e-d15505a2e6c3",
+      "proposer": "Hank",
+      "opponent": "Dave",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R8": {
+      "id": "01a23bcd-d20c-7723-aaf9-b37e537711c8",
+      "proposer": "Hank",
+      "opponent": "Erin",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    },
+    "R9": {
+      "id": "01a23bcd-d231-7774-a8cf-d220e419be99",
+      "proposer": "Hank",
+      "opponent": "Frank",
+      "arbiter": null,
+      "a": 1,
+      "c": 1,
+      "status": "EXPIRED",
+      "result": null,
+      "log": [
+        "CHALLENGE_CREATED",
+        "CHALLENGE_EXPIRED"
+      ],
+      "postings": [
+        "CHALLENGE_LOCK",
+        "CHALLENGE_RELEASE"
+      ],
+      "receipts": [
+        [
+          "Hank",
+          "create/accept"
+        ],
+        [
+          "Hank",
+          "released"
+        ]
+      ]
+    }
+  },
+  "receipt_note_for_coordinator": "asserted: the table of contracts section 14; tolerated extra: the proposer's 'released' receipt at a partial acceptance (a later H2 addition)",
+  "final": {
+    "chain": {
+      "hot": 945000000,
+      "height": 475
+    },
+    "ledger_reserve_mirror_db": 945000000,
+    "process_runs": {
+      "api": 1,
+      "worker": 2,
+      "worker_second": 1,
+      "gateway": 1
+    },
+    "frozen_flags": [],
+    "challenges": 36,
+    "settled": 13
+  },
+  "requests": {
+    "total": 1897,
+    "by_route": [
+      {
+        "method": "GET",
+        "path": "/api/v1/auth/session",
+        "status": 200,
+        "count": 62
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/auth/session",
+        "status": 401,
+        "code": "NOT_AUTHENTICATED",
+        "count": 22
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}",
+        "status": 200,
+        "count": 399
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 75
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}/quote",
+        "status": 200,
+        "count": 15
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}/quote",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}/quote",
+        "status": 409,
+        "code": "INVALID_STATE",
+        "count": 252
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}/settlement",
+        "status": 200,
+        "count": 292
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/challenges/{id}/settlement",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 74
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/activity",
+        "status": 200,
+        "count": 17
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 200,
+        "count": 47
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/log/entries",
+        "status": 200,
+        "count": 26
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/log/heads/latest",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/me/challenge-preferences",
+        "status": 200,
+        "count": 10
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/communities/{id}/members",
+        "status": 200,
+        "count": 7
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/invitations/<code>",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/receipts/{id}",
+        "status": 200,
+        "count": 124
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/receipts/{id}",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/staff/audit-events",
+        "status": 200,
+        "count": 2
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/staff/review-requests",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/challenges",
+        "status": 200,
+        "count": 19
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/receipts",
+        "status": 200,
+        "count": 15
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/review-requests",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/wallet",
+        "status": 200,
+        "count": 171
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/wallet/deposit-instructions",
+        "status": 200,
+        "count": 7
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/wallet/withdrawal-quote",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users/me/wallet/withdrawals/{id}",
+        "status": 200,
+        "count": 7
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/verification/keys",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/auth/login-requests",
+        "status": 202,
+        "count": 31
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/auth/login-requests/verify",
+        "status": 200,
+        "count": 31
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/auth/signup",
+        "status": 201,
+        "count": 8
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/auth/step-up/email-code",
+        "status": 202,
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/auth/step-up/email-code/verify",
+        "status": 200,
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 200,
+        "count": 16
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 403,
+        "code": "FORBIDDEN",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 3
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 409,
+        "code": "INVALID_STATE",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 409,
+        "code": "TERMS_CHANGED",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/acceptance",
+        "status": 422,
+        "code": "TOO_SMALL",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/cancel-consent",
+        "status": 200,
+        "count": 5
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/cancel-consent",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/cancel-consent",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/cancel-consent",
+        "status": 503,
+        "code": "SETTLEMENT_FROZEN",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/confirmation",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/confirmation",
+        "status": 403,
+        "code": "FORBIDDEN",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/confirmation",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 4
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/confirmation",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/confirmation",
+        "status": 409,
+        "code": "INVALID_STATE",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 200,
+        "count": 4
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "count": 3
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 5
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 409,
+        "code": "DISPUTE_WINDOW_CLOSED",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 409,
+        "code": "INVALID_STATE",
+        "count": 4
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decision",
+        "status": 503,
+        "code": "SETTLEMENT_FROZEN",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decline",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decline",
+        "status": 403,
+        "code": "FORBIDDEN",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decline",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/decline",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/disagreement",
+        "status": 200,
+        "count": 6
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/disagreement",
+        "status": 403,
+        "code": "FORBIDDEN",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/disagreement",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 3
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/disagreement",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/outcome-proposal",
+        "status": 200,
+        "count": 8
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/outcome-proposal",
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/outcome-proposal",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/outcome-proposal",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/outcome-proposal",
+        "status": 409,
+        "code": "INVALID_STATE",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/withdrawal",
+        "status": 200,
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/withdrawal",
+        "status": 403,
+        "code": "FORBIDDEN",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/withdrawal",
+        "status": 403,
+        "code": "NOT_PARTICIPANT",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/challenges/{id}/withdrawal",
+        "status": 404,
+        "code": "NOT_FOUND",
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities",
+        "status": 201,
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 201,
+        "count": 36
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 202,
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 403,
+        "code": "NOT_ELIGIBLE",
+        "count": 4
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 422,
+        "code": "IDEMPOTENCY_KEY_REUSED",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities/{id}/challenges",
+        "status": 429,
+        "code": "RATE_LIMITED",
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/communities/{id}/invitations",
+        "status": 201,
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/invitations/<code>/join",
+        "status": 201,
+        "count": 6
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/staff/review-requests/{id}/decision",
+        "status": 200,
+        "count": 2
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/users/me/wallet/addresses",
+        "status": 201,
+        "count": 1
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/users/me/wallet/withdrawals",
+        "status": 201,
+        "count": 1
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/communities/{id}/me/challenge-preferences",
+        "status": 200,
+        "count": 2
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/communities/{id}/me/challenge-preferences",
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "count": 2
+      }
+    ]
+  },
+  "accounting_trace": [
+    {
+      "step": "1 funding",
+      "postings": [
+        {
+          "kind": "GRANT_BUDGET_FUNDING",
+          "key": "deposit:03214ff814073b2e9929d5eda58b4da61008901102ebd7a5620f76d73ab351b5",
+          "entries": {
+            "chain_reserve": -700000000,
+            "grant_budget": 700000000
+          },
+          "yap_tx_id": "03214ff814073b2e9929d5eda58b4da61008901102ebd7a5620f76d73ab351b5"
+        },
+        {
+          "kind": "OPERATOR_FUNDING",
+          "key": "deposit:41e60619c00820124a3b5e7842cf128f913c5de2d51378507549a2cdb1556bd8",
+          "entries": {
+            "chain_reserve": -20000000,
+            "operator_fees": 20000000
+          },
+          "yap_tx_id": "41e60619c00820124a3b5e7842cf128f913c5de2d51378507549a2cdb1556bd8"
+        }
+      ],
+      "balances_after": {
+        "members_api": {},
+        "ledger_singletons_db": {
+          "chain_reserve": -720000000,
+          "grant_budget": 700000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "2 community, joins, grants",
+      "postings": [
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23bcd-7a48-7215-834a-5e5eca29b337",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Bob": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23bcd-7bf0-737b-ac42-c5b78640d073",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Carol": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23bcd-7d94-7618-b3bf-14682e71393c",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Dave": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23bcd-7f3a-734e-b0f6-805dab75203d",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Erin": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23bcd-80dd-748a-97b4-4151fa484d09",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Frank": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23bcd-827f-7792-a01b-c4013d8ad022",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Hank": 100000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Carol": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Dave": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Hank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -720000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "3 deposits on chain",
+      "postings": [
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:c03c1e3af9c540a1da41ec8b2f31ba02a607309689550fca8a2d22bd96041830",
+          "entries": {
+            "chain_reserve": -20000000,
+            "member:Bob": 20000000
+          },
+          "yap_tx_id": "c03c1e3af9c540a1da41ec8b2f31ba02a607309689550fca8a2d22bd96041830"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:1bb7e91ae45b3119bdeaedb58f0c0459a64f744b9d005e385b74ad5208c77e58",
+          "entries": {
+            "chain_reserve": -60000000,
+            "member:Bob": 60000000
+          },
+          "yap_tx_id": "1bb7e91ae45b3119bdeaedb58f0c0459a64f744b9d005e385b74ad5208c77e58"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:0643118a66dbf53698fd6b2ec34e746be387739651a313b14062775854cc0771",
+          "entries": {
+            "chain_reserve": -60000000,
+            "member:Carol": 60000000
+          },
+          "yap_tx_id": "0643118a66dbf53698fd6b2ec34e746be387739651a313b14062775854cc0771"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:e2da9c6eb325447d05fbb760a807ba39d222e57f1dfeeb647791708db43ad283",
+          "entries": {
+            "chain_reserve": -20000000,
+            "member:Dave": 20000000
+          },
+          "yap_tx_id": "e2da9c6eb325447d05fbb760a807ba39d222e57f1dfeeb647791708db43ad283"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:79c04b5a95f476aa76ed872e69c57b5271299fae8792ce3d53eef3862d909f0d",
+          "entries": {
+            "chain_reserve": -40000000,
+            "member:Erin": 40000000
+          },
+          "yap_tx_id": "79c04b5a95f476aa76ed872e69c57b5271299fae8792ce3d53eef3862d909f0d"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:e06cb20a5efe3b66e1a784e6b4da778b5658ca7ef4525a32f82cd45d7eb67022",
+          "entries": {
+            "chain_reserve": -40000000,
+            "member:Frank": 40000000
+          },
+          "yap_tx_id": "e06cb20a5efe3b66e1a784e6b4da778b5658ca7ef4525a32f82cd45d7eb67022"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:6be0722ffee214c4331bae42c9416a0eee5df4a67c0e81162976ad4d4b459300",
+          "entries": {
+            "chain_reserve": -5000000,
+            "member:Hank": 5000000
+          },
+          "yap_tx_id": "6be0722ffee214c4331bae42c9416a0eee5df4a67c0e81162976ad4d4b459300"
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 180000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 180000000
+          },
+          "Carol": {
+            "available": 160000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 160000000
+          },
+          "Dave": {
+            "available": 120000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 140000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Frank": {
+            "available": 140000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "4 phase one: accepted set",
+      "postings": [
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:lock",
+          "entries": {
+            "member:Bob": -10000000,
+            "challenge_escrow:C1": 10000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:accept",
+          "entries": {
+            "member:Carol": -10000000,
+            "challenge_escrow:C1": 10000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:release",
+          "entries": {
+            "challenge_escrow:C1": -5000000,
+            "member:Bob": 5000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-c902-7352-8fe8-ed5830c16e9a:lock",
+          "entries": {
+            "member:Bob": -1,
+            "challenge_escrow:C19": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-c902-7352-8fe8-ed5830c16e9a:release",
+          "entries": {
+            "challenge_escrow:C19": -1,
+            "member:Bob": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-c9d1-779b-b909-8c4f51e772b6:lock",
+          "entries": {
+            "member:Frank": -3000000,
+            "challenge_escrow:C2": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-c9d1-779b-b909-8c4f51e772b6:release",
+          "entries": {
+            "challenge_escrow:C2": -3000000,
+            "member:Frank": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-ca13-72c1-9ea4-e1e80abc7652:lock",
+          "entries": {
+            "member:Frank": -2000000,
+            "challenge_escrow:C3": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-ca13-72c1-9ea4-e1e80abc7652:release",
+          "entries": {
+            "challenge_escrow:C3": -2000000,
+            "member:Frank": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-ca55-72ab-88af-d37dea7e0a0a:lock",
+          "entries": {
+            "member:Frank": -3000000,
+            "challenge_escrow:C4": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:lock",
+          "entries": {
+            "member:Bob": -100000,
+            "challenge_escrow:C5": 100000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:accept",
+          "entries": {
+            "member:Carol": -40000,
+            "challenge_escrow:C5": 40000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:release",
+          "entries": {
+            "challenge_escrow:C5": -42858,
+            "member:Bob": 42858
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:settle",
+          "entries": {
+            "challenge_escrow:C5": -97142,
+            "member:Carol": 40000,
+            "member:Bob": 57142
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:lock",
+          "entries": {
+            "member:Erin": -300000,
+            "challenge_escrow:C6": 300000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:accept",
+          "entries": {
+            "member:Carol": -100000,
+            "challenge_escrow:C6": 100000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:release",
+          "entries": {
+            "challenge_escrow:C6": -150000,
+            "member:Erin": 150000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cb2a-703f-8be0-9d8f583bb947:lock",
+          "entries": {
+            "member:Dave": -2000000,
+            "challenge_escrow:C7": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cb2a-703f-8be0-9d8f583bb947:accept",
+          "entries": {
+            "member:Bob": -2000000,
+            "challenge_escrow:C7": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cb62-7197-95b5-078a09be8cc5:lock",
+          "entries": {
+            "member:Bob": -6000000,
+            "challenge_escrow:C8": 6000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cb62-7197-95b5-078a09be8cc5:accept",
+          "entries": {
+            "member:Carol": -6000000,
+            "challenge_escrow:C8": 6000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:lock",
+          "entries": {
+            "member:Erin": -1000000,
+            "challenge_escrow:C9": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:accept",
+          "entries": {
+            "member:Frank": -250000,
+            "challenge_escrow:C9": 250000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:release",
+          "entries": {
+            "challenge_escrow:C9": -583334,
+            "member:Erin": 583334
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cbd2-744c-a1c2-a123c9d78e55:lock",
+          "entries": {
+            "member:Bob": -300000,
+            "challenge_escrow:C10": 300000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cbd2-744c-a1c2-a123c9d78e55:accept",
+          "entries": {
+            "member:Frank": -300000,
+            "challenge_escrow:C10": 300000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cc0a-73ee-8dda-193d5e526b24:lock",
+          "entries": {
+            "member:Carol": -5000000,
+            "challenge_escrow:C11": 5000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cc0a-73ee-8dda-193d5e526b24:accept",
+          "entries": {
+            "member:Bob": -5000000,
+            "challenge_escrow:C11": 5000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:lock",
+          "entries": {
+            "member:Erin": -7,
+            "challenge_escrow:C12": 7
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:accept",
+          "entries": {
+            "member:Bob": -2,
+            "challenge_escrow:C12": 2
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:release",
+          "entries": {
+            "challenge_escrow:C12": -3,
+            "member:Erin": 3
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cc72-7150-8ec8-ded1a3c927ae:lock",
+          "entries": {
+            "member:Frank": -3000000,
+            "challenge_escrow:C13": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cc72-7150-8ec8-ded1a3c927ae:accept",
+          "entries": {
+            "member:Bob": -3000000,
+            "challenge_escrow:C13": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:lock",
+          "entries": {
+            "member:Erin": -10000000,
+            "challenge_escrow:C20": 10000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:accept",
+          "entries": {
+            "member:Dave": -1000000,
+            "challenge_escrow:C20": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:release",
+          "entries": {
+            "challenge_escrow:C20": -6666667,
+            "member:Erin": 6666667
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:lock",
+          "entries": {
+            "member:Dave": -2000000,
+            "challenge_escrow:C21": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:accept",
+          "entries": {
+            "member:Frank": -3000000,
+            "challenge_escrow:C21": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:release",
+          "entries": {
+            "challenge_escrow:C21": -500000,
+            "member:Dave": 500000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 158699998,
+            "locked": 21300002,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 180000000
+          },
+          "Carol": {
+            "available": 138900000,
+            "locked": 21100000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 160000000
+          },
+          "Dave": {
+            "available": 115500000,
+            "locked": 4500000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 136099997,
+            "locked": 3900003,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Frank": {
+            "available": 130450000,
+            "locked": 9550000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "challenge_escrow:C12": 6,
+          "challenge_escrow:C13": 6000000,
+          "challenge_escrow:C6": 250000,
+          "challenge_escrow:C7": 4000000,
+          "challenge_escrow:C20": 4333333,
+          "challenge_escrow:C8": 12000000,
+          "challenge_escrow:C1": 15000000,
+          "challenge_escrow:C21": 4500000,
+          "challenge_escrow:C9": 666666,
+          "challenge_escrow:C4": 3000000,
+          "challenge_escrow:C10": 600000,
+          "challenge_escrow:C11": 10000000
+        }
+      }
+    },
+    {
+      "step": "4f held challenges: one approved (withdrawn after), one rejected",
+      "postings": [
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-cf60-73b1-bb33-58fb9f17ebf3:lock",
+          "entries": {
+            "member:Bob": -1000000,
+            "challenge_escrow:H1": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-cf60-73b1-bb33-58fb9f17ebf3:release",
+          "entries": {
+            "challenge_escrow:H1": -1000000,
+            "member:Bob": 1000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 158699998,
+            "locked": 21300002,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 180000000
+          },
+          "Carol": {
+            "available": 138900000,
+            "locked": 21100000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 160000000
+          },
+          "Dave": {
+            "available": 115500000,
+            "locked": 4500000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 136099997,
+            "locked": 3900003,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Frank": {
+            "available": 130450000,
+            "locked": 9550000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "challenge_escrow:C12": 6,
+          "challenge_escrow:C13": 6000000,
+          "challenge_escrow:C6": 250000,
+          "challenge_escrow:C7": 4000000,
+          "challenge_escrow:C20": 4333333,
+          "challenge_escrow:C8": 12000000,
+          "challenge_escrow:C1": 15000000,
+          "challenge_escrow:C21": 4500000,
+          "challenge_escrow:C9": 666666,
+          "challenge_escrow:C4": 3000000,
+          "challenge_escrow:C10": 600000,
+          "challenge_escrow:C11": 10000000
+        }
+      }
+    },
+    {
+      "step": "4 phase one done: all creations and acceptances",
+      "postings": [
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d00b-7647-81da-052f13503521:lock",
+          "entries": {
+            "member:Frank": -1000000,
+            "challenge_escrow:P0": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d033-75c5-bb8a-25194fdabf6e:lock",
+          "entries": {
+            "member:Frank": -1000000,
+            "challenge_escrow:P1": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d06f-71eb-a653-09c36f361619:lock",
+          "entries": {
+            "member:Frank": -1000000,
+            "challenge_escrow:P2": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d0d6-7278-8af5-989542cc456a:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R0": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d0fd-75b2-996e-4786e5636e11:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R1": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d127-7736-8cb3-5e6bfc531a11:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R2": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d14f-72fe-9386-ad86b19578ba:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R3": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d177-7076-b99b-e68eb0e7429b:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R4": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d19c-71a7-b092-cd270c1a4fb0:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R5": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d1c1-738a-ac22-69dc78ae3a1c:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R6": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d1e6-7479-913e-d15505a2e6c3:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R7": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d20c-7723-aaf9-b37e537711c8:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R8": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bcd-d231-7774-a8cf-d220e419be99:lock",
+          "entries": {
+            "member:Hank": -1,
+            "challenge_escrow:R9": 1
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 158699998,
+            "locked": 21300002,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 180000000
+          },
+          "Carol": {
+            "available": 138900000,
+            "locked": 21100000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 160000000
+          },
+          "Dave": {
+            "available": 115500000,
+            "locked": 4500000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 136099997,
+            "locked": 3900003,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Frank": {
+            "available": 127450000,
+            "locked": 12550000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Hank": {
+            "available": 104999990,
+            "locked": 10,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "challenge_escrow:P2": 1000000,
+          "challenge_escrow:C12": 6,
+          "challenge_escrow:R0": 1,
+          "challenge_escrow:C13": 6000000,
+          "challenge_escrow:R1": 1,
+          "challenge_escrow:C6": 250000,
+          "challenge_escrow:R9": 1,
+          "challenge_escrow:R2": 1,
+          "challenge_escrow:C7": 4000000,
+          "challenge_escrow:C20": 4333333,
+          "challenge_escrow:C8": 12000000,
+          "challenge_escrow:R3": 1,
+          "challenge_escrow:C1": 15000000,
+          "challenge_escrow:C21": 4500000,
+          "challenge_escrow:R4": 1,
+          "challenge_escrow:C9": 666666,
+          "challenge_escrow:C4": 3000000,
+          "challenge_escrow:C10": 600000,
+          "challenge_escrow:R5": 1,
+          "challenge_escrow:C11": 10000000,
+          "challenge_escrow:R6": 1,
+          "challenge_escrow:P0": 1000000,
+          "challenge_escrow:P1": 1000000,
+          "challenge_escrow:R7": 1,
+          "challenge_escrow:R8": 1
+        }
+      }
+    },
+    {
+      "step": "5 phase two: expiries, closes, proposals, disagreements, C1 CHANGE, C8 confirm, C11 INVALID",
+      "postings": [
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-ca55-72ab-88af-d37dea7e0a0a:release",
+          "entries": {
+            "challenge_escrow:C4": -3000000,
+            "member:Frank": 3000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d00b-7647-81da-052f13503521:release",
+          "entries": {
+            "challenge_escrow:P0": -1000000,
+            "member:Frank": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d033-75c5-bb8a-25194fdabf6e:release",
+          "entries": {
+            "challenge_escrow:P1": -1000000,
+            "member:Frank": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d06f-71eb-a653-09c36f361619:release",
+          "entries": {
+            "challenge_escrow:P2": -1000000,
+            "member:Frank": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d0d6-7278-8af5-989542cc456a:release",
+          "entries": {
+            "challenge_escrow:R0": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d0fd-75b2-996e-4786e5636e11:release",
+          "entries": {
+            "challenge_escrow:R1": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d127-7736-8cb3-5e6bfc531a11:release",
+          "entries": {
+            "challenge_escrow:R2": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d14f-72fe-9386-ad86b19578ba:release",
+          "entries": {
+            "challenge_escrow:R3": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d177-7076-b99b-e68eb0e7429b:release",
+          "entries": {
+            "challenge_escrow:R4": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d19c-71a7-b092-cd270c1a4fb0:release",
+          "entries": {
+            "challenge_escrow:R5": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d1c1-738a-ac22-69dc78ae3a1c:release",
+          "entries": {
+            "challenge_escrow:R6": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d1e6-7479-913e-d15505a2e6c3:release",
+          "entries": {
+            "challenge_escrow:R7": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d20c-7723-aaf9-b37e537711c8:release",
+          "entries": {
+            "challenge_escrow:R8": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bcd-d231-7774-a8cf-d220e419be99:release",
+          "entries": {
+            "challenge_escrow:R9": -1,
+            "member:Hank": 1
+          }
+        },
+        {
+          "kind": "SETTLEMENT",
+          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:settle",
+          "entries": {
+            "challenge_escrow:C1": -15000000,
+            "member:Carol": 15000000
+          }
+        },
+        {
+          "kind": "SETTLEMENT",
+          "key": "challenge:01a23bcd-cb62-7197-95b5-078a09be8cc5:settle",
+          "entries": {
+            "challenge_escrow:C8": -12000000,
+            "member:Bob": 12000000
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-cc0a-73ee-8dda-193d5e526b24:settle",
+          "entries": {
+            "challenge_escrow:C11": -10000000,
+            "member:Carol": 5000000,
+            "member:Bob": 5000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 175699998,
+            "locked": 5300002,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 181000000
+          },
+          "Carol": {
+            "available": 158900000,
+            "locked": 100000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 159000000
+          },
+          "Dave": {
+            "available": 115500000,
+            "locked": 4500000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 136099997,
+            "locked": 3900003,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Frank": {
+            "available": 133450000,
+            "locked": 6550000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "challenge_escrow:C12": 6,
+          "challenge_escrow:C13": 6000000,
+          "challenge_escrow:C6": 250000,
+          "challenge_escrow:C7": 4000000,
+          "challenge_escrow:C20": 4333333,
+          "challenge_escrow:C21": 4500000,
+          "challenge_escrow:C9": 666666,
+          "challenge_escrow:C10": 600000
+        }
+      }
+    },
+    {
+      "step": "6 silence H11, freeze: H9/H15 waited, lifted, settled unchanged",
+      "postings": [
+        {
+          "kind": "SETTLEMENT",
+          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:settle",
+          "entries": {
+            "challenge_escrow:C9": -666666,
+            "member:Frank": 666666
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-cbd2-744c-a1c2-a123c9d78e55:settle",
+          "entries": {
+            "challenge_escrow:C10": -600000,
+            "member:Frank": 300000,
+            "member:Bob": 300000
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:settle",
+          "entries": {
+            "challenge_escrow:C12": -6,
+            "member:Bob": 2,
+            "member:Erin": 4
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-cc72-7150-8ec8-ded1a3c927ae:settle",
+          "entries": {
+            "challenge_escrow:C13": -6000000,
+            "member:Frank": 3000000,
+            "member:Bob": 3000000
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:settle",
+          "entries": {
+            "challenge_escrow:C6": -250000,
+            "member:Carol": 100000,
+            "member:Erin": 150000
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:settle",
+          "entries": {
+            "challenge_escrow:C20": -4333333,
+            "member:Dave": 1000000,
+            "member:Erin": 3333333
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:settle",
+          "entries": {
+            "challenge_escrow:C21": -4500000,
+            "member:Dave": 1500000,
+            "member:Frank": 3000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 179000000,
+            "locked": 2000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 181000000
+          },
+          "Carol": {
+            "available": 159000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 159000000
+          },
+          "Dave": {
+            "available": 118000000,
+            "locked": 2000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 139583334,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 139583334
+          },
+          "Frank": {
+            "available": 140416666,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140416666
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "challenge_escrow:C7": 4000000
+        }
+      }
+    },
+    {
+      "step": "7 race at the deadline, worker restart, two workers",
+      "postings": [
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bcd-cb2a-703f-8be0-9d8f583bb947:settle",
+          "entries": {
+            "challenge_escrow:C7": -4000000,
+            "member:Bob": 2000000,
+            "member:Dave": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bce-02cb-70d3-bb47-4d4048e65934:lock",
+          "entries": {
+            "member:Carol": -2000000,
+            "challenge_escrow:C14": 2000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bce-02cb-70d3-bb47-4d4048e65934:accept",
+          "entries": {
+            "member:Erin": -2000000,
+            "challenge_escrow:C14": 2000000
+          }
+        },
+        {
+          "kind": "SETTLEMENT",
+          "key": "challenge:01a23bce-02cb-70d3-bb47-4d4048e65934:settle",
+          "entries": {
+            "challenge_escrow:C14": -4000000,
+            "member:Erin": 4000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bce-191e-724b-8a3f-e5b1ee35fe60:lock",
+          "entries": {
+            "member:Frank": -1000000,
+            "challenge_escrow:C15": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:lock",
+          "entries": {
+            "member:Erin": -10000000,
+            "challenge_escrow:C16": 10000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:accept",
+          "entries": {
+            "member:Dave": -1000000,
+            "challenge_escrow:C16": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:release",
+          "entries": {
+            "challenge_escrow:C16": -6666667,
+            "member:Erin": 6666667
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bce-191e-724b-8a3f-e5b1ee35fe60:release",
+          "entries": {
+            "challenge_escrow:C15": -1000000,
+            "member:Frank": 1000000
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:settle",
+          "entries": {
+            "challenge_escrow:C16": -4333333,
+            "member:Dave": 1000000,
+            "member:Erin": 3333333
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bce-37c1-713b-ba22-5fcd60deb60d:lock",
+          "entries": {
+            "member:Dave": -1000000,
+            "challenge_escrow:C17": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bce-37e6-7070-b08b-6a3f985a3325:lock",
+          "entries": {
+            "member:Dave": -1000000,
+            "challenge_escrow:C18": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_LOCK",
+          "key": "challenge:01a23bce-380d-70ca-a5bf-c1d7fcfa2e22:lock",
+          "entries": {
+            "member:Erin": -4000000,
+            "challenge_escrow:C22": 4000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_ACCEPT",
+          "key": "challenge:01a23bce-380d-70ca-a5bf-c1d7fcfa2e22:accept",
+          "entries": {
+            "member:Frank": -4000000,
+            "challenge_escrow:C22": 4000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bce-37c1-713b-ba22-5fcd60deb60d:release",
+          "entries": {
+            "challenge_escrow:C17": -1000000,
+            "member:Dave": 1000000
+          }
+        },
+        {
+          "kind": "CHALLENGE_RELEASE",
+          "key": "challenge:01a23bce-37e6-7070-b08b-6a3f985a3325:release",
+          "entries": {
+            "challenge_escrow:C18": -1000000,
+            "member:Dave": 1000000
+          }
+        },
+        {
+          "kind": "REFUND",
+          "key": "challenge:01a23bce-380d-70ca-a5bf-c1d7fcfa2e22:settle",
+          "entries": {
+            "challenge_escrow:C22": -8000000,
+            "member:Erin": 4000000,
+            "member:Frank": 4000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 181000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 181000000
+          },
+          "Carol": {
+            "available": 157000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 157000000
+          },
+          "Dave": {
+            "available": 120000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 141583334,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 141583334
+          },
+          "Frank": {
+            "available": 140416666,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140416666
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "8 all challenges terminal",
+      "postings": [],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 181000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 181000000
+          },
+          "Carol": {
+            "available": 157000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 157000000
+          },
+          "Dave": {
+            "available": 120000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 141583334,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 141583334
+          },
+          "Frank": {
+            "available": 140416666,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140416666
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -965000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "11 withdrawal FINAL",
+      "postings": [
+        {
+          "kind": "WITHDRAWAL_REQUEST",
+          "key": "withdrawal:01a23bce-5e54-76db-b679-e8554aa5922c:request",
+          "entries": {
+            "member:Bob": -20000000,
+            "pending_withdrawal": 20000000
+          }
+        },
+        {
+          "kind": "WITHDRAWAL_FINAL",
+          "key": "withdrawal:01a23bce-5e54-76db-b679-e8554aa5922c:final",
+          "entries": {
+            "pending_withdrawal": -20000000,
+            "network_fees": 1000,
+            "chain_reserve": 19999000
+          },
+          "yap_tx_id": "d50ad43eeb8fcfc32c7ed34af63583e018e49193f986d53892ae4741d2f2a26c"
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Ivy": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 161000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 161000000
+          },
+          "Carol": {
+            "available": 157000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 157000000
+          },
+          "Dave": {
+            "available": 120000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Erin": {
+            "available": 141583334,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 141583334
+          },
+          "Frank": {
+            "available": 140416666,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140416666
+          },
+          "Hank": {
+            "available": 105000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 105000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -945001000,
+          "grant_budget": 100000000,
+          "network_fees": 1000,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "pending_withdrawal": 0,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    }
+  ],
+  "sanitized_checks": [
+    "no e-mail address (no at-sign anywhere)",
+    "no login link token",
+    "no session or request-forgery token",
+    "no sign-up ticket",
+    "no deposit code",
+    "no secret or key file content"
+  ]
+}
