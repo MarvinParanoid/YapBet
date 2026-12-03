@@ -91,3 +91,5 @@ For each item, the owner can **approve**, **change** or **drop** it.
   cases or authority requests.
 - **Needed from the owner:** approval of that policy text (to be drafted on request) before the first participant is
   admitted.
+- **Draft:** [D42 identity-disclosure policy](d42-identity-disclosure-policy.md) (status: draft awaiting owner
+  approval).
