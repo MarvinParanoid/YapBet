@@ -1,7 +1,20 @@
-"""Market reads (stream C of M1.6; M1.6 integration contracts §2.1): ``getMarket``, ``listMarkets``,
-``getMarketSettlement`` and ``getDispute`` as the M1.3 Open slice returns them — unchanged by the split. Stream C adds
-the names-hidden variants (read from the stored batch only, never computed on read: PE-6), keyset cursors, the
-``PENDING_CONSENT`` view and the own-data fields; every read goes through :mod:`yapbet.markets.visibility`.
+"""Market reads (stream C of M1.6; M1.6 integration contracts §2.1, §8): ``getMarket``, ``listMarkets``,
+``getMarketSettlement`` and ``getDispute`` for both visibilities, every read through
+:mod:`yapbet.markets.visibility`.
+
+* ``OPEN`` markets: the M1.3 Open slice (identities, exact pool, every settlement line) plus the caller's own
+  forecasts.
+* ``NAMES_HIDDEN`` markets (D63, PRV-API1, api.md §8.3): ``NamesHiddenMarket`` with ``HiddenAggregates`` read from the
+  stored batch only (:func:`yapbet.markets.aggregates.published`, never computed on read: PE-6); the only per-person
+  data is the caller's own (``my_position``, ``my_zero_stake_forecast``, own settlement line); public roles (creator,
+  resolver, reviewer, subject) stay named; dispute claimants and claimant evidence appear by pseudonym.
+* ``PENDING_CONSENT``/``REJECTED`` markets (D69): only the creator and the subject reach them (``member_access``); the
+  view shows the latest draft — no rules record exists before opening — with ``rules.rules_hash`` = the draft hash
+  the subject consents to (contracts §5.7) and ``consent_deadline``.
+* Lists (``listMarkets``): keyset pages on an immutable sort key per view (api.md PG-1…PG-5): ``close_at``,
+  ``created_at`` or the settlement time — never prediction activity (PRV-T1); markets awaiting consent appear only to
+  their creator and subject, in every view including ``MINE`` (consistent visibility across views, cursors and pages,
+  D72). No list carries a count.
 """
 
 from __future__ import annotations
@@ -11,6 +24,7 @@ from typing import Any
 from uuid import UUID
 
 from yapbet.errors import InternalError, NotFound
+from yapbet.markets import aggregates, declarations, pseudonyms, visibility
 from yapbet.markets.core import Market, entry, get, position
 from yapbet.markets.resolution_slice import reviewer_eligible
 from yapbet.resolution import proposals
@@ -26,8 +40,19 @@ from yapbet.resolution.common import (
     rational,
 )
 
+UNOPENED = visibility.HIDDEN_UNTIL_OPEN
+
+
+def _now(db: Executor) -> datetime:
+    row = db.execute("SELECT yb_now()").fetchone()
+    assert row is not None
+    now: datetime = row[0]
+    return now
+
 
 def _pool(db: Executor, m: Market, now: datetime) -> dict[str, Any]:
+    """``OpenPool`` (Open markets only: exact live figures are public there)."""
+    visibility.require_open(m, "open pool")
     rows = db.execute(
         """SELECT side, coalesce(sum(stake), 0), count(DISTINCT user_id) FROM prediction
             WHERE market_id = %s GROUP BY side""",
@@ -37,6 +62,18 @@ def _pool(db: Executor, m: Market, now: datetime) -> dict[str, Any]:
     yes, yes_n = by.get("YES", (0, 0))
     no, no_n = by.get("NO", (0, 0))
     total = yes + no
+    # community probability (OpenPool, B's review finding, D64/PRV-ZF3 for Open markets): the exact mean of every
+    # member's *current* forecast — the latest revision by seq, stakers' probabilities and zero-stake forecasts alike;
+    # a withdrawn (null) latest revision counts for nobody. Stakes never weigh it and it never moves the pool.
+    current = db.execute(
+        """SELECT count(*), coalesce(sum(probability), 0) FROM (
+               SELECT DISTINCT ON (user_id) probability FROM forecast_revision
+                WHERE market_id = %s ORDER BY user_id, seq DESC) latest
+            WHERE probability IS NOT NULL""",
+        (m.id,),
+    ).fetchone()
+    assert current is not None
+    forecasters, prob_sum = int(current[0]), int(current[1])
     return {
         "yes_total": str(yes),
         "no_total": str(no),
@@ -45,8 +82,8 @@ def _pool(db: Executor, m: Market, now: datetime) -> dict[str, Any]:
         "no_predictors": no_n,
         "yes_multiplier": rational(total, yes) if yes else None,
         "no_multiplier": rational(total, no) if no else None,
-        "community_probability": None,
-        "forecast_count": 0,
+        "community_probability": rational(prob_sum, forecasters) if forecasters else None,
+        "forecast_count": forecasters,
         "as_of": fmt(now),
     }
 
@@ -71,10 +108,36 @@ def _summary(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
-def _line_outcome(kind: str, side: str, outcome: str, amount: int) -> str:
+def _line_outcome(kind: str, side: str | None, outcome: str, amount: int) -> str:
     if kind != "WINNER":
         return "REFUNDED"
     return "WON" if side == outcome and amount > 0 else "LOST"
+
+
+# --- the caller's own data (both visibilities) ----------------------------------------------------------------------
+
+
+def _own_revisions(db: Executor, m: Market, me: UUID) -> list[tuple[Any, ...]]:
+    """The caller's forecast revisions in ``seq`` order:
+    ``(id, probability, t, stake_free, prediction_id, receipt)``."""
+    return db.execute(
+        """SELECT f.id, f.probability, f.t, f.stake_free, f.prediction_id, r.id FROM forecast_revision f
+             LEFT JOIN receipt r ON r.user_id = f.user_id AND r.source_id = f.id
+            WHERE f.market_id = %s AND f.user_id = %s ORDER BY f.seq""",
+        (m.id, me),
+    ).fetchall()
+
+
+def _revision_items(revs: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
+    return [
+        {"probability": None if r[1] is None else int(r[1]), "accepted_at": fmt(r[2]), "receipt_id": str(r[5])}
+        for r in revs
+        if r[4] is None and r[5] is not None  # revisions given with a prediction are covered by its receipt
+    ]
+
+
+def _current(revs: list[tuple[Any, ...]]) -> int | None:
+    return None if not revs or revs[-1][1] is None else int(revs[-1][1])
 
 
 def _my_position(db: Executor, m: Market, me: UUID, settlement: tuple[Any, ...] | None) -> dict[str, Any] | None:
@@ -87,16 +150,20 @@ def _my_position(db: Executor, m: Market, me: UUID, settlement: tuple[Any, ...] 
             WHERE p.market_id = %s AND p.user_id = %s ORDER BY p.seq""",
         (m.id, me),
     ).fetchall()
+    revs = _own_revisions(db, m, me)
     out: dict[str, Any] = {
         "side": pos[0],
         "total_stake": str(pos[1]),
-        "current_probability": None,
+        "current_probability": _current(revs),
         "outcome": "PENDING",
         "predictions": [
             {"prediction_id": str(p[0]), "stake": str(p[1]), "accepted_at": fmt(p[2]), "receipt_id": str(p[3])}
             for p in preds
+            if p[3] is not None
         ],
     }
+    if items := _revision_items(revs):
+        out["forecast_revisions"] = items
     if settlement is not None:
         line = db.execute(
             "SELECT amount FROM settlement_line WHERE settlement_id = %s AND user_id = %s", (settlement[0], me)
@@ -108,22 +175,55 @@ def _my_position(db: Executor, m: Market, me: UUID, settlement: tuple[Any, ...] 
     return out
 
 
-def _actions(db: Executor, m: Market, me: UUID, res: proposals.Resolution | None, now: datetime) -> list[str]:
+def _my_zero_stake_forecast(db: Executor, m: Market, me: UUID, has_position: bool) -> dict[str, Any] | None:
+    if has_position:
+        return None
+    revs = _own_revisions(db, m, me)
+    if not revs:
+        return None
+    return {"current_probability": _current(revs), "forecast_revisions": _revision_items(revs)}
+
+
+def _actions(  # noqa: PLR0917 - one input per public fact the hint depends on
+    db: Executor, m: Market, me: UUID, pol: Policy, res: proposals.Resolution | None, now: datetime
+) -> list[str]:
+    """``MarketAction`` hints from public state and the caller's own facts only (api.md §8)."""
     actions: list[str] = []
+    if m.status == "PENDING_CONSENT":
+        if me == m.subject_id:
+            actions += ["CONSENT", "DECLINE"]
+        if me == m.creator_id:
+            actions.append("WITHDRAW")
+        return actions
+    if m.status in UNOPENED:
+        return actions
+    mine = position(db, m.id, me)
     if m.status == "OPEN" and now < m.close_at:
-        actions.append("PREDICT")
+        barred = (
+            (me == m.resolver_id and not pol.resolver_may_predict)
+            or (me == m.subject_id and not pol.subject_may_predict)
+            or (m.names_hidden and me == m.reviewer_id)
+        )
+        if not barred:
+            actions.append("PREDICT")
+            own_forecast = db.execute(
+                "SELECT 1 FROM forecast_revision WHERE market_id = %s AND user_id = %s LIMIT 1", (m.id, me)
+            ).fetchone()
+            actions.append("REVISE_FORECAST" if mine is not None or own_forecast is not None else "FORECAST")
     if m.status == "CLOSED" and me == m.resolver_id:
         actions.append("PROPOSE")
-    if m.status == "PROPOSED" and res is not None and me != res.proposer_id and position(db, m.id, me):
+    if m.status == "PROPOSED" and res is not None and me != res.proposer_id and mine is not None:
         actions.append("DISPUTE")
     if m.status == "DISPUTED":
         d = proposals.dispute_of_market(db, m.id)
         if d is not None and d.decider_id == me and d.status == "OPEN":
             actions.append("DECIDE")
+    actions.append("COMMENT")
     return actions
 
 
 def resolution_view(db: Executor, ctx: Ctx, m: Market, res: proposals.Resolution, me: UUID) -> dict[str, Any]:
+    """``ResolutionView``: the proposer is the resolver or a fallback admin — public roles in both visibilities."""
     rows = proposals.evidence_rows(db, resolution_id=res.id)
     refs = member_refs(db, ctx.k_member, m.community_id, {res.proposer_id} | {r["user_id"] for r in rows}, me)
     _, payload = entry(db, m.community_id, "RESOLUTION_PROPOSED", res.id)
@@ -131,110 +231,255 @@ def resolution_view(db: Executor, ctx: Ctx, m: Market, res: proposals.Resolution
         "proposed_outcome": res.outcome,
         "proposed_at": fmt(res.t),
         "proposed_by": refs[res.proposer_id],
-        "proposer_role": "RESOLVER",
+        "proposer_role": "RESOLVER" if res.proposer_id == m.resolver_id else "FALLBACK_ADMIN",
         "event_time": None,
         "evidence": proposals.evidence_view(rows, refs, "RESOLUTION", list(payload["evidence_hashes"])),
         "window_ends_at": fmt(res.window_ends_at),
     }
 
 
-def view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
-    """``OpenMarket`` (OpenAPI) as seen by ``me``."""
-    now_row = db.execute("SELECT yb_now()").fetchone()
-    assert now_row is not None
-    now: datetime = now_row[0]
-    pol: Policy = policy(db, m.community_id, m.policy_version)
+# --- getMarket ------------------------------------------------------------------------------------------------------
+
+
+def _rules(db: Executor, m: Market, pol: Policy) -> tuple[str, dict[str, Any]]:
+    """The question and ``MarketRules``: rules v1 of an opened market, else the latest consent draft (D69)."""
+    common = {
+        "ambiguity_rule": m.ambiguity_rule,
+        "close_at": fmt(m.close_at),
+        "resolve_by": fmt(m.resolve_by),
+        "policy_version": m.policy_version,
+        "min_stake": str(pol.min_stake),
+        "stake_cap": str(pol.stake_cap),
+        "dispute_window": duration(pol.dispute_window_s),
+        "resolver_may_predict": pol.resolver_may_predict,
+        "subject_may_predict": pol.subject_may_predict,
+    }
     rules = db.execute(
-        """SELECT question, yes_means, source_text, commitment_hash FROM market_rules
-            WHERE market_id = %s AND version = 1""",
+        """SELECT question, yes_means, source_text, commitment_hash,
+                  (SELECT max(version) FROM market_rules x WHERE x.market_id = r.market_id)
+             FROM market_rules r WHERE market_id = %s AND version = 1""",
         (m.id,),
     ).fetchone()
-    if rules is None:
+    if rules is not None:
+        version = int(rules[4])
+        return str(rules[0]), {
+            "version": version,
+            "rules_hash": bytes(rules[3]).hex(),
+            "yes_criteria": rules[1],
+            "source": rules[2],
+            **common,
+        }
+    if m.status not in UNOPENED:
         raise InternalError(f"market {m.id} has no rules")
-    users = {m.creator_id, m.resolver_id} | ({m.reviewer_id} if m.reviewer_id else set())
+    draft = db.execute(
+        """SELECT question, yes_means, source_text, draft_hash FROM market_draft WHERE market_id = %s
+            ORDER BY version DESC LIMIT 1""",
+        (m.id,),
+    ).fetchone()
+    if draft is None:  # a REJECTED market whose drafts were deleted by retention: nothing left to show
+        raise NotFound("No such resource.")
+    return str(draft[0]), {
+        "version": 1,
+        "rules_hash": bytes(draft[3]).hex(),
+        "yes_criteria": draft[1],
+        "source": draft[2],
+        **common,
+    }
+
+
+def _clarifications(db: Executor, ctx: Ctx, m: Market, me: UUID) -> list[dict[str, Any]]:
+    """Rules versions 2… (REQ-M4): by the creator or the resolver — public roles in both visibilities."""
+    rows = db.execute(
+        """SELECT version, clarification, author_user_id, created_at FROM market_rules
+            WHERE market_id = %s AND version > 1 ORDER BY version""",
+        (m.id,),
+    ).fetchall()
+    refs = member_refs(db, ctx.k_member, m.community_id, {UUID(str(r[2])) for r in rows}, me)
+    return [
+        {"version": int(r[0]), "text": r[1], "added_by": refs[UUID(str(r[2]))], "added_at": fmt(r[3])} for r in rows
+    ]
+
+
+def _value(v: declarations.Value | None) -> str | None:
+    return None if v is None else v.value
+
+
+def _consent_draft(db: Executor, m: Market) -> dict[str, Any] | None:
+    """``ConsentDraft`` while ``PENDING_CONSENT`` (only the creator and the subject reach the market then, D69)."""
+    if m.status != "PENDING_CONSENT":
+        return None
+    row = db.execute(
+        "SELECT version, draft_hash, created_at FROM market_draft WHERE market_id = %s ORDER BY version DESC LIMIT 1",
+        (m.id,),
+    ).fetchone()
+    if row is None:
+        raise InternalError(f"market {m.id} awaits consent without a draft")
+    return {"version": int(row[0]), "draft_hash": bytes(row[1]).hex(), "created_at": fmt(row[2])}
+
+
+def view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
+    """``Market`` (``OpenMarket`` or ``NamesHiddenMarket``) as seen by ``me``; the caller has passed
+    ``visibility.member_access`` (or is the market's creator in the response of a write)."""
+    now = _now(db)
+    pol = policy(db, m.community_id, m.policy_version)
+    question, rules = _rules(db, m, pol)
+    users = {m.creator_id, m.resolver_id} | {u for u in (m.reviewer_id, m.subject_id) if u is not None}
     refs = member_refs(db, ctx.k_member, m.community_id, users, me)
     res = proposals.resolution_of(db, market_id=m.id)
     d = proposals.dispute_of_market(db, m.id)
     settlement = _settlement_row(db, m)
+    mine = _my_position(db, m, me, settlement)
     out: dict[str, Any] = {
-        "visibility": "OPEN",
+        "visibility": m.visibility,
         "market_id": str(m.id),
         "community_id": str(m.community_id),
         "status": m.status,
-        "question": rules[0],
-        "rules": {
-            "version": 1,
-            "rules_hash": bytes(rules[3]).hex(),
-            "yes_criteria": rules[1],
-            "source": rules[2],
-            "ambiguity_rule": m.ambiguity_rule,
-            "close_at": fmt(m.close_at),
-            "resolve_by": fmt(m.resolve_by),
-            "policy_version": m.policy_version,
-            "min_stake": str(pol.min_stake),
-            "stake_cap": str(pol.stake_cap),
-            "dispute_window": duration(pol.dispute_window_s),
-            "resolver_may_predict": pol.resolver_may_predict,
-            "subject_may_predict": pol.subject_may_predict,
-        },
+        "question": question,
+        "rules": rules,
         "creator": refs[m.creator_id],
         "resolver": refs[m.resolver_id],
         "reviewer": refs[m.reviewer_id] if m.reviewer_id else None,
-        "subject": None,
+        "subject": refs[m.subject_id] if m.subject_id else None,
         "created_at": fmt(m.created_at),
         "opened_at": None if m.opened_at is None else fmt(m.opened_at),
-        "consent_deadline": None,
-        "clarifications": [],
+        "consent_deadline": None
+        if m.status != "PENDING_CONSENT" or m.consent_deadline is None
+        else fmt(m.consent_deadline),
+        "clarifications": _clarifications(db, ctx, m, me),
         "resolution": None if res is None else resolution_view(db, ctx, m, res, me),
         "dispute_status": None if d is None else d.status,
         "settlement_summary": None if settlement is None else _summary(settlement),
-        "my_position": _my_position(db, m, me, settlement),
-        "my_zero_stake_forecast": None,
-        "actions": _actions(db, m, me, res, now),
-        "pool": _pool(db, m, now),
+        "my_position": mine,
+        "my_zero_stake_forecast": _my_zero_stake_forecast(db, m, me, mine is not None),
+        "actions": _actions(db, m, me, pol, res, now),
+        # D76: the creator's declaration follows the creator's visibility (a public role) in both visibilities; no
+        # participant declaration is ever part of a names-hidden view (own: getMyInfluenceDeclaration)
+        "creator_influence_declaration": _value(declarations.creator_declaration(db, m)),
+        "consent_draft": _consent_draft(db, m),
     }
+    if m.names_hidden:
+        pub = aggregates.published(db, m, now)
+        out["aggregates"] = pub.aggregates
+        if pol.resolver_may_predict:
+            out["resolver_has_position"] = bool(pub.resolver_has_position)  # from the batch, never live (PRV-API3)
+        if m.subject_id is not None and pol.subject_may_predict:
+            out["subject_has_position"] = bool(pub.subject_has_position)
+        return out
+    out["pool"] = _pool(db, m, now)
     if pol.resolver_may_predict:
         out["resolver_has_position"] = position(db, m.id, m.resolver_id) is not None
+    if m.subject_id is not None and pol.subject_may_predict:
+        out["subject_has_position"] = position(db, m.id, m.subject_id) is not None
     return out
 
 
+# --- listMarkets ----------------------------------------------------------------------------------------------------
+
 FEED_VIEWS = ("OPEN", "CLOSING_SOON", "BEING_RESOLVED", "RESOLVED", "MINE", "PENDING_CONSENT")
+_ASCENDING = ("OPEN", "CLOSING_SOON")
+
+_LIST_SQL = """
+SELECT m.id, k FROM (
+  SELECT m.id, CASE WHEN %(v)s IN ('OPEN','CLOSING_SOON','BEING_RESOLVED') THEN m.close_at
+                    WHEN %(v)s = 'RESOLVED' THEN s.t ELSE m.created_at END AS k
+    FROM market m LEFT JOIN settlement s ON s.market_id = m.id
+   WHERE m.community_id = %(c)s
+     AND (m.status NOT IN ('PENDING_CONSENT','REJECTED') OR %(me)s IN (m.created_by_user_id, m.subject_user_id))
+     AND ((%(v)s = 'OPEN' AND m.status = 'OPEN')
+       OR (%(v)s = 'CLOSING_SOON' AND m.status = 'OPEN' AND m.close_at <= yb_now() + interval '24 hours')
+       OR (%(v)s = 'BEING_RESOLVED' AND m.status IN ('CLOSED','PROPOSED','DISPUTED'))
+       OR (%(v)s = 'RESOLVED' AND m.status = 'SETTLED')
+       OR (%(v)s = 'PENDING_CONSENT' AND m.status = 'PENDING_CONSENT')
+       OR (%(v)s = 'MINE'
+           AND (%(me)s IN (m.created_by_user_id, m.resolver_user_id, m.reviewer_user_id, m.subject_user_id)
+            OR EXISTS (SELECT 1 FROM prediction p WHERE p.market_id = m.id AND p.user_id = %(me)s)
+            OR EXISTS (SELECT 1 FROM forecast_revision f WHERE f.market_id = m.id AND f.user_id = %(me)s))))
+) m
+WHERE %(after_k)s::timestamptz IS NULL
+   OR (%(asc)s AND (k, m.id) > (%(after_k)s::timestamptz, %(after_id)s::uuid))
+   OR (NOT %(asc)s AND (k, m.id) < (%(after_k)s::timestamptz, %(after_id)s::uuid))
+ORDER BY CASE WHEN %(asc)s THEN k END ASC, CASE WHEN %(asc)s THEN m.id END ASC,
+         CASE WHEN NOT %(asc)s THEN k END DESC, CASE WHEN NOT %(asc)s THEN m.id END DESC
+LIMIT %(n)s
+"""
 
 
-def list_view(db: Executor, ctx: Ctx, *, community_id: UUID, me: UUID, feed: str, limit: int) -> list[dict[str, Any]]:
-    """``listMarkets`` first page (contracts §3.2): fixed order per view (api.md PG-5)."""
-    if feed == "PENDING_CONSENT":
-        return []
+def list_page(
+    db: Executor, ctx: Ctx, *, community_id: UUID, me: UUID, feed: str, limit: int, after: list[str] | None
+) -> tuple[list[dict[str, Any]], list[str] | None]:
+    """One ``listMarkets`` page and the keyset position of its last row when more rows exist (PG-1…PG-5).
+    Every market in it passes the same visibility rule as ``getMarket`` (``member_access``)."""
+    after_k = after_id = None
+    if after is not None:
+        if len(after) != 2:
+            raise InternalError("malformed market list position")
+        after_k, after_id = datetime.fromisoformat(after[0]), UUID(after[1])
     rows = db.execute(
-        """SELECT m.id FROM market m LEFT JOIN settlement s ON s.market_id = m.id
-            WHERE m.community_id = %(c)s AND (
-                  (%(v)s = 'OPEN' AND m.status = 'OPEN')
-               OR (%(v)s = 'CLOSING_SOON' AND m.status = 'OPEN' AND m.close_at <= yb_now() + interval '24 hours')
-               OR (%(v)s = 'BEING_RESOLVED' AND m.status IN ('CLOSED','PROPOSED','DISPUTED'))
-               OR (%(v)s = 'RESOLVED' AND m.status = 'SETTLED')
-               OR (%(v)s = 'MINE' AND (%(me)s IN (m.created_by_user_id, m.resolver_user_id, m.reviewer_user_id)
-                    OR EXISTS (SELECT 1 FROM prediction p WHERE p.market_id = m.id AND p.user_id = %(me)s))))
-            ORDER BY CASE WHEN %(v)s IN ('OPEN','CLOSING_SOON') THEN extract(epoch FROM m.close_at) END ASC,
-                     CASE WHEN %(v)s = 'BEING_RESOLVED' THEN extract(epoch FROM m.close_at) END DESC,
-                     CASE WHEN %(v)s = 'RESOLVED' THEN extract(epoch FROM s.t) END DESC,
-                     CASE WHEN %(v)s = 'MINE' THEN extract(epoch FROM m.created_at) END DESC,
-                     m.id
-            LIMIT %(n)s""",
-        {"c": community_id, "v": feed, "me": me, "n": limit},
+        _LIST_SQL,
+        {
+            "c": community_id,
+            "v": feed,
+            "me": me,
+            "asc": feed in _ASCENDING,
+            "after_k": after_k,
+            "after_id": after_id,
+            "n": limit + 1,
+        },
     ).fetchall()
     out = []
-    for (mid,) in rows:
+    for mid, _ in rows[:limit]:
         m = get(db, UUID(str(mid)))
         assert m is not None
         out.append(view(db, ctx, m, me))
-    return out
+    position_ = None
+    if len(rows) > limit:
+        mid, k = rows[limit - 1]
+        position_ = [k.isoformat(), str(mid)]
+    return out, position_
+
+
+def list_view(db: Executor, ctx: Ctx, *, community_id: UUID, me: UUID, feed: str, limit: int) -> list[dict[str, Any]]:
+    """The first page only (kept for callers of the M1.3 signature)."""
+    return list_page(db, ctx, community_id=community_id, me=me, feed=feed, limit=limit, after=None)[0]
+
+
+# --- getMarketSettlement --------------------------------------------------------------------------------------------
 
 
 def settlement_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
-    """``MarketSettlementResult``: ``NOT_SETTLED`` or the Open settlement with every line."""
+    """``MarketSettlementResult``: ``NOT_SETTLED``; the Open settlement with every line; or, names hidden, the
+    caller's own line plus the frozen close batch (PRV-S1, PRV-A6, D63)."""
     row = _settlement_row(db, m)
     if row is None:
         return {"state": "NOT_SETTLED", "item_status": m.status}
+    pos, _ = entry(db, m.community_id, "MARKET_SETTLED", m.id)
+    if m.names_hidden:
+        line = db.execute(
+            """SELECT side, stake_total, amount, late_refund FROM settlement_line
+                WHERE settlement_id = %s AND user_id = %s""",
+            (row[0], me),
+        ).fetchone()
+        my_line = None
+        if line is not None:
+            my_line = {
+                "side": line[0],
+                "staked": str(line[1]),
+                "payout": str(line[2]),
+                "late_refund": str(line[3]),
+                "net": str(int(line[2]) - int(line[1])),
+                "outcome": _line_outcome(
+                    str(row[1]), None if line[0] is None else str(line[0]), str(row[3]), int(line[2])
+                ),
+                "scored": bool(row[5]),
+            }
+        return {
+            "state": "SETTLED",
+            "visibility": "NAMES_HIDDEN",
+            "summary": _summary(row),
+            "my_line": my_line,
+            "aggregates": aggregates.published(db, m, _now(db)).aggregates,
+            "log_index": int(pos["index"]),
+        }
     lines = db.execute(
         """SELECT l.user_id, l.side, l.stake_total, l.amount, l.late_refund FROM settlement_line l
              JOIN market_position mp ON mp.market_id = %s AND mp.user_id = l.user_id
@@ -242,7 +487,6 @@ def settlement_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, An
         (m.id, row[0]),
     ).fetchall()
     refs = member_refs(db, ctx.k_member, m.community_id, {UUID(str(r[0])) for r in lines}, me)
-    pos, _ = entry(db, m.community_id, "MARKET_SETTLED", m.id)
     return {
         "state": "SETTLED",
         "visibility": "OPEN",
@@ -269,8 +513,12 @@ def settlement_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, An
     }
 
 
+# --- getDispute -----------------------------------------------------------------------------------------------------
+
+
 def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
-    """``OpenMarketDispute``; ``NotFound`` when the market has no dispute."""
+    """``OpenMarketDispute`` or ``NamesHiddenMarketDispute`` (claimants and their evidence by pseudonym, no voter
+    list); ``NotFound`` when the market has no dispute."""
     d = proposals.dispute_of_market(db, m.id)
     res = proposals.resolution_of(db, market_id=m.id)
     if d is None or res is None:
@@ -278,16 +526,30 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
     claims = db.execute(
         "SELECT id, user_id, criterion, reason, t FROM dispute_claim WHERE dispute_id = %s ORDER BY t, id", (d.id,)
     ).fetchall()
+    claimants = {UUID(str(c[1])) for c in claims}
     evidence = {UUID(str(c[0])): proposals.evidence_rows(db, claim_id=UUID(str(c[0]))) for c in claims}
     verdict = proposals.verdict(db, d.id)
-    users = {UUID(str(c[1])) for c in claims} | {r["user_id"] for rows in evidence.values() for r in rows}
-    users |= {d.decider_id} if d.decider_id else set()
-    refs = member_refs(db, ctx.k_member, m.community_id, users, me)
+    named = {d.decider_id} if d.decider_id else set()
+    if not m.names_hidden:
+        named |= claimants | {r["user_id"] for rows in evidence.values() for r in rows}
+    refs = member_refs(db, ctx.k_member, m.community_id, named, me)
+    authors = claimants | {r["user_id"] for rows in evidence.values() for r in rows}
+    labels = pseudonyms.labels_of(db, m.id, authors) if m.names_hidden else {}
+
+    def author(user: UUID) -> dict[str, Any]:
+        return visibility.participant_ref(m, member_ref=refs.get(user), label=labels.get(user))
+
+    def claim_evidence(claim_id: UUID) -> list[dict[str, Any]]:
+        rows = evidence[claim_id]
+        if not m.names_hidden:
+            return proposals.evidence_view(rows, refs, "DISPUTE_CLAIM", None)
+        return proposals.evidence_view(rows, {}, "DISPUTE_CLAIM", None, pseudonyms=labels)
+
     active = set(active_member_ids(db, m.community_id))
     eligible = (
         d.status == "OPEN"
         and d.decider_id == me
-        and reviewer_eligible(db, m, me, active, proposer=res.proposer_id, claimants={UUID(str(c[1])) for c in claims})
+        and reviewer_eligible(db, m, me, active, proposer=res.proposer_id, claimants=claimants)
     )
     decision = None
     if verdict is not None:
@@ -300,8 +562,8 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
         }
         if verdict["reason"] is not None:
             decision["reason"] = verdict["reason"]
-    return {
-        "visibility": "OPEN",
+    out: dict[str, Any] = {
+        "visibility": m.visibility,
         "market_id": str(m.id),
         "status": d.status,
         "opened_at": fmt(d.opened_at),
@@ -312,17 +574,22 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
             "step_deadline": None if d.decider_deadline is None else fmt(d.decider_deadline),
             "i_am_eligible": eligible,
         },
-        "claims": [
-            {
-                "claimant": {"author_kind": "MEMBER", "member": refs[UUID(str(c[1]))]},
-                "ground": c[2],
-                "reason": c[3] or "",
-                "claimed_at": fmt(c[4]),
-                "is_mine": UUID(str(c[1])) == me,
-                "evidence": proposals.evidence_view(evidence[UUID(str(c[0]))], refs, "DISPUTE_CLAIM", None),
-            }
-            for c in claims
-        ],
+        "claims": [],
         "my_vote": None,
         "decision": decision,
     }
+    for c in claims:
+        user = UUID(str(c[1]))
+        ref = author(user)
+        claimant = {"author_kind": "PSEUDONYM", "pseudonym": ref["pseudonym"]} if m.names_hidden else ref
+        out["claims"].append(
+            {
+                "claimant": claimant,
+                "ground": c[2],
+                "reason": c[3] or "",
+                "claimed_at": fmt(c[4]),
+                "is_mine": user == me,
+                "evidence": claim_evidence(UUID(str(c[0]))),
+            }
+        )
+    return out
