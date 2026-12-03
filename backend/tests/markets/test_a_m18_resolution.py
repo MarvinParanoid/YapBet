@@ -119,6 +119,25 @@ def test_fallback_eligibility_depends_on_the_callers_own_facts_only(world: World
     assert w.scalar("SELECT count(*) FROM resolution WHERE market_id = %s", m.id) == 1
 
 
+def test_a_zero_stake_forecast_counts_as_a_position_for_the_fallback_proposer(world: World) -> None:
+    """Integration decision (reputation §2.5, as for reviewers and voters): an admin who forecast without staking is not
+    an eligible fallback proposer, with the same own-facts refusal as an admin with a position."""
+    w = world
+    c = cast(w)
+    _make_admin(w, c.cid, c.dave, c.erin)
+    m = make_market(w, c.alice, c.cid, resolver=c.frank)
+    place(m, c.bob, "YES", 30 * YAP)
+    place(m, c.carol, "NO", 20 * YAP)
+    assert c.dave.post(f"/api/v1/markets/{m.id}/forecast-revisions", {"probability": 70}).status_code == 201
+    m = close_market(w, m)
+    advance_to(w, m.fallback_at, 5)
+    with w.tx() as tx:
+        assert resolution_slice.fallback_eligible(tx, m, c.dave.user_id) is False
+        assert resolution_slice.fallback_eligible(tx, m, c.erin.user_id) is True
+    problem(propose(c.dave, m), 403, "NOT_ELIGIBLE")
+    assert propose(c.erin, m, "YES").status_code == 201
+
+
 def test_fallback_and_resolver_proposals_end_at_void_at_and_the_market_is_void(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

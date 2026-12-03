@@ -47,12 +47,17 @@ def _role(db: Executor, community_id: UUID, user_id: UUID) -> str | None:
 
 
 def fallback_eligible(db: Executor, m: Market, user_id: UUID) -> bool:
-    """§6.1 *fallback proposer* (M9b) and the M7 guard of an admin: an active OWNER/ADMIN who is not the subject and
-    holds no position. Depends only on the caller's own facts and the public role (PRV-R6)."""
+    """§6.1 *fallback proposer* (M9b): an active OWNER/ADMIN who is not the subject and holds no position — a zero-stake
+    forecast counts as a position here, as for reviewers and voters (reputation §2.5, PRV-ZF7). Depends only on the
+    caller's own facts and the public role (PRV-R6)."""
     return (
         _role(db, m.community_id, user_id) in ("OWNER", "ADMIN")
         and user_id != m.subject_id
         and position(db, m.id, user_id) is None
+        and db.execute(
+            "SELECT 1 FROM forecast_revision WHERE market_id = %s AND user_id = %s LIMIT 1", (m.id, user_id)
+        ).fetchone()
+        is None
     )
 
 
