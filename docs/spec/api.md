@@ -268,7 +268,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `OVER_STAKE_CAP` | 422 | no | Own position + stake would exceed `stake_cap` (or `a`/`c` above the cap); `limits` included. | 2 |
 | `INSUFFICIENT_BALANCE` | 422 | no | Stake exceeds the caller's available balance; `limits` included. | 5 |
 | `TOO_SMALL` | 422 | no | Challenge acceptance with `A = floor(a·F/c) < 1`. | 2 |
-| `PROHIBITED_TOPIC` | 422 | no | Text matches the prohibited-topic screening (REQ-S1). | 7 |
+| `PROHIBITED_TOPIC` | 422 | no | Text matches the prohibited-topic screening (REQ-S1). | 9 |
 | `INFLUENCE_DECLARATION_REQUIRED` | 422 | no | The action needs the caller's outcome-influence declaration (`YES`, `NO` or `UNSURE`) and none is on record: the creator at `createMarket`, a member at their first prediction or forecast in the market (D76, SEC-MA2/MA3). Depends only on the caller's own facts. | 3 |
 | `INFLUENCE_DECLARATION_CONFLICT` | 422 | no | The market's creator supplied, with a prediction or forecast, an influence declaration that differs from the creator declaration on record (`params.reason = USE_DECLARATION_ENDPOINT`): the shown creator declaration changes only through `setMyInfluenceDeclaration`, never as a side effect of a prediction or forecast (D76, M1.6 integration CR-C2). Same in both visibilities; depends only on the caller's own facts. The body is the plain problem with `params = {reason: USE_DECLARATION_ENDPOINT}` only: it never carries another participant's declaration, identity, prediction or participation status, and it is identical whether other members participated or not (owner decision 3 of the M1.6 acceptance). | 2 |
 | `NAMES_HIDDEN_NEEDS_4_MEMBERS` | 422 | no | `NAMES_HIDDEN` requires ≥ 4 active members. | 1 |

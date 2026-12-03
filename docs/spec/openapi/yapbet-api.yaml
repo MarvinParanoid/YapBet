@@ -5743,7 +5743,7 @@ paths:
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
-          description: 'Unprocessable Content: `IDEMPOTENCY_KEY_REUSED`, `EVIDENCE_LIMIT_REACHED` (api.md §3).'
+          description: 'Unprocessable Content: `IDEMPOTENCY_KEY_REUSED`, `PROHIBITED_TOPIC`, `EVIDENCE_LIMIT_REACHED` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -5758,7 +5758,7 @@ paths:
                       const: 422
                     code:
                       type: string
-                      enum: [IDEMPOTENCY_KEY_REUSED, EVIDENCE_LIMIT_REACHED]
+                      enum: [IDEMPOTENCY_KEY_REUSED, PROHIBITED_TOPIC, EVIDENCE_LIMIT_REACHED]
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -5953,7 +5953,22 @@ paths:
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
-          $ref: '#/components/responses/IdempotencyKeyReused'
+          description: 'Unprocessable Content: `IDEMPOTENCY_KEY_REUSED`, `PROHIBITED_TOPIC` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 422
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_KEY_REUSED, PROHIBITED_TOPIC]
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
