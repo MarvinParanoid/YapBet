@@ -205,7 +205,7 @@ def test_the_market_package_split_keeps_one_module_per_owner() -> None:
         if isinstance(node, ast.ImportFrom) and node.module == "yapbet.markets"
         for alias in node.names
     }
-    assert lazy == {"lifecycle", "commitments", "aggregates", "forecasts", "decider"}  # decider: M1.8 (D107)
+    assert lazy == {"lifecycle", "commitments", "aggregates", "forecasts", "decider", "notify"}  # M1.8: D107, D111
 
 
 # --- pseudonyms (D70, 0009 a) ----------------------------------------------------------------------------------------

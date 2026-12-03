@@ -487,7 +487,7 @@ def test_t_sec_12_every_mounted_state_changing_operation_refuses_cross_site_requ
                 path = route.path.replace("{code}", "ABCD-EFGH-JKLM")  # type: ignore[attr-defined]
                 for name in ("community_id", "market_id", "challenge_id", "invitation_id", "member_id", "user_id",
                              "deposit_id", "withdrawal_id", "address_id", "session_id", "passkey_id", "evidence_id",
-                             "dispute_id", "receipt_id", "comment_id", "review_request_id"):  # fmt: skip
+                             "dispute_id", "receipt_id", "comment_id", "review_request_id", "report_id"):  # fmt: skip
                     path = path.replace("{" + name + "}", str(uuid4()))
                 assert "{" not in path, path
                 who = operator if path.startswith("/api/v1/staff/") else member

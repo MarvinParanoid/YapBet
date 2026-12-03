@@ -61,7 +61,6 @@ from yapbet.evidence import log
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
 from yapbet.ledger.settlement import refuse_if_frozen, settle_market
-from yapbet.markets import notify
 from yapbet.platform.errors import validation_failed
 from yapbet.resolution import proposals
 from yapbet.resolution.common import Ctx, Executor, fmt, lock_community, lock_members
@@ -402,7 +401,10 @@ def _step(tx: Tx, ctx: Ctx, m: Market, *, frozen: Frozen) -> Market | None:  # n
 
 def close(tx: Tx, ctx: Ctx, m: Market, t: datetime) -> Market:
     """M5: the prediction-set checkpoint C3 logged by ``MARKET_CLOSED``; names-hidden markets through stream B's
-    padded commitment and stream C's final batch (same transaction). ``next_due_at = resolve_by + 144 h`` (M10)."""
+    padded commitment and stream C's final batch (same transaction). ``next_due_at = resolve_by + 144 h`` (M10).
+    The resolver is notified in the same transaction (M1.8 integration)."""
+    from yapbet.markets import notify  # noqa: PLC0415 - integration hook (module docstring)
+
     if m.names_hidden:
         from yapbet.markets import aggregates, commitments  # noqa: PLC0415 - stream hooks (module docstring)
 
@@ -461,6 +463,8 @@ def settle(
     """State machines §7 / M1.3 contracts §7.1: C4, ``ledger.settlement.settle_market`` (canonical computation +
     one escrow posting), the forecast scores (stream B hook), C5, status ``SETTLED`` and ``MARKET_SETTLED`` with
     every payout line (Open). Names-hidden markets settle through stream B (D63)."""
+    from yapbet.markets import notify  # noqa: PLC0415 - integration hook (module docstring)
+
     if m.names_hidden:
         from yapbet.markets import commitments  # noqa: PLC0415 - stream hook (module docstring)
 

@@ -331,8 +331,9 @@ def test_reviewer_and_voter_reminders(world: World) -> None:
         assert inbox.write_due_reminders(tx, user_id=c.dave.user_id) == 0  # another recipient: nothing for Dave
         assert inbox.write_due_reminders(tx, user_id=c.erin.user_id) == 1
         assert inbox.write_due_reminders(tx) == 0
-    (n,) = notes(w, c.erin, "DISPUTE_NEEDS_DECIDER")
-    assert n["key"].endswith(":remind") and n["payload"]["params"]["reminder"] is True
+    asked, remind = notes(w, c.erin, "DISPUTE_NEEDS_DECIDER")  # the request of the effect (M11), then the reminder
+    assert not asked["key"].endswith(":remind") and "reminder" not in asked["payload"]["params"]
+    assert remind["key"].endswith(":remind") and remind["payload"]["params"]["reminder"] is True
     # at the deadline the vote opens (worker); the voters who have not voted are reminded 12 h before it ends
     advance_to(w, row[1], 5)
     w.run_worker()
@@ -348,7 +349,10 @@ def test_reviewer_and_voter_reminders(world: World) -> None:
             inbox.write_due_reminders(tx) == 2
         )  # Frank and Erin (the reviewer holds no position); not Dave, who voted
         assert inbox.write_due_reminders(tx) == 0
-    reminded = {UUID(str(r[0])) for r in w.rows("SELECT user_id FROM notification WHERE kind = 'VOTE_OPENED'")}
+    reminded = {
+        UUID(str(r[0]))
+        for r in w.rows("SELECT user_id FROM notification WHERE kind = 'VOTE_OPENED' AND dedupe_key LIKE '%%:remind'")
+    }
     assert reminded == {c.erin.user_id, c.frank.user_id}
 
 
@@ -366,4 +370,5 @@ def test_no_resolver_reminder_before_the_window_or_after_a_proposal(world: World
     advance_to(w, void_at - timedelta(hours=1), 0)  # a proposal exists: the resolver has nothing left to do
     with w.tx() as tx:
         assert inbox.write_due_reminders(tx) == 0
-    assert notes(w, c.alice, "MARKET_CLOSED_RESOLVE") == []
+    # the request of the close (M5) exists; no last-day reminder is written once a proposal exists
+    assert [n["key"] for n in notes(w, c.alice, "MARKET_CLOSED_RESOLVE") if n["key"].endswith(":void-soon")] == []

@@ -128,7 +128,12 @@ def test_a_zero_stake_forecast_counts_as_a_position_for_the_fallback_proposer(wo
     m = make_market(w, c.alice, c.cid, resolver=c.frank)
     place(m, c.bob, "YES", 30 * YAP)
     place(m, c.carol, "NO", 20 * YAP)
-    assert c.dave.post(f"/api/v1/markets/{m.id}/forecast-revisions", {"probability": 70}).status_code == 201
+    assert (
+        c.dave.post(
+            f"/api/v1/markets/{m.id}/forecast-revisions", {"probability": 70, "influence_declaration": "NO"}
+        ).status_code
+        == 201
+    )
     m = close_market(w, m)
     advance_to(w, m.fallback_at, 5)
     with w.tx() as tx:

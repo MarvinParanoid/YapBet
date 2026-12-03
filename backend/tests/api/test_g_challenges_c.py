@@ -42,15 +42,16 @@ def test_the_outcome_router_owns_exactly_the_four_operations() -> None:
     assert routes == set(OPERATIONS)
 
 
-def test_h13_and_moderation_removal_are_not_mounted(world: World) -> None:
-    """``nominateChallengeDecider`` (M1.8) answers 404 like every unimplemented operation; no stub moves YAP."""
+def test_h13_is_mounted_and_an_unknown_nominee_is_refused_without_a_record(world: World) -> None:
+    """``nominateChallengeDecider`` (M1.8, mounted by the integration): a nominee who is no member of the community is a
+    field error (the same answer as for any ineligible member) and nothing is recorded."""
     w = world
     p = pair(w)
     s = closed(p, a=300_000, c=300_000, f=300_000)
     assert propose(p.proposer, s.chid, "YES").status_code == 200
     assert disagree(p.opponent, s.chid).status_code == 200
     r = p.proposer.post(f"/api/v1/challenges/{s.chid}/decider-nomination", {"nominee_member_id": str(uuid4())})
-    assert r.status_code == 404
+    assert r.status_code == 400 and r.json()["code"] == "VALIDATION_FAILED"
     assert w.scalar("SELECT count(*) FROM challenge_decider_nomination") == 0
 
 

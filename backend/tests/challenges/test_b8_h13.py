@@ -415,11 +415,13 @@ def test_idempotent_replay_of_a_nomination(b8world: World) -> None:
     assert w.scalar("SELECT count(*) FROM challenge_decider_nomination WHERE dispute_id = %s", dispute) == 1
 
 
-def test_challenges_unchanged_when_h13_is_not_mounted_in_the_standard_app(world: World) -> None:
-    """The router is wired by the integrator; the standard app still hides it (M1.7 behaviour)."""
+def test_h13_is_mounted_in_the_standard_app_and_refuses_a_nomination_without_a_dispute(world: World) -> None:
+    """The integration mounts the router: a closed challenge has no dispute, so a nomination is refused and nothing is
+    recorded."""
     p = pair(world)
     s = closed(p, a=A, c=C, f=F)
     resp = p.proposer.post(
         f"/api/v1/challenges/{s.chid}/decider-nomination", {"nominee_member_id": world.member_id(p.cid, p.third)}
     )
-    assert resp.status_code in (404, 405)
+    assert resp.status_code == 403 and resp.json()["code"] == "NOT_PARTICIPANT"  # PROPOSED/CLOSED: no dispute
+    assert world.scalar("SELECT count(*) FROM challenge_decider_nomination") == 0

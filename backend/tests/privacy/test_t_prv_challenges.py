@@ -39,7 +39,7 @@ from tests.markets.world import YAP, Member, World
 from tests.privacy import leak
 from tests.support.auth import login
 from tests.test_m13_foundation import _openapi_operations
-from tests.test_m16_foundation import M17_OWNERS, M18_OPERATIONS
+from tests.test_m16_foundation import M17_OWNERS, M18_OWNERS
 
 pytestmark = pytest.mark.db
 
@@ -358,7 +358,7 @@ def test_every_challenge_operation_is_driven_by_the_suite(world: World) -> None:
               {"outcome": "YES", "evidence": [{"kind": "NOTE", "text": "n"}]}).status_code == 200  # fmt: skip
     assert go(c, c.bl, "POST", f"/api/v1/challenges/{fourth}/confirmation").status_code == 200
     templates = {route: op for op, route in _openapi_operations().items() if op in CHALLENGE_OPERATIONS}
-    assert len(CHALLENGE_OPERATIONS) == 16 and not set(CHALLENGE_OPERATIONS) & M18_OPERATIONS
+    assert len(CHALLENGE_OPERATIONS) == 16 and not set(CHALLENGE_OPERATIONS) & set(M18_OWNERS)
     requests = list(c.seen) + [("GET", url) for url, _q in routes(c)]  # the crawl performs every route of ``routes``
     driven = {op for (method, template), op in templates.items() for m, url in requests
               if m == method and pattern(template).match(url)}  # fmt: skip
@@ -623,7 +623,7 @@ def test_write_operations_are_refused_to_every_role_that_may_not_use_them(world:
     """Every write operation as every role in the state where it is meaningful: the allowed role succeeds, the other party
     gets ``FORBIDDEN`` where the contract says so, any other member (the arbiter included for party actions, the parties
     for the decision) ``NOT_PARTICIPANT``, a non-member, former member or staff session the byte-identical ``404``; a
-    refused call changes nothing. Rows 37 and 43 (M1.8) are not mounted."""
+    refused call changes nothing. Rows 37 and 43 (M1.8) keep the route-hiding 404 and the body-after-membership order."""
     w = world
     c = cast(w)
     build(c)
@@ -670,6 +670,10 @@ def test_write_operations_are_refused_to_every_role_that_may_not_use_them(world:
     for role, who in roles.items():  # row 39: blocks and the switch are every active member's own, nobody else's
         r = prefs_put(w.second_client(who), c.cid, True, [])
         assert r.status_code == (200 if role in MEMBERS else 404), (role, r.status_code, r.text)
-    for role, who in roles.items():  # rows 37 and 43 are M1.8: not mounted, 404 for everybody
-        for path in (f"/api/v1/challenges/{chid}/decider-nomination", f"/api/v1/staff/challenges/{chid}/removal"):
-            assert w.second_client(who).post(path, {"reason": "x"}).status_code == 404, (role, path)
+    # rows 37 and 43 (M1.8, mounted by the integration). An empty body shows the precedence without moving anything:
+    # membership and staff hiding (404) come before the body (400)
+    for role, who in roles.items():
+        r = w.second_client(who).post(f"/api/v1/challenges/{chid}/decider-nomination", {})
+        assert r.status_code == (404 if role in hidden else 400), (role, r.status_code)
+        r = w.second_client(who).post(f"/api/v1/staff/challenges/{chid}/removal", {})
+        assert r.status_code == (400 if role.startswith("staff") else 404), (role, r.status_code)

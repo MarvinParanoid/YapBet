@@ -75,6 +75,8 @@ def test_reveal_returns_one_identity_and_audits_references_only(world: World) ->
         "email",
         "audit_event_id",
         "user_notified",
+        "reveal_id",
+        "report_id",
     }
     # one audit event: references and field categories, never the identity (D42 §8.2)
     audit = audit_rows(w, "IDENTITY_REVEALED")
