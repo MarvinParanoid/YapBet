@@ -16621,7 +16621,11 @@ components:
           $ref: '#/components/schemas/Timestamp'
     IdentityRevealRequest:
       type: object
-      required: [market_id, pseudonym, report_id, justification]
+      description: |
+        D116 (M1.8). `report_id` is the case (an existing report); the market must be the one the reported content belongs
+        to. `G3` is refused (`VALIDATION_FAILED` `/ground` `NOT_ALLOWED`): a member's own request never reveals another
+        member. The justification is audited as a hash only.
+      required: [market_id, pseudonym, report_id, ground, justification]
       additionalProperties: false
       properties:
         market_id:
@@ -16630,13 +16634,31 @@ components:
           $ref: '#/components/schemas/PseudonymLabel'
         report_id:
           $ref: '#/components/schemas/Uuid'
+        ground:
+          type: string
+          enum: [G1, G2, G3, G4]
         justification:
           type: string
           minLength: 20
           maxLength: 2000
+        notification_exception:
+          type: object
+          description: D42 §9.2. Withholds the in-app notice of the affected member; recorded in the audit event with its
+            reason and review date.
+          required: [reason, review_on]
+          additionalProperties: false
+          properties:
+            reason:
+              type: string
+              minLength: 20
+              maxLength: 1000
+            review_on:
+              type: string
+              format: date
+              description: A future date.
     IdentityRevealResult:
       type: object
-      required: [user_id, display_name, audit_event_id, user_notified]
+      required: [user_id, display_name, email, audit_event_id, user_notified]
       additionalProperties: false
       properties:
         user_id:
@@ -16644,12 +16666,15 @@ components:
         display_name:
           type: string
           maxLength: 40
+        email:
+          type: string
+          maxLength: 254
+          description: One account's e-mail address (D116 minimal data); never logged, never audited.
         audit_event_id:
           $ref: '#/components/schemas/Uuid'
         user_notified:
           type: boolean
-          const: true
-          description: The revealed user is always told (privacy model §2.1 rule 7).
+          description: True unless the request carried a documented `notification_exception` (D42 §9.2).
     AuditEvent:
       type: object
       required: [audit_event_id, at, actor, action, target]

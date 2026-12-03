@@ -67,8 +67,12 @@ OWNERS: dict[str, tuple[str, ...]] = {
         "markets/comments.py",
         "markets/review_requests.py",
         "challenges/review.py",
-    ),  # C hideComment, A review decisions
-    "hidden_content": ("markets/comments.py",),  # C hideComment
+        "moderation/reports.py",
+    ),  # C hideComment, A review decisions; M1.8 C: staff report decisions and comment/evidence removals
+    "hidden_content": ("markets/comments.py", "moderation/reports.py"),  # C hideComment; M1.8 C staff hides
+    # M1.8 stream C (contracts §2.2): the report workflow and the in-app inbox
+    "report": ("moderation/reports.py",),
+    "notification": ("notifications/inbox.py",),
     "challenge": ("challenges/", "cli/e2e_driver.py"),
     "challenge_cancel_consent": ("challenges/",),
     # resolution (M1.3, stream F): proposals, evidence, disputes for markets and challenges
