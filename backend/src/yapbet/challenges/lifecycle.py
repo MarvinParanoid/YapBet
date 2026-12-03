@@ -98,7 +98,7 @@ def _receipt(  # noqa: PLR0917
             "leaf_hash": None,
             "log_entry": entry.position,
             "head": entry.position,
-            "party_probability": probability,
+            "party_probability": None if probability is None else str(probability),  # canonical: decimal string
         },
     )
 
