@@ -5910,8 +5910,8 @@ paths:
         '401':
           $ref: '#/components/responses/NotAuthenticated'
         '403':
-          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `NOT_ELIGIBLE`, `ACCOUNT_DELETION_PENDING` (api.md
-            §3).'
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `NOT_PARTICIPANT`, `NOT_ELIGIBLE`, `ACCOUNT_DELETION_PENDING`
+            (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -5926,11 +5926,11 @@ paths:
                       const: 403
                     code:
                       type: string
-                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, NOT_ELIGIBLE, ACCOUNT_DELETION_PENDING]
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, NOT_PARTICIPANT, NOT_ELIGIBLE, ACCOUNT_DELETION_PENDING]
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (api.md §3).'
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE`, `DISPUTE_WINDOW_CLOSED` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -5947,7 +5947,7 @@ paths:
                       const: 409
                     code:
                       type: string
-                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE, DISPUTE_WINDOW_CLOSED]
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -15309,7 +15309,8 @@ components:
           $ref: '#/components/schemas/Timestamp'
         decided_by_kind:
           type: string
-          enum: [REVIEWER, VOTE, NO_DECIDER]
+          description: '`ARBITER` is the named arbiter of a challenge (H14, M1.7 coordinator decision O4); `REVIEWER` the named reviewer of a market.'
+          enum: [REVIEWER, VOTE, NO_DECIDER, ARBITER]
         decided_by:
           oneOf:
           - $ref: '#/components/schemas/MemberRef'
