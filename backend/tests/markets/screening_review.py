@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from tests.markets import test_screening as corpus
-from yapbet.markets import screening
-from yapbet.markets.screening import Outcome
+from yapbet.platform import screening
+from yapbet.platform.screening import Outcome
 
 DOC = Path(__file__).resolve().parents[3] / "docs" / "research" / "m1.6-screening-dictionaries-review.md"
 PREVIOUS = "screening-2026.12-2"
@@ -30,7 +30,7 @@ BLOCK = re.compile(r"<!-- BEGIN generated:(?P<name>[a-z-]+) -->\n(?P<body>.*?)<!
 
 
 def _toml(version: str, name: str) -> dict[str, Any]:
-    path = resources.files("yapbet.markets.screening").joinpath("data", version, name)
+    path = resources.files("yapbet.platform.screening").joinpath("data", version, name)
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 

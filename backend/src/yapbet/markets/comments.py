@@ -35,9 +35,9 @@ from yapbet.errors import Forbidden, InvalidState, NotFound
 from yapbet.evidence import log
 from yapbet.markets import pseudonyms, visibility
 from yapbet.markets.core import Market
-from yapbet.markets.screening import Context, Outcome, screen
 from yapbet.platform import limits
 from yapbet.platform.errors import ProblemError, validation_failed
+from yapbet.platform.screening import Context, Outcome, screen
 from yapbet.resolution.common import Ctx, Executor, fmt, lock_community, lock_members, member_refs
 
 MAX_TEXT = 2000

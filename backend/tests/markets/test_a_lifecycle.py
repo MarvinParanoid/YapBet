@@ -25,8 +25,9 @@ from tests.markets.a_support import (
 )
 from tests.markets.world import YAP, World, market_body
 from yapbet.errors import InvalidState
-from yapbet.markets import declarations, lifecycle, screening
+from yapbet.markets import declarations, lifecycle
 from yapbet.markets.core import get
+from yapbet.platform import screening
 
 pytestmark = pytest.mark.db
 

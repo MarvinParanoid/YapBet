@@ -18,10 +18,10 @@ from typing import Any
 import pytest
 
 from tests.markets import screening_review
-from yapbet.markets import screening
-from yapbet.markets.screening import Context, Outcome, engine
-from yapbet.markets.screening.engine import compile_term, name_forms
-from yapbet.markets.screening.normalize import clean, fold_homoglyphs, norm_word, streams
+from yapbet.platform import screening
+from yapbet.platform.screening import Context, Outcome, engine
+from yapbet.platform.screening.engine import compile_term, name_forms
+from yapbet.platform.screening.normalize import clean, fold_homoglyphs, norm_word, streams
 
 CORPUS = Path(__file__).resolve().parent / "screening_corpus"
 DATA = Path(screening.__file__).resolve().parent / "data"

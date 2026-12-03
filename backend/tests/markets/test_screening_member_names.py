@@ -18,8 +18,8 @@ import pytest
 from tests.markets.a_support import setup
 from tests.markets.test_screening import OWNER_EXAMPLES, harmless, prohibited
 from tests.markets.world import World, market_body
-from yapbet.markets import screening
-from yapbet.markets.screening import Outcome, engine
+from yapbet.platform import screening
+from yapbet.platform.screening import Outcome, engine
 
 V2 = "screening-2026.12-2"
 V3 = "screening-2026.12-3"
@@ -52,7 +52,7 @@ def test_v3_is_current_and_changes_only_the_member_name_rule() -> None:
     old, new = cfg(V2), cfg(V3)
     assert old.member_rule is None and new.member_rule is not None
     assert (new.member_rule.short_max, new.member_rule.identifier_min, new.member_rule.cue_gap) == (3, 4, 0)
-    data = engine.resources.files("yapbet.markets.screening").joinpath("data")
+    data = engine.resources.files("yapbet.platform.screening").joinpath("data")
     for name in ("allow.toml", "context.toml", "patterns.toml", "terms_en.toml", "terms_ru.toml"):
         assert data.joinpath(V2, name).read_bytes() == data.joinpath(V3, name).read_bytes(), name
     # without member names every outcome of the corpora is the same rule set

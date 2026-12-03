@@ -44,7 +44,7 @@ from yapbet.db.tx import Tx
 from yapbet.errors import DomainError, Forbidden, InvalidState, NotFound
 from yapbet.ledger import escrow
 from yapbet.ledger.settlement import refuse_if_frozen
-from yapbet.markets import declarations, drafts, screening
+from yapbet.markets import declarations, drafts
 from yapbet.markets.core import (
     MAX_CLOSE_AHEAD,
     MAX_RESOLVE_AFTER_CLOSE,
@@ -59,6 +59,7 @@ from yapbet.markets.core import (
     get,
     rules_hash,
 )
+from yapbet.platform import screening
 from yapbet.resolution.common import (
     Community,
     Ctx,

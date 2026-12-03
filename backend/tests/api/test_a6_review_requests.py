@@ -27,7 +27,7 @@ from tests.markets.test_screening import OWNER_EXAMPLES
 from tests.markets.world import World, make_world, market_body
 from tests.support.testdb import TestDatabase
 from yapbet.identity import audit_view
-from yapbet.markets import screening
+from yapbet.platform import screening
 
 pytestmark = pytest.mark.db
 

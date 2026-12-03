@@ -128,6 +128,16 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "The shared screening layer is pure: it imports nothing else of yapbet (D96; markets and challenges both use it)"
+type = "forbidden"
+source_modules = ["yapbet.platform.screening"]
+forbidden_modules = [
+  "yapbet.markets", "yapbet.challenges", "yapbet.resolution", "yapbet.identity", "yapbet.communities",
+  "yapbet.transfers", "yapbet.ledger", "yapbet.evidence", "yapbet.db", "yapbet.api", "yapbet.worker", "yapbet.cli",
+  "yapbet.audit", "yapbet.freeze", "yapbet.notifications",
+]
+
+[[tool.importlinter.contracts]]
 name = "API and worker are independent"
 type = "independence"
 modules = ["yapbet.api", "yapbet.worker"]

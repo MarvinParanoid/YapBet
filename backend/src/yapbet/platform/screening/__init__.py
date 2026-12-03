@@ -8,6 +8,6 @@ review request (``screening_version``, SEC-MO2); stream C calls it with ``Contex
 
 from __future__ import annotations
 
-from yapbet.markets.screening.engine import CURRENT_VERSION, Config, Context, Match, Outcome, Result, load, screen
+from yapbet.platform.screening.engine import CURRENT_VERSION, Config, Context, Match, Outcome, Result, load, screen
 
 __all__ = ["CURRENT_VERSION", "Config", "Context", "Match", "Outcome", "Result", "load", "screen"]

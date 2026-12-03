@@ -1,5 +1,5 @@
 """The screening engine (SEC-MO1…MO5, D6, D68): a versioned configuration of RU/EN term lists, matched on
-normalised word tokens (:mod:`yapbet.markets.screening.normalize`). Pure; no I/O beyond reading the packaged data.
+normalised word tokens (:mod:`yapbet.platform.screening.normalize`). Pure; no I/O beyond reading the packaged data.
 
 Outcomes (D68):
 
@@ -34,7 +34,7 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from yapbet.markets.screening.normalize import Token, clean, norm_word, streams, surface, translit
+from yapbet.platform.screening.normalize import Token, clean, norm_word, streams, surface, translit
 
 # Decision 1: full-display-name matching (2026.12-1 and 2026.12-2 kept, immutable, with their recorded behaviour)
 CURRENT_VERSION = "screening-2026.12-3"
@@ -200,7 +200,7 @@ def name_forms(name: str) -> set[str]:
 
 
 def _read(version: str, name: str) -> dict[str, Any]:
-    path = resources.files("yapbet.markets.screening").joinpath("data", version, name)
+    path = resources.files("yapbet.platform.screening").joinpath("data", version, name)
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
