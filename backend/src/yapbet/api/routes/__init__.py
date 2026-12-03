@@ -10,6 +10,9 @@ B — ``predictions``, ``market_resolution`` and the receipt/proof reads in ``ve
 M1.7 owners: A — ``challenges``, ``challenge_preferences``; B — ``challenge_exits`` and the settlement read; C —
 ``challenge_outcome``. The M1.3 operations of ``verification`` stay frozen M1.3 code. Shared
 request helpers: ``item_common`` (frozen).
+M1.8 owners: A — ``market_votes``, ``market_evidence``; B — ``challenge_decider``, ``staff_removals``; C — ``reports``,
+``tasks``, ``notifications``, ``staff_reveal``. Not mounted (owner decisions Q-B1, Q-B2 on hold):
+``staffCloseCommunity`` and arbiter refusal; the deprecated ``claimDispute`` is not mounted either.
 """
 
 from __future__ import annotations
@@ -22,17 +25,25 @@ from yapbet.api.routes import (
     challenge_exits,
     challenge_outcome,
     challenge_preferences,
+    challenge_decider,
     challenges,
     comments,
     communities,
+    market_evidence,
     market_reads,
     market_resolution,
+    market_votes,
     markets,
+    notifications,
     predictions,
+    reports,
     staff,
     staff_accounts,
     staff_communities,
     staff_moderation,
+    staff_removals,
+    staff_reveal,
+    tasks,
     users,
     verification,
     yap,
@@ -61,4 +72,13 @@ ROUTERS: tuple[tuple[str, APIRouter], ...] = (
     ("comments", comments.router),  # M1.6 C
     ("activity", activity.router),  # M1.6 C
     ("staff_moderation", staff_moderation.router),  # M1.6 A
+    # M1.8 (integration; the stream modules are edited only by their owners)
+    ("market_votes", market_votes.router),  # M1.8 A (castVote)
+    ("market_evidence", market_evidence.router),  # M1.8 A (getEvidence)
+    ("reports", reports.router),  # M1.8 C (reportContent, staff report queue, comment/evidence removals)
+    ("tasks", tasks.router),  # M1.8 C (listMyTasks)
+    ("notifications", notifications.router),  # M1.8 C (inbox)
+    ("staff_reveal", staff_reveal.router),  # M1.8 C (staffRevealIdentity)
+    ("challenge_decider", challenge_decider.router),  # M1.8 B (nominateChallengeDecider, H13)
+    ("staff_removals", staff_removals.router),  # M1.8 B (staffRemoveMarket, staffRemoveChallenge)
 )

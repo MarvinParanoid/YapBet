@@ -45,9 +45,9 @@ def test_the_deadline_constants_are_the_decided_ones() -> None:
     assert core.TERMINAL == ("SETTLED", "DECLINED", "WITHDRAWN", "EXPIRED", "CANCELLED_MUTUAL")
 
 
-def test_m18_challenge_operations_are_not_mounted() -> None:
-    """H13 (`nominateChallengeDecider`) and moderation removal (`staffRemoveChallenge`) are declared in the OpenAPI but
-    absent from the router list until M1.8 (D88); no stub moves YAP."""
+def test_m18_challenge_operations_are_mounted() -> None:
+    """M1.8 integration: H13 (`nominateChallengeDecider`) and moderation removal (`staffRemoveChallenge`) are mounted
+    (the registry test in test_m16_foundation asserts the full M1.8 set)."""
     paths = {getattr(r, "path", "") for _, router in ROUTERS for r in router.routes}
-    assert not any(p.endswith("/decider-nomination") for p in paths)
-    assert not any(p.startswith("/api/v1/staff/challenges") for p in paths)
+    assert any(p.endswith("/decider-nomination") for p in paths)
+    assert any(p.startswith("/api/v1/staff/challenges") for p in paths)
