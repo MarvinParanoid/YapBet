@@ -39,6 +39,14 @@ LIST_VIEWS = ("ACTIVE", "ENDED", "MINE")
 MY_STATES = ("ACTIVE", "ENDED", "ALL")
 
 
+def snapshot(db: Executor) -> None:
+    """Make the read one snapshot: the read model is assembled from several statements (challenge, proposal, dispute,
+    settlement, consents), so under ``READ COMMITTED`` a concurrent transition could show a reader a status with another
+    state's facts (a ``CLOSED`` challenge that already has its proposal). Call it as the **first** statement of a read
+    transaction (``SET TRANSACTION`` is refused after any query); reads write nothing and never conflict."""
+    db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+
+
 def _summary(row: tuple[Any, ...]) -> dict[str, Any]:
     return {
         "kind": row[1],

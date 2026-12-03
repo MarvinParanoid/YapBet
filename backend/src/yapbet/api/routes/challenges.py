@@ -146,6 +146,7 @@ async def list_challenges(
     feed = request.query_params.get("view", "ACTIVE")
 
     def before(tx: Tx) -> None:
+        views.snapshot(tx)
         visible_community(tx, cid, principal.user_id)
         if feed not in views.LIST_VIEWS:
             raise validation_failed([{"pointer": "#query/view", "code": "NOT_ALLOWED", "message": "unknown view"}])
@@ -185,7 +186,7 @@ async def list_my_challenges(request: Request, principal: Principal = Depends(me
                                after=after)  # fmt: skip
 
     return await paged(request, principal, "listMyChallenges", {"community_id": raw, "state": state}, page,
-                       extra=frozenset({"community_id", "state"}))  # fmt: skip
+                       extra=frozenset({"community_id", "state"}), before=views.snapshot)  # fmt: skip
 
 
 @router.get("/challenges/{challenge_id}")
@@ -194,6 +195,7 @@ async def get_challenge(request: Request, challenge_id: str, principal: Principa
     ctx = ctx_of(request)
 
     def handler(tx: Tx) -> Any:
+        views.snapshot(tx)  # one consistent state, never a torn read of a concurrent transition
         ch = core.visible(tx, chid, principal.user_id)
         reject_unknown_query(request)
         return views.view(tx, ctx, ch, principal.user_id)
@@ -267,6 +269,7 @@ async def get_challenge_settlement(
     ctx = ctx_of(request)
 
     def handler(tx: Tx) -> Any:
+        views.snapshot(tx)
         ch = core.visible(tx, chid, principal.user_id)
         reject_unknown_query(request)
         return settlement_views.settlement_view(tx, ctx, ch, principal.user_id)
