@@ -262,7 +262,7 @@ be updated with this renaming (beta "depends on **M1.13** go"); decision D44 is 
 | Deliverables | `web/` package; E2E suite and axe suite against the Compose stack with localnet; screenshot set; M1.10 report |
 | Dependencies | M1.9 |
 | Non-goals | browser signing; wallet connection protocols; visual redesign (D28 baseline, not validated with users); native apps; push notifications |
-| Acceptance criteria | flows A–I and the wallet flows pass in Chromium against the Compose stack with a localnet; axe clean in light and dark, EN and RU; mobile checks at 360/390/430 px; the owner reviews new screens |
+| Acceptance criteria | flows A–I and the wallet flows pass in Chromium against the Compose stack with a localnet; axe clean in light and dark, EN and RU; mobile checks at 360/390/430 px; the owner reviews new screens; **gate (D86):** the authenticated consent-draft revision API exists and is accepted no later than M1.10 (ownership and authorization, revision history, consent bound to the exact normalized content, earlier consent invalidated by material changes, existing deadlines, race-safe revision and publication) |
 | Required tests | T-E2E-A…I, F2, ERR, WIRE and the wallet flows; T-A11Y-01…04; T-API-04, 06; Vitest component tests |
 | Stop conditions | a prototype interaction cannot be supported without a contract change affecting privacy or money rules; the owner rejects the new screens' direction |
 
