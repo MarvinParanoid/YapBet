@@ -60,7 +60,7 @@ def _head(tx: Tx, community_id: UUID) -> dict[str, str]:
     return {"index": str(int(row[0]) - 1), "entry_hash": bytes(row[1]).hex()}
 
 
-def issue(  # noqa: PLR0913, PLR0917 - one receipt: who, for what, at which entry
+def issue(
     tx: Tx,
     ctx: Ctx,
     ch: ChallengeLike,
@@ -106,7 +106,7 @@ def issue(  # noqa: PLR0913, PLR0917 - one receipt: who, for what, at which entr
     )
 
 
-def issue_action(  # noqa: PLR0913, PLR0917
+def issue_action(  # noqa: PLR0917
     tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, action: str, entry: log.LogAppend | None, t: datetime
 ) -> dict[str, Any] | None:
     """The receipt of a named action of one party (``source_id = uuid5(challenge_id, action)``)."""
@@ -132,7 +132,7 @@ def issue_expired(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend, t: 
     issue_action(tx, ctx, ch, ch.proposer_id, RELEASED, entry, t)
 
 
-def issue_consent(  # noqa: PLR0913, PLR0917
+def issue_consent(  # noqa: PLR0917
     tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend | None, t: datetime
 ) -> None:
     """H6: the consenting party's receipt; ``entry`` is ``None`` for the first consent, ``CHALLENGE_CANCELLED`` for the
@@ -150,18 +150,22 @@ def issue_both_settled(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend
 # --- actions of streams A and C --------------------------------------------------------------------------------------
 
 
-def issue_confirmed(tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend, t: datetime) -> None:
+def issue_confirmed(  # noqa: PLR0917
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend, t: datetime
+) -> None:
     """H10: the confirming party's receipt (``CHALLENGE_SETTLED``)."""
     issue_action(tx, ctx, ch, user_id, CONFIRM, entry, t)
 
 
-def issue_decided(tx: Tx, ctx: Ctx, ch: ChallengeLike, arbiter_id: UUID, entry: log.LogAppend, t: datetime) -> None:
+def issue_decided(  # noqa: PLR0917
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, arbiter_id: UUID, entry: log.LogAppend, t: datetime
+) -> None:
     """H14: the arbiter's receipt (``CHALLENGE_SETTLED``)."""
     issue_action(tx, ctx, ch, arbiter_id, DECIDE, entry, t)
 
 
-def issue_fact(  # noqa: PLR0913, PLR0917
+def issue_fact(  # noqa: PLR0917
     tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, fact_id: UUID, entry: log.LogAppend, t: datetime
 ) -> None:
-    """H8 (``resolution.id``) and H12 (``dispute.id``): the acting party's receipt, ``source_id`` = the fact row's id."""
+    """H8 (``resolution.id``) and H12 (``dispute.id``): the acting party's receipt (``source_id`` = the fact id)."""
     issue(tx, ctx, ch, user_id, source_id=fact_id, entry=entry, t=t)
