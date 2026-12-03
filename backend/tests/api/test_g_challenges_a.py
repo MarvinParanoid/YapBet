@@ -402,10 +402,9 @@ def test_permission_matrix_of_the_stream_operations(world: World) -> None:
         assert post(m, w, cid, carol).status_code == 404, m.name
     assert anonymous.post(f"/api/v1/communities/{cid}/challenges", json={}).status_code in (401, 403)
     assert post(alice, w, cid, carol).status_code == 201 and post(erin, w, cid, dave).status_code == 201
-    # the unmounted M1.8 operations stay 404 (no stub that moves YAP)
-    for who, path in ((bob, f"/api/v1/challenges/{chid}/decider-nomination"),
-                      (staff, f"/api/v1/staff/challenges/{chid}/removal")):  # fmt: skip
-        assert who.post(path, {}).status_code == 404, path
+    # the M1.8 operations (mounted by the integration) keep the route-hiding 404 for who may not reach them
+    assert outsider.post(f"/api/v1/challenges/{chid}/decider-nomination", {}).status_code == 404
+    assert bob.post(f"/api/v1/staff/challenges/{chid}/removal", {}).status_code == 404  # a member is no staff
 
 
 def status(w: World, chid: str) -> str:

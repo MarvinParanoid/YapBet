@@ -37,6 +37,16 @@ def test_actioning_a_market_report_voids_and_hides_the_market(world: World) -> N
     # the moderator finds the removal in the audit view
     actions = [e["action"] for e in staff.get("/api/v1/staff/audit-events").json()["data"]]
     assert "STAFF_MARKET_REMOVED" in actions
+    # the removed market is a notice in every view: no question, no rules texts; the money facts stay
+    shown = c.dave.get(f"/api/v1/markets/{m.id}").json()["data"]
+    assert shown["removed"] is True and shown["question"] == "" and shown["rules"]["yes_criteria"] == ""
+    listed = [x for x in c.dave.get(f"/api/v1/communities/{c.cid}/markets", view="RESOLVED").json()["data"]
+              if x["market_id"] == str(m.id)]  # fmt: skip
+    assert listed and listed[0]["removed"] is True and listed[0]["question"] == ""
+    mine = c.bob.get("/api/v1/users/me/predictions").json()["data"]
+    assert [x["market"]["question"] for x in mine if x["market"]["market_id"] == str(m.id)] == [""]
+    feed = c.dave.get(f"/api/v1/communities/{c.cid}/activity").json()["data"]
+    assert all("title" not in x for x in feed if x["ref"] == {"type": "MARKET", "id": str(m.id)})
 
 
 def test_actioning_a_challenge_report_voids_and_hides_the_challenge(world: World) -> None:

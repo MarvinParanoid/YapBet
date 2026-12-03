@@ -96,3 +96,20 @@ def expire_review_requests(pool: ConnectionPool, *, strict_lock_order: bool, lim
         except YapbetError as exc:
             log_event(logger, logging.ERROR, "review_request_expiry.failed", code=exc.code)
     return expired
+
+
+def write_reminders(pool: ConnectionPool, *, strict_lock_order: bool) -> int:
+    """M1.8 (contracts §7.3, D111): the deadline reminders that became due by the database clock (the resolver 24 h
+    before ``void_at``, the reviewer or challenge decider 24 h before the decider deadline, voters who have not voted
+    12 h before ``vote_ends_at``), idempotent by ``dedupe_key``, in one transaction. Returns the number written."""
+    from yapbet.notifications import inbox  # noqa: PLC0415 - the inbox imports nothing of this package
+
+    try:
+        with translate_db_errors(), transaction(pool, strict_lock_order=strict_lock_order) as tx:
+            made = inbox.write_due_reminders(tx)
+    except YapbetError as exc:
+        log_event(logger, logging.ERROR, "reminders.failed", code=exc.code)
+        return 0
+    if made:
+        log_event(logger, logging.INFO, "reminders.pass", count=made)
+    return made
