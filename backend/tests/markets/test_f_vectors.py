@@ -4,10 +4,11 @@ and every challenge case of ``challenge-settlement.json`` (the 150 seeded ``CH-R
 the services — create → acceptance, decline, withdraw, expiry, mutual cancel (both consents, one consent that lapses),
 proposal and confirmation, an unresolved disagreement (``CHALLENGE_NO_AGREEMENT``, H15) and the no-proposal timeout (H9) —
 and is compared posting by posting, entry by entry, with the vector, plus the settlement row and its lines.
-Skipped by rule and listed by id: pool cases outside the slice (cancellations, event-time cutoffs); the challenge cases
-of ``MODERATION_REMOVE`` (M1.8: moderation removal is not implemented in M1.7) and ``CH-E14`` (its stakes of about
-10^12 yip exceed the schema's maximum ``stake_cap`` of 10^10 yip, so no community can host it; its arithmetic is
-recomputed independently below)."""
+Not replayed here, and where each runs instead: the pool ``CANCELLED`` cases and the event-time ``cutoff-settlement.json``
+cases (``test_t_vectors_m18.py``: every case through its own real exit, both visibilities), the challenge cases of
+``MODERATION_REMOVE`` (``challenges/test_b8_vectors.py``) and ``CH-E14`` (its stakes of about 10^12 yip exceed the schema's
+maximum ``stake_cap`` of 10^10 yip, so no community can host it; its arithmetic is recomputed independently below; the three
+pool cases without a policy, ``POOL-E14``, ``POOL-E15`` and ``POOL-E21``, are pure replay by the same rule)."""
 
 from __future__ import annotations
 

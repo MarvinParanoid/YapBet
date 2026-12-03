@@ -30,10 +30,11 @@ from yapbet.api.auth import not_found, require_active_account
 from yapbet.api.common import idempotent, log_signer, read_json, validate
 from yapbet.db.errors import translate_db_errors
 from yapbet.db.tx import Tx, transaction
-from yapbet.errors import InternalError
+from yapbet.errors import InternalError, SettlementFrozen
 from yapbet.identity.sessions import Principal
 from yapbet.markets import core, visibility
 from yapbet.platform.errors import ProblemError, validation_failed
+from yapbet.platform.idempotency import parse_key
 from yapbet.resolution.common import Ctx
 from yapbet.resolution.proposals import EvidenceIn
 
@@ -175,6 +176,24 @@ async def run_tx(request: Request, fn: Callable[[Tx], Any]) -> Any:
     return await run_in_threadpool(run)
 
 
+async def has_live_record(request: Request, principal: Principal) -> bool:
+    """Whether this request's ``Idempotency-Key`` already has a live idempotency record of the caller (never raises on a
+    missing or malformed key: the caller's own error handling then applies unchanged)."""
+    try:
+        key = parse_key(request.headers.get("idempotency-key"))
+    except ProblemError:
+        return False
+    return bool(
+        await run_tx(
+            request,
+            lambda tx: tx.execute(
+                "SELECT 1 FROM idempotency_record WHERE user_id = %s AND key = %s AND expires_at > yb_now()",
+                (principal.user_id, key),
+            ).fetchone(),
+        )
+    )
+
+
 def not_allowed(pointer: str, message: str = "not available in this version") -> ProblemError:
     return validation_failed([{"pointer": pointer, "code": "NOT_ALLOWED", "message": message}])
 
@@ -268,7 +287,14 @@ async def item_write(
     body = validate(body_model, raw) if body_model is not None else None
     require_absent(raw, *absent)
     extra = prepare(body, raw) if prepare is not None else None
-    await run_tx(request, lambda tx: advance(tx, ctx, iid))
+    try:
+        await run_tx(request, lambda tx: advance(tx, ctx, iid))
+    except SettlementFrozen:
+        # A frozen settling step that is due refuses a new request (nothing committed). A *retry of a request that was
+        # accepted* (same Idempotency-Key, record still live) is answered from its record instead of with a 503: the
+        # request did commit (its own effects may be what made the step due) and a replay changes nothing.
+        if not await has_live_record(request, principal):
+            raise
 
     def handler(tx: Tx) -> tuple[int, Any]:
         require_active_account(principal)
