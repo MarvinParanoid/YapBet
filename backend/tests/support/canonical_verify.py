@@ -19,6 +19,12 @@ the settlement row's commitments (§5.6a); (5) per settled challenge: the settle
 (6) M1.6: names-hidden receipts (no log entry, the head that existed) and the member's own inclusion proofs
 (``proofs``: ``[{market_id, record, leaf}]``) against the padded C3 of the log; Open C3s over every leaf, forecast
 revisions included (CR-B3).
+(7) M1.8: every settled market of every visibility has its commitments recomputed (an Open market completely: C3, C4,
+C5, lines, ``output_root``; a names-hidden market from its logged records: the C3 and C4 hashes the C5 references and
+the input commitment, compared with the settlement row); a challenge's deciding entry follows §5.8a for every path
+(joint decider ``CHALLENGE_DECIDER_ASSIGNED``, moderation removal and closure ``MODERATION_ACTION``); every ``VOTE``
+receipt is verified and, with the other voters' receipts, recomputes ``DISPUTE_DECIDED.votes_root`` (RFC 9162 over the
+``yapbet.vote/1`` records sorted by (``cast_at``, voter)) and the logged tally and vote list.
 Every check that fails raises; the output lists what was verified.
 """
 
@@ -36,6 +42,7 @@ from yapbet_canonical import (
     build_record,
     challenge_settlement_input_commitment,
     inclusion_path,
+    merkle_root,
     payload_hash,
     record_hash,
     settlement_input_commitment,
@@ -64,7 +71,7 @@ def _markets(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> lis
         p = settled["payload"]
         mid = p["settlement"]["market_id"]
         if p["settlement"]["visibility"] != "OPEN":
-            continue  # names-hidden markets: members verify their own leaves and lines only (canonical formats §10.3)
+            continue  # names-hidden markets: members verify their own leaves and lines (§10.3); see _names_hidden_markets
         # every C2 leaf of the market — predictions and forecast revisions (M1.6 integration CR-B3) — in seq order
         leaves = sorted(
             (
@@ -116,6 +123,60 @@ def _markets(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> lis
     return out
 
 
+def _names_hidden_markets(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """M1.8: a names-hidden market's settlement commitments from the logged records alone: the C3 checkpoint and the C4
+    resolution hash to the references of the C5 record, ``input_commitment = H(tag, C3 hash ‖ C4 hash)`` and
+    ``output_root`` equal the settlement row (the leaves and the lines stay hidden; members verify their own)."""
+    out = []
+    for settled in types.get("MARKET_SETTLED", []):
+        p = settled["payload"]
+        mid = p["settlement"]["market_id"]
+        if p["settlement"]["visibility"] != "NAMES_HIDDEN":
+            continue
+        closed = [it["payload"]["checkpoint"] for it in types.get("MARKET_CLOSED", [])
+                  if it["payload"]["checkpoint"]["market_id"] == mid]  # fmt: skip
+        if p.get("checkpoint") is not None:
+            closed.append(p["checkpoint"])
+        assert len(closed) == 1, f"one C3 for {mid}"
+        cp_hash, res_hash = record_hash(closed[0]).hex(), record_hash(p["resolution"]).hex()
+        assert p["settlement"]["checkpoint_hash"] == cp_hash == p["resolution"]["checkpoint_hash"], f"C3 of {mid}"
+        assert p["settlement"]["resolution_hash"] == res_hash, f"C4 of {mid}"
+        expected_in = settlement_input_commitment(bytes.fromhex(cp_hash), bytes.fromhex(res_hash)).hex()
+        row = inp["settlement_rows"][mid]
+        assert row["input_commitment"] == expected_in, f"input commitment of {mid}"
+        assert row["output_commitment"] == p["settlement"]["output_root"], f"output commitment of {mid}"
+        out.append({"market_id": mid, "void_cause": p["resolution"]["void_cause"], "outcome": p["resolution"]["outcome"],
+                    "input_commitment": expected_in, "output_root": p["settlement"]["output_root"]})  # fmt: skip
+    return out
+
+
+def _votes(
+    inp: dict[str, Any], types: dict[str, list[dict[str, Any]]], vote_records: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """M1.8 (CF §5.9): ``DISPUTE_DECIDED.votes_root`` recomputed from the voters' own verified ``VOTE`` receipts."""
+    out = []
+    for dec in types.get("DISPUTE_DECIDED", []):
+        p = dec["payload"]
+        if p["decided_by"] != "VOTE":
+            continue
+        recs = sorted((r for r in vote_records if r["dispute_id"] == p["dispute_id"]),
+                      key=lambda r: (r["cast_at"], r["voter"]))  # fmt: skip
+        tally = {k: sum(1 for r in recs if r["vote"] == k) for k in ("YES", "NO", "INVALID")}
+        if p["votes_root"] is None:
+            assert not recs and p["tally"] == {"yes": 0, "no": 0, "invalid": 0}, p
+            out.append({"dispute_id": p["dispute_id"], "votes": 0, "votes_root": None, "outcome": p["outcome"]})
+            continue
+        assert recs, f"no vote receipts to recompute the root of {p['dispute_id']}"
+        root = merkle_root([record_hash(r) for r in recs]).hex()
+        assert root == p["votes_root"], f"votes_root of {p['dispute_id']}"
+        assert p["tally"] == {k.lower(): v for k, v in tally.items()}, (p["tally"], tally)
+        if p["votes"]:  # an Open market lists the votes; a names-hidden one never does (PRV-R4)
+            assert [(v["voter"], v["vote"]) for v in p["votes"]] == [(r["voter"], r["vote"]) for r in recs]
+        out.append({"dispute_id": p["dispute_id"], "votes": len(recs), "votes_root": root, "tally": tally,
+                    "outcome": p["outcome"], "listed": bool(p["votes"])})  # fmt: skip
+    return out
+
+
 def _names_hidden_proofs(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """M1.6: a member's own inclusion proofs of a names-hidden market (``listMyInclusionProofs``) against the padded
     C3 root and size the log carries (``MARKET_CLOSED`` or ``MARKET_SETTLED.checkpoint``), procedure (c): the proven
@@ -139,12 +200,25 @@ def _names_hidden_proofs(inp: dict[str, Any], types: dict[str, list[dict[str, An
     return out
 
 
-def deciding_entry_type(payload: dict[str, Any]) -> str:
-    """The deciding entry of a settled challenge by contracts §7.4 (D90), from the logged ``CHALLENGE_SETTLED`` payload:
-    H9 -> ``CHALLENGE_CLOSED``; H14 and H15 -> ``CHALLENGE_DISPUTED``; H10/H11 -> ``CHALLENGE_OUTCOME_PROPOSED``."""
-    if payload["void_cause"] == "RESOLVER_UNAVAILABLE":
+def deciding_entry_type(payload: dict[str, Any], types: dict[str, list[dict[str, Any]]] | None = None) -> str:
+    """The deciding entry of a settled challenge by CF §5.8a (D90, D108, D117), from the logged ``CHALLENGE_SETTLED``
+    payload: H9 -> ``CHALLENGE_CLOSED``; H14 by the arbiter and H15 -> ``CHALLENGE_DISPUTED``; a joint decider (H13: the
+    decision, or the void after the assignment) -> ``CHALLENGE_DECIDER_ASSIGNED``; H10/H11 ->
+    ``CHALLENGE_OUTCOME_PROPOSED``; moderation removal -> ``MODERATION_ACTION`` (target this challenge); closure
+    void -> ``MODERATION_ACTION`` (target the community) or ``COMMUNITY_CLOSED`` (owner closure)."""
+    cause = payload["void_cause"]
+    if cause == "MODERATION_REMOVED":
+        return "MODERATION_ACTION"
+    if cause == "COMMUNITY_CLOSED":
+        return "MODERATION_ACTION" if types is None or types.get("MODERATION_ACTION") else "COMMUNITY_CLOSED"
+    if cause == "RESOLVER_UNAVAILABLE":
         return "CHALLENGE_CLOSED"
-    if payload["decided_by"] == "ARBITER" or payload["void_cause"] == "CHALLENGE_NO_AGREEMENT":
+    assigned = types is not None and any(
+        it["payload"]["challenge_id"] == payload["challenge_id"] for it in types.get("CHALLENGE_DECIDER_ASSIGNED", [])
+    )
+    if payload["decided_by"] == "DECIDER" or (cause == "CHALLENGE_NO_AGREEMENT" and assigned):
+        return "CHALLENGE_DECIDER_ASSIGNED"
+    if payload["decided_by"] == "ARBITER" or cause == "CHALLENGE_NO_AGREEMENT":
         return "CHALLENGE_DISPUTED"
     assert payload["decided_by"] == "PARTIES", payload
     return "CHALLENGE_OUTCOME_PROPOSED"
@@ -157,10 +231,19 @@ def _challenges(inp: dict[str, Any], items: list[dict[str, Any]], hashes: dict[i
     for settled in types.get("CHALLENGE_SETTLED", []):
         chid = settled["payload"]["challenge_id"]
         created = next(it for it in types["CHALLENGE_CREATED"] if it["payload"]["challenge_id"] == chid)
-        deciding_type = deciding_entry_type(settled["payload"])
+        deciding_type = deciding_entry_type(settled["payload"], types)
         if expected_paths:
             assert expected_paths.get(chid) == deciding_type, (chid, deciding_type, expected_paths.get(chid))
-        deciding = [it for it in types[deciding_type] if it["payload"]["challenge_id"] == chid]
+        if deciding_type == "MODERATION_ACTION":
+            target = chid if settled["payload"]["void_cause"] == "MODERATION_REMOVED" else inp["community_id"]
+            wanted = "CHALLENGE" if target == chid else "COMMUNITY"
+            deciding = [it for it in types["MODERATION_ACTION"]
+                        if it["payload"]["target_id"] == target and it["payload"]["target_type"] == wanted
+                        and it["payload"]["action"] == "REMOVE"]  # fmt: skip
+        elif deciding_type == "COMMUNITY_CLOSED":
+            deciding = types["COMMUNITY_CLOSED"]
+        else:
+            deciding = [it for it in types[deciding_type] if it["payload"]["challenge_id"] == chid]
         assert len(deciding) == 1, (chid, deciding_type, len(deciding))
         entry_hash = hashes[int(deciding[0]["entry"]["index"])]
         expected_in = challenge_settlement_input_commitment(
@@ -203,8 +286,13 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
     verify_key_set(inp["key_set"], tl, operator_id=op)
     items: list[dict[str, Any]] = inp["items"]
     receipts = []
+    vote_records: list[dict[str, Any]] = []
     for r in inp["receipts"]:
         checked = verify_receipt(r["envelope"], tl, community_id=cid, item_id=r["item_id"], recipient=r["recipient"])
+        if checked.record["kind"] == "VOTE":  # M1.8: the leaf is the vote record itself; no log entry (secret vote)
+            vote_records.append(checked.record["leaf"])
+            receipts.append({"kind": "VOTE", "item_id": r["item_id"], "index": None, "entry_hash": None, "vote": True})
+            continue
         if checked.record["log_entry"] is None:  # a names-hidden receipt: no log entry, the head that existed (§5.3)
             receipts.append({"kind": checked.record["kind"], "item_id": r["item_id"], "index": None,
                              "entry_hash": None, "names_hidden": True})  # fmt: skip
@@ -234,6 +322,8 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
         "schema_validated": schemas,
         "receipts": receipts,
         "markets": _markets(inp, _by_type(items)),
+        "names_hidden_markets": _names_hidden_markets(inp, _by_type(items)),
+        "votes": _votes(inp, _by_type(items), vote_records),
         "challenges": _challenges(inp, items, log.entry_hashes),
         "names_hidden_proofs": _names_hidden_proofs(inp, _by_type(items)),
     }
