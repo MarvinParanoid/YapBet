@@ -48,9 +48,10 @@ def market(app: Any, community_id: UUID, creator: UUID) -> UUID:
     mid = uuid7()
     app.execute(
         """INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility,
-                               ambiguity_rule, status, close_at, resolve_by, opened_at, last_event_at, created_at)
+                               ambiguity_rule, status, close_at, resolve_by, opened_at, last_event_at, created_at,
+                               next_due_at)
            VALUES (%s, %s, 1, %s, %s, 'OPEN', 'INVALID', 'OPEN', now() + interval '1 day', now() + interval '2 days',
-                   now(), now(), now())""",
+                   now(), now(), now(), now() + interval '1 day')""",
         (mid, community_id, creator, creator),
     )
     open_market_escrow(app, mid, community_id)

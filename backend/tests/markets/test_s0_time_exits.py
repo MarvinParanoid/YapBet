@@ -309,3 +309,19 @@ def test_duplicate_workers_settle_each_due_market_exactly_once(world: World) -> 
     assert w.scalar("SELECT count(*) FROM settlement") == 4
     assert [len([p for p in postings(w, m.id) if p[0] == "REFUND"]) for m in markets] == [1] * 4
     assert w.balance(c.bob) == w.balance(c.carol) == 100 * YAP
+
+
+def test_names_hidden_outage_replays_close_and_void_in_one_pass(world: World) -> None:
+    """The same outage for a names-hidden market: closing publishes the final aggregate batch and the void follows in the
+    same pass; the lock order (accounts before the log head) and the padded commitments hold, the refunds are exact."""
+    w = world
+    c = cast(w)
+    m = make_market(w, c.alice, c.cid, visibility="NAMES_HIDDEN")
+    place(m, c.bob, "YES", 6 * YAP)
+    place(m, c.carol, "NO", 4 * YAP)
+    advance_to(w, m.resolve_by + timedelta(hours=144), 60)
+    assert w.run_worker() == 1 and status(w, m) == "SETTLED"
+    types = [r[0] for r in w.rows("SELECT entry_type FROM log_entry WHERE community_id = %s ORDER BY idx", c.cid)]
+    assert types[-2:] == ["MARKET_CLOSED", "MARKET_SETTLED"]
+    assert w.postings(market_id=m.id)[-1] == ("REFUND", {"escrow": -10 * YAP, "Bob": 6 * YAP, "Carol": 4 * YAP})
+    assert w.scalar("SELECT count(*) FROM settlement") == 1 and w.run_worker() == 0

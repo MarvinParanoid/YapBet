@@ -97,9 +97,10 @@ def escrow_demo(pool: ConnectionPool, member: UUID, opponent: UUID, *, stake: in
         tx.execute("INSERT INTO membership (community_id, user_id) VALUES (%s, %s)", (cid, opponent))
         tx.execute(
             """INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility,
-                                   ambiguity_rule, status, close_at, resolve_by, opened_at, last_event_at, created_at)
+                                   ambiguity_rule, status, close_at, resolve_by, opened_at, last_event_at, created_at,
+                                   next_due_at)
                VALUES (%s, %s, 1, %s, %s, 'OPEN', 'INVALID', 'OPEN', yb_now() + interval '1 day',
-                       yb_now() + interval '2 days', yb_now(), yb_now(), yb_now())""",
+                       yb_now() + interval '2 days', yb_now(), yb_now(), yb_now(), yb_now() + interval '1 day')""",
             (mid, cid, member, member),
         )
         escrow.open_market_escrow(tx, mid, cid)
