@@ -1,8 +1,8 @@
 # ruff: noqa: F811
-"""M1.8 stream B: the community-closure cascade for challenges — core branch only (D108, D110; contracts §3.7, §3.6,
-§3.8). The staff closure operation (``staffCloseCommunity``, owner question Q-B1) is on hold: these tests append the
-``COMMUNITY_CLOSED`` entry and set ``closed_at`` themselves (``close_community``), which is exactly what that operation
-will do in its one short transaction. Real PostgreSQL 18; expected figures are independent (CH-E02: A = 416 666)."""
+"""M1.8 stream B: the community-closure cascade for challenges — the core branch driven by the real operation
+``staffCloseCommunity`` (D108 as amended by D117, D110; contracts §3.7, §3.6, §3.8; ``close_community`` calls it). The
+deciding entry of every void is the closure entry: the ``MODERATION_ACTION`` with ``target_type COMMUNITY`` (source id =
+the community). Real PostgreSQL 18; expected figures are independent (CH-E02: A = 416 666)."""
 
 from __future__ import annotations
 
@@ -58,8 +58,8 @@ def test_the_cascade_voids_every_challenge_state_with_exact_refunds(b8world: Wor
         {"escrow": -total, **({"Bob": pay_p}) | ({"Carol": pay_o} if pay_o else {})},
     )
     assert w.balance(p.proposer) == 100 * YAP and w.balance(p.opponent) == 100 * YAP
-    # D108: the deciding entry is the COMMUNITY_CLOSED entry of the community (source id = the community)
-    settled = verify_challenge_commitments(w, p.cid, chid, "COMMUNITY_CLOSED", p.cid)
+    # D108/D117: the deciding entry is the closure entry of the community (source id = the community)
+    settled = verify_challenge_commitments(w, p.cid, chid, "MODERATION_ACTION", p.cid)
     assert (settled["outcome"], settled["decided_by"], settled["void_cause"], settled["decision"]) == (
         "CANCELLED", "NONE", "COMMUNITY_CLOSED", None)  # fmt: skip
     assert (settled["payout_proposer"], settled["payout_opponent"]) == (str(pay_p), str(pay_o))
@@ -72,7 +72,7 @@ def test_the_cascade_voids_every_challenge_state_with_exact_refunds(b8world: Wor
     assert w.run_worker() == 0 and w.scalar("SELECT count(*) FROM settlement") == 1  # idempotent
     # the settlement view names the closure entry as the deciding entry
     view = p.proposer.get(f"/api/v1/challenges/{chid}/settlement").json()["data"]
-    assert view["deciding_entry"]["entry_type"] == "COMMUNITY_CLOSED"
+    assert view["deciding_entry"]["entry_type"] == "MODERATION_ACTION"
 
 
 def _four_states(w: World) -> tuple[object, list[str]]:

@@ -252,11 +252,11 @@ def test_permission_matrix_rows_1_to_13(world: World) -> None:  # noqa: PLR0912 
     w.join(cid, leaver)
     allowed(leaver.post(f"{base}/leave"))
     problem(ow.post(f"{base}/leave"), 409, "OWNER_MUST_TRANSFER")
-    # 12 close: owner only (step-up); staffCloseCommunity is M1.8 (c7) — unreachable
+    # 12 close: owner only (step-up); staffCloseCommunity (M1.8, D117, c7) is for operators only — the moderator gets
+    # the route-hiding 404 (the operator's success is tested in tests/communities/test_m18_staff_closure.py)
     for m in (ad, me):
         denied(send(m, "POST", f"{base}/closure", {"confirm_name": "x"}, if_match=etag(ow, cid)))
-    for s in staff.values():
-        denied(send(s, "POST", f"/api/v1/staff/communities/{cid}/closure", {"reason": "x"}))
+    denied(send(staff["MOD"], "POST", f"/api/v1/staff/communities/{cid}/closure", {"reason": "x"}))
     # 13 the community log: members; staff never
     for m in people.values():
         allowed(m.get(f"{base}/log/entries"))

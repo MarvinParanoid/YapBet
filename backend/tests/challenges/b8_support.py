@@ -13,7 +13,6 @@ from uuid import UUID
 import pytest
 from psycopg_pool import ConnectionPool
 from yapbet_canonical import (
-    build_payload,
     challenge_settlement_input_commitment,
     parse_canonical_value,
     payload_hash,
@@ -21,9 +20,9 @@ from yapbet_canonical import (
 
 from tests.challenges.c_support import staff_member
 from tests.challenges.support import Pair, Scenario, accepted, closed, create, pair, propose
+from tests.markets.a_support import Staff
 from tests.markets.world import YAP, Member, World, make_world
 from tests.support.testdb import TestDatabase
-from yapbet.evidence import log
 
 __all__ = [
     "STATES",
@@ -111,22 +110,19 @@ def verify_challenge_commitments(
     return settled
 
 
-def close_community(w: World, cid: UUID, by: Member, *, entry: bool = True) -> None:
-    """The closure of a community as the staff operation will do it (that operation is on hold, owner question Q-B1):
-    ``closed_at`` set and the ``COMMUNITY_CLOSED`` entry appended in one transaction. The entry is named by a member
-    ``cmid`` (``closed_by``); the challenge cascade needs only that the entry exists (D108). Touches no item."""
+def close_community(w: World, cid: UUID, by: Member | None = None, *, entry: bool = True) -> dict[str, Any]:
+    """The closure of a community through the real operation ``staffCloseCommunity`` (D117; ``by`` is accepted for the
+    callers of the former stand-in and unused: staff close, not members). Returns the response data. Touches no item.
+    ``entry=False`` is the one direct-SQL case that no operation produces: ``closed_at`` without a closure entry."""
+    del by
+    if entry:
+        resp = Staff(w, "OPERATOR").post(f"/api/v1/staff/communities/{cid}/closure", {"reason": "Prohibited content."})
+        assert resp.status_code == 200, resp.text
+        data: dict[str, Any] = resp.json()["data"]
+        return data
     with w.tx() as tx:
-        now = tx.now()
-        tx.execute("UPDATE community SET closed_at = %s, version = version + 1 WHERE id = %s", (now, cid))
-        if entry:
-            log.append(
-                tx,
-                w.ctx.signer,
-                community_id=cid,
-                entry_type="COMMUNITY_CLOSED",
-                source_id=cid,
-                payload=build_payload("COMMUNITY_CLOSED", closed_by=w.cmid(cid, by)),
-            )
+        tx.execute("UPDATE community SET closed_at = %s, version = version + 1 WHERE id = %s", (tx.now(), cid))
+    return {}
 
 
 A, C, F = 1_000_000, 600_000, 250_000

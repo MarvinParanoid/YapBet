@@ -274,6 +274,13 @@ def is_nominee(ch: Challenge, d: Dispute) -> bool:
     return not (ch.arbiter_accepted and d.decider_user_id == ch.arbiter_id)
 
 
+def arbiter_declined(ch: Challenge, d: Dispute) -> bool:
+    """``True`` if the arbiter named at creation and accepted at H2 declined (D118). A dispute with an accepted arbiter
+    starts with the arbiter as decider (H12); ``decider_user_id`` is ``NULL`` or a jointly selected nominee only after a
+    refusal (the arbiter is not eligible as nominee), so no column records it — the audit log does."""
+    return bool(ch.arbiter_accepted and ch.arbiter_id is not None and d.decider_user_id != ch.arbiter_id)
+
+
 def deciding_entry_of_dispute(ch: Challenge, d: Dispute) -> tuple[str, UUID]:
     """The deciding entry of a decision or an H15 void of a disputed challenge (canonical formats §5.8a): the
     ``CHALLENGE_DECIDER_ASSIGNED`` entry after a joint nomination (H13), else the ``CHALLENGE_DISPUTED`` entry."""
@@ -337,10 +344,12 @@ def _step(tx: Tx, ctx: Ctx, ch: Challenge, *, frozen: Frozen) -> Challenge | Non
         return None
     now: datetime = tx.now()
     t = max(now, ch.last_event_at)
-    if community_closed(tx, ch.community_id) and closed_entry_exists(tx, ch.community_id):
-        # CC (D110): wins over every other due transition; closure never locks items, the cascade is this branch
+    closure = closure_entry(tx, ch.community_id) if community_closed(tx, ch.community_id) else None
+    if closure is not None:
+        # CC (D110, D117): wins over every other due transition; closure never locks items, the cascade is this
+        # branch. The deciding entry is the closure entry (a staff closure's MODERATION_ACTION, or COMMUNITY_CLOSED)
         return _settling(tx, frozen, ch) or void_active(
-            tx, ctx, ch, void_cause="COMMUNITY_CLOSED", deciding=("COMMUNITY_CLOSED", ch.community_id), t=t
+            tx, ctx, ch, void_cause="COMMUNITY_CLOSED", deciding=closure, t=t
         )
     if ch.status == "OPEN" and now >= ch.accept_deadline:
         return _expire(tx, ctx, ch, t)
@@ -404,15 +413,19 @@ def community_closed(db: Executor, community_id: UUID) -> bool:
     return bool(row is not None and row[0])
 
 
-def closed_entry_exists(db: Executor, community_id: UUID) -> bool:
-    """The ``COMMUNITY_CLOSED`` entry (source id = the community) is the deciding entry of a closure void (D108). A
-    closed community without it (not produced by any operation: the closing transaction appends it with ``closed_at``)
-    leaves its challenges to their ordinary time exits."""
+def closure_entry(db: Executor, community_id: UUID) -> tuple[str, UUID] | None:
+    """The ``(entry type, source id)`` of the closure entry of a community, the deciding entry of a closure void (D108
+    as amended by D117): the ``MODERATION_ACTION`` entry with ``target_type COMMUNITY`` of a staff closure, or the
+    ``COMMUNITY_CLOSED`` entry of an owner closure; both use the community id as source id (the log is unique per
+    community, type and source, so a second closure entry cannot exist). A closed community without either (not
+    produced by any operation: the closing transaction appends the entry with ``closed_at``) leaves its challenges to
+    their ordinary time exits."""
     row = db.execute(
-        "SELECT 1 FROM log_entry WHERE community_id = %s AND entry_type = 'COMMUNITY_CLOSED' AND source_id = %s",
+        """SELECT entry_type FROM log_entry
+            WHERE community_id = %s AND source_id = %s AND entry_type IN ('COMMUNITY_CLOSED', 'MODERATION_ACTION')""",
         (community_id, community_id),
     ).fetchone()
-    return row is not None
+    return None if row is None else (str(row[0]), community_id)
 
 
 def _frozen_stop(tx: Tx, frozen: Frozen) -> bool:

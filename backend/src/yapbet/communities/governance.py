@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from typing import Any
-from uuid import UUID, uuid7
+from uuid import UUID, uuid5, uuid7
 
 from yapbet_canonical import build_payload
 
@@ -36,11 +36,14 @@ from yapbet.communities.service import (
     policy_record,
     policy_values,
     require_not_closing,
+    ts,
     view,
 )
 from yapbet.db.tx import Tx
-from yapbet.errors import Forbidden, InvalidState
+from yapbet.errors import Forbidden, InvalidState, NotFound, SettlementFrozen
 from yapbet.evidence import log
+from yapbet.freeze import flags as freeze
+from yapbet.notifications import inbox
 from yapbet.platform.errors import validation_failed
 
 
@@ -165,4 +168,119 @@ def close(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: UUID, expecte
     audit.append(tx, actor_kind="USER", actor_id=user_id, action="COMMUNITY_CLOSED", target_type="community",
                  target_id=community_id, community_id=community_id,
                  details={"revoked_invitations": str(revoked)})  # fmt: skip
+    inbox.community_closed(tx, community_id)  # every active member (privacy-safe: the community name only)
     return {"community": view(tx, ctx.k_member, community_id, user_id), "voided_markets": 0, "voided_challenges": 0}
+
+
+# --- staff closure (M1.8, D110, D117) ---------------------------------------------------------------------------------
+
+STAFF_CLOSURE_REASON_CODE = "STAFF_CLOSURE"  # MODERATION_ACTION reason_code of a staff closure
+_CASE_NAMESPACE = UUID("c7d1e5a2-3b4f-5a68-9c0d-1e2f3a4b5c6d")
+
+
+def closure_case_id(community_id: UUID) -> UUID:
+    """The ``case_id`` of the closure entry: derived from the community, so a retry can only produce the same value
+    (and the log's uniqueness per (community, type, source) forbids a second entry)."""
+    return uuid5(_CASE_NAMESPACE, f"yapbet/v1/staff-closure/{community_id}")
+
+
+def closure_entry_type(tx: Tx, community_id: UUID) -> str | None:
+    """``MODERATION_ACTION`` (staff closure), ``COMMUNITY_CLOSED`` (owner closure) or ``None`` (not closed)."""
+    row = tx.execute(
+        """SELECT entry_type FROM log_entry
+            WHERE community_id = %s AND source_id = %s AND entry_type IN ('COMMUNITY_CLOSED', 'MODERATION_ACTION')""",
+        (community_id, community_id),
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def staff_close(tx: Tx, ctx: LogContext, *, community_id: UUID, staff_user_id: UUID, reason: str) -> dict[str, Any]:
+    """``staffCloseCommunity`` (operator, step-up checked by the router; auth §7.2 c7, SEC-ST5): one short transaction —
+    the community ``FOR UPDATE``, ``closed_at``, the live invitations revoked, **one** ``MODERATION_ACTION`` entry
+    (``target_type COMMUNITY``, ``target_id`` the community, ``REMOVE``, ``STAFF_CLOSURE``, a deterministic ``case_id``;
+    source id = the community, so the entry is unique), the audit event and ``COMMUNITY_CLOSED`` to the members. It
+    touches **no item**: the markets and challenges are voided and refunded by the time engine's closure cascade
+    (``markets.core._step``, ``challenges.core._step``; state machines §8.1). Unlike an owner closure it is allowed with
+    open obligations. A repeat (another idempotency key, a retry after a lost response) finds the closed community and
+    appends nothing; a community the owner closed is ``INVALID_STATE``."""
+    community = lock_community(tx, community_id)
+    if community.closed:
+        if closure_entry_type(tx, community_id) == "MODERATION_ACTION":
+            return closure_result(tx, community_id)
+        raise InvalidState("the community was closed by its owner")
+    now: datetime = tx.now()
+    tx.execute("UPDATE community SET closed_at = %s, version = version + 1 WHERE id = %s", (now, community_id))
+    revoked = tx.execute(
+        """UPDATE invitation SET revoked_at = %s
+            WHERE community_id = %s AND revoked_at IS NULL AND uses < max_uses AND expires_at > %s""",
+        (now, community_id, now),
+    ).rowcount
+    case_id = closure_case_id(community_id)
+    entry = log.append(tx, ctx.signer, community_id=community_id, entry_type="MODERATION_ACTION",
+                       source_id=community_id,
+                       payload=build_payload("MODERATION_ACTION", case_id=str(case_id), target_type="COMMUNITY",
+                                             target_id=str(community_id), action="REMOVE",
+                                             reason_code=STAFF_CLOSURE_REASON_CODE))  # fmt: skip
+    audit.append(tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_COMMUNITY_CLOSED",
+                 target_type="community", target_id=community_id, community_id=community_id, reason=reason,
+                 case_id=str(case_id),
+                 details={"log_index": str(entry.index), "revoked_invitations": str(revoked)})  # fmt: skip
+    inbox.community_closed(tx, community_id)
+    return closure_result(tx, community_id)
+
+
+def progress(tx: Tx, community_id: UUID) -> dict[str, Any]:
+    """The cascade's progress, computed from the database at request time (counts and statuses only — no participant,
+    line or amount): the non-terminal markets and challenges still to be voided, those already voided by the closure,
+    the escrow accounts of the community that still hold YAP, and whether ``settlement_frozen`` is what holds them.
+    ``financially_complete`` is true **only** when nothing is pending and no escrow holds YAP (D110, D117)."""
+    row = tx.execute(
+        """SELECT (SELECT count(*) FROM market WHERE community_id = %(c)s AND status NOT IN ('SETTLED', 'REJECTED')),
+                  (SELECT count(*) FROM challenge WHERE community_id = %(c)s
+                    AND status NOT IN ('SETTLED', 'DECLINED', 'WITHDRAWN', 'EXPIRED', 'CANCELLED_MUTUAL')),
+                  (SELECT count(*) FROM settlement WHERE community_id = %(c)s AND market_id IS NOT NULL
+                    AND void_cause = 'COMMUNITY_CLOSED'),
+                  (SELECT count(*) FROM settlement WHERE community_id = %(c)s AND challenge_id IS NOT NULL
+                    AND void_cause = 'COMMUNITY_CLOSED'),
+                  (SELECT count(*) FROM ledger_account
+                    WHERE community_id = %(c)s AND kind IN ('MARKET_ESCROW', 'CHALLENGE_ESCROW') AND balance <> 0)""",
+        {"c": community_id},
+    ).fetchone()
+    assert row is not None
+    pending_markets, pending_challenges, voided_markets, voided_challenges, escrows = (int(v) for v in row)
+    try:
+        freeze.check(tx, freeze.Operation.SETTLEMENT)
+        frozen = False
+    except SettlementFrozen:
+        frozen = True
+    pending = pending_markets + pending_challenges
+    return {
+        "pending_markets": pending_markets,
+        "pending_challenges": pending_challenges,
+        "voided_markets": voided_markets,
+        "voided_challenges": voided_challenges,
+        "escrows_holding": escrows,
+        "waiting_for_freeze": frozen and pending > 0,
+        "financially_complete": pending == 0 and escrows == 0,
+    }
+
+
+def closure_result(tx: Tx, community_id: UUID) -> dict[str, Any]:
+    """The closure record and its progress (``CommunityClosure``): when, by what *kind* of closer (``STAFF`` /
+    ``OWNER``, never an identity), the closure entry's log index and the progress. ``NotFound`` if not closed."""
+    row = tx.execute(
+        """SELECT c.closed_at, l.entry_type, l.idx
+             FROM community c JOIN log_entry l ON l.community_id = c.id AND l.source_id = c.id
+                                              AND l.entry_type IN ('COMMUNITY_CLOSED', 'MODERATION_ACTION')
+            WHERE c.id = %s AND c.closed_at IS NOT NULL""",
+        (community_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFound("the community is not closed")
+    return {
+        "community_id": str(community_id),
+        "closed_at": ts(row[0]),
+        "closed_by": "STAFF" if row[1] == "MODERATION_ACTION" else "OWNER",
+        "log_index": int(row[2]),
+        "progress": progress(tx, community_id),
+    }

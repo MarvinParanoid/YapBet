@@ -92,14 +92,18 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
 def deciding_entry(db: Executor, ch: Challenge) -> tuple[str, UUID]:
     """The ``(entry type, source id)`` of the deciding entry of the settled path (contracts §7.4): the proposal
     (confirmation, silence), ``CHALLENGE_CLOSED`` (H9), the dispute (arbiter decision, H15) or its H13 assignment, the
-    ``MODERATION_ACTION`` or ``COMMUNITY_CLOSED`` entry of a removal or closure (D108, canonical formats §5.8a)."""
+    ``MODERATION_ACTION`` entry of a removal or of a staff closure (``target_type COMMUNITY``), or
+    ``COMMUNITY_CLOSED`` (D108, D117, canonical formats §5.8a)."""
     row = db.execute(
         "SELECT resolution_id, dispute_id, void_cause FROM settlement WHERE challenge_id = %s", (ch.id,)
     ).fetchone()
     if row is None:
         raise InternalError(f"challenge {ch.id} has no settlement")
-    if row[2] == "COMMUNITY_CLOSED":  # D108: the closure entry of the community
-        return "COMMUNITY_CLOSED", ch.community_id
+    if row[2] == "COMMUNITY_CLOSED":  # D108/D117: the closure entry of the community
+        closure = core.closure_entry(db, ch.community_id)
+        if closure is None:
+            raise InternalError(f"challenge {ch.id} was voided by a closure without a closure entry")
+        return closure
     if row[2] == "MODERATION_REMOVED":  # D108: the MODERATION_ACTION entry (target CHALLENGE, REMOVE) of this challenge
         action = db.execute(
             """SELECT id FROM moderation_action

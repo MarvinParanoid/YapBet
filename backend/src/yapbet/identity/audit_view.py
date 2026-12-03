@@ -61,6 +61,8 @@ MODERATION_ACTIONS = (
     # M1.8 integration (stream B): removing a market or a challenge is a moderation decision (D108)
     "STAFF_MARKET_REMOVED",
     "STAFF_CHALLENGE_REMOVED",
+    # M1.8 (D117): a staff closure of a community is a moderation decision
+    "STAFF_COMMUNITY_CLOSED",
 )
 
 

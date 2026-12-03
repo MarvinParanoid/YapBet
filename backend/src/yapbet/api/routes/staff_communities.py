@@ -22,11 +22,12 @@ from pydantic import Field
 from starlette.responses import Response
 
 from yapbet.api import auth
-from yapbet.api.common import idempotent, read_json, reject_unknown_query, validate
+from yapbet.api.common import idempotent, read, read_json, reject_unknown_query, validate
 from yapbet.api.routes.auth import Body
 from yapbet.api.routes.communities import OptionalUuid, _check, log_context
-from yapbet.communities import invitations, members
+from yapbet.communities import governance, invitations, members
 from yapbet.db.tx import Tx
+from yapbet.errors import NotFound
 from yapbet.identity.sessions import Principal
 
 router = APIRouter(prefix="/api/v1")
@@ -38,6 +39,10 @@ operator_writer = auth.staff_writer("OPERATOR")
 class StaffRemovalRequest(Body):
     reason: str = Field(min_length=1, max_length=2000)
     report_id: OptionalUuid = None
+
+
+class StaffClosureRequest(Body):
+    reason: str = Field(min_length=1, max_length=2000)
 
 
 class StaffInvitationRevocationRequest(Body):
@@ -116,3 +121,56 @@ async def staff_revoke_invitation(request: Request, community_id: UUID, invitati
 
     replayed = (await idempotent(request, principal, handler, body=raw)).headers.get("Idempotent-Replayed")
     return Response(status_code=204, headers={"Idempotent-Replayed": replayed} if replayed else None)
+
+
+staff_closure_reader = auth.staff_reader("OPERATOR", "MODERATOR")
+
+
+def _community_exists(tx: Tx, community_id: UUID) -> None:
+    if tx.execute("SELECT 1 FROM community WHERE id = %s", (community_id,)).fetchone() is None:
+        raise auth.not_found()
+
+
+@router.post("/staff/communities/{community_id}/closure")
+async def staff_close_community(request: Request, community_id: UUID,
+                                principal: Principal = Depends(operator_writer)) -> Response:  # noqa: B008  # fmt: skip
+    """staffCloseCommunity (M1.8, D110, D117; operators, step-up): closes the community in one short transaction (one
+    ``MODERATION_ACTION`` entry with ``target_type COMMUNITY``, audit, ``COMMUNITY_CLOSED`` notifications) and answers
+    with the closure's progress; the cascade itself is the time engine's. A repeat appends nothing."""
+    await _check(request, lambda tx: _community_exists(tx, community_id))
+    reject_unknown_query(request)
+    raw = await read_json(request)
+    body = validate(StaffClosureRequest, raw)
+    ctx = log_context(request)
+
+    def handler(tx: Tx) -> tuple[int, dict[str, Any]]:
+        _step_up(request, principal, tx)
+        result = governance.staff_close(tx, ctx, community_id=community_id, staff_user_id=principal.user_id,
+                                        reason=body.reason)  # fmt: skip
+        row = tx.execute(
+            """SELECT entry_hash FROM audit_event
+                WHERE action = 'STAFF_COMMUNITY_CLOSED' AND target_id = %s ORDER BY seq LIMIT 1""",
+            (community_id,),
+        ).fetchone()
+        assert row is not None
+        return 200, {**result, "audit_event_id": str(audit_event_id(bytes(row[0])))}
+
+    return await idempotent(request, principal, handler, body=raw)
+
+
+@router.get("/staff/communities/{community_id}/closure")
+async def get_community_closure(request: Request, community_id: UUID,
+                                principal: Principal = Depends(staff_closure_reader)) -> Response:  # noqa: B008  # fmt: skip
+    """getCommunityClosure (M1.8, D117): the closure record and the cascade's progress (counts and statuses only);
+    ``financially_complete`` only when nothing is pending and no escrow holds YAP. A community that is not closed is
+    ``404``."""
+    reject_unknown_query(request)
+
+    def handler(tx: Tx) -> dict[str, Any]:
+        _community_exists(tx, community_id)
+        try:
+            return governance.closure_result(tx, community_id)
+        except NotFound as exc:
+            raise auth.not_found() from exc
+
+    return await read(request, handler)
