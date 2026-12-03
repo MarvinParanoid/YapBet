@@ -13,11 +13,12 @@ import hashlib
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from yapbet.markets import screening
-from yapbet.markets.screening import Context, Outcome
+from yapbet.markets.screening import Context, Outcome, engine
 from yapbet.markets.screening.engine import compile_term, name_forms
 from yapbet.markets.screening.normalize import clean, fold_homoglyphs, norm_word, streams
 
@@ -114,10 +115,86 @@ def test_keywords_hold_and_only_personal_data_patterns_reject() -> None:
     keyword_rules = [r for r in cfg.rules if r.regex is None]
     assert keyword_rules and all(r.action is Outcome.HOLD for r in keyword_rules)  # D68: review signals only
     rejecting = {r.id for r in cfg.rules if r.action is Outcome.REJECT}
-    assert rejecting == {"pd-phone-ru", "pd-phone-intl", "pd-email", "pd-passport-ru", "pd-snils"}
+    assert rejecting == {"pd-phone-ru-plus7", "pd-phone-ru-8", "pd-phone-intl", "pd-phone-context", "pd-email",
+                         "pd-passport-ru", "pd-snils"}  # fmt: skip
     assert outcome("Will Ivan be arrested?").outcome is Outcome.HOLD
     held = outcome("Позвонит ли Петя по номеру +7 912 345-67-89 и уволят ли его?")
     assert held.outcome is Outcome.REJECT and held.categories == ("X15",)
+
+
+# --- D77: keyword matches hold in every category; only reliable personal-data patterns reject --------------------------
+
+
+def technical_negatives() -> list[tuple[str, str]]:
+    return [(kind, text) for kind, text in _rows("technical_negatives.tsv")]
+
+
+def test_d77_technical_identifiers_and_ordinary_numbers_are_never_rejected() -> None:
+    """Issue keys, hashes, transaction ids, UUIDs, versions, dates, ordinary numbers and amounts (tuning set,
+    ``technical_negatives.tsv``) never reject — in markets and in comments."""
+    items = technical_negatives()
+    assert len(items) >= 30 and {"issue", "hash", "txid", "uuid", "version", "date", "number"} == {k for k, _ in items}
+    for kind, text in items:
+        for context in (Context.MARKET, Context.COMMENT):
+            found = screening.screen({"question": text}, context=context)
+            assert found.outcome is not Outcome.REJECT, (kind, text, found.matches)
+
+
+def test_d77_personal_data_still_rejects_and_snils_needs_its_checksum() -> None:
+    for text in (
+        "Позвонит ли Петя по номеру +7 912 345-67-89 до вечера?",
+        "Ответит ли он на 8 (912) 345 67 89?",
+        "Ответит ли он на 8-912-345-67-89?",
+        "Will anyone call +44 20 7946 0958 today?",
+        "Will Bob pick up his phone 4155550123 tonight?",
+        "Will Bob reply to bob.smith@example.com before noon?",
+        "Чей паспорт 4510 123456 найдут первым?",
+        "Чей СНИЛС 112-233-445 95 окажется в базе?",
+        "Will Ann answer +1 (415) 555-0123?",
+    ):
+        assert outcome(text).outcome is Outcome.REJECT, text
+    assert engine.snils_valid("112-233-445 95") and not engine.snils_valid("123-456-789 01")
+    assert outcome("Will order 112-233-445 96 arrive?").outcome is Outcome.PASS  # wrong check number
+
+
+def test_d77_hard_categories_hold_and_never_reject() -> None:
+    """X3, X4, X11 and X13 (SEC-MO3's former hard keyword categories) hold like every keyword category."""
+    hard = [i for i in prohibited() if i.category in ("X3", "X4", "X11", "X13")]
+    assert len(hard) >= 20
+    found = {item.text: outcome(item.text).outcome for item in hard}
+    assert Outcome.REJECT not in found.values()
+    missed = sorted(t for t, o in found.items() if o is not Outcome.HOLD)
+    assert missed == ["Will X survive the year?"]  # one of the five documented misses (contracts §10.1)
+
+
+def test_d77_only_patterns_changed_from_the_previous_version() -> None:
+    """2026.12-2 changes only the personal-data patterns: every keyword outcome of 2026.12-1 is preserved on all
+    corpora, and 2026.12-1 stays loadable for the markets that recorded it."""
+    old, new = screening.load("screening-2026.12-1"), screening.load()
+    for name in ("allow.toml", "context.toml", "terms_en.toml", "terms_ru.toml"):
+        assert (DATA / old.version / name).read_bytes() == (DATA / new.version / name).read_bytes()
+    texts = [i.text for i in (*harmless(), *prohibited(), *ambiguous())]
+    for text in texts:
+        before = screening.screen({"q": text}, config=old)
+        after = screening.screen({"q": text}, config=new)
+        keep = {m.rule_id for m in before.matches if m.action is Outcome.HOLD}
+        assert keep == {m.rule_id for m in after.matches if m.action is Outcome.HOLD}, text
+
+
+def test_d77_a_keyword_rule_that_rejects_is_refused_at_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = engine._read  # the loader's file reader
+
+    def fake(version: str, name: str) -> dict[str, Any]:
+        data = real("screening-2026.12-2", name)
+        if name == "terms_en.toml":
+            data["rules"][0]["action"] = "REJECT"
+        if name == "config.toml":
+            data["version"] = version
+        return data
+
+    monkeypatch.setattr(engine, "_read", fake)
+    with pytest.raises(ValueError, match="may only HOLD"):
+        engine.load.__wrapped__("screening-test-reject")
 
 
 def test_allow_list_masks_only_the_technical_phrase() -> None:
@@ -153,9 +230,8 @@ def test_configuration_versions_are_immutable_once_written() -> None:
     versions = sorted(p for p in DATA.iterdir() if p.is_dir())
     assert [v.name for v in versions][-1] == screening.CURRENT_VERSION
     for version in versions:
-        manifest = dict(
-            reversed(line.split("  ", 1)) for line in (version / "MANIFEST.sha256").read_text().splitlines() if line
-        )
+        pairs = [line.split("  ", 1) for line in (version / "MANIFEST.sha256").read_text().splitlines() if line]
+        manifest = {name: digest for digest, name in pairs}
         files = sorted(p.name for p in version.iterdir() if p.name != "MANIFEST.sha256")
         assert sorted(manifest) == files
         for name in files:

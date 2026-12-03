@@ -1,10 +1,75 @@
-"""Router: staffListReviewRequests, staffDecideReviewRequest (and listMyReviewRequests in ``markets``). Owner: **stream
-A** of M1.6 (M1.6 integration contracts §2.3). Empty at the foundation (registered so the route-ownership test
-covers it from the start).
+"""Router: ``staffListReviewRequests`` and ``staffDecideReviewRequest`` (D67, D79; ``listMyReviewRequests`` is in
+``markets``). Owner: **stream A** of M1.6 (contracts §2.3). OPERATOR and MODERATOR (permission row 44); everyone else
+gets the route-hiding ``404``. Both need the 5-minute staff step-up (SEC-ST3; the queue shows submitted texts).
+Decisions are audit-only (no community-log entry, D79); see :mod:`yapbet.markets.review_requests`.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import Field
+from starlette.responses import Response
+
+from yapbet.api import auth
+from yapbet.api.common import idempotent, paged, read_json, reject_unknown_query, validate
+from yapbet.api.routes.item_common import Body, Text, ctx_of, path_id, run_tx
+from yapbet.db.tx import Tx
+from yapbet.identity.sessions import Principal
+from yapbet.markets import review_requests
 
 router = APIRouter(prefix="/api/v1")
+
+staff_reader = auth.staff_reader("OPERATOR", "MODERATOR")
+staff_writer = auth.staff_writer("OPERATOR", "MODERATOR")
+
+
+def _step_up(request: Request, principal: Principal, tx: Tx) -> None:
+    auth.require_staff_step_up(principal, tx.now(), production=request.app.state.settings.is_production)
+
+
+@router.get("/staff/review-requests")
+async def staff_list_review_requests(request: Request, principal: Principal = Depends(staff_reader)) -> Response:  # noqa: B008
+    """staffListReviewRequests: pending, unexpired submissions, oldest first (keyset cursor)."""
+
+    def fn(tx: Tx, limit: int, after: list[str] | None, now: Any) -> tuple[list[dict[str, Any]], list[str] | None]:
+        return review_requests.list_for_staff(tx, limit=limit, after=after, now=now)
+
+    return await paged(request, principal, "staffListReviewRequests", {}, fn,
+                       before=lambda tx: _step_up(request, principal, tx))  # fmt: skip
+
+
+class DecisionIn(Body):
+    decision: Literal["APPROVE", "REJECT"]
+    reason: Annotated[Text, Field(min_length=1, max_length=2000)]
+    rejection_category: Annotated[str, Field(pattern=r"^X([1-9]|1[0-6])$")] | None = None
+
+
+@router.post("/staff/review-requests/{review_request_id}/decision")
+async def staff_decide_review_request(request: Request, review_request_id: str,
+                                      principal: Principal = Depends(staff_writer)) -> Response:  # noqa: B008  # fmt: skip
+    """staffDecideReviewRequest: approve (creation re-run, consent still required) or reject; audited, nothing
+    member-visible for a rejection. An expired request is marked ``EXPIRED`` first (own transaction)."""
+    rid = path_id(review_request_id)
+
+    def exists(tx: Tx) -> None:
+        if review_requests.get(tx, rid) is None:
+            raise auth.not_found()
+
+    await run_tx(request, exists)
+    reject_unknown_query(request)
+    raw = await read_json(request)
+    body = validate(DecisionIn, raw)
+    ctx = ctx_of(request)
+    await run_tx(request, lambda tx: review_requests.expire_one(tx, rid))
+
+    def handler(tx: Tx) -> tuple[int, Any]:
+        _step_up(request, principal, tx)
+        rr, _market = review_requests.decide(
+            tx, ctx, request_id=rid, staff_user_id=principal.user_id, decision=body.decision, reason=body.reason,
+            rejection_category=body.rejection_category,
+        )  # fmt: skip
+        return 200, review_requests.view(rr, tx.now())
+
+    return await idempotent(request, principal, handler, body=raw)

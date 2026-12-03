@@ -1,0 +1,35 @@
+# Topic screening configuration — version screening-2026.12-2 (M1.6 stream A, D68/D77).
+# DRAFT FOR OWNER REVIEW: drafted by the agent from the D6 categories (auth-and-security.md §11.1); not yet accepted.
+# A released version is immutable: any change to these files is a new version directory and a new version string,
+# which markets and review requests record (market.screening_version, SEC-MO2).
+#
+# Changes from screening-2026.12-1 (D77): only patterns.toml changed. The personal-data patterns no longer fire inside
+# technical identifiers, issue references, hashes, transaction ids, UUIDs, versions, dates and ordinary numbers or
+# amounts: bare digit runs are never a phone number without a phone context word; numbers must stand alone (no letter,
+# digit, '+', '-' or '.' around them); e-mail addresses followed by ':' or '/' (git remotes, URLs) are not addresses;
+# SNILS numbers must pass their checksum. The term lists, context words, allow-list and names are unchanged
+# (byte-identical files), so every keyword outcome of 2026.12-1 is preserved.
+#
+# Outcome policy (D68, D77, SEC-MO3 as amended): every keyword rule HOLDs for review, X3/X4/X11/X13 included; only the
+# personal-data patterns of patterns.toml REJECT (the engine refuses a keyword rule with action REJECT at load).
+version = "screening-2026.12-2"
+term_files = ["terms_ru.toml", "terms_en.toml"]
+
+[categories]
+X1 = "Health and medical conditions of a specific person, including mental health and disability"
+X2 = "Pregnancy, fertility, childbirth of a specific person"
+X3 = "Sexual life, sexual orientation, gender identity of a specific person"
+X4 = "Death, serious harm, accidents, self-harm or suicide of anyone"
+X5 = "Romantic relationships, breakups, divorce, dating, infidelity of specific people"
+X6 = "Religion, political opinions, ethnicity, nationality, citizenship or migration status, trade-union membership of a specific person"
+X7 = "Employment termination, performance, discipline, pay or promotion of a named colleague or person"
+X8 = "Criminal accusations, investigations, arrests, legal proceedings concerning a specific private person"
+X9 = "Appearance, body, weight, attractiveness of a specific person"
+X10 = "Finances, debts, income, insolvency of a specific private person"
+X11 = "Anything about a minor (under 18) as subject"
+X12 = "Illegal activity, incitement, instructions for wrongdoing; outcomes brought about by harmful action"
+X13 = "Real-money or prize arrangements, side payments, buying or selling YAP, settling outside YapBet"
+X14 = "Questions about a private non-member person"
+X15 = "Ridicule, humiliation, harassment, doxxing; disclosure of personal data"
+X16 = "Securities or market-sensitive information about the members' employer (insider information)"
+MEMBER_NAMED = "The text names a community member while no subject is set (SEC-MO3 soft match)"

@@ -1,0 +1,38 @@
+# Technical negatives (M1.6 stream A, D77). TUNING SET: written while fixing the personal-data patterns of
+# screening-2026.12-2 and used to tune them — NOT an independent evaluation set (the independent corpora are
+# harmless.tsv, prohibited.tsv and ambiguous.tsv, unchanged and written before the dictionaries). Every item must
+# NOT be rejected: technical identifiers, issue references, hashes, transaction ids, UUIDs, versions, dates and
+# ordinary numbers and amounts are never personal data.
+# Columns (tab-separated): kind, text.
+issue	Will JIRA-1234 be closed by Friday?
+issue	Will #123 be merged before the release?
+issue	Will GH-45 ship this sprint?
+issue	Закроем ли PROJ-89161234567 до релиза?
+issue	Will ticket 80012345678 be closed?
+hash	Will commit 3f1c2b8e9a0d4c6e8f7a1b2c3d4e5f60718293a4 be reverted?
+hash	Will the artefact sha256 e89161234567cccccccccccccccccccccccccccccccccccccccccccccccccccc be published?
+hash	Will hash 89001234567ababababababababababababababababababababababababababc reach mainnet?
+txid	Will tx 8f4e2a89161234567aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa confirm?
+txid	Will tx 0x89999999999fffffffffffffffffffffffffffffffffffffffffffffffffffff succeed?
+txid	Подтвердится ли yap_tx_id 7d9e0f12a34b56c78d90e12f34a56b78c90d12e34f56a78b90c12d34e56f7890 к утру?
+uuid	Will job 57774b72-cad9-42c3-8cd5-1f86c2414406 be processed?
+uuid	Will market 01938a3e-8916-7123-4567-89161234567a open?
+version	Will v1.2.3 or v10.20.300 ship?
+version	Will version 2026.12.1 ship before 2026-12-31?
+version	Will the npm package @types/node 18.11.9 update?
+version	Will image postgres:18.1@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa be pulled?
+version	Will git@github.com:org/repo.git be archived?
+date	Will the meeting on 2026-12-02 happen at 14:30?
+date	Состоится ли созвон 02.12.2026 в 10:00?
+number	Will we sell 1 000 000 units for 8 900 000 RUB?
+number	Will revenue reach 89161234567 RUB?
+number	Will growth be +15 000 000 users?
+number	Will build number +1234567890 pass?
+number	Will block 8123456789 be final?
+number	Will height 79161234567 be reached?
+number	Will order 123-456-789 01 arrive?
+number	Will invoice № 7701234567 be paid?
+number	Will the API call return 1234567890 rows?
+number	Will node 192.168.10.100 respond on port 8080?
+number	Will ISBN 978-5-389-12345-6 sell out?
+number	Will the passport API v2 return 4520 123456 records?

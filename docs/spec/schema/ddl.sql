@@ -427,9 +427,7 @@ CREATE TABLE market (
   -- 0009 e: version of the screening configuration (term lists, SEC-MO1) and of the category confirmation (SEC-MO2)
   -- the market was screened and confirmed against; NULL only for markets created before 0009
   screening_version    text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
-  -- 0009 (D71, SEC-MA2): the creator's declaration whether they can directly influence the outcome (a transparency
-  -- signal, not a prohibition); NULL only for markets created before 0009
-  creator_can_influence boolean,
+  -- (D76: the creator's outcome-influence declaration lives in market_influence_declaration, not on the market row)
   UNIQUE (community_id, id),
   FOREIGN KEY (community_id, policy_version)     REFERENCES community_policy(community_id, version),
   FOREIGN KEY (community_id, created_by_user_id) REFERENCES membership(community_id, user_id),
@@ -474,7 +472,7 @@ CREATE TRIGGER market_transition BEFORE UPDATE ON market
 CREATE TRIGGER market_immutable BEFORE UPDATE ON market
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','created_by_user_id',
     'resolver_user_id','reviewer_user_id','subject_user_id','visibility','ambiguity_rule','close_at','resolve_by',
-    'consent_deadline','created_at','screening_version','creator_can_influence');
+    'consent_deadline','created_at','screening_version');
 
 -- 0009 g (D69): PENDING_CONSENT -> OPEN only before the consent deadline and only with the subject's CONSENTED decision
 -- on the latest draft version (no opening after expiry; a later draft change invalidates an earlier consent).
@@ -605,6 +603,44 @@ CREATE TABLE market_pseudonym (                    -- fact
   FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
   FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
 );
+
+-- 0009 i (D76, SEC-MA2/MA3): outcome-influence declarations — whether the creator (before publication) or a
+-- participant (before their first prediction or forecast, zero-stake included) can directly influence the outcome:
+-- YES, NO or UNSURE, never a default. A transparency signal only (no restriction, scoring or financial effect); not
+-- part of the canonical rules hash. Append-only: a correction while the market is not terminal is a new row with the
+-- next seq, so every earlier value and its time stay in the (restricted) history; the current value is the row with
+-- the greatest seq. role = CREATOR exactly for the market's creator. Markets and positions created before 0009 have
+-- no row (none is fabricated). Names-hidden markets never expose a participant's row to other members (PRV, D76).
+CREATE TABLE market_influence_declaration (        -- fact
+  market_id        uuid NOT NULL REFERENCES market(id),
+  user_id          uuid NOT NULL,
+  seq              integer NOT NULL CHECK (seq >= 1),
+  community_id     uuid NOT NULL,
+  role             text NOT NULL CHECK (role IN ('CREATOR','PARTICIPANT')),
+  value            text NOT NULL CHECK (value IN ('YES','NO','UNSURE')),
+  declared_at      timestamptz NOT NULL,
+  PRIMARY KEY (market_id, user_id, seq),
+  FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
+  FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
+);
+
+-- Declarations are contiguous per member, only while the market is not terminal, with the creator's role exact.
+CREATE FUNCTION market_influence_declaration_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  st text; creator uuid; latest integer;
+BEGIN
+  SELECT status, created_by_user_id INTO st, creator FROM market WHERE id = NEW.market_id;
+  SELECT max(seq) INTO latest FROM market_influence_declaration
+   WHERE market_id = NEW.market_id AND user_id = NEW.user_id;
+  IF st IS NULL OR st IN ('SETTLED','REJECTED') OR NEW.seq <> coalesce(latest, 0) + 1
+     OR (NEW.role = 'CREATOR') IS DISTINCT FROM (NEW.user_id = creator) THEN
+    RAISE EXCEPTION 'market %: influence declaration % not allowed (status %, latest %)', NEW.market_id, NEW.seq, st,
+      latest USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER market_influence_declaration_guard BEFORE INSERT ON market_influence_declaration
+  FOR EACH ROW EXECUTE FUNCTION market_influence_declaration_guard();
 
 -- A member's position: insert-only; fixes the side (REQ-P1). Its pseudonym lives in market_pseudonym (0009 a).
 CREATE TABLE market_position (
@@ -2488,7 +2524,8 @@ CREATE TABLE review_request (                     -- SEC-MO6: held submission, n
   item_type             text NOT NULL CHECK (item_type IN ('MARKET','CHALLENGE')),
   payload               jsonb NOT NULL,
   matched_categories    text[] NOT NULL,
-  status                text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED')),
+  status                text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED',
+                                                                          'APPROVAL_FAILED')),
   created_at            timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at            timestamptz NOT NULL,
   decided_at            timestamptz,
@@ -2498,18 +2535,23 @@ CREATE TABLE review_request (                     -- SEC-MO6: held submission, n
   screening_version     text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
   decision_reason       text CHECK (length(decision_reason) BETWEEN 1 AND 2000),
   market_id             uuid REFERENCES market(id),
+  -- 0009 (M1.6 integration CR-A6, D79): the staff category of a rejection (X1-X16), shown to the submitter;
+  -- APPROVAL_FAILED (status above) stores an approval whose creation re-validation failed, with the reason
+  rejection_category    text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),
   CHECK ((status = 'PENDING') = (decided_at IS NULL)),
-  CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED')) = (decided_by_user_id IS NOT NULL)
-    AND (status IN ('APPROVED','REJECTED')) = (decision_reason IS NOT NULL)
+  CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)
+    AND (status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decision_reason IS NOT NULL)
     AND (status = 'APPROVED') = (market_id IS NOT NULL)
-    AND (market_id IS NULL OR item_type = 'MARKET'))
+    AND (market_id IS NULL OR item_type = 'MARKET')
+    AND (rejection_category IS NULL OR status = 'REJECTED'))
 );
 COMMENT ON COLUMN review_request.payload IS 'PD: submitted text; row deleted 30 days after decision or expiry';
 COMMENT ON COLUMN review_request.decision_reason IS 'PD: staff text; row deleted 30 days after decision or expiry';
 CREATE INDEX review_request_pending_idx ON review_request (submitter_user_id, community_id) WHERE status = 'PENDING';
 CREATE INDEX review_request_queue_idx ON review_request (status, created_at, id);
 
--- A request is decided once: PENDING -> APPROVED | REJECTED | EXPIRED, nothing else changes afterwards (D67).
+-- A request is decided once: PENDING -> APPROVED | REJECTED | EXPIRED | APPROVAL_FAILED, nothing else changes afterwards
+-- (D67; APPROVAL_FAILED: M1.6 integration CR-A6).
 CREATE FUNCTION review_request_transition_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.status <> 'PENDING' OR NEW.status = 'PENDING' THEN
@@ -2823,7 +2865,8 @@ DECLARE
     'challenge_decider_nomination','dispute_vote','dispute_verdict','evidence_item',
     'settlement','settlement_line','forecast_score','log_entry','private_leaf','signed_head','receipt',
     'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',
-    'grant_email_exclusion','market_pseudonym','market_commitment_secret'];
+    'grant_email_exclusion','market_pseudonym','market_commitment_secret',
+    'market_influence_declaration'];
   -- ledger, wallet and chain facts: never updated by anyone, never deleted (not even by a community purge)
   ledger_facts text[] := ARRAY['posting','entry','correction','grant_policy','log_anchor',
     'reserve_report','reserve_report_line','account_receipt'];
@@ -2897,7 +2940,7 @@ GRANT INSERT ON community_policy, invitation_use, market_rules, market_position,
   log_entry, private_leaf, signed_head, receipt, moderation_action, invariant_check_run, audit_event,
   chain_obligation, grant_policy, log_anchor, reserve_report, reserve_report_line, account_receipt,
   grant_email_exclusion, market_pseudonym, market_commitment_secret, market_draft, market_consent,
-  grant_email_provisional
+  grant_email_provisional, market_influence_declaration
   TO yapbet_app;
 -- chain_obligation: terms are immutable; the app may set the cancellation columns (guarded by chain_obligation_cancel)
 GRANT UPDATE (cancel_state, cancel_reason, cancel_requested_at, cancelled_at, cancel_actor_user_id) ON chain_obligation TO yapbet_app;

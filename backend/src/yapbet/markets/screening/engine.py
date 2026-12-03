@@ -3,7 +3,7 @@ normalised word tokens (:mod:`yapbet.markets.screening.normalize`). Pure; no I/O
 
 Outcomes (D68):
 
-* ``REJECT`` — only for rules whose ``action`` is ``REJECT``. In ``screening-2026.12-1`` these are the structural
+* ``REJECT`` — only for rules whose ``action`` is ``REJECT``. In ``screening-2026.12-2`` these are the structural
   personal-data patterns of X15/SEC-MO3 (phone numbers, e-mail addresses, Russian passport and SNILS numbers), which
   are not keywords. No keyword rule rejects: a keyword is a review signal (D68);
 * ``HOLD`` — any keyword rule matched (the submission goes to a review request), or a community member's display
@@ -33,7 +33,7 @@ from typing import Any
 
 from yapbet.markets.screening.normalize import Token, clean, norm_word, streams
 
-CURRENT_VERSION = "screening-2026.12-1"
+CURRENT_VERSION = "screening-2026.12-2"  # D77: reliable personal-data patterns (2026.12-1 kept, immutable)
 GAP = "..."  # written "..." in the data files (NFKC turns "…" into "...")
 MAX_GAP = 3
 TRANSLIT_MIN = 5  # a Russian term token is matched against transliterated Latin words only from this length
@@ -128,6 +128,7 @@ class Rule:
     needs: str | None
     terms: tuple[Term, ...] = ()
     regex: re.Pattern[str] | None = None
+    validate: str | None = None  # a check every regex hit must pass (``snils``: the SNILS checksum), D77
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,7 +197,28 @@ def _rule(raw: Mapping[str, Any], default_action: str) -> Rule:
         needs=None if raw.get("needs") is None else str(raw["needs"]),
         terms=tuple(compile_term(str(t)) for t in raw.get("terms", ())),
         regex=None if regex is None else re.compile(str(regex), re.IGNORECASE),
+        validate=None if raw.get("validate") is None else str(raw["validate"]),
     )
+
+
+def snils_valid(text: str) -> bool:
+    """The SNILS check number: weights 9…1 over the first nine digits; a sum below 100 is the check number, 100 and
+    101 give 00, larger sums are taken modulo 101 (100 again giving 00)."""
+    digits = [int(c) for c in text if c.isdigit()]
+    if len(digits) != 11:
+        return False
+    total = sum(d * (9 - i) for i, d in enumerate(digits[:9]))
+    check = total if total < 100 else (0 if total in (100, 101) else total % 101)
+    return (0 if check == 100 else check) == digits[9] * 10 + digits[10]
+
+
+VALIDATORS = {"snils": snils_valid}
+
+
+def _regex_hit(rule: Rule, text: str) -> bool:
+    assert rule.regex is not None
+    check = None if rule.validate is None else VALIDATORS[rule.validate]
+    return any(check is None or check(m.group(0)) for m in rule.regex.finditer(text))
 
 
 @cache
@@ -208,6 +230,10 @@ def load(version: str = CURRENT_VERSION) -> Config:
     categories = {str(k): str(v) for k, v in meta["categories"].items()}
     rules = [_rule(raw, "HOLD") for file in meta["term_files"] for raw in _read(version, str(file))["rules"]]
     rules += [_rule(raw, "REJECT") for raw in _read(version, "patterns.toml")["patterns"]]
+    if any(r.terms and r.action is Outcome.REJECT for r in rules):
+        raise ValueError(f"screening data {version}: a keyword rule may only HOLD (D68, D77)")
+    if any(r.validate is not None and r.validate not in VALIDATORS for r in rules):
+        raise ValueError(f"screening data {version}: unknown validator")
     unknown = sorted({r.category for r in rules} - set(categories))
     if unknown or len({r.id for r in rules}) != len(rules):
         raise ValueError(f"screening data {version}: unknown categories {unknown} or a duplicate rule id")
@@ -269,7 +295,7 @@ def screen(
             if context is Context.COMMENT and rule.action is not Outcome.REJECT:
                 continue
             if rule.regex is not None:
-                hit = None if rule.regex.search(cleaned) is None else "<pattern>"
+                hit = "<pattern>" if _regex_hit(rule, cleaned) else None
             else:
                 hit = _first_hit(rule, field_streams, masks)
             if hit is None:

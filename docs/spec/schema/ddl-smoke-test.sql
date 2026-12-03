@@ -1494,7 +1494,7 @@ SELECT pg_temp.expect_error('an exact pool total below 100 YAP (revision 0009)',
 SELECT pg_temp.expect_error('a withheld batch with a community probability (revision 0009)', $q$
   UPDATE market_published_aggregate SET shown = false, predictors = NULL, yes_share_pct = NULL, pool_total_rounded = NULL
    WHERE market_id = '00000000-0000-7000-8000-0000000000a2' $q$, '23514');
--- (e) screening version and influence declaration: well-formed and immutable
+-- (e) screening version: well-formed and immutable
 SELECT pg_temp.expect_error('a malformed screening version (revision 0009)', $q$
   INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility, ambiguity_rule,
                       status, close_at, resolve_by, opened_at, last_event_at, created_at, screening_version)
@@ -1503,8 +1503,6 @@ SELECT pg_temp.expect_error('a malformed screening version (revision 0009)', $q$
           now() + interval '2 days', now(), now(), now(), 'v 1') $q$, '23514');
 SELECT pg_temp.expect_error('screening version is immutable (revision 0009)', $q$
   UPDATE market SET screening_version = 'screening-2026.12-1' WHERE id = '00000000-0000-7000-8000-0000000000a2' $q$, '23000');
-SELECT pg_temp.expect_error('the influence declaration is immutable (revision 0009)', $q$
-  UPDATE market SET creator_can_influence = true WHERE id = '00000000-0000-7000-8000-0000000000a2' $q$, '23000');
 -- (g) consent drafts: deadline = min(created + 72 h, close - 15 min); decisions bound to the latest draft by hash
 SELECT pg_temp.expect_error('a consent deadline other than min(created + 72 h, close - 15 min) (revision 0009)', $q$
   INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
@@ -1519,12 +1517,11 @@ SELECT pg_temp.expect_error('an impossible consent deadline (close in 10 minutes
           '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002', 'OPEN', 'INVALID', 'PENDING_CONSENT',
           now() + interval '10 minutes', now() + interval '1 day', now() - interval '5 minutes', now(), now()) $q$, '23514');
 INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
-                    ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, screening_version,
-                    creator_can_influence)
+                    ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, screening_version)
   VALUES ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-0000000000c1', 1,
           '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002',
           'OPEN', 'INVALID', 'PENDING_CONSENT', now() + interval '1 day', now() + interval '2 days',
-          now() + interval '1 day' - interval '15 minutes', now(), now(), 'screening-2026.12-1', false);
+          now() + interval '1 day' - interval '15 minutes', now(), now(), 'screening-2026.12-1');
 INSERT INTO market_draft (market_id, version, community_id, question, yes_means, source_text, draft_hash, author_user_id, created_at)
   VALUES ('00000000-0000-7000-8000-0000000000a3', 1, '00000000-0000-7000-8000-0000000000c1', 'Will Bob ship it?', 'Shipped',
           'Release notes', pg_temp.h('draft v1'), '00000000-0000-7000-8000-000000000003', now());
@@ -1555,6 +1552,25 @@ SELECT pg_temp.expect_error('a draft change after the consent (revision 0009)', 
   INSERT INTO market_draft VALUES ('00000000-0000-7000-8000-0000000000a3', 3, '00000000-0000-7000-8000-0000000000c1', 'Q',
     'Y', 'S', pg_temp.h('draft v3'), '00000000-0000-7000-8000-000000000003', now()) $q$, '23514');
 UPDATE market SET status = 'OPEN', opened_at = now() WHERE id = '00000000-0000-7000-8000-0000000000a3';
+-- (i) influence declarations (D76): contiguous, role exact, append-only; a correction is a new row
+INSERT INTO market_influence_declaration (market_id, user_id, seq, community_id, role, value, declared_at) VALUES
+  ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-000000000003', 1, '00000000-0000-7000-8000-0000000000c1',
+   'CREATOR', 'UNSURE', now()),
+  ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-000000000001', 1, '00000000-0000-7000-8000-0000000000c1',
+   'PARTICIPANT', 'NO', now()),
+  ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-000000000001', 2, '00000000-0000-7000-8000-0000000000c1',
+   'PARTICIPANT', 'YES', now());
+SELECT pg_temp.expect_error('a declaration value other than YES/NO/UNSURE (revision 0009)', $q$
+  INSERT INTO market_influence_declaration VALUES ('00000000-0000-7000-8000-0000000000a3',
+    '00000000-0000-7000-8000-000000000002', 1, '00000000-0000-7000-8000-0000000000c1', 'PARTICIPANT', 'MAYBE', now()) $q$, '23514');
+SELECT pg_temp.expect_error('a declaration seq gap (revision 0009)', $q$
+  INSERT INTO market_influence_declaration VALUES ('00000000-0000-7000-8000-0000000000a3',
+    '00000000-0000-7000-8000-000000000001', 4, '00000000-0000-7000-8000-0000000000c1', 'PARTICIPANT', 'NO', now()) $q$, '23514');
+SELECT pg_temp.expect_error('a participant declaring as the creator (revision 0009)', $q$
+  INSERT INTO market_influence_declaration VALUES ('00000000-0000-7000-8000-0000000000a3',
+    '00000000-0000-7000-8000-000000000002', 1, '00000000-0000-7000-8000-0000000000c1', 'CREATOR', 'NO', now()) $q$, '23514');
+SELECT pg_temp.expect_error('app role: a declaration is never changed (corrections are new rows, revision 0009)', $q$
+  UPDATE market_influence_declaration SET value = 'NO' $q$, '42501');
 SELECT pg_temp.expect_error('app role: a draft is never changed (revision 0009)', $q$
   UPDATE market_draft SET question = 'changed' $q$, '42501');
 -- (f) provisional grant exclusions: shared by many accounts, never deleted by the app; GRANTED stays unique
@@ -1590,6 +1606,36 @@ UPDATE review_request SET status = 'EXPIRED', decided_at = now() WHERE id = '000
 SELECT pg_temp.expect_error('a decided request is decided again (revision 0009)', $q$
   UPDATE review_request SET status = 'REJECTED', decision_reason = 'late', market_id = NULL
    WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+-- APPROVAL_FAILED and rejection_category (0009 as amended at the M1.6 integration, CR-A6)
+INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payload, matched_categories, expires_at,
+                            screening_version)
+  VALUES ('00000000-0000-7000-8000-000000000903', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'MARKET', '{}', ARRAY['X2'], now() + interval '72 hours', 'screening-2026.12-2'),
+         ('00000000-0000-7000-8000-000000000904', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'MARKET', '{}', ARRAY['X8'], now() + interval '72 hours', 'screening-2026.12-2');
+SELECT pg_temp.expect_error('a failed approval without its reason (revision 0009, CR-A6)', $q$
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(),
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
+SELECT pg_temp.expect_error('a failed approval with a market (revision 0009, CR-A6)', $q$
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), decision_reason = 'close time passed',
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009', market_id = '00000000-0000-7000-8000-0000000000a3'
+   WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
+SELECT pg_temp.expect_error('a rejection category on a failed approval (revision 0009, CR-A6)', $q$
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), decision_reason = 'close time passed',
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009', rejection_category = 'X2'
+   WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
+UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), decision_reason = 'close time passed',
+       decided_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000903';
+SELECT pg_temp.expect_error('a rejection category outside X1-X16 (revision 0009, CR-A6)', $q$
+  UPDATE review_request SET status = 'REJECTED', decided_at = now(), decision_reason = 'about a person',
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009', rejection_category = 'X17'
+   WHERE id = '00000000-0000-7000-8000-000000000904' $q$, '23514');
+UPDATE review_request SET status = 'REJECTED', decided_at = now(), decision_reason = 'about a person',
+       decided_by_user_id = '00000000-0000-7000-8000-000000000009', rejection_category = 'X8'
+ WHERE id = '00000000-0000-7000-8000-000000000904';
+SELECT pg_temp.expect_error('a failed approval is decided again (revision 0009, CR-A6)', $q$
+  UPDATE review_request SET status = 'APPROVED', market_id = '00000000-0000-7000-8000-0000000000a3'
+   WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
 RESET ROLE;
 SET LOCAL ROLE yapbet_maintenance;
 DELETE FROM grant_email_provisional WHERE user_id = '00000000-0000-7000-8000-000000000002';

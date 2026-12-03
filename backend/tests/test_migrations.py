@@ -163,8 +163,8 @@ def test_mig01_head_equals_reference_ddl(cluster: Cluster, empty_db: TestDatabas
     assert set(diff) == KNOWN_DIFFERENCES, {k: v for k, v in diff.items() if k not in KNOWN_DIFFERENCES}
     assert diff["table.job.comment"][0] is None
     # ddl.sql: 79 tables + job (M1.1) + account_receipt, grant_email_exclusion (0008) + market_pseudonym,
-    # market_draft, market_consent, market_commitment_secret, grant_email_provisional (0009)
-    assert len([r for r in reference["relations"] if r[1] == "r"]) == 87
+    # market_draft, market_consent, market_commitment_secret, grant_email_provisional, market_influence_declaration (0009)
+    assert len([r for r in reference["relations"] if r[1] == "r"]) == 88
 
 
 def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:

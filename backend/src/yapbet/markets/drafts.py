@@ -39,7 +39,7 @@ class DraftTerms:
     reviewer_id: UUID | None
     subject_id: UUID
     policy_version: int
-    creator_can_influence: bool
+    creator_influence: str  # D76: the creator's declaration YES / NO / UNSURE at this draft version
 
 
 def draft_hash(terms: DraftTerms) -> bytes:
@@ -59,6 +59,6 @@ def draft_hash(terms: DraftTerms) -> bytes:
         "reviewer": None if terms.reviewer_id is None else str(terms.reviewer_id),
         "subject": str(terms.subject_id),
         "policy_version": str(terms.policy_version),
-        "creator_can_influence": terms.creator_can_influence,
+        "creator_influence": terms.creator_influence,
     }
     return hashlib.sha256(DOMAIN + canonicalize(fields)).digest()

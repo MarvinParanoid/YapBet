@@ -4,13 +4,17 @@
 SET lock_timeout = '5s';
 SET search_path = yapbet;
 
+DROP TABLE market_influence_declaration;
+DROP FUNCTION market_influence_declaration_guard();
 DROP TRIGGER review_request_immutable ON review_request;
 DROP TRIGGER review_request_transition ON review_request;
 DROP FUNCTION review_request_transition_guard();
 DROP INDEX review_request_queue_idx;
 DROP INDEX review_request_pending_idx;
-ALTER TABLE review_request DROP CONSTRAINT review_request_decision_check, DROP COLUMN market_id,
-  DROP COLUMN decision_reason, DROP COLUMN screening_version;
+ALTER TABLE review_request DROP CONSTRAINT review_request_decision_check, DROP COLUMN rejection_category,
+  DROP COLUMN market_id, DROP COLUMN decision_reason, DROP COLUMN screening_version,
+  DROP CONSTRAINT review_request_status_check,
+  ADD CONSTRAINT review_request_status_check CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED'));
 DROP TABLE grant_email_provisional;
 ALTER TABLE settlement_line DROP COLUMN salt;
 DROP TABLE market_commitment_secret;
@@ -69,5 +73,4 @@ CREATE TRIGGER market_immutable BEFORE UPDATE ON market
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','created_by_user_id',
     'resolver_user_id','reviewer_user_id','subject_user_id','visibility','ambiguity_rule','close_at','resolve_by',
     'consent_deadline','created_at');
-ALTER TABLE market DROP CONSTRAINT market_consent_deadline_check, DROP COLUMN creator_can_influence,
-  DROP COLUMN screening_version;
+ALTER TABLE market DROP CONSTRAINT market_consent_deadline_check, DROP COLUMN screening_version;
