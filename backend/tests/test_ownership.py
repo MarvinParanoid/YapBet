@@ -26,7 +26,7 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "test_effect": ("platform/testing.py",),
     # identity (M1.3, stream E; sessions.py is the shared M1.3 foundation): the test-only principal row of the test
     # endpoint and the test-mode driver of the M1.2 real-chain acceptance (cli/e2e_driver.py) stay as exceptions
-    "app_user": ("identity/", "platform/testing.py", "cli/e2e_driver.py"),
+    "app_user": ("identity/", "platform/testing.py", "cli/e2e_driver.py", "challenges/preferences.py"),
     "staff_grant": ("identity/", "cli/e2e_driver.py"),
     "login_request": ("identity/",),
     "user_session": ("identity/",),
@@ -48,7 +48,11 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "market_rules": ("markets/lifecycle.py",),  # A: rules v1 at opening, clarifications
     "market_draft": ("markets/lifecycle.py", "markets/retention.py"),  # A (0009 g); retention deletes (I)
     "market_consent": ("markets/lifecycle.py", "markets/retention.py"),  # A (0009 g); retention deletes (I)
-    "review_request": ("markets/review_requests.py", "markets/retention.py"),  # A (D67); retention deletes (I)
+    "review_request": (
+        "markets/review_requests.py",
+        "markets/retention.py",
+        "challenges/review.py",
+    ),  # A (D67); retention deletes (I)
     "market_influence_declaration": ("markets/declarations.py",),  # A (D76, 0009 i)
     "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # S0 primitive (0009 a)
     "market_position": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
@@ -59,19 +63,28 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "market_commitment_secret": ("evidence/private_leaves.py",),  # S0 primitive (0009 b)
     "market_published_aggregate": ("markets/aggregates.py",),  # C (0009 d)
     "market_comment": ("markets/comments.py",),  # C
-    "moderation_action": ("markets/comments.py", "markets/review_requests.py"),  # C hideComment, A review decisions
+    "moderation_action": (
+        "markets/comments.py",
+        "markets/review_requests.py",
+        "challenges/review.py",
+    ),  # C hideComment, A review decisions
     "hidden_content": ("markets/comments.py",),  # C hideComment
     "challenge": ("challenges/", "cli/e2e_driver.py"),
     "challenge_cancel_consent": ("challenges/",),
     # resolution (M1.3, stream F): proposals, evidence, disputes for markets and challenges
     "resolution": ("resolution/",),
     "evidence_item": ("resolution/",),
-    "dispute": ("resolution/",),
-    "dispute_claim": ("resolution/",),
+    # M1.7 (contracts §2.2): H15 closes a dispute without a verdict in challenges/core.py; stream C writes the
+    # challenge disputes, claims and verdicts (H12, H14) in challenges/disputes.py
+    "dispute": ("resolution/", "challenges/core.py", "challenges/disputes.py"),
+    "dispute_claim": ("resolution/", "challenges/disputes.py"),
     "dispute_reviewer_claim": ("resolution/",),
     "challenge_decider_nomination": ("resolution/",),
     "dispute_vote": ("resolution/",),
-    "dispute_verdict": ("resolution/",),
+    "dispute_verdict": ("resolution/", "challenges/disputes.py"),
+    # M1.7 stream A (contracts §2.2): held challenges are approved by challenges/review.py; blocks and the "accept
+    # challenges" switch are written by challenges/preferences.py
+    "challenge_block": ("challenges/preferences.py",),
     # evidence log (M1.3): the shared append primitive (log.py), receipts (stream F), the signing-key row (owner-role
     # admin step in log_signing.py)
     "log_head": ("evidence/log.py",),

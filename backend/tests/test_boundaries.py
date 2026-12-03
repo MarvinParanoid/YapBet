@@ -30,7 +30,7 @@ CHAIN_WORDS = re.compile(r"keystore|passphrase|mnemonic|yapbet_gateway|cli_bridg
 def test_import_linter_contracts_are_kept() -> None:
     result = subprocess.run([str(LINT_IMPORTS)], cwd=BACKEND, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "4 kept, 0 broken" in result.stdout
+    assert "5 kept, 0 broken" in result.stdout
 
 
 def test_gateway_contract_catches_a_violation(tmp_path: Path) -> None:

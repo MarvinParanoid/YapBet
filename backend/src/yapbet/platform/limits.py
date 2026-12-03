@@ -153,6 +153,9 @@ CATALOG: Mapping[str, Rule] = {
     "comment.user_minute": Rule(10, MINUTE),  # C: postComment
     "comment.user_day": Rule(200, DAY),  # C
     "comment.user_item_hour": Rule(30, HOUR),  # C
+    # M1.7 (foundation; M1.7 contracts §5.5): challenge creation, 10 per day per proposer (auth §6.2, SEC-CH5); held
+    # submissions count. The pair cap (3 OPEN per pair) and the cooldown are transactional checks, not rate limits.
+    "challenge_create.user_day": Rule(10, DAY),  # A: createChallenge
 }
 
 
