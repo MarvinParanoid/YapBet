@@ -523,6 +523,80 @@ budget again by an on-chain transfer from the faucet allocation to the reserve (
 faucet service exists, [ecosystem dependencies](../plans/ecosystem-dependencies.md) E11). The grant budget never
 goes below zero.
 
+### 11a.9 One-off: grant e-mail exclusion backfill (before the alpha; owner decision 6 of the M1.6 acceptance)
+
+`yapbet-admin backfill-grant-email-exclusions --operator UUID [--dry-run]` (code:
+`backend/src/yapbet/identity/grant_email_backfill.py`; tests: `backend/tests/test_m16_grant_email_backfill.py`).
+
+**Analysis — how the identifiers were written.**
+
+| Version | What wrote `grant_email_exclusion` | Effect |
+|---|---|---|
+| M1.5 (revision 0008) | only an address change (self-service or operator reassignment): the **old** address's hash, for any account with a `welcome_grant` row — credited **or refused** (`identity.address`, `INSERT … ON CONFLICT DO NOTHING`) | the credit itself wrote nothing; temporary refusals were over-excluded |
+| M1.6 (revision 0009, D75) | the credit records every identifier the account holds (PROVISIONAL ones and the current address) as GRANTED in the crediting transaction; an address change records the old hash as GRANTED if the account is credited, else as PROVISIONAL (`grant_email_provisional`) | first successful issuance wins; a temporary refusal excludes nobody |
+
+Revision 0009 converted nothing: rows written under M1.5 are read as GRANTED. Addresses are stored only in
+`app_user.email` (normalised, plaintext, PD, erased at deletion); the identifiers are `HMAC-SHA-256(k_member,
+"yapbet/v1/grant-email" ‖ lower(address))`, so they can be computed only in the application with `k_member`, and only
+for an address that is still stored. `app_user_email_uq` is on `lower(email)` for every non-NULL address, the same
+equivalence as the identifier.
+
+**The exact gap.** An account credited before M1.6 that still holds the address it was credited with has no GRANTED
+row for it. That address already cannot fund a second grant while the account holds it (the unique index), and it
+becomes GRANTED when the account changes it (the M1.6 change path); no code path releases an address otherwise yet.
+The gap is therefore latent: it opens when an address is released without the change path (the M1.9 erasure sets
+`email = NULL`), and it means the database backstop D75 relies on (the primary key of `grant_email_exclusion`) is
+missing for these identifiers — e.g. an account that used the same address before (a PROVISIONAL identifier) could be
+credited with it although the earlier account's credit came first. Not part of the gap: an address acquired **after**
+the credit (it was no identifier at the credit, exactly as for an account credited under M1.6; it becomes GRANTED when
+left), and the old addresses of credited accounts (M1.5 and M1.6 both recorded them at the change).
+
+**What cannot be established, and is reported instead.** Addresses a pre-M1.6 account used *before* its credit
+without a `welcome_grant` row at that time were never recorded and no raw address is retained: they cannot be
+recovered (a limitation, not guessed). M1.5's over-exclusions (rows owned by accounts that were never credited)
+cannot be told apart from a real exclusion without the owner's decision and the table is append-only: they are listed
+(`legacy_uncredited`) for manual review, never deleted or converted by the command.
+
+**What the command does.** One transaction: it reads every account with a `CREDITED` grant, takes the `GRANT_EMAIL`
+advisory locks of their current-address hashes in ascending order (the D75 lock order of claims and address
+changes), re-reads under the locks and, per account:
+
+| Case | Result |
+|---|---|
+| the latest address change (`security_hold_until` − 24 h; every change path sets it, nothing clears it) and the `ACCOUNT_EMAIL_CHANGED` audit events are earlier than `credited_at` and the hash is unowned | GRANTED row inserted (`inserted`) |
+| the hash is already GRANTED to the account | `already_present` |
+| the address changed after the credit | `changed_after_credit` (nothing to do) |
+| the hash is GRANTED to another account | `conflicts` (never overwritten; review) |
+| a change at the credit's instant, or an audit event after the credit that the hold does not show | `ambiguous` (review) |
+| no address (erased) | `unrecoverable` |
+| the address changed between the first read and the locks | `changed_during_run` (rerun) |
+
+It writes no grant, posting, balance, receipt, provisional row or raw address; it prints account ids and counts,
+never an address or a hash; a run (not a dry run) appends one audit event `GRANT_EMAIL_EXCLUSIONS_BACKFILLED` (actor
+the operator, counts only). A failure rolls the whole run back; a rerun is idempotent.
+
+**Pre-alpha execution procedure** (the operator, on the alpha host; **an agent never runs it against an external or
+production database** — only against local test databases):
+
+1. *Preconditions*: revision 0009 applied (`yapbet-migrate check`), the API and the worker running the M1.6 build,
+   `YAPBET_MEMBER_ID_KEY_FILE` is the deployment's `k_member` (a wrong key would write useless identifiers; it shows in
+   the dry run as `already_present = 0` although accounts were credited under M1.6), an active OPERATOR account id.
+2. *Backup*: a fresh `pg_dump` per §7.1, verified restorable (§7.2) before the run.
+3. *Dry run*: `yapbet-admin backfill-grant-email-exclusions --operator <id> --dry-run`; keep the JSON output with the
+   change record. It takes the locks briefly and writes nothing.
+4. *Review*: every `conflicts`, `ambiguous`, `unrecoverable` and `legacy_uncredited` entry is reviewed by the owner
+   before the run (account ids only; look up the grant and audit history in the database). Nothing in these lists
+   is changed by the command; a decision to delete or convert a legacy row is an owner decision with its own
+   migration. If `changed_during_run` is non-zero, repeat the dry run.
+5. *Execution*: the same command without `--dry-run`, in a quiet period (claims and address changes that share an
+   identifier wait for it, briefly). Exit code 0 and the JSON output are kept with the change record.
+6. *Verification*: a second run reports `inserted = 0` and the same `already_present` + previous `inserted`; the
+   invariant check (`yapbet-admin invariant-check`) passes; the ledger totals, grant counts and the grant budget are
+   unchanged (compare `staffGetGrantBudget` and `yapbet-admin invariant-check` before and after); the audit event is
+   present.
+7. *Rollback*: none needed for a failed run (one transaction). A completed run is not reversible through the
+   application (the table is append-only); if it must be undone, restore the backup of step 2.
+
 ## 12. Capacity and resources: measured in M1.11, not assumed
 
 No capacity, latency or availability guarantee is made. M1.11 measures, on the production-like VPS class and on the

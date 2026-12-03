@@ -45,6 +45,17 @@ yapbet-admin reassign-email-cancel --operator UUID --user UUID
 yapbet-admin seal-deposit-codes          SEC-DC2 migration: seal every plaintext deposit code (batches until none is
                                          left; idempotent; needs ``YAPBET_DEPOSIT_CODE_KEY_FILE``); prints counts only
 
+M1.6 one-off procedure (app role; owner decision 6 of the M1.6 acceptance; docs/spec/
+deployment-and-operations.md §11a.9 — never run by an agent against an external or production database):
+
+yapbet-admin backfill-grant-email-exclusions --operator UUID [--dry-run]
+                                         GRANTED grant e-mail identifiers for accounts credited before M1.6 that still
+                                         hold the address they were credited with (D75; one transaction, ascending
+                                         ``GRANT_EMAIL`` locks, idempotent; needs ``YAPBET_MEMBER_ID_KEY_FILE``);
+                                         prints counts and account ids of conflicts and ambiguities, never an
+                                         address or a hash; no grant, posting or balance change; audit
+                                         ``GRANT_EMAIL_EXCLUSIONS_BACKFILLED`` (not for ``--dry-run``)
+
 Every command prints one JSON object on stdout; a refusal exits 2 (configuration) or 3 (refused by a rule).
 """
 
@@ -66,7 +77,7 @@ from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
 from yapbet.evidence import log_signing
 from yapbet.freeze import flags as freeze
-from yapbet.identity import admin_commands, staff
+from yapbet.identity import admin_commands, grant_email_backfill, staff
 from yapbet.ledger import accounts, grants, invariants
 from yapbet.ledger._support import require_operator
 from yapbet.transfers import chain_setup
@@ -301,6 +312,22 @@ def _seal_deposit_codes(settings: Any, args: argparse.Namespace) -> int:
     return _out({"sealed": total, "batches": batches, "plaintext_remaining": remaining})
 
 
+def _backfill_grant_email_exclusions(settings: Any, args: argparse.Namespace) -> int:
+    """Owner decision 6 (M1.6 acceptance): one transaction; ``--dry-run`` writes nothing."""
+    if settings.member_id_key is None:
+        raise ConfigError("missing configuration: YAPBET_MEMBER_ID_KEY_FILE (k_member)")
+    pool = _app_pool(settings)
+    operator = UUID(args.operator)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            require_operator(tx, operator)
+            report = grant_email_backfill.backfill(tx, settings.member_id_key, dry_run=args.dry_run,
+                                                   operator=operator)  # fmt: skip
+    finally:
+        pool.close()
+    return _out(report.as_json())
+
+
 COMMANDS = {
     "bootstrap-ledger": (_bootstrap_ledger, ("app",)),
     "register-network": (_register_network, ("migrate",)),
@@ -318,6 +345,7 @@ COMMANDS = {
     "reassign-email": (_reassign_email, ("app",)),
     "reassign-email-cancel": (_reassign_email_cancel, ("app",)),
     "seal-deposit-codes": (_seal_deposit_codes, ("app",)),
+    "backfill-grant-email-exclusions": (_backfill_grant_email_exclusions, ("app",)),
 }
 
 
@@ -392,6 +420,9 @@ def _m15_parsers(sub: Any) -> None:
     rc.add_argument("--user", required=True, help="user id of the member account")
     sd = sub.add_parser("seal-deposit-codes")
     sd.add_argument("--batch", type=int, default=1000, help="codes per transaction")
+    bf = sub.add_parser("backfill-grant-email-exclusions")
+    bf.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    bf.add_argument("--dry-run", action="store_true", help="report what a run would insert; write nothing")
 
 
 def main(argv: list[str] | None = None) -> int:
