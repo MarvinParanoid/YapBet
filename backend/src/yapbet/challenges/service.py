@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid7
 
@@ -42,7 +42,6 @@ from yapbet.resolution.common import (
 )
 from yapbet.resolution.errors import (
     ChallengeExpired,
-    DisputeWindowClosed,
     NotParticipant,
     OverStakeCap,
     PolicyDisallows,
@@ -306,87 +305,6 @@ def accept(
     )
     _receipt(tx, ctx, ch, user_id, entry, t)
     return replace(ch, status="ACCEPTED", f=f, a_matched=a_m, accepted_at=t, last_event_at=t, next_due_at=ch.close_at)
-
-
-# --- H8: propose, H10: confirm ---------------------------------------------------------------------------------------
-
-
-def propose(
-    tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID, outcome: str, evidence: list[proposals.EvidenceIn]
-) -> Challenge:
-    """H8 by either party after close: the resolution, its evidence and ``CHALLENGE_OUTCOME_PROPOSED``."""
-    ch, _ = core.begin(tx, challenge_id, user_id)
-    ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)
-    if user_id not in (ch.proposer_id, ch.opponent_id):
-        raise NotParticipant("Only a party can propose the outcome.")
-    if ch.status != "CLOSED":
-        raise InvalidState("The challenge is not closed or already has a proposal.")
-    t = core.action_time(tx, ch)
-    if t >= ch.no_proposal_deadline:  # H9 is due but waits (settlement_frozen): a proposal is accepted iff t < deadline
-        raise InvalidState("The no-proposal deadline has passed; the challenge ends as an event void.")
-    pol = policy(tx, ch.community_id, ch.policy_version)
-    window_ends_at = t + timedelta(seconds=pol.dispute_window_s)
-    resolution_id = proposals.insert_resolution(
-        tx,
-        community_id=ch.community_id,
-        proposer_id=user_id,
-        outcome=outcome,
-        t=t,
-        window_ends_at=window_ends_at,
-        challenge_id=ch.id,
-    )
-    me = cmid(ctx, ch.community_id, user_id)
-    hashes = proposals.add_evidence(
-        tx,
-        evidence,
-        community_id=ch.community_id,
-        item_type="CHALLENGE",
-        item_id=ch.id,
-        user_id=user_id,
-        added_by=me,
-        t=t,
-        resolution_id=resolution_id,
-    )
-    tx.execute(
-        "UPDATE challenge SET status = 'PROPOSED', last_event_at = %s, next_due_at = %s WHERE id = %s",
-        (t, window_ends_at, ch.id),
-    )
-    core.append(
-        tx,
-        ctx,
-        ch,
-        "CHALLENGE_OUTCOME_PROPOSED",
-        resolution_id,
-        {
-            "challenge_id": str(ch.id),
-            "proposer": me,
-            "outcome": outcome,
-            "event_time": None,
-            "evidence_hashes": hashes,
-            "window_ends_at": fmt(window_ends_at),
-        },
-    )
-    return replace(ch, status="PROPOSED", last_event_at=t, next_due_at=window_ends_at)
-
-
-def confirm(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge:
-    """H10 by the other party, ``t < window_ends_at``: settle with the proposed outcome."""
-    ch, _ = core.begin(tx, challenge_id, user_id)
-    res_before = proposals.resolution_of(tx, challenge_id=ch.id)
-    ch = core.advance(tx, ctx, ch, frozen=Frozen.RAISE)
-    if user_id not in (ch.proposer_id, ch.opponent_id):
-        raise NotParticipant("Only a party can confirm the outcome.")
-    res = proposals.resolution_of(tx, challenge_id=ch.id)
-    if res is not None and res.proposer_id == user_id:
-        raise Forbidden("The party who proposed the outcome cannot confirm it.")
-    if ch.status == "SETTLED" and res_before is not None:
-        raise DisputeWindowClosed("The confirmation window has closed; the proposal settled.")
-    if ch.status != "PROPOSED" or res is None:
-        raise InvalidState("The challenge has no proposal to confirm.")
-    t = core.action_time(tx, ch)
-    if t >= res.window_ends_at:
-        raise DisputeWindowClosed("The confirmation window has closed.")
-    return core.settle_proposal(tx, ctx, ch, res, t)
 
 
 # --- views -----------------------------------------------------------------------------------------------------------
