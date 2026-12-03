@@ -17,8 +17,8 @@ from pydantic import Field
 from starlette.responses import Response
 
 from yapbet.api.auth import member_reader, member_writer, require_active_account
-from yapbet.api.common import read, read_json, reject_unknown_query, validate
-from yapbet.api.routes.auth import optional_key
+from yapbet.api.common import idempotent, read, read_json, reject_unknown_query, validate, write
+from yapbet.api.responses import envelope, json_response
 from yapbet.api.routes.item_common import Body, RequiredMemberId, ctx_of, path_id, run_tx
 from yapbet.challenges import preferences
 from yapbet.db.tx import Tx
@@ -65,7 +65,7 @@ async def update_challenge_preferences(
     ids: list[UUID] = body.blocked_member_ids
     if len(set(ids)) != len(ids):
         raise validation_failed(
-            [{"pointer": "/blocked_member_ids", "code": "NOT_UNIQUE", "message": "member ids must be unique"}]
+            [{"pointer": "/blocked_member_ids", "code": "INVALID_FORMAT", "message": "member ids must be unique"}]
         )
 
     def fn(tx: Tx) -> Any:
@@ -75,4 +75,10 @@ async def update_challenge_preferences(
             blocked_member_ids=ids,
         )  # fmt: skip
 
-    return await optional_key(request, principal, 200, fn)
+    if request.headers.get("idempotency-key") is not None:  # naturally idempotent: honoured if sent (api.md §5)
+        return await idempotent(request, principal, lambda tx: (200, fn(tx)), body=raw)
+
+    def run(tx: Tx) -> dict[str, Any]:
+        return envelope(fn(tx), tx.now())
+
+    return json_response(200, await write(request, run))
