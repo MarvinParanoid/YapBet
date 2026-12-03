@@ -20,14 +20,17 @@ from yapbet.api.routes.item_common import ctx_of as item_ctx
 from yapbet.api.routes.staff_communities import StaffRemovalRequest, audit_event_id
 from yapbet.challenges import core as challenge_core
 from yapbet.db.tx import Tx
+from yapbet.errors import NotFound
 from yapbet.identity.sessions import Principal
 from yapbet.markets import core as market_core
-from yapbet.moderation import removals
+from yapbet.moderation import removals, reports
+from yapbet.notifications import inbox
 from yapbet.resolution.common import Ctx, fmt
 
 router = APIRouter(prefix="/api/v1")
 
 staff_remover = auth.staff_writer("OPERATOR", "MODERATOR")
+DEFAULT_CATEGORY = "OTHER"  # the CONTENT_REMOVED category of a removal without a report (as for comments, D113)
 
 
 def _step_up(request: Request, principal: Principal, tx: Tx) -> None:
@@ -64,6 +67,11 @@ async def _remove(request: Request, principal: Principal, item_id: UUID, *, mark
 
     def handler(tx: Tx) -> tuple[int, dict[str, Any]]:
         _step_up(request, principal, tx)
+        kind = "MARKET" if market else "CHALLENGE"
+        try:
+            author = reports.resolve_target(tx, kind, item_id)  # before the lock order starts: plain reads
+        except NotFound:
+            author = None  # a hidden item: the removal below answers ``INVALID_STATE``
         if market:
             done = removals.remove_market(
                 tx, ctx, market_id=item_id, staff_user_id=principal.user_id, reason=body.reason,
@@ -74,6 +82,13 @@ async def _remove(request: Request, principal: Principal, item_id: UUID, *, mark
                 tx, ctx, challenge_id=item_id, staff_user_id=principal.user_id, reason=body.reason,
                 report_id=body.report_id,
             )  # fmt: skip
+        if author is not None and author.author_id is not None:
+            category = DEFAULT_CATEGORY
+            if body.report_id is not None:
+                row = tx.execute("SELECT category FROM report WHERE id = %s", (body.report_id,)).fetchone()
+                category = DEFAULT_CATEGORY if row is None else str(row[0])
+            inbox.content_removed(tx, author_id=author.author_id, community_id=author.community_id,
+                                  target_type=kind, target_id=item_id, category=category)  # fmt: skip
         return 200, _result(tx, done)
 
     return await idempotent(request, principal, handler, body=raw)

@@ -39,6 +39,7 @@ from yapbet.resolution.common import (
     policy,
     rational,
 )
+from yapbet.resolution.hidden import hidden_ids, is_hidden
 
 UNOPENED = visibility.HIDDEN_UNTIL_OPEN
 
@@ -344,9 +345,25 @@ def _consent_draft(db: Executor, m: Market) -> dict[str, Any] | None:
     return {"version": int(row[0]), "draft_hash": bytes(row[1]).hex(), "created_at": fmt(row[2])}
 
 
-def view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
+def view(db: Executor, ctx: Ctx, m: Market, me: UUID, *, hidden: bool | None = None) -> dict[str, Any]:
     """``Market`` (``OpenMarket`` or ``NamesHiddenMarket``) as seen by ``me``; the caller has passed
-    ``visibility.member_access`` (or is the market's creator in the response of a write)."""
+    ``visibility.member_access`` (or is the market's creator in the response of a write). A market moderation removed
+    is shown with ``removed`` true and its texts replaced by the removal notice the client localizes (REQ-S3: the
+    question, the rules texts, the clarifications and the proposal's evidence); the money facts, the deadlines and the
+    roles stay. ``hidden`` is the caller's batch answer (``hidden_ids``) for lists."""
+    out = _view(db, ctx, m, me)
+    if is_hidden(db, "MARKET", m.id) if hidden is None else hidden:
+        out["removed"] = True
+        out["question"] = ""
+        out["rules"]["yes_criteria"] = out["rules"]["source"] = ""
+        for clarification in out["clarifications"]:
+            clarification["text"] = ""
+        if out["resolution"] is not None:
+            out["resolution"]["evidence"] = []
+    return out
+
+
+def _view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
     now = _now(db)
     pol = policy(db, m.community_id, m.policy_version)
     question, rules = _rules(db, m, pol)
@@ -455,11 +472,13 @@ def list_page(
             "n": limit + 1,
         },
     ).fetchall()
+    page = [UUID(str(mid)) for mid, _ in rows[:limit]]
+    hidden_set = hidden_ids(db, "MARKET", page)  # one statement for the page
     out = []
-    for mid, _ in rows[:limit]:
-        m = get(db, UUID(str(mid)))
+    for mid in page:
+        m = get(db, mid)
         assert m is not None
-        out.append(view(db, ctx, m, me))
+        out.append(view(db, ctx, m, me, hidden=mid in hidden_set))
     position_ = None
     if len(rows) > limit:
         mid, k = rows[limit - 1]
@@ -638,6 +657,12 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
                 "evidence": claim_evidence(UUID(str(c[0]))),
             }
         )
+    if is_hidden(db, "MARKET", m.id):  # the texts of a removed market are replaced by the removal notice
+        out["removed"] = True
+        for claim in out["claims"]:
+            claim["reason"], claim["evidence"] = "", []
+        if out["decision"] is not None:
+            out["decision"].pop("reason", None)
     return out
 
 
@@ -674,6 +699,7 @@ def evidence_item_view(db: Executor, ctx: Ctx, evidence_id: UUID, me: UUID) -> d
     if market_id is None:
         raise NotFound("No such resource.")
     m = visibility.member_access(db, market_id, me)
+    removed = removed or is_hidden(db, "MARKET", m.id)  # the evidence of a removed market goes with it
     logged = None
     if kind == "RESOLUTION":
         res = proposals.resolution_of(db, market_id=m.id)

@@ -17,7 +17,6 @@ view; readers ask :func:`is_hidden` / :func:`hidden_ids`.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID, uuid7
@@ -32,7 +31,8 @@ from yapbet.evidence import log
 from yapbet.ledger.settlement import refuse_if_frozen
 from yapbet.markets import core as market_core
 from yapbet.platform.errors import validation_failed
-from yapbet.resolution.common import Ctx, Executor, lock_community
+from yapbet.resolution.common import Ctx, lock_community
+from yapbet.resolution.hidden import hidden_ids, is_hidden
 
 DEFAULT_REASON_CODE = "STAFF_REMOVAL"  # MODERATION_ACTION reason_code of a removal without a report
 HIDDEN_TEXT_TYPES = ("MARKET", "CHALLENGE", "COMMENT", "EVIDENCE")
@@ -49,27 +49,7 @@ class Removal:
     voided: bool
 
 
-# --- masking helpers ----------------------------------
-
-
-def is_hidden(db: Executor, target_type: str, target_id: UUID) -> bool:
-    return (
-        db.execute(
-            "SELECT 1 FROM hidden_content WHERE target_type = %s AND target_id = %s", (target_type, target_id)
-        ).fetchone()
-        is not None
-    )
-
-
-def hidden_ids(db: Executor, target_type: str, ids: Iterable[UUID]) -> set[UUID]:
-    """The ids among ``ids`` that moderation hid (one statement, for lists)."""
-    wanted = list(ids)
-    if not wanted:
-        return set()
-    rows = db.execute(
-        "SELECT target_id FROM hidden_content WHERE target_type = %s AND target_id = ANY(%s)", (target_type, wanted)
-    ).fetchall()
-    return {UUID(str(r[0])) for r in rows}
+# --- masking helpers: yapbet.resolution.hidden (below the item layers; re-exported here) ---
 
 
 def record_action(

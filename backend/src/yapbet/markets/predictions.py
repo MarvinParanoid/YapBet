@@ -43,6 +43,7 @@ from yapbet.resolution.errors import (
     OverStakeCap,
     ResolverCannotPredict,
 )
+from yapbet.resolution.hidden import hidden_ids
 
 
 class SubjectCannotPredict(DomainError):  # noqa: N818 - named like the API code (additive, contracts §2.4)
@@ -409,6 +410,7 @@ def my_predictions(
         (user_id, community_id, community_id, state, state, a_t, a_t, a_m, limit + 1),
     ).fetchall()
     page = rows[:limit]
+    hidden_set = hidden_ids(db, "MARKET", [UUID(str(r[0])) for r in page])  # removed: no question text (REQ-S3)
     data: list[dict[str, Any]] = []
     for r in page:
         mid = UUID(str(r[0]))
@@ -417,7 +419,7 @@ def my_predictions(
             "market": {
                 "market_id": str(mid),
                 "community_id": str(r[1]),
-                "question": str(r[2])[:200],
+                "question": "" if mid in hidden_set else str(r[2])[:200],
                 "visibility": str(r[3]),
                 "status": str(r[4]),
                 "close_at": fmt(r[5]),

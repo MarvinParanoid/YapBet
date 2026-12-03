@@ -93,9 +93,11 @@ WITH e AS (
    WHERE c.community_id = %(c)s AND m.visibility = 'OPEN' AND m.status NOT IN ('PENDING_CONSENT','REJECTED')
      AND c.deleted_at IS NULL
      AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'COMMENT' AND h.target_id = c.id)
+     AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'MARKET' AND h.target_id = m.id)
 )
 SELECT i.activity_id, i.source, i.at, i.market_id, i.visibility, i.outcome, i.side, i.challenge_id, u.user_id,
-       (SELECT question FROM market_rules r WHERE r.market_id = i.market_id AND r.version = 1)
+       (SELECT question FROM market_rules r WHERE r.market_id = i.market_id AND r.version = 1
+           AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'MARKET' AND h.target_id = r.market_id))
   FROM items i LEFT JOIN membership_cmid u ON u.community_id = %(c)s AND u.cmid = i.actor_cmid
  WHERE %(after_t)s::timestamptz IS NULL OR (i.at, i.activity_id) < (%(after_t)s::timestamptz, %(after_id)s::uuid)
  ORDER BY i.at DESC, i.activity_id DESC
