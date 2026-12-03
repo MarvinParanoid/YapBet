@@ -1,5 +1,5 @@
 """Router: market resolution — ``proposeResolution`` (the resolver, or the fallback admin; optional ``event_time``),
-``openDispute`` (opens the dispute or joins it), ``decideDispute`` and the read-only ``getEvidence``. Made
+``openDispute`` (opens the dispute or joins it), ``decideDispute``. Made
 names-hidden-safe by stream B of M1.6 (D63); completed by stream A of M1.8 (M1.8 contracts §2.1, §8.1). Responses are
 rendered by ``markets.views``. Shared request helpers: :mod:`yapbet.api.routes.item_common` (frozen).
 ``castDisputeVote`` is :mod:`yapbet.api.routes.market_votes`.
@@ -14,18 +14,15 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from starlette.responses import Response
 
-from yapbet.api.auth import member_reader, member_writer
-from yapbet.api.common import read, reject_unknown_query
+from yapbet.api.auth import member_writer
 from yapbet.api.routes.item_common import (
     Body,
     Text,
     Timestamp,
-    ctx_of,
     item_write,
     market_advance,
     market_visible,
     parse_evidence,
-    path_id,
 )
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
@@ -128,15 +125,3 @@ async def decide_dispute(request: Request, market_id: str, principal: Principal 
         body_model=DecisionIn,
         run=run,
     )
-
-
-@router.get("/evidence/{evidence_id}")
-async def get_evidence(request: Request, evidence_id: str, principal: Principal = Depends(member_reader)) -> Response:  # noqa: B008
-    eid = path_id(evidence_id)
-    ctx = ctx_of(request)
-
-    def handler(tx: Tx) -> Any:
-        reject_unknown_query(request)
-        return views.evidence_item_view(tx, ctx, eid, principal.user_id)
-
-    return await read(request, handler)

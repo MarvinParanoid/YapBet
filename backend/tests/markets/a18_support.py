@@ -17,7 +17,7 @@ from yapbet_canonical import build_record, merkle_root, record_hash
 from tests.markets.s0_support import YAP, Cast, advance_to, cast, close_market, make_market, place, refresh
 from tests.markets.world import World, iso, make_world
 from tests.support.testdb import TestDatabase
-from yapbet.api.routes import market_votes
+from yapbet.api.routes import market_evidence, market_votes
 from yapbet.db.tx import Tx
 from yapbet.markets import core
 
@@ -29,9 +29,10 @@ EVIDENCE = [{"kind": "NOTE", "text": "Announced."}]
 
 @pytest.fixture
 def vworld(db: TestDatabase, app_pool: ConnectionPool) -> Iterator[World]:
-    """The shared world plus the vote router (the only M1.8 stream-A router that ``ROUTERS`` lacks)."""
+    """The shared world plus the vote and evidence routers (the only M1.8 stream-A router that ``ROUTERS`` lacks)."""
     for w in make_world(db, app_pool):
         w.app.include_router(market_votes.router)
+        w.app.include_router(market_evidence.router)
         yield w
 
 
