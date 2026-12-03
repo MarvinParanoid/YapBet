@@ -1,10 +1,27 @@
 # Owner Decision Document: Legal Proposals F1–F4 and D42
 
-Status: **AWAITING OWNER DECISION** (prepared 2026-12-03 at the M1.6 final acceptance). Nothing below is adopted,
-implemented or interpreted into the approved closed-beta policy. This is not legal advice.
+Status: **DECIDED by the owner on 2026-12-03** (recorded in the
+[decision register](decision-register.md#m17-decisions-owner-2026-12-03)). The decisions are listed first; the
+prepared material follows unchanged for the record. These decisions do **not** establish legal compliance or complete
+legal readiness. This is not legal advice.
 
-The approved policy, [legal readiness §1–§4](legal-readiness.md), applies unchanged. F1–F4 are listed in §5 of that document as
-drafted items that are **not part of the approved policy**. The wording below is copied from there exactly.
+## Owner decisions (2026-12-03)
+
+| Item | Decision |
+|---|---|
+| F1 | More than 30 participants or three communities triggers a **mandatory review before further expansion**. An internal escalation threshold, not a legal exemption. |
+| F2 | **Accepted**: separate escalation triggers for possible under-age participation, complaints, authority requests, data incidents, employer-run communities and operation outside considered jurisdictions. |
+| F3 | **Accepted**: D38, D39, D42 and D6 are explicit items of the admission checklist. |
+| F4 | **Accepted**: a minimal, access-controlled invitation list; no identity documents or unnecessary personal information are collected. |
+| D39 | EU hosting preferred; exact provider and region subject to owner approval. |
+| D38 | E-mail processor still to be selected; appropriate data-processing terms required; unnecessary tracking disabled. |
+| D42 | Principle accepted: names-hidden participation is concealment from other participants, not anonymity from the operator; identity disclosure is exceptional, justified, minimized and audited. The exact written policy is prepared for separate owner approval before participant admission. |
+
+Implementation consequences (operator runbook and checklist; no product code is implied): F1 and F2 become runbook
+entries of the escalation procedure; F3 four lines in the admission checklist; F4 an operator record that needs a
+legal basis, a retention period and a line in the privacy notice before it is kept.
+
+## Prepared material (2026-12-03, before the decision)
 
 ## F1–F4
 

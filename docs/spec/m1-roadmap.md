@@ -222,11 +222,11 @@ be updated with this renaming (beta "depends on **M1.13** go"); decision D44 is 
 
 | Aspect | Content |
 |---|---|
-| Scope | complete challenge lifecycle up to close (H1–H7): lock of `a`, partial acceptance with `A = floor(a·F/c)` and immediate release of `a − A`, decline, withdraw, expiry, mutual cancel, arbiter nomination and acceptance; optional probabilities (not scored); challenge block and cooldown (T-SEC-26); receipts and log entries |
+| Scope | **O2 boundary (D88):** challenge lifecycle H1–H12, H14, H15: lock of `a`, partial acceptance with `A = floor(a·F/c)` and immediate release of `a − A`, decline, withdraw, expiry (15-minute minimum window, D98), mutual cancel (refused under `settlement_frozen`, D92), close, outcome proposal, confirmation and silence, disagreement, arbiter nomination (at creation, accepted with the challenge) and decision, **the 14-day no-proposal void H9 and the arbitration timeouts H15 (48 h without an arbiter, 72 h for the arbiter) — no stranded escrow (D89)**; private probabilities (not scored, D94); global blocks, cooldown and pair cap (T-SEC-26, D93, D100); text screening with holds and revision 0010 (D96); private receipts and log entries with the D90 commitment mapping (D97) |
 | Deliverables | API operations for challenges; M1.7 report |
 | Dependencies | M1.6; owner decision D22 confirmed before M1.8 |
-| Non-goals | challenge outcome beyond the slice's confirm path (M1.8) |
-| Acceptance criteria | flow C up to close via the API; challenge vectors reproduced; no terminal state holds YAP |
+| Non-goals | the jointly chosen decider (H13), full moderation (`staffRemoveChallenge`, reports), community-closure cascade and notifications (M1.8, D88, D101) |
+| Acceptance criteria | the 16 criteria of the [M1.7 plan §10](../research/m1.7-challenges-plan.md#10-proposed-acceptance-criteria): flow C through every terminal path via the API on the real localnet; challenge vectors reproduced; no reachable funded state without a safe resolution or refund path |
 | Required tests | T-ECO-03, T-DB (H1–H7), T-CONC-06, T-PROP-02 (challenge actions), T-SEC-26, T-API |
 | Stop conditions | partial matching in the vectors disagrees with the state machines; `TERMS_CHANGED` cannot be produced deterministically |
 
@@ -234,7 +234,7 @@ be updated with this renaming (beta "depends on **M1.13** go"); decision D44 is 
 
 | Aspect | Content |
 |---|---|
-| Scope | evidence (links, notes, images with re-encoding, REQ-R7); resolution, admin fallback, resolver-unavailable void; disputes, decider selection, claims and votes (REQ-R3, R4) with reviewer and voter eligibility that treats any forecast revision as a position ([reputation §2.5](reputation.md#25-exclusions)); challenge outcome (H8–H15, D22); settlement for all kinds incl. the event-time cutoff (REQ-R5, R6); admin cancel and moderation removal as event voids; community closure cascade; reports and staff moderation; `forecast_score` rows with `stake_free`; settlement freeze; **operator corrections credited from operator equity** (REQ-R8) |
+| Scope | evidence (links, notes, images with re-encoding, REQ-R7); resolution, admin fallback, resolver-unavailable void; disputes, decider selection, claims and votes (REQ-R3, R4) with reviewer and voter eligibility that treats any forecast revision as a position ([reputation §2.5](reputation.md#25-exclusions)); challenge jointly chosen decider (H13, D22; H8–H12, H14, H15 moved to M1.7 by D88); settlement for all kinds incl. the event-time cutoff (REQ-R5, R6); admin cancel and moderation removal as event voids; community closure cascade; reports and staff moderation; `forecast_score` rows with `stake_free`; settlement freeze; **operator corrections credited from operator equity** (REQ-R8) |
 | Deliverables | API operations for resolution, evidence, disputes, votes, challenge outcomes, reports, staff actions, corrections; worker transitions; M1.8 report |
 | Dependencies | M1.7; owner decisions D7, D22 |
 | Non-goals | boards and profiles (M1.9); UI (M1.10) |

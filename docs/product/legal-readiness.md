@@ -80,7 +80,7 @@ policy and the product limit the risk in the alpha, not a resolution.
 ## 5. Items drafted earlier that are **not** part of the approved policy (flagged for the owner)
 
 These were proposed in an earlier draft of this document. They are **not adopted**; the owner may approve, change
-or drop them. Exact wording, rationale and closed-beta impact for that decision: [owner decision document](legal-f1-f4-decision.md) (2026-12-03, still unapproved):
+or drop them. Exact wording, rationale and closed-beta impact for that decision: [owner decision document](legal-f1-f4-decision.md) (2026-12-03; **decided by the owner on 2026-12-03**, see that document — the items below are kept as drafted for the record):
 
 | # | Item | Note |
 |---|---|---|

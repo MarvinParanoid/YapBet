@@ -4,8 +4,61 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-03 (**M1.6 final acceptance decisions D80–D87**; earlier 2026-12-02: **M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
+Last updated: 2026-12-03 (**M1.7 decisions D88–D101, legal F1–F4, D38, D39, D42 principle, deployment context**; **M1.6 final acceptance decisions D80–D87**; earlier 2026-12-02: **M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
+
+## M1.7 decisions (owner, 2026-12-03)
+
+Recorded at the start of M1.7, after M1.6 publication (`b20c7dd`, CI 47065591931) and the public demo publication
+(`ad1aa41`). Inputs: the [M1.7 plan](../research/m1.7-challenges-plan.md) (P1–P16) and the
+[blocking decisions](../research/m1.7-blocking-decisions.md).
+
+| # | Decision |
+|---|---|
+| D88 (P1) | **M1.7/M1.8 boundary: option O2.** M1.7: creation, full and partial acceptance, decline, withdrawal, expiry, mutual cancellation, closing, outcome proposal, agreement and disagreement, arbiter nomination (at creation, accepted with the challenge) and decision, the H9 no-proposal void, the arbitration timeouts, refund and void paths, financial receipts and verification, reusing the existing escrow, settlement and canonical infrastructure. M1.8 keeps the jointly chosen decider (H13), full moderation, the community-closure cascade, reports and notifications. No new canonical entry type without owner approval. |
+| D89 (P3) | **No stranded escrow.** The published `CLOSED` challenge without an outcome proposal is a required M1.7 correction: the 14-day no-proposal void (H9) and the arbitration timeouts (48 h without an arbiter, 72 h for the arbiter to decide) are implemented with exact timer origins, eligibility conditions and deadline boundaries on the authoritative database clock. Every state holding funds has a documented, executable terminal path, subject only to explicit financial safety freezes; no challenge retains funds indefinitely because a participant or arbiter stops responding. Timeout processing is durable, idempotent and recoverable after worker downtime; races between timeouts, participant actions and decisions are deterministic. The settlement freeze is not weakened. |
+| D90 (P5) | **Settlement commitments of the new paths: approved in principle**, provided the existing canonical format and independently verifiable settlement semantics remain sufficient: deciding-entry mapping of [blocking decisions §2](../research/m1.7-blocking-decisions.md#2-p5-settlement-commitment-clarification); no new entry type, field or tag. |
+| D91 | **Financial invariants.** Exact integer yip; `A = floor(a × F / c)`, exactly `a − A` released to the proposer; invalid amounts, overflow, zero effective acceptance and inconsistent escrow rejected; no rake; every settlement and refund path conserves funds exactly; atomic postings and state transitions; no duplicate settlement, refund or release of the unaccepted portion; independently computed reference cases, not production arithmetic alone, as the oracle. |
+| D92 (P6) | Mutual cancellation is **refused while settlement is frozen**; every existing financial freeze protection is preserved. |
+| D93 (P7) | User blocks are **global** (per user pair, as in the DDL); they prevent new prohibited interactions without preventing existing obligations from being resolved or refunded. |
+| D94 (P8) | Challenge probabilities are **private** and excluded from reputation scoring; never leaked through receipts of others, activity, exports or derived aggregates. |
+| D95 (P9) | **No influence declarations** for challenges. |
+| D96 (P10) | **Full challenge text screening with holds** and schema revision 0010; the shared screening layer is extracted without changing accepted market and comment behaviour; the frozen M1.6 corpus and regression tests are retained. Ambiguous keyword and name matches hold, never reject automatically. |
+| D97 (P11) | **Expanded private financial receipts** with existing canonical formats; visibility and verification semantics documented for each terminal path. |
+| D98 (P12) | **Minimum acceptance window of 15 minutes**, with exact deadline semantics. |
+| D99 (P13) | **Dispute reasons** visible only to the involved parties and the authorized arbiter, subject to the existing narrowly scoped staff audit and moderation access. |
+| D100 (P14) | **Pair caps and cooldowns enforced transactionally** with a documented deterministic lock order and concurrency tests. |
+| D101 (P15, P16) | Full moderation and notifications remain in **M1.8**; API responses and read models expose authorized users' current state, required actions and deadlines. |
+
+**P4 (arbiter semantics):** not separately decided; M1.7 follows the existing specification (the proposer names the
+arbiter at creation, the opponent accepts it by accepting the challenge, the arbiter is not asked; no new consent flow).
+
+**D22 status.** The owner approved the M1.7 mechanics above (D88, D89): arbiter decision, the 48 h and 72 h
+arbitration timeouts and the 14-day no-proposal void. The complete D22 formulation
+([blocking decisions §1.2](../research/m1.7-blocking-decisions.md#12-formulation-proposed-for-approval-no-new-rule-the-existing-text-made-complete))
+is **not yet approved** and stays **ACCEPTED PROVISIONALLY** (M0.5.1); the register's former "PROPOSED" was stale
+(explanation: blocking decisions §1.5). It blocks the alpha in its own entry.
+
+**Legal readiness (owner, 2026-12-03).** Recorded decisions; they do not establish legal compliance or complete legal
+readiness ([F1–F4 document](legal-f1-f4-decision.md)):
+- **F1:** more than 30 participants or three communities triggers a mandatory review before further expansion — an
+  internal escalation threshold, not a legal exemption.
+- **F2:** separate escalation triggers for possible under-age participation, complaints, authority requests, data
+  incidents, employer-run communities and operation outside considered jurisdictions.
+- **F3:** D38, D39, D42 and D6 are explicit items of the admission checklist.
+- **F4:** a minimal, access-controlled invitation list; no identity documents or unnecessary personal information.
+- **D39:** EU hosting preferred; exact provider and region subject to owner approval.
+- **D38:** the e-mail processor is still to be selected; it requires appropriate data-processing terms, with
+  unnecessary tracking disabled.
+- **D42:** the principle is accepted — names-hidden participation is concealment from other participants, not
+  anonymity from the operator; identity disclosure is exceptional, justified, minimized and audited. The exact written
+  policy is prepared for separate owner approval before participant admission.
+
+**Deployment context (owner, 2026-12-03).** YapChain's owner selected a single-VPS deployment for the initial
+experimental testnet and the YapBet closed beta; physical host independence and a second independent financial
+observation node are deferred. YapBet's existing second-observer financial safeguards are not removed; a separate
+admission decision with conservative limits for the affected operations is prepared when the actual testnet exists.
+No YapChain change or pin upgrade during M1.7 without separate approval. The public browser demo is not the beta.
 
 ## M1.6 final acceptance decisions (owner, 2026-12-03)
 
@@ -301,7 +354,7 @@ Recorded for subsequent milestones; they do not start any work.
 | D19 | Wallet approach and YapWallet relationship | **APPROVED** 2026-12-01: YapWallet is an independent product; YapBet integrates by address | — |
 | D20 | Source of YAP for grants and the operator fee float | **ACCEPTED** 2026-12-02 for the alpha: testnet faucet allocation moved on chain into YapBet's reserve; mainnet open | owner |
 | D21 | Request an incoming-transfer history interface from YapChain | **DEFERRED** (owner, 2026-12-01) until the SDK and explorer integration contracts are reviewed; nothing requested | S2 |
-| D22 | Two-person challenge disagreement procedure | **PROPOSED (M0.5 default)**: arbiter → jointly accepted member within 48 h → event void; no proposal within 14 days → void | owner (M0.5 acceptance) |
+| D22 | Two-person challenge disagreement procedure | **ACCEPTED PROVISIONALLY** (M0.5.1; register corrected 2026-12-03; M1.7 mechanics approved D88/D89, final formulation pending owner approval): arbiter → jointly accepted member within 48 h → event void; no proposal within 14 days → void | owner (M0.5 acceptance) |
 | D23 | Minimum verification mechanism and anchoring | **APPROVED direction** 2026-12-01; **formats specified in M0.5** ([canonical formats](../spec/canonical-formats.md)), awaiting confirmation; anchoring S1, not implemented | owner (formats) / S1 |
 | D24 | Balance scope | **ACCEPTED** 2026-12-02: one YAP balance per user; community statistics separate | owner |
 | D25 | Account-creation surcharge payer (D-M7) | **REFINED** as D25′ (M0.5.1) | owner |
@@ -317,8 +370,8 @@ Recorded for subsequent milestones; they do not start any work.
 | D35 | Welcome grants and replenishment | **ACCEPTED** 2026-12-02: 100 YAP once per invited user from a 10 000 YAP faucet-funded budget, caps; no automatic replenishment | owner |
 | D36 | Scoring edge cases | **ACCEPTED PROVISIONALLY** 2026-12-02 — implementation authorized at the M1.6 gap-analysis acceptance for experimental alpha/beta validation; not a final product decision; scope unchanged: challenge probabilities not scored; subject's forecast never scored | owner |
 | D37 | Names-hidden results on boards | **ACCEPTED PROVISIONALLY** 2026-12-02 — implementation authorized at the M1.6 gap-analysis acceptance for experimental alpha/beta validation; not a final product decision; scope unchanged: finalised season totals only | owner |
-| D38 | Email delivery | **PROPOSED (M0.5)**: transactional provider, EU region, tracking off | owner + legal |
-| D39 | Hosting region | **OPEN**: after legal review (GDPR / 152-FZ) — alpha blocker | owner + legal |
+| D38 | Email delivery | **OPEN** (owner 2026-12-03): processor still to be selected; appropriate data-processing terms required, unnecessary tracking disabled (M0.5 proposal: transactional provider, EU region, tracking off) | owner + legal |
+| D39 | Hosting region | **EU hosting preferred** (owner 2026-12-03); exact provider and region subject to owner approval — alpha blocker | owner + legal |
 | D40 | Operator corrections | **PROPOSED (M0.5)**: issuance-only credits with a logged reason; never debit or re-settle | owner |
 | D41 | Prototype after M1 | **PROPOSED (M0.5)**: freeze; reuse code in `web/`; retire after M1.9 | owner |
 | D42 | Identity reveal in names-hidden markets | **ACCEPTED PROVISIONALLY** 2026-12-02 — implementation authorized at the M1.6 gap-analysis acceptance for experimental alpha/beta validation; not a final product decision; scope unchanged; owner approval of the identity-disclosure policy still required before the alpha: only under a written abuse policy, logged, member told | owner |
@@ -557,7 +610,7 @@ Details in `docs/architecture/` and the [ADRs](../architecture/adr/README.md).
   requested. YapScan is evaluated as a discovery/display provider that is never trusted alone for credits,
   finality or non-execution ([chain integration §6.1](../architecture/chain-integration.md#61-incoming-transfer-history-for-deposit-attribution)).
 
-### D22 — Two-person challenge disagreement — PROPOSED
+### D22 — Two-person challenge disagreement — ACCEPTED PROVISIONALLY (M0.5.1; M1.7 mechanics approved, D88/D89; final formulation pending)
 - Proposal: mutual confirmation; optional arbiter agreed at acceptance; otherwise a jointly accepted eligible
   member; otherwise event void (ADR-0010).
 
