@@ -144,7 +144,9 @@ def test_receipts_of_every_path_are_exactly_the_contract_table(world: World) -> 
     _replay_everything(w)
 
 
-def test_the_acceptance_release_receipt_goes_to_the_proposer_only_when_yap_moved_and_is_idempotent(world: World) -> None:
+def test_the_acceptance_release_receipt_goes_to_the_proposer_only_when_yap_moved_and_is_idempotent(
+    world: World,
+) -> None:
     w = world
     p = pair(w)
     # partial acceptance: a − A > 0 moves back to the proposer, who gets a private receipt for it
