@@ -109,7 +109,11 @@ def _summary(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
-def _line_outcome(kind: str, side: str | None, outcome: str, amount: int) -> str:
+def _line_outcome(kind: str, side: str | None, outcome: str, amount: int, *, staked: int = 0, late: int = 0) -> str:
+    """``PredictionOutcome`` of a settlement line (state machines §4): a member whose whole stake was refunded because
+    of the event-time cutoff has ``LATE_REFUNDED`` (as ``listMyPredictions`` says), never ``WON`` or ``LOST``."""
+    if staked > 0 and late == staked:
+        return "LATE_REFUNDED"
     if kind != "WINNER":
         return "REFUNDED"
     return "WON" if side == outcome and amount > 0 else "LOST"
@@ -167,10 +171,13 @@ def _my_position(db: Executor, m: Market, me: UUID, settlement: tuple[Any, ...] 
         out["forecast_revisions"] = items
     if settlement is not None:
         line = db.execute(
-            "SELECT amount FROM settlement_line WHERE settlement_id = %s AND user_id = %s", (settlement[0], me)
+            "SELECT amount, late_refund FROM settlement_line WHERE settlement_id = %s AND user_id = %s",
+            (settlement[0], me),
         ).fetchone()
         amount = int(line[0]) if line is not None else 0
-        out["outcome"] = _line_outcome(str(settlement[1]), pos[0], str(settlement[3]), amount)
+        out["outcome"] = _line_outcome(
+            str(settlement[1]), pos[0], str(settlement[3]), amount, staked=int(pos[1]), late=int(line[1]) if line else 0
+        )
         out["payout"] = str(amount)
         out["net"] = str(amount - pos[1])
     return out
@@ -516,7 +523,12 @@ def settlement_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, An
                 "late_refund": str(line[3]),
                 "net": str(int(line[2]) - int(line[1])),
                 "outcome": _line_outcome(
-                    str(row[1]), None if line[0] is None else str(line[0]), str(row[3]), int(line[2])
+                    str(row[1]),
+                    None if line[0] is None else str(line[0]),
+                    str(row[3]),
+                    int(line[2]),
+                    staked=int(line[1]),
+                    late=int(line[3]),
                 ),
                 "scored": bool(row[5]),
             }
@@ -552,7 +564,9 @@ def settlement_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, An
                 "payout": str(r[3]),
                 "late_refund": str(r[4]),
                 "net": str(int(r[3]) - int(r[2])),
-                "outcome": _line_outcome(str(row[1]), str(r[1]), str(row[3]), int(r[3])),
+                "outcome": _line_outcome(
+                    str(row[1]), str(r[1]), str(row[3]), int(r[3]), staked=int(r[2]), late=int(r[4])
+                ),
                 "scored": bool(row[5]),
             }
             for r in lines
