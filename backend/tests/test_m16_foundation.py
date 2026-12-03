@@ -182,7 +182,7 @@ def test_the_market_package_split_keeps_one_module_per_owner() -> None:
         if isinstance(node, ast.ImportFrom) and node.module == "yapbet.markets"
         for alias in node.names
     }
-    assert lazy == {"lifecycle", "commitments", "aggregates", "forecasts"}
+    assert lazy == {"lifecycle", "commitments", "aggregates", "forecasts", "decider"}  # decider: M1.8 (D107)
 
 
 # --- pseudonyms (D70, 0009 a) ----------------------------------------------------------------------------------------
@@ -445,9 +445,10 @@ def test_visibility_guard_hides_pending_consent_markets_from_everyone_but_creato
     world.owner.execute(
         """INSERT INTO yapbet.market (id, community_id, policy_version, created_by_user_id, resolver_user_id,
                   subject_user_id, visibility, ambiguity_rule, status, close_at, resolve_by, consent_deadline,
-                  last_event_at, created_at)
+                  last_event_at, created_at, next_due_at)
            SELECT %s, %s, 1, %s, %s, %s, 'OPEN', 'INVALID', 'PENDING_CONSENT', n + interval '2 days',
-                  n + interval '3 days', n + interval '2 days' - interval '15 minutes', n, n FROM (SELECT yb_now() n) x""",
+                  n + interval '3 days', n + interval '2 days' - interval '15 minutes', n, n,
+                  n + interval '2 days' - interval '15 minutes' FROM (SELECT yb_now() n) x""",
         (pending, cid, creator.user_id, creator.user_id, subject.user_id),
     )
     with world.tx() as tx:  # ACC-5 (Q5): every market has its escrow account, also while it awaits consent

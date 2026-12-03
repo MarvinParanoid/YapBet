@@ -557,11 +557,12 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
             "decision": verdict["decision"],
             "outcome": verdict["outcome"],
             "decided_at": fmt(verdict["t"]),
-            "decided_by_kind": "REVIEWER",
+            "decided_by_kind": "REVIEWER" if verdict["decider"] is not None else "VOTE",  # a vote has no decider row
             "decided_by": None if verdict["decider"] is None else refs.get(verdict["decider"]),
         }
         if verdict["reason"] is not None:
             decision["reason"] = verdict["reason"]
+    step_deadline = d.vote_ends_at if d.status == "VOTING" else d.decider_deadline
     out: dict[str, Any] = {
         "visibility": m.visibility,
         "market_id": str(m.id),
@@ -569,9 +570,10 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
         "opened_at": fmt(d.opened_at),
         "window_ends_at": fmt(res.window_ends_at),
         "decider": {
-            "step": "NAMED_REVIEWER",
+            # S0 minimum (M1.8 D107); stream A adds vote_ends_at, my_vote and the actions (contracts §8.4)
+            "step": "VOTE" if d.status == "VOTING" else "NAMED_REVIEWER",
             "reviewer": refs.get(d.decider_id) if d.decider_id else None,
-            "step_deadline": None if d.decider_deadline is None else fmt(d.decider_deadline),
+            "step_deadline": None if step_deadline is None else fmt(step_deadline),
             "i_am_eligible": eligible,
         },
         "claims": [],

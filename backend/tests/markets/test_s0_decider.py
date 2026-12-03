@@ -113,6 +113,10 @@ def test_silent_reviewer_then_vote_majority_settles_the_voted_outcome(world: Wor
     vote_entry = entries(w, c.cid)["DISPUTE_DECIDER_ASSIGNED"][1]
     assert vote_entry["decider"] is None and vote_entry["deadline"] == iso(d["vote_ends_at"])
     assert w.run_worker() == 0  # a second cycle changes nothing (the vote does not open twice)
+    view = c.bob.get(f"/api/v1/markets/{m.id}/dispute").json()["data"]  # the read model never mislabels the step
+    assert (view["status"], view["decider"]["step"], view["decider"]["step_deadline"]) == (
+        "VOTING", "VOTE", iso(d["vote_ends_at"])
+    )  # fmt: skip
 
     votes = new_votes(w, c.cid, d["id"])
     votes.add(c.dave, "YES")
@@ -139,6 +143,8 @@ def test_silent_reviewer_then_vote_majority_settles_the_voted_outcome(world: Wor
     verdict = w.rows("SELECT decided_by_user_id, decision, outcome FROM dispute_verdict WHERE dispute_id = %s", d["id"])
     assert verdict == [(None, "CHANGE", "YES")]  # decided by a vote: no decider row
     assert dispute_row(w, m)["status"] == "DECIDED"
+    decided_view = c.bob.get(f"/api/v1/markets/{m.id}/dispute").json()["data"]
+    assert decided_view["decision"]["decided_by_kind"] == "VOTE" and decided_view["decision"]["outcome"] == "YES"
     assert w.run_worker() == 0 and w.scalar("SELECT count(*) FROM settlement") == 1
 
 

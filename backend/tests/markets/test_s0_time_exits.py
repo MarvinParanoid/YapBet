@@ -267,3 +267,45 @@ def test_community_closure_voids_every_funded_state_one_item_per_transaction(wor
             verify_settled(w, m, outcome="CANCELLED", void_cause="COMMUNITY_CLOSED", amounts=wanted)
     assert w.run_worker() == 0 and w.scalar("SELECT count(*) FROM settlement") == 2
     assert refresh(w, opened).status == "SETTLED"
+
+
+def test_closure_rejects_a_market_still_waiting_for_the_subjects_consent(world: World) -> None:
+    """CC for ``PENDING_CONSENT``: no stake is possible and nothing was logged, so the market is rejected (no void, no
+    settlement, no log entry), idempotently; its ``next_due_at`` was the consent deadline all along (D114)."""
+    from tests.markets.a_support import subject_market  # noqa: PLC0415
+
+    w = world
+    c = cast(w)
+    pending = subject_market(w, c.cid, c.alice, c.bob)
+    assert w.scalar("SELECT next_due_at FROM market WHERE id = %s", pending["market_id"]) == w.scalar(
+        "SELECT consent_deadline FROM market WHERE id = %s", pending["market_id"]
+    )
+    log_before = w.scalar("SELECT count(*) FROM log_entry WHERE community_id = %s", c.cid)
+    with w.owner.transaction():
+        w.owner.execute("UPDATE yapbet.community SET closed_at = yb_now() WHERE id = %s", (c.cid,))
+    assert w.run_worker() == 1
+    assert w.scalar("SELECT status FROM market WHERE id = %s", pending["market_id"]) == "REJECTED"
+    assert w.scalar("SELECT count(*) FROM settlement") == 0
+    assert w.scalar("SELECT count(*) FROM log_entry WHERE community_id = %s", c.cid) == log_before
+    assert w.run_worker() == 0
+
+
+def test_duplicate_workers_settle_each_due_market_exactly_once(world: World) -> None:
+    """T-CRASH-05 / T-CONC-04 in process: two workers on the same due markets at the same time (``SKIP LOCKED`` + the
+    unique settlement row): every market is voided once and every stake comes back once."""
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    w = world
+    c = cast(w)
+    markets = [make_market(w, c.alice, c.cid) for _ in range(4)]
+    for m in markets:
+        place(m, c.bob, "YES", 2 * YAP)
+        place(m, c.carol, "NO", 3 * YAP)
+    closed = [close_market(w, m) for m in markets]
+    advance_to(w, max(x.void_at for x in closed), 2)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        counts = list(pool.map(lambda _: w.run_worker(), range(2)))
+    assert sum(counts) == 4  # each market changed once, by exactly one of the two workers
+    assert w.scalar("SELECT count(*) FROM settlement") == 4
+    assert [len([p for p in postings(w, m.id) if p[0] == "REFUND"]) for m in markets] == [1] * 4
+    assert w.balance(c.bob) == w.balance(c.carol) == 100 * YAP
