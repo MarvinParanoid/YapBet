@@ -276,7 +276,7 @@ Shown on the challenge creation and acceptance confirmation and behind "How chal
    Without an arbiter, the two sides have 48 hours to name the **same** eligible member (anyone active in the
    community except the two of you); that member then decides within 72 hours. If the two sides do not name the same
    member in time, or the arbiter or the chosen member does not decide in time, the challenge is void and everyone gets
-   their stake back. Nobody is forced to arbitrate and the community does not vote on a challenge.
+   their stake back. The community does not vote on a challenge.
 7. **Pauses.** If YapBet pauses settlements for a reserve check, deadlines keep running, but no money moves until the
    pause ends. If the arbiter's 72 hours run out during a pause, the arbiter can no longer decide; when the pause ends,
    the challenge is settled as void and everyone gets back exactly their stake. Nothing is lost through a pause.
@@ -315,11 +315,6 @@ M1.8 lifecycle (D107, D114; state machines §3 and §6.2).
 8. **Nobody at YapBet picks an outcome.** Moderators and the operator can remove a market that breaks the rules, and
    closing a community voids what is still open; both only void and refund every stake exactly. They never choose who
    wins.
-
-7. **Pauses.** If YapBet pauses settlements for a reserve check, deadlines keep running, but no money moves until the
-   pause ends. If the arbiter's 72 hours run out during a pause, the arbiter can no longer decide; when the pause ends,
-   the challenge is settled as void and everyone gets back exactly their stake. Nothing is lost through a pause.
-8. **Fees.** YapBet takes nothing: the winner receives both stakes; a void returns each stake.
 
 ## 5. Errors
 
