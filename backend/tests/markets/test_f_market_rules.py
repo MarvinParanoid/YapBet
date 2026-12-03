@@ -271,12 +271,13 @@ def test_dispute_refusals_window_and_no_decider(world: World) -> None:
     market = create_market(w, alice, cid, reviewer=dave)
     mid = market["market_id"]
     no_reviewer = create_market(w, alice, cid)["market_id"]
-    for m in (mid, no_reviewer):
+    third = create_market(w, alice, cid)["market_id"]  # no named reviewer either: disputed below (D107)
+    for m in (mid, no_reviewer, third):
         assert predict(bob, m, "YES", 2 * YAP).status_code == 201
         assert predict(carol, m, "NO", 2 * YAP).status_code == 201
     w.advance_clock(21 * 60)
     w.run_worker()
-    for m in (mid, no_reviewer):
+    for m in (mid, no_reviewer, third):
         assert propose(alice, m, "NO").status_code == 201
     claim = {"ground": "WRONG_OUTCOME", "reason": "It was YES."}
     assert code(alice.post(f"/api/v1/markets/{mid}/disputes", claim)) == "NOT_ELIGIBLE"  # the proposer
@@ -285,10 +286,17 @@ def test_dispute_refusals_window_and_no_decider(world: World) -> None:
     bad = bob.post(f"/api/v1/markets/{mid}/disputes", {"ground": "MAYBE", "reason": "x"})
     assert bad.status_code == 400
     before = w.scalar("SELECT count(*) FROM dispute")
-    none = bob.post(f"/api/v1/markets/{no_reviewer}/disputes", claim)
-    assert none.status_code == 409 and code(none) == "INVALID_STATE"
-    assert none.json()["params"] == {"reason": "NO_DECIDER_IN_SLICE"}
-    assert w.scalar("SELECT count(*) FROM dispute") == before
+    # D107: a market without a named reviewer still supports disputes. Only Dave is eligible to vote (the proposer
+    # and both stakers are not), fewer than two: the dispute has no decider step and the next cycle voids the market
+    none = bob.post(f"/api/v1/markets/{third}/disputes", claim)
+    assert none.status_code == 201, none.text
+    assert w.scalar("SELECT count(*) FROM dispute") == before + 1
+    assert w.scalar("SELECT decider_step FROM dispute WHERE market_id = %s", third) is None
+    assert w.scalar("SELECT status FROM market WHERE id = %s", third) == "DISPUTED"
+    w.run_worker()
+    assert w.scalar("SELECT status FROM market WHERE id = %s", third) == "SETTLED"
+    assert w.scalar("SELECT void_cause FROM settlement WHERE market_id = %s", third) == "NO_ELIGIBLE_REVIEWER"
+    assert w.postings(market_id=UUID(third))[-1] == ("REFUND", {"escrow": -4 * YAP, "Bob": 2 * YAP, "Carol": 2 * YAP})
     assert w.scalar("SELECT status FROM market WHERE id = %s", no_reviewer) == "PROPOSED"
     assert bob.post(f"/api/v1/markets/{mid}/disputes", claim).status_code == 201
     again = bob.post(f"/api/v1/markets/{mid}/disputes", claim)

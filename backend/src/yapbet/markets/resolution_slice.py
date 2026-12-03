@@ -10,13 +10,13 @@ Frozen signature used by stream C's views: :func:`reviewer_eligible`.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from yapbet.db.tx import Tx
 from yapbet.errors import InvalidState, NotFound
 from yapbet.ledger.settlement import refuse_if_frozen
-from yapbet.markets import pseudonyms
+from yapbet.markets import decider, pseudonyms
 from yapbet.markets.core import (
     Frozen,
     Market,
@@ -37,9 +37,18 @@ from yapbet.resolution.errors import AlreadyClaimant, DisputeWindowClosed, NotEl
 
 
 def propose(
-    tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, outcome: str, evidence: list[proposals.EvidenceIn]
+    tx: Tx,
+    ctx: Ctx,
+    *,
+    market_id: UUID,
+    user_id: UUID,
+    outcome: str,
+    evidence: list[proposals.EvidenceIn],
+    event_time: datetime | None = None,
 ) -> Market:
-    """M9 by the named resolver (eligibility §6.1), ``CLOSED`` only; ``window_ends_at = t + dispute_window``."""
+    """M9 by the named resolver (eligibility §6.1), ``CLOSED`` only; ``window_ends_at = t + dispute_window``.
+    An optional ``event_time`` (REQ-R1; M1.8 A5, plumbing at S0: the route still rejects it until stream A mounts it)
+    must be before ``close_at`` and is never given with ``INVALID``."""
     m, active = begin(tx, market_id, members={user_id})
     if user_id not in active:
         raise NotFound("No such resource.")
@@ -50,6 +59,13 @@ def propose(
     if m.status != "CLOSED":
         raise InvalidState("The market is not closed or already has a proposal.")
     t = action_time(tx, m)
+    if t >= m.void_at:  # M10 wins at the instant itself, also while a frozen void waits (D114; contracts §3.4)
+        raise InvalidState("The proposal window has ended; the market is void.")
+    if event_time is not None:
+        if outcome == "INVALID":
+            raise field_error("/event_time", "NOT_ALLOWED", "an INVALID proposal has no event time")
+        if event_time >= m.close_at:
+            raise field_error("/event_time", "INVALID_VALUE", "the event time must be before the market closed")
     window_ends_at = t + timedelta(seconds=pol.dispute_window_s)
     resolution_id = proposals.insert_resolution(
         tx,
@@ -59,6 +75,7 @@ def propose(
         t=t,
         window_ends_at=window_ends_at,
         market_id=m.id,
+        event_time=event_time,
     )
     me = cmid(ctx, m.community_id, user_id)
     hashes = proposals.add_evidence(
@@ -87,7 +104,7 @@ def propose(
             "proposer": me,
             "proposer_role": "RESOLVER",
             "outcome": outcome,
-            "event_time": None,
+            "event_time": None if event_time is None else fmt(event_time),
             "evidence_hashes": hashes,
             "window_ends_at": fmt(window_ends_at),
         },
@@ -128,8 +145,9 @@ def open_dispute(
     reason: str,
     evidence: list[proposals.EvidenceIn],
 ) -> Market:
-    """M11 with decider step ``NAMED_REVIEWER`` (contracts §8.3). Without an eligible named reviewer the request is
-    outside the slice: ``409 INVALID_STATE`` (``NO_DECIDER_IN_SLICE``), nothing written."""
+    """M11 (D107). With an eligible named reviewer: decider step ``NAMED_REVIEWER`` (72 h). Without one the dispute goes
+    straight to the vote (``decider.start_without_reviewer``); with fewer than two eligible voters the next ``advance``
+    voids the market (``NO_ELIGIBLE_REVIEWER``). Joining an open dispute (M13) is stream A's."""
     m, active = begin(tx, market_id, members={user_id})
     if user_id not in active:
         raise NotFound("No such resource.")
@@ -151,18 +169,18 @@ def open_dispute(
         raise InvalidState("The market has no proposal to dispute.")
     if t >= res.window_ends_at:
         raise DisputeWindowClosed("The dispute window has closed.")
-    if not reviewer_eligible(tx, m, m.reviewer_id, active, proposer=res.proposer_id, claimants={user_id}):
-        raise InvalidState(
-            "No eligible named reviewer can decide this dispute.", params={"reason": "NO_DECIDER_IN_SLICE"}
-        )
-    assert m.reviewer_id is not None
+    reviewer = (
+        m.reviewer_id
+        if reviewer_eligible(tx, m, m.reviewer_id, active, proposer=res.proposer_id, claimants={user_id})
+        else None
+    )  # D107: no eligible named reviewer → the dispute goes straight to the vote (or the void, M16)
     claim_salt = proposals.new_salt()
     dispute_id, claim_id, deadline = proposals.open_market_dispute(
         tx,
         community_id=m.community_id,
         market_id=m.id,
         resolution_id=res.id,
-        reviewer_id=m.reviewer_id,
+        reviewer_id=reviewer,
         claimant_id=user_id,
         ground=ground,
         reason=reason,
@@ -199,7 +217,10 @@ def open_dispute(
         added_at=t,
         salt=claim_salt,
     )
-    tx.execute("UPDATE market SET status = 'DISPUTED', last_event_at = %s, next_due_at = NULL WHERE id = %s", (t, m.id))
+    due = deadline if deadline is not None else t  # no decider step yet: the vote opens below or M16 voids at once
+    tx.execute(
+        "UPDATE market SET status = 'DISPUTED', last_event_at = %s, next_due_at = %s WHERE id = %s", (t, due, m.id)
+    )
     append(
         tx,
         ctx,
@@ -208,6 +229,12 @@ def open_dispute(
         dispute_id,
         {"market_id": str(m.id), "dispute_id": str(dispute_id), "claimant": me, "claim_hash": claim_hash},
     )
+    disputed = replace(m, status="DISPUTED", last_event_at=t, next_due_at=due)
+    if reviewer is None:
+        return decider.start_without_reviewer(
+            tx, ctx, disputed, dispute_id, proposer=res.proposer_id, claimants=[user_id], t=t
+        )
+    assert deadline is not None  # a named reviewer always has the 72 h deadline
     # the assignment shares the dispute's source id: unique per (community, entry type, source)
     append(
         tx,
@@ -219,11 +246,11 @@ def open_dispute(
             "market_id": str(m.id),
             "dispute_id": str(dispute_id),
             "step": "REVIEWER",
-            "decider": cmid(ctx, m.community_id, m.reviewer_id),
+            "decider": cmid(ctx, m.community_id, reviewer),
             "deadline": fmt(deadline),
         },
     )
-    return replace(m, status="DISPUTED", last_event_at=t, next_due_at=None)
+    return disputed
 
 
 # --- M14: decide -----------------------------------------------------------------------------------------------------
@@ -270,8 +297,12 @@ def decide(
     else:
         if outcome is not None:
             raise field_error("/outcome", "NOT_ALLOWED", "outcome is given only with CHANGE")
+        if decision == "CONFIRM" and res.outcome == "INVALID":
+            # a verdict row pairs INVALID with the decision INVALID only (DDL dispute_verdict check; D114)
+            raise field_error("/decision", "NOT_ALLOWED", "the proposed outcome is INVALID: decide INVALID")
         final = res.outcome if decision == "CONFIRM" else "INVALID"
     refuse_if_frozen(tx)  # SETTLEMENT_FROZEN before anything is written
+    event_time = res.event_time if final == res.outcome else None  # kept only while the proposed outcome stands
     lock_settlement_accounts(tx, m)  # step 4 before DISPUTE_DECIDED (step 5), whose position C4 names
     proposals.decide(
         tx,
@@ -296,7 +327,7 @@ def decide(
             "decider": cmid(ctx, m.community_id, user_id),
             "decision": decision,
             "outcome": final,
-            "event_time": None,
+            "event_time": None if event_time is None else fmt(event_time),
             "votes": [],
             "tally": None,
             "votes_root": None,
@@ -312,5 +343,6 @@ def decide(
         resolution=res,
         dispute_id=d.id,
         decision_entry=entry.position,
+        event_time=event_time,
         t=t,
     )

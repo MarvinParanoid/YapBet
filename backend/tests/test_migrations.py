@@ -398,7 +398,7 @@ def test_mig_0010_gives_stranded_closed_challenges_their_h9_deadline(
 
 
 _M18_STRANDED = (
-    _M17_STRANDED.split("-- the published M1.3 code")[0]
+    _M17_STRANDED.split("-- the published M1.3 code", maxsplit=1)[0]
     + """
 -- published M1.3/M1.6 code cleared next_due_at at closure and at the opening of a dispute: stranded escrow
 INSERT INTO yapbet.market (id, community_id, policy_version, created_by_user_id, resolver_user_id, reviewer_user_id,

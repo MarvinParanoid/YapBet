@@ -187,7 +187,8 @@ def test_d73_zero_stake_forecaster_scored_stake_free_and_late_stake_does_not_cha
 
 def test_no_scores_for_void_outcomes_and_reviewer_eligibility_counts_forecasts(world: World) -> None:
     """INVALID (dispute decision) and CANCELLED (creator cancel) write no score; a reviewer who made a zero-stake
-    forecast is not eligible (PRV-ZF7) — the dispute is outside the slice (NO_DECIDER_IN_SLICE)."""
+    forecast is not eligible (PRV-ZF7) — the dispute then goes to the vote stage (D107), and with fewer than two eligible
+    members the market is void (``NO_ELIGIBLE_REVIEWER``): no score either."""
     w = world
     (alice, bob, carol, dave, erin), cid = five(w)
     m = make_market(w, alice, cid, reviewer=dave)
@@ -198,7 +199,11 @@ def test_no_scores_for_void_outcomes_and_reviewer_eligibility_counts_forecasts(w
     assert alice.post(f"/api/v1/markets/{m.id}/resolution",
                       {"outcome": "YES", "evidence": [{"kind": "NOTE", "text": "x"}]}).status_code == 201  # fmt: skip
     d = carol.post(f"/api/v1/markets/{m.id}/disputes", {"ground": "WRONG_OUTCOME", "reason": "No."})
-    assert d.status_code == 409 and d.json()["params"]["reason"] == "NO_DECIDER_IN_SLICE", d.text
+    assert d.status_code == 201, d.text  # Erin alone could vote (Dave forecast, Alice proposed): fewer than two
+    assert w.scalar("SELECT decider_step FROM dispute WHERE market_id = %s", m.id) is None
+    w.run_worker()
+    assert w.scalar("SELECT void_cause FROM settlement WHERE market_id = %s", m.id) == "NO_ELIGIBLE_REVIEWER"
+    assert w.scalar("SELECT count(*) FROM forecast_score WHERE market_id = %s", m.id) == 0
     # a market with an eligible reviewer, decided INVALID: no scores
     m2 = make_market(w, alice, cid, reviewer=erin)
     assert predict(bob, m2.id, "YES", YAP, probability=60).status_code == 201

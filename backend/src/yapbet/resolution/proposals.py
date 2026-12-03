@@ -133,13 +133,14 @@ def insert_resolution(
     window_ends_at: datetime,
     market_id: UUID | None = None,
     challenge_id: UUID | None = None,
+    event_time: datetime | None = None,
 ) -> UUID:
     resolution_id = uuid7()
     tx.execute(
         """INSERT INTO resolution (id, community_id, market_id, challenge_id, proposer_user_id, outcome, event_time,
                                    t, window_ends_at)
-           VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s)""",
-        (resolution_id, community_id, market_id, challenge_id, proposer_id, outcome, t, window_ends_at),
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (resolution_id, community_id, market_id, challenge_id, proposer_id, outcome, event_time, t, window_ends_at),
     )
     return resolution_id
 
@@ -151,19 +152,20 @@ class Resolution:
     outcome: str
     t: datetime
     window_ends_at: datetime
+    event_time: datetime | None = None  # M1.8 (A5): the proposal's optional event time (markets only, never INVALID)
 
 
 def resolution_of(
     db: Executor, *, market_id: UUID | None = None, challenge_id: UUID | None = None
 ) -> Resolution | None:
     row = db.execute(
-        """SELECT id, proposer_user_id, outcome, t, window_ends_at FROM resolution
+        """SELECT id, proposer_user_id, outcome, t, window_ends_at, event_time FROM resolution
             WHERE (market_id = %s AND %s::uuid IS NOT NULL) OR (challenge_id = %s AND %s::uuid IS NOT NULL)""",
         (market_id, market_id, challenge_id, challenge_id),
     ).fetchone()
     if row is None:
         return None
-    return Resolution(UUID(str(row[0])), UUID(str(row[1])), str(row[2]), row[3], row[4])
+    return Resolution(UUID(str(row[0])), UUID(str(row[1])), str(row[2]), row[3], row[4], row[5])
 
 
 def open_market_dispute(
@@ -172,22 +174,34 @@ def open_market_dispute(
     community_id: UUID,
     market_id: UUID,
     resolution_id: UUID,
-    reviewer_id: UUID,
+    reviewer_id: UUID | None,
     claimant_id: UUID,
     ground: str,
     reason: str,
     t: datetime,
     claim_salt: bytes,
-) -> tuple[UUID, UUID, datetime]:
-    """M11 with decider step ``NAMED_REVIEWER`` (M1.3 contracts §8.3): the dispute and its first claim.
-    Returns ``(dispute_id, claim_id, decider_deadline)``."""
+) -> tuple[UUID, UUID, datetime | None]:
+    """M11 (M1.3 contracts §8.3; M1.8 D107): the dispute and its first claim. With an eligible named reviewer the
+    step is ``NAMED_REVIEWER`` with ``decider_deadline = t + 72 h``; without one (``reviewer_id is None``) the
+    dispute has no decider step yet — the caller opens the vote in the same transaction (:func:`open_vote`) or leaves
+    the dispute for the time engine to void (``NO_ELIGIBLE_REVIEWER``). Returns ``(dispute_id, claim_id,
+    decider_deadline or None)``."""
     dispute_id, claim_id = uuid7(), uuid7()
-    deadline = t + timedelta(hours=DECIDER_HOURS)
+    deadline = None if reviewer_id is None else t + timedelta(hours=DECIDER_HOURS)
     tx.execute(
         """INSERT INTO dispute (id, community_id, resolution_id, market_id, status, opened_at, decider_step,
                                 decider_user_id, decider_deadline)
-           VALUES (%s, %s, %s, %s, 'OPEN', %s, 'NAMED_REVIEWER', %s, %s)""",
-        (dispute_id, community_id, resolution_id, market_id, t, reviewer_id, deadline),
+           VALUES (%s, %s, %s, %s, 'OPEN', %s, %s, %s, %s)""",
+        (
+            dispute_id,
+            community_id,
+            resolution_id,
+            market_id,
+            t,
+            None if reviewer_id is None else "NAMED_REVIEWER",
+            reviewer_id,
+            deadline,
+        ),
     )
     tx.execute(
         """INSERT INTO dispute_claim (id, dispute_id, community_id, user_id, criterion, reason, t, claim_salt)
@@ -206,18 +220,29 @@ class Dispute:
     decider_id: UUID | None
     decider_deadline: datetime | None
     decided_at: datetime | None
+    vote_ends_at: datetime | None = None  # M1.8: set exactly while the dispute is VOTING (DDL check)
+    resolution_id: UUID | None = None
 
 
 def dispute_of_market(db: Executor, market_id: UUID) -> Dispute | None:
     row = db.execute(
-        """SELECT id, status, opened_at, decider_step, decider_user_id, decider_deadline, decided_at
+        """SELECT id, status, opened_at, decider_step, decider_user_id, decider_deadline, decided_at, vote_ends_at,
+                  resolution_id
              FROM dispute WHERE market_id = %s""",
         (market_id,),
     ).fetchone()
     if row is None:
         return None
     return Dispute(
-        UUID(str(row[0])), str(row[1]), row[2], row[3], None if row[4] is None else UUID(str(row[4])), row[5], row[6]
+        UUID(str(row[0])),
+        str(row[1]),
+        row[2],
+        row[3],
+        None if row[4] is None else UUID(str(row[4])),
+        row[5],
+        row[6],
+        row[7],
+        UUID(str(row[8])),
     )
 
 
@@ -231,20 +256,69 @@ def decide(
     *,
     community_id: UUID,
     dispute_id: UUID,
-    decider_id: UUID,
+    decider_id: UUID | None,
     decision: str,
     outcome: str,
-    reason: str,
+    reason: str | None,
     t: datetime,
 ) -> None:
-    """M14: the verdict row and the dispute ``DECIDED``."""
+    """M14/M15: the verdict row (``decider_id`` is ``None`` when a vote decided) and the dispute ``DECIDED``."""
     tx.execute(
         """INSERT INTO dispute_verdict (dispute_id, community_id, decided_by_user_id, decision, outcome, event_time,
                                         reason, t)
            VALUES (%s, %s, %s, %s, %s, NULL, %s, %s)""",
-        (dispute_id, community_id, decider_id, decision, outcome, nfc(reason), t),
+        (dispute_id, community_id, decider_id, decision, outcome, None if reason is None else nfc(reason), t),
     )
-    tx.execute("UPDATE dispute SET status = 'DECIDED', decided_at = %s WHERE id = %s", (t, dispute_id))
+    tx.execute(
+        "UPDATE dispute SET status = 'DECIDED', decided_at = %s, vote_ends_at = NULL WHERE id = %s", (t, dispute_id)
+    )  # a vote's deadline stays in the log: the DDL ties vote_ends_at to VOTING (dispute_check2)
+
+
+def close_without_verdict(tx: Tx, dispute_id: UUID, t: datetime) -> None:
+    """An event void (M16, M7, M8, closure) ends a dispute ``DECIDED`` without a verdict row (as H15 does for
+    challenges). ``vote_ends_at`` is cleared: the DDL ties it to the ``VOTING`` status (``dispute_check2``); the vote's
+    deadline stays in the log (``DISPUTE_DECIDER_ASSIGNED.deadline``)."""
+    tx.execute(
+        "UPDATE dispute SET status = 'DECIDED', decided_at = %s, vote_ends_at = NULL WHERE id = %s", (t, dispute_id)
+    )
+
+
+def open_vote(tx: Tx, *, dispute_id: UUID, vote_ends_at: datetime) -> None:
+    """Move a dispute to its vote stage (D107; DDL: ``VOTING`` iff ``vote_ends_at`` set and step ``VOTE``). The named
+    reviewer, if any, stays recorded in the log only; the row no longer names a decider."""
+    tx.execute(
+        """UPDATE dispute SET status = 'VOTING', decider_step = 'VOTE', decider_user_id = NULL, decider_deadline = NULL,
+                  vote_ends_at = %s WHERE id = %s""",
+        (vote_ends_at, dispute_id),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Vote:
+    user_id: UUID
+    vote: str
+    t: datetime
+    salt: bytes
+
+
+def insert_vote(
+    tx: Tx, *, dispute_id: UUID, community_id: UUID, user_id: UUID, vote: str, t: datetime, salt: bytes
+) -> None:
+    """One final vote per member (``PRIMARY KEY (dispute_id, user_id)``). Eligibility and the deadline are the caller's
+    (stream A's ``castDisputeVote``); the row is a fact and is never updated."""
+    tx.execute(
+        """INSERT INTO dispute_vote (dispute_id, community_id, user_id, vote, t, salt)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (dispute_id, community_id, user_id, vote, t, salt),
+    )
+
+
+def votes_of(db: Executor, dispute_id: UUID) -> list[Vote]:
+    """The recorded votes in ``(t, user_id)`` order; the canonical order (``cast_at``, voter cmid) is the caller's."""
+    rows = db.execute(
+        "SELECT user_id, vote, t, salt FROM dispute_vote WHERE dispute_id = %s ORDER BY t, user_id", (dispute_id,)
+    ).fetchall()
+    return [Vote(UUID(str(r[0])), str(r[1]), r[2], bytes(r[3])) for r in rows]
 
 
 def verdict(db: Executor, dispute_id: UUID) -> dict[str, Any] | None:

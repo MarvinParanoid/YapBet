@@ -23,6 +23,7 @@ from uuid import UUID
 from yapbet_canonical import Record, build_record, merkle_root, parse_canonical_value, record_hash
 from yapbet_canonical import settlement_input_commitment as input_commitment
 
+from yapbet import failpoints
 from yapbet.db.tx import Tx
 from yapbet.errors import InternalError, InvalidState
 from yapbet.evidence import private_leaves
@@ -41,7 +42,24 @@ from yapbet.resolution.common import Ctx, Executor, fmt
 if TYPE_CHECKING:
     from yapbet.markets.core import Market
 
-VOID_CAUSES = ("CREATOR_CANCELLED",)
+VOID_CAUSES = (
+    "CREATOR_CANCELLED",
+    "ADMIN_CANCELLED",
+    "MODERATION_REMOVED",
+    "RESOLVER_UNAVAILABLE",
+    "NO_ELIGIBLE_REVIEWER",
+    "COMMUNITY_CLOSED",
+)
+# The states each cause may void (state machines §3.2: M6, M7, M8, M10, M16, closure cascade). Moderation removal and
+# closure void any funded non-terminal state; the rest are specific.
+VOIDABLE: dict[str, tuple[str, ...]] = {
+    "CREATOR_CANCELLED": ("OPEN",),
+    "ADMIN_CANCELLED": ("OPEN", "CLOSED"),
+    "MODERATION_REMOVED": ("OPEN", "CLOSED", "PROPOSED", "DISPUTED"),
+    "RESOLVER_UNAVAILABLE": ("CLOSED",),
+    "NO_ELIGIBLE_REVIEWER": ("DISPUTED",),
+    "COMMUNITY_CLOSED": ("OPEN", "CLOSED", "PROPOSED", "DISPUTED"),
+}
 
 
 # --- C3 ---------------------------------------------------------------------------------------------------------------
@@ -123,9 +141,13 @@ def close_names_hidden(tx: Tx, ctx: Ctx, m: Market, t: datetime) -> Market:
     if not m.names_hidden:
         raise InternalError(f"market {m.id}: names-hidden closure of an Open market")
     checkpoint = names_hidden_checkpoint(tx, m, closed_at=m.close_at, t=t)
-    tx.execute("UPDATE market SET status = 'CLOSED', last_event_at = %s, next_due_at = NULL WHERE id = %s", (t, m.id))
+    closed = replace(m, status="CLOSED", last_event_at=t)
+    due = core.next_due(closed)  # resolve_by + 144 h (M10; D114: never NULL)
+    tx.execute(
+        "UPDATE market SET status = 'CLOSED', last_event_at = %s, next_due_at = %s WHERE id = %s", (t, due, m.id)
+    )
     core.append(tx, ctx, m, "MARKET_CLOSED", m.id, {"checkpoint": checkpoint})
-    return replace(m, status="CLOSED", last_event_at=t, next_due_at=None)
+    return replace(closed, next_due_at=due)
 
 
 # --- C4 / C5 ----------------------------------------------------------------------------------------------------------
@@ -155,6 +177,7 @@ def _resolution(
     decision_entry: dict[str, str] | None,
     evidence_hashes: list[str],
     t: datetime,
+    event_time: datetime | None = None,
 ) -> Record:
     return build_record(
         "yapbet.resolution/1",
@@ -162,7 +185,7 @@ def _resolution(
         market_id=str(m.id),
         checkpoint_hash=checkpoint_hash.hex(),
         outcome=outcome,
-        event_time=None,
+        event_time=None if event_time is None else fmt(event_time),
         basis=basis,
         void_cause=void_cause,
         proposal_entry=proposal_entry,
@@ -182,6 +205,7 @@ def _settlement_record(
     void_cause: str | None,
     result: SettlementResult,
     t: datetime,
+    event_time: datetime | None = None,
 ) -> Record:
     """C5 (canonical §5.6): Open with every total inline; names hidden with the totals only inside the salted
     ``yapbet.settlement-totals/1`` commitment and the padded output tree size."""
@@ -204,7 +228,7 @@ def _settlement_record(
         checkpoint_hash=cp_hash.hex(),
         resolution_hash=res_hash.hex(),
         outcome=outcome,
-        event_time=None,
+        event_time=None if event_time is None else fmt(event_time),
         kind=s["kind"],
         reason=s["reason"],
         void_cause=void_cause,
@@ -237,8 +261,10 @@ def _settle_rows(
     dispute_id: UUID | None,
     open_found: list[tuple[dict[str, Any], UUID]] | None,
     t: datetime,
+    event_time: datetime | None = None,
 ) -> SettlementResult:
     commitment = input_commitment(cp_hash, res_hash)
+    event = None if event_time is None else fmt(event_time)
     if m.names_hidden:
         secret = private_leaves.commitment_secret(
             tx, market_id=m.id, community_id=m.community_id, tree="PAYOUT_LINES", t=t
@@ -249,7 +275,7 @@ def _settle_rows(
             market_id=m.id,
             stakes=hidden_stakes(tx, m),
             outcome=outcome,
-            event_time=None,
+            event_time=event,
             void_cause=void_cause,
             resolution_id=resolution_id,
             dispute_id=dispute_id,
@@ -264,7 +290,7 @@ def _settle_rows(
             market_id=m.id,
             leaves=open_found if open_found is not None else open_leaves(tx, m),
             outcome=outcome,
-            event_time=None,
+            event_time=event,
             void_cause=void_cause,
             resolution_id=resolution_id,
             dispute_id=dispute_id,
@@ -273,6 +299,7 @@ def _settle_rows(
         )
     if not result.created:
         raise InvalidState("The market is already settled.")
+    failpoints.hit("market.settle.after_settlement")  # crash test (T-CRASH): posting and settlement row, no status/log
     return result
 
 
@@ -315,8 +342,9 @@ def settle_names_hidden(
     dispute_id: UUID | None,
     decision_entry: dict[str, str] | None,
     t: datetime,
+    event_time: datetime | None = None,
 ) -> Market:
-    """M12/M14 for a ``NAMES_HIDDEN`` market (D63): C4 over the closed C3, the canonical computation over the
+    """M12/M14/M15 for a ``NAMES_HIDDEN`` market (D63): C4 over the closed C3, the canonical computation over the
     predictions in internal order, one escrow posting, ``settlement_line`` rows with their salts (0009 c), the padded
     C5, the forecast scores, ``SETTLED`` and ``MARKET_SETTLED`` with ``lines = []``. No participant identity or
     individual line in any member-visible surface."""
@@ -338,6 +366,7 @@ def settle_names_hidden(
         decision_entry=decision_entry,
         evidence_hashes=list(proposed["evidence_hashes"]),
         t=t,
+        event_time=event_time,
     )
     res_hash = record_hash(c4)
     result = _settle_rows(
@@ -351,42 +380,66 @@ def settle_names_hidden(
         dispute_id=dispute_id,
         open_found=None,
         t=t,
+        event_time=event_time,
     )
     forecasts.record_scores(tx, m, settlement_id=result.settlement_id, outcome=outcome, t=t)
     c5 = _settlement_record(
-        tx, m, cp_hash=cp_hash, res_hash=res_hash, outcome=outcome, void_cause=None, result=result, t=t
+        tx,
+        m,
+        cp_hash=cp_hash,
+        res_hash=res_hash,
+        outcome=outcome,
+        void_cause=None,
+        result=result,
+        t=t,
+        event_time=event_time,
     )
     return _finish(tx, ctx, m, c4=c4, c5=c5, checkpoint=None, result=result, t=t)
 
 
 def void_settlement(tx: Tx, ctx: Ctx, m: Market, *, void_cause: str, t: datetime) -> Market:
-    """Event void of an ``OPEN`` market without a resolution (creator cancel M6, ``void_cause = CREATOR_CANCELLED``),
-    both visibilities, in the caller's transaction under the market lock (after A's guards): ``settlement_frozen``
-    refuses before anything is written; the C3 checkpoint at the cancellation time carried inside ``MARKET_SETTLED``
-    (canonical §5.4); C4 ``CANCELLED``/``EVENT_VOID``; every stake refunded through the one settlement engine (one
-    ``REFUND`` posting, none without stakes); no forecast scores (``record_scores`` writes nothing for a void);
-    names hidden: padded C3/C5 and ``lines = []``."""
+    """Event void of a funded, non-terminal market, both visibilities, in the caller's transaction under the market lock
+    (after the caller's guards): the one function of every void (creator cancel M6, admin cancel M7, moderation M8,
+    no proposal M10, no eligible decider M16, community closure; M1.8 contracts §4).
+
+    ``settlement_frozen`` refuses before anything is written; the ledger accounts are locked before the log head; every
+    stake is refunded exactly through the one settlement engine (one ``REFUND`` posting, none without stakes); no
+    forecast scores. C4 is ``CANCELLED``/``EVENT_VOID`` with the cause, ``proposal_entry`` when a proposal exists, no
+    ``decision_entry``, no evidence hashes. The checkpoint C3: in ``OPEN`` it is computed now and carried inside
+    ``MARKET_SETTLED`` (canonical §5.4); in every later state the C3 already logged by ``MARKET_CLOSED`` is used and
+    ``MARKET_SETTLED.checkpoint`` is ``null``. A dispute that existed is closed ``DECIDED`` without a verdict row (as
+    H15 does for challenges). Names hidden: padded C3/C5 and ``lines = []``."""
     from yapbet.markets import forecasts  # noqa: PLC0415 - forecasts imports predictions, which imports core
 
     if void_cause not in VOID_CAUSES:
         raise InternalError(f"unknown void cause {void_cause}")
-    if m.status != "OPEN":
-        raise InvalidState("The market cannot be cancelled now.")
+    if m.status not in VOIDABLE[void_cause]:
+        raise InvalidState("The market cannot be voided now.")
     refuse_if_frozen(tx)
     core.lock_settlement_accounts(tx, m)  # ledger accounts before the log head (state machines §8.1)
     open_found: list[tuple[dict[str, Any], UUID]] | None = None
-    if m.names_hidden:
-        checkpoint = names_hidden_checkpoint(tx, m, closed_at=t, t=t)
+    embedded: Record | None
+    if m.status == "OPEN":
+        if m.names_hidden:
+            embedded = names_hidden_checkpoint(tx, m, closed_at=t, t=t)
+        else:
+            embedded, open_found = open_checkpoint(tx, m, closed_at=t)
+        checkpoint = embedded
     else:
-        checkpoint, open_found = open_checkpoint(tx, m, closed_at=t)
+        embedded = None
+        _, closed = core.entry(tx, m.community_id, "MARKET_CLOSED", m.id)
+        checkpoint = closed["checkpoint"]
     cp_hash = record_hash(checkpoint)
+    res = proposals.resolution_of(tx, market_id=m.id)
+    proposal_pos = None if res is None else core.entry(tx, m.community_id, "RESOLUTION_PROPOSED", res.id)[0]
+    dispute = proposals.dispute_of_market(tx, m.id) if m.status == "DISPUTED" else None
     c4 = _resolution(
         m,
         checkpoint_hash=cp_hash,
         outcome="CANCELLED",
         basis="EVENT_VOID",
         void_cause=void_cause,
-        proposal_entry=None,
+        proposal_entry=proposal_pos,
         decision_entry=None,
         evidence_hashes=[],
         t=t,
@@ -399,8 +452,8 @@ def void_settlement(tx: Tx, ctx: Ctx, m: Market, *, void_cause: str, t: datetime
         res_hash=res_hash,
         outcome="CANCELLED",
         void_cause=void_cause,
-        resolution_id=None,
-        dispute_id=None,
+        resolution_id=None if res is None else res.id,
+        dispute_id=None if dispute is None else dispute.id,
         open_found=open_found,
         t=t,
     )
@@ -408,7 +461,9 @@ def void_settlement(tx: Tx, ctx: Ctx, m: Market, *, void_cause: str, t: datetime
     c5 = _settlement_record(
         tx, m, cp_hash=cp_hash, res_hash=res_hash, outcome="CANCELLED", void_cause=void_cause, result=result, t=t
     )
-    return _finish(tx, ctx, m, c4=c4, c5=c5, checkpoint=checkpoint, result=result, t=t)
+    if dispute is not None:
+        proposals.close_without_verdict(tx, dispute.id, t)
+    return _finish(tx, ctx, m, c4=c4, c5=c5, checkpoint=embedded, result=result, t=t)
 
 
 # --- own data: lines and proofs (members see only their own, PRV-S1/S2, PRV-T3) ---------------------------------------

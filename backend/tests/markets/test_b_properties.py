@@ -107,6 +107,7 @@ class Model:
     forecasts: dict[UUID, dict[UUID, int | None]] = field(default_factory=lambda: defaultdict(dict))
     seq: dict[UUID, int] = field(default_factory=lambda: defaultdict(int))
     status: dict[UUID, str] = field(default_factory=dict)
+    void_at: dict[UUID, Any] = field(default_factory=dict)  # M10 (M1.8 D114): resolve_by + 144 h, from the inputs
 
 
 CAP = 10 * YAP
@@ -154,10 +155,33 @@ class Run:
             return "INSUFFICIENT_BALANCE"
         return "OK"
 
+    def sync_orphans(self, conn: Any) -> None:
+        """M1.8 (D114, M10): a market that an aborted example left unresolved (Hypothesis stops an overrunning example
+        with an exception that is not caught here) is no longer held forever: once ``resolve_by + 144 h`` has passed the
+        time engine voids it and refunds every stake. The model applies exactly that rule, from its own inputs: the
+        void must not happen before the deadline, and it refunds the stakes in full (``reference`` with CANCELLED)."""
+        mm = self.model
+        for mid, state in list(mm.status.items()):
+            if state == "SETTLED":
+                continue
+            row = conn.execute(
+                "SELECT m.status, s.void_cause, yb_now() FROM market m LEFT JOIN settlement s ON s.market_id = m.id"
+                " WHERE m.id = %s",
+                (mid,),
+            ).fetchone()
+            if row[0] == "SETTLED":
+                assert row[1] == "RESOLVER_UNAVAILABLE" and row[2] >= mm.void_at[mid], (mid, row)
+                for u, amount in reference(
+                    [(s, str(u), side, a) for s, u, side, a in mm.preds[mid]], "CANCELLED"
+                ).items():
+                    mm.balances[UUID(u)] += amount
+                mm.status[mid] = "SETTLED"
+
     def check(self) -> None:
         w, mm = self.w, self.model
         with w.pool.connection() as conn, conn.transaction():
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            self.sync_orphans(conn)
             assert violations(conn) == {}
             totals = accounts.ledger_totals(conn)
             cut = int(conn.execute("SELECT coalesce(max(height), 0) FROM chain_tx").fetchone()[0])  # type: ignore[index]
@@ -239,6 +263,7 @@ def _example(world: World, data: st.DataObject) -> None:  # noqa: PLR0912 - one 
     markets = [make_market(w, run.alice, cid), make_market(w, run.alice, cid, visibility="NAMES_HIDDEN")]
     for m in markets:
         mm.status[m.id] = "OPEN"
+        mm.void_at[m.id] = m.resolve_by + timedelta(hours=144)
     steps = data.draw(st.lists(ops, min_size=4, max_size=24), label="steps")
     keyed_from = len(run.keyed)
     for op in steps:
