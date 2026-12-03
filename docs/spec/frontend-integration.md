@@ -203,6 +203,8 @@ wallet key, YAP in that wallet is lost. YAP kept in YapBet stays recoverable thr
   prediction turns it into an ordinary position and the forecast continues.
 - Errors: `RESOLVER_CANNOT_PREDICT`, `SUBJECT_CANNOT_PREDICT`, `NOT_ELIGIBLE`, `MARKET_CLOSED` as for predictions;
   `null` for a first forecast is not offered by the UI.
+- `INFLUENCE_DECLARATION_CONFLICT` (predictions and forecasts; only the market's creator): "Your declaration on this
+  market is changed in the declaration panel, not with a prediction"; the UI offers `setMyInfluenceDeclaration`.
 - Boards show "k of n forecasts without a stake" (`stake_free_n`, [reputation](reputation.md)).
 - Names-hidden markets: the member's own forecast only; aggregates never mention forecasters separately.
 

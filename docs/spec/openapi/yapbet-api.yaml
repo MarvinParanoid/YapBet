@@ -14890,7 +14890,8 @@ components:
         influence_declaration:
           allOf:
           - $ref: '#/components/schemas/InfluenceDeclaration'
-          description: 'D76: as in `PlacePredictionRequest` (required with a first zero-stake forecast).'
+          description: 'D76: as in `PlacePredictionRequest` (required with a first zero-stake forecast; the market''s creator
+            sending a value that differs from the shown creator declaration → `INFLUENCE_DECLARATION_CONFLICT`).'
     ForecastRevised:
       type: object
       required: [market_id, probability, accepted_at, receipt, zero_stake]

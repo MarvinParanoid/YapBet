@@ -450,3 +450,50 @@ def test_d76_a_creators_hidden_participation_never_changes_the_shown_creator_dec
                                      headers=c.creator.session.write_headers(key=uuid4()))  # fmt: skip
     assert corrected.status_code == 200, corrected.text
     assert c.plain.get(f"/api/v1/markets/{mid}").json()["data"]["creator_influence_declaration"] == other
+
+
+PROBLEM_KEYS = {"type", "title", "status", "code", "detail", "instance", "request_id", "server_time", "params"}
+
+
+def _stable(resp: Any) -> dict[str, Any]:
+    body = resp.json()
+    return {k: v for k, v in body.items() if k not in ("instance", "request_id", "server_time")}
+
+
+def test_d76_influence_declaration_conflict_body_carries_only_the_callers_own_data(world: World) -> None:
+    """Owner decision 3 (M1.6 acceptance): ``422 INFLUENCE_DECLARATION_CONFLICT`` is the same RFC 9457 problem on
+    ``placePrediction`` and ``reviseForecast`` in both visibilities, with ``params = {reason: USE_DECLARATION_ENDPOINT}``
+    only. The body never carries another participant's declaration, identity, prediction or participation status:
+    it is byte-for-byte the same (apart from the request id and time) whether other members participated and declared
+    or not (twin markets, T-PRV-07 style)."""
+    c = s.cast(world)
+    quiet, _ = s.names_hidden_market(world, c.creator, c.cid, resolver=c.resolver, question="Will the quiet one pass?")
+    busy, _ = s.names_hidden_market(world, c.creator, c.cid, resolver=c.resolver, question="Will the busy one pass?")
+    for key, who, side, declare in (("x", c.x, "YES", "YES"), ("z", c.z, "NO", "UNSURE"), ("v", c.v, "YES", "NO")):
+        assert s.predict(who, busy, side, s.STAKES[key], declare=declare).status_code == 201
+    assert s.forecast(c.y, busy, 55, declare="YES").status_code == 201  # a zero-stake forecaster
+    opened = s.open_market(world, c.creator, c.cid, resolver=c.resolver)
+    assert s.predict(c.x, opened, "YES", s.STAKES["x"], declare="YES").status_code == 201
+    others = [c.x, c.y, c.z, c.v, c.plain, c.admin, c.resolver]
+    markers = [str(p.user_id) for p in others] + [p.name for p in others] + [str(v) for v in s.STAKES.values()]
+    bodies = []
+    for mid in (quiet, busy, opened):
+        shown = c.plain.get(f"/api/v1/markets/{mid}").json()["data"]["creator_influence_declaration"]
+        other = "YES" if shown != "YES" else "UNSURE"
+        for resp in (s.predict(c.creator, mid, "YES", 2 * YAP, declare=other),
+                     s.forecast(c.creator, mid, 40, declare=other)):  # fmt: skip
+            assert resp.status_code == 422, resp.text
+            assert resp.headers["content-type"].startswith("application/problem+json")
+            body = resp.json()
+            assert set(body) == PROBLEM_KEYS
+            assert (body["status"], body["code"], body["params"]) == (
+                422, "INFLUENCE_DECLARATION_CONFLICT", {"reason": "USE_DECLARATION_ENDPOINT"})  # fmt: skip
+            assert not any(marker in resp.text for marker in markers), resp.text
+            bodies.append(_stable(resp))
+    # identical for both operations, both visibilities and with or without other participants
+    assert all(b == bodies[0] for b in bodies), bodies
+    # nothing was written by the refusals: the creator has no prediction, revision or new declaration row
+    for table in ("prediction", "forecast_revision"):
+        assert world.scalar(f"SELECT count(*) FROM {table} WHERE user_id = %s", c.creator.user_id) == 0
+    assert world.scalar("SELECT count(*) FROM market_influence_declaration WHERE user_id = %s",
+                        c.creator.user_id) == 3  # the three creation-time declarations only  # fmt: skip
