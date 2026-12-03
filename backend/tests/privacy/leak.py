@@ -77,6 +77,7 @@ ROUTES: dict[str, Kind] = {
     f"{P}/reserve/reports": Kind.OWN,
     f"{P}/reserve/reports/latest": Kind.OWN,
     f"{P}/staff/audit-events": Kind.STAFF,
+    f"{P}/staff/communities/{{community_id}}/closure": Kind.STAFF,  # getCommunityClosure (D117)
     f"{P}/staff/reports": Kind.STAFF,
     f"{P}/staff/reports/{{report_id}}": Kind.STAFF,
     f"{P}/staff/review-requests": Kind.STAFF,

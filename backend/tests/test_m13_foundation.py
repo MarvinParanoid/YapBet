@@ -135,7 +135,8 @@ def _openapi_operations() -> dict[str, tuple[str, str]]:
 def test_every_m13_operation_exists_in_the_openapi_document() -> None:
     ops = _openapi_operations()
     # 165 of M0.5.1 + cancelEmailChange (M1.5 integration, SEC-R3) + get/setMyInfluenceDeclaration (M1.6, D76)
-    assert len(ops) == 168
+    # + getCommunityClosure and declineChallengeArbitration (M1.8, D117, D118)
+    assert len(ops) == 170
     assert sorted(set(M13_OPERATIONS) - set(ops)) == []
 
 
