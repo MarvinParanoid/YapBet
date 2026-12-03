@@ -19,12 +19,11 @@ from uuid import UUID
 
 import pytest
 
-from tests.challenges.support import Pair, disagree_stand_in
 from tests.markets.world import DAY, World
 from tests.support import factories as f
-from yapbet.challenges import core, exits
-from yapbet.challenges import outcome as challenge_outcome
+from yapbet.challenges import core, disputes, exits
 from yapbet.challenges import lifecycle as challenges
+from yapbet.challenges import outcome as challenge_outcome
 from yapbet.markets import lifecycle, predictions, resolution_slice
 from yapbet.resolution.errors import TooSmall
 from yapbet.resolution.proposals import EvidenceIn
@@ -261,11 +260,14 @@ def _propose_and_confirm(w: World, chid: UUID, users: dict[str, UUID], outcome: 
 
 
 def _disagree(w: World, cid: UUID, chid: UUID, users: dict[str, UUID]) -> None:
-    """A proposal the opponent disputes and nobody resolves (stream C's H12 stand-in of ``tests.challenges.support``)."""
+    """A proposal the opponent disputes (the real H12) and nobody resolves: H15 voids it after 48 h."""
+    del cid
     with w.tx() as tx:
         challenge_outcome.propose(tx, w.ctx, challenge_id=chid, user_id=users["p"], outcome="YES", evidence=EVIDENCE)
-    pair_ = Pair(w, cid, _member(users["p"]), _member(users["p"]), _member(users["o"]), _member(users["o"]))
-    disagree_stand_in(pair_, str(chid), disputer=_member(users["o"]), decider=None)
+    with w.tx() as tx:
+        disputes.disagree(
+            tx, w.ctx, challenge_id=chid, user_id=users["o"], reason="The record says otherwise.", evidence=EVIDENCE
+        )
 
 
 def test_challenge_vectors_through_the_database(world: World) -> None:

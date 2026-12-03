@@ -19,7 +19,6 @@ from tests.challenges.c_support import (
     decide,
     disagree,
     disputed,
-    name_arbiter,
     outsider,
     staff_member,
 )
@@ -134,11 +133,10 @@ def test_h12_with_an_accepted_arbiter_names_the_arbiter_and_a_72_hour_deadline(w
     assert payload["decider"] == w.cmid(p.cid, p.third) and payload["agreement_deadline"] is None
 
 
-@pytest.mark.parametrize("accepted_flag", [False, None])
-def test_h12_an_arbiter_who_was_not_accepted_does_not_decide(world: World, accepted_flag: bool | None) -> None:
-    """``accept_arbiter = false`` (or an arbiter never asked) means no arbiter: the 48 h agreement window applies."""
+def test_h12_an_arbiter_who_was_not_accepted_does_not_decide(world: World) -> None:
+    """``accept_arbiter = false`` means no arbiter: the 48 h agreement window applies."""
     w = world
-    p, s, dispute = disputed(w, accepted=accepted_flag)
+    p, s, dispute = disputed(w, accepted=False)
     assert w.scalar("SELECT decider_user_id FROM dispute WHERE id = %s", dispute) is None
     assert w.scalar("SELECT agreement_deadline - opened_at FROM dispute WHERE id = %s", dispute) == timedelta(hours=48)
     assert code(decide(p.third, s.chid)) == "NOT_PARTICIPANT"
@@ -161,8 +159,7 @@ def test_h12_receipt_view_and_actions(world: World) -> None:
 def test_h12_refusals(world: World) -> None:
     w = world
     p = pair(w)
-    s = closed(p, a=1_000_000, c=600_000, f=250_000)
-    name_arbiter(w, s.chid, p.third)
+    s = closed(p, a=1_000_000, c=600_000, f=250_000, arbiter=p.third)
     assert code(disagree(p.opponent, s.chid)) == "INVALID_STATE"  # nothing proposed yet
     assert propose(p.proposer, s.chid, "YES").status_code == 200
     assert code(disagree(p.proposer, s.chid)) == "FORBIDDEN"  # the proposer cannot disagree with their own proposal
@@ -415,8 +412,7 @@ def test_h14_the_arbiter_of_another_challenge_cannot_decide(world: World) -> Non
     w = world
     p, s, _ = disputed(w)
     # owner is the arbiter of a second challenge of the same community
-    s2 = closed(p, a=300_000, c=300_000, f=300_000)
-    name_arbiter(w, s2.chid, p.owner)
+    s2 = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.owner)
     assert propose(p.proposer, s2.chid, "YES").status_code == 200
     assert disagree(p.opponent, s2.chid).status_code == 200
     assert code(decide(p.owner, s.chid)) == "NOT_PARTICIPANT"  # the arbiter of s2 on s
@@ -427,8 +423,7 @@ def test_h14_the_arbiter_of_another_challenge_cannot_decide(world: World) -> Non
 def test_h14_wrong_state(world: World) -> None:
     w = world
     p = pair(w)
-    s = closed(p, a=300_000, c=300_000, f=300_000)
-    name_arbiter(w, s.chid, p.third)
+    s = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.third)
     assert code(decide(p.third, s.chid)) == "NOT_PARTICIPANT"  # no dispute: nobody is the decider yet
     assert propose(p.proposer, s.chid, "YES").status_code == 200
     assert code(decide(p.third, s.chid)) == "NOT_PARTICIPANT"

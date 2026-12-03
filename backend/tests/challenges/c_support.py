@@ -1,10 +1,7 @@
 """Helpers of the M1.7 stream C tests (outcome, disagreement, arbiter decision; M1.7 integration contracts §10.1).
 
-* the ``world`` fixture of stream C: the shared world with the outcome router mounted in front of the M1.3 routes (the
-  integrator adds ``challenge_outcome`` to ``ROUTERS``; until then the fixture mounts it);
-* a challenge that names an arbiter (``name_arbiter``): stream A's ``createChallenge`` does not take an arbiter in this
-  worktree, and ``challenge.arbiter_user_id`` is immutable, so the test owner role lifts the immutability trigger for
-  one statement of a still-unproposed challenge. Once A's creation accepts the arbiter this helper still works;
+* the ``world`` fixture of stream C: the shared world (``challenge_outcome`` is in ``ROUTERS``);
+* challenges that name an arbiter are created through ``createChallenge`` (``tests.challenges.support.closed(arbiter=)``);
 * HTTP helpers for the four operations, the independent reference arithmetic and a lock-holding race harness with proof
   of waiting (``pg_stat_activity``)."""
 
@@ -18,7 +15,6 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg_pool import ConnectionPool
 
@@ -27,10 +23,9 @@ from tests.markets.world import YAP, Member, World, make_world
 from tests.support import factories as f
 from tests.support.auth import login
 from tests.support.testdb import TestDatabase
-from yapbet.api.routes import challenge_outcome
 from yapbet.challenges import core
 
-__all__ = ["YAP", "c_world", "decide", "disagree", "disputed", "held_challenge", "name_arbiter", "outsider", "staff_member", "start", "wait_for_waiters"]  # fmt: skip
+__all__ = ["YAP", "c_world", "decide", "disagree", "disputed", "held_challenge", "outsider", "staff_member", "start", "wait_for_waiters"]  # fmt: skip
 
 REASON = "The timetable record I checked says the bus was late."
 DECISION_REASON = "I compared both sources and the record decides it."
@@ -38,37 +33,9 @@ DISAGREE_PATH = "/api/v1/challenges/{}/disagreement"
 DECISION_PATH = "/api/v1/challenges/{}/decision"
 
 
-def mount_outcome(app: FastAPI) -> None:
-    """Mount ``challenge_outcome.router`` in front of every other route (its propose/confirm paths replace the M1.3
-    ones of ``routes/challenges.py``, which stream A drops); a no-op once the integrator has wired it into ROUTERS."""
-    paths = {getattr(r, "path", "") for r in app.router.routes}
-    if "/api/v1/challenges/{challenge_id}/disagreement" in paths:
-        return
-    before = list(app.router.routes)
-    app.include_router(challenge_outcome.router)
-    added = [r for r in app.router.routes if r not in before]
-    app.router.routes[:] = added + before
-
-
 @pytest.fixture(name="world")
 def c_world(db: TestDatabase, app_pool: ConnectionPool) -> Iterator[World]:
-    for w in make_world(db, app_pool):
-        mount_outcome(w.app)
-        yield w
-
-
-def name_arbiter(w: World, chid: str, arbiter: Member, *, accepted: bool | None = True) -> None:
-    """``challenge.arbiter_user_id`` and ``arbiter_accepted`` of a challenge that has no proposal yet (owner role, the
-    immutability trigger lifted for this statement only)."""
-    with w.db.owner() as conn:
-        conn.execute("ALTER TABLE yapbet.challenge DISABLE TRIGGER challenge_immutable")
-        try:
-            conn.execute(
-                "UPDATE yapbet.challenge SET arbiter_user_id = %s, arbiter_accepted = %s WHERE id = %s",
-                (arbiter.user_id, accepted, chid),
-            )
-        finally:
-            conn.execute("ALTER TABLE yapbet.challenge ENABLE TRIGGER challenge_immutable")
+    yield from make_world(db, app_pool)
 
 
 def disagree(m: Member, chid: str, reason: str = REASON, *, evidence: list[Any] | None = None, key: Any = None) -> Any:
@@ -114,14 +81,12 @@ def disputed(
     proposed: str = "YES",
     arbiter: bool = True,
     proposer_disputes: bool = False,
-    accepted: bool | None = True,
+    accepted: bool = True,
 ) -> tuple[Pair, Scenario, UUID]:
     """A ``DISPUTED`` challenge through the real operations. Default: CH-E02 (``A = 416 666``), Bob proposes ``YES``,
     Carol disagrees, Dave is the accepted arbiter. With ``proposer_disputes`` Carol proposes and Bob disagrees."""
     p = pair(w)
-    s = closed(p, a=a, c=c, f=f_)
-    if arbiter:
-        name_arbiter(w, s.chid, p.third, accepted=accepted)
+    s = closed(p, a=a, c=c, f=f_, arbiter=p.third if arbiter else None, accept_arbiter=bool(accepted))
     proposer, other = (p.opponent, p.proposer) if proposer_disputes else (p.proposer, p.opponent)
     assert propose(proposer, s.chid, proposed).status_code == 200
     resp = disagree(other, s.chid)

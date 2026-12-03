@@ -14,7 +14,6 @@ from tests.challenges.c_support import (
     c_world,  # noqa: F401 - the fixture ``world`` of stream C
     decide,
     disagree,
-    name_arbiter,
     outsider,
     staff_member,
 )
@@ -50,8 +49,7 @@ def _stored_public_records(w: World, cid: Any) -> str:
 def test_dispute_texts_are_for_the_parties_and_the_arbiter_only(world: World) -> None:
     w = world
     p = pair(w)
-    s = closed(p, a=1_000_000, c=600_000, f=250_000)
-    name_arbiter(w, s.chid, p.third)
+    s = closed(p, a=1_000_000, c=600_000, f=250_000, arbiter=p.third)
     assert propose(p.proposer, s.chid, "YES").status_code == 200
     resp = disagree(
         p.opponent, s.chid, REASON, evidence=[{"kind": "NOTE", "text": NOTE}, {"kind": "LINK", "url": LINK}]
@@ -103,8 +101,7 @@ def test_a_named_arbiter_who_was_not_accepted_does_not_see_the_texts(world: Worl
     """Only the arbiter the dispute names as decider (accepted at H2) sees them (§7.1)."""
     w = world
     p = pair(w)
-    s = closed(p, a=300_000, c=300_000, f=300_000)
-    name_arbiter(w, s.chid, p.third, accepted=False)
+    s = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.third, accept_arbiter=False)
     assert propose(p.opponent, s.chid, "NO").status_code == 200
     assert disagree(p.proposer, s.chid, REASON).status_code == 200
     dispute = p.third.get(f"/api/v1/challenges/{s.chid}").json()["data"]["dispute"]

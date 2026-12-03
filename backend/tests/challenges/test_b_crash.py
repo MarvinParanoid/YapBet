@@ -26,7 +26,7 @@ from tests.challenges.b_support import (
     receipts_of,
     status_of,
 )
-from tests.challenges.support import create, disagree_stand_in, pair, propose
+from tests.challenges.support import create, open_dispute, pair, propose
 from tests.markets.world import DAY, YAP, World
 from tests.support import procs
 from yapbet import failpoints
@@ -134,9 +134,9 @@ def _h11(w: World, p: Any) -> tuple[str, str, Any]:
 
 
 def _h15(w: World, p: Any) -> tuple[str, str, Any]:
-    s = closed(p, a=A, c=C, f=F)
+    s = closed(p, a=A, c=C, f=F, arbiter=p.third)
     assert propose(p.proposer, s.chid, "YES").status_code == 200
-    disagree_stand_in(p, s.chid, disputer=p.opponent, decider=p.third)
+    open_dispute(p, s.chid, disputer=p.opponent)
     w.advance_clock(3 * DAY + 60)
     return s.chid, "H15", None
 

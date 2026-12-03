@@ -49,11 +49,20 @@ def create(w: World, proposer: Member, cid: UUID, opponent: Member, **kw: Any) -
     return dict(resp.json()["data"])
 
 
-def accept(m: Member, chid: str, f: int, a_matched: int, version: int = 1, **headers: Any) -> Any:
-    return m.post(
-        f"/api/v1/challenges/{chid}/acceptance",
-        {"amount": str(f), "terms": {"terms_version": version, "matched_stake": str(a_matched)}},
-    )
+def accept(
+    m: Member,
+    chid: str,
+    f: int,
+    a_matched: int,
+    version: int = 1,
+    *,
+    accept_arbiter: bool | None = None,
+    **headers: Any,
+) -> Any:
+    body: dict[str, Any] = {"amount": str(f), "terms": {"terms_version": version, "matched_stake": str(a_matched)}}
+    if accept_arbiter is not None:
+        body["accept_arbiter"] = accept_arbiter
+    return m.post(f"/api/v1/challenges/{chid}/acceptance", body)
 
 
 def propose(m: Member, chid: str, outcome: str) -> Any:

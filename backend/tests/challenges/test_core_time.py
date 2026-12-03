@@ -18,10 +18,10 @@ from tests.challenges.support import (
     advance_to,
     closed,
     create,
-    disagree_stand_in,
     due,
     freeze_settlement,
     lift_settlement,
+    open_dispute,
     pair,
     propose,
     settled_row,
@@ -62,7 +62,7 @@ def test_every_funded_state_has_a_time_exit(world: World) -> None:
     assert due(w, chid) == w.scalar("SELECT close_at + interval '14 days' FROM challenge WHERE id = %s", chid)
     assert propose(p.proposer, chid, "YES").status_code == 200
     assert due(w, chid) == w.scalar("SELECT window_ends_at FROM resolution WHERE challenge_id = %s", chid)
-    dispute = disagree_stand_in(p, chid, disputer=p.opponent, decider=None)
+    dispute = open_dispute(p, chid, disputer=p.opponent)
     assert status(w, chid) == "DISPUTED"
     assert due(w, chid) == w.scalar("SELECT agreement_deadline FROM dispute WHERE id = %s", dispute)
     assert w.scalar("SELECT agreement_deadline - opened_at FROM dispute WHERE id = %s", dispute) == timedelta(hours=48)
@@ -238,7 +238,7 @@ def test_h15_without_an_arbiter_voids_48_hours_after_the_disagreement(world: Wor
     p = pair(w)
     s = closed(p, a=300_000, c=300_000, f=300_000)
     assert propose(p.proposer, s.chid, "YES").status_code == 200
-    dispute = disagree_stand_in(p, s.chid, disputer=p.opponent, decider=None)
+    dispute = open_dispute(p, s.chid, disputer=p.opponent)
     w.advance_clock(48 * HOUR - 60)
     assert w.run_worker() == 0 and status(w, s.chid) == "DISPUTED"
     w.advance_clock(120)
@@ -264,9 +264,9 @@ def test_h15_without_an_arbiter_voids_48_hours_after_the_disagreement(world: Wor
 def test_h15_with_a_decider_voids_72_hours_after_the_disagreement_and_waits_during_a_freeze(world: World) -> None:
     w = world
     p = pair(w)
-    s = closed(p, a=A, c=C, f=F)
+    s = closed(p, a=A, c=C, f=F, arbiter=p.third)
     assert propose(p.opponent, s.chid, "NO").status_code == 200
-    dispute = disagree_stand_in(p, s.chid, disputer=p.proposer, decider=p.third)
+    dispute = open_dispute(p, s.chid, disputer=p.proposer)
     assert w.scalar("SELECT decider_deadline - opened_at FROM dispute WHERE id = %s", dispute) == timedelta(hours=72)
     w.advance_clock(72 * HOUR - 60)
     assert w.run_worker() == 0  # the arbiter still has time (a decision would be accepted iff t < decider_deadline)

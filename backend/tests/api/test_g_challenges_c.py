@@ -16,7 +16,6 @@ from tests.challenges.c_support import (
     c_world,  # noqa: F401 - the fixture ``world`` of stream C
     decide,
     disagree,
-    name_arbiter,
     outsider,
     staff_member,
 )
@@ -155,12 +154,10 @@ def test_permission_matrix_by_role_and_state(world: World) -> None:
     p = pair(w)
     # one challenge per state, all with the same accepted arbiter (Dave)
     states: dict[str, str] = {}
-    closed_ch = closed(p, a=300_000, c=300_000, f=300_000)
-    proposed_ch = closed(p, a=300_000, c=300_000, f=300_000)
-    disputed_ch = closed(p, a=300_000, c=300_000, f=300_000)
-    settled_ch = closed(p, a=300_000, c=300_000, f=300_000)
-    for ch in (closed_ch, proposed_ch, disputed_ch, settled_ch):
-        name_arbiter(w, ch.chid, p.third)
+    closed_ch = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.third)
+    proposed_ch = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.third)
+    disputed_ch = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.third)
+    settled_ch = closed(p, a=300_000, c=300_000, f=300_000, arbiter=p.third)
     for ch in (proposed_ch, disputed_ch, settled_ch):
         assert propose(p.proposer, ch.chid, "YES").status_code == 200
     for ch in (disputed_ch, settled_ch):
@@ -206,10 +203,9 @@ def test_flow_from_creation_to_the_arbiters_change(world: World) -> None:
     p = pair(w)
     a, c, f = 10 * YAP, 20 * YAP, 10 * YAP
     matched = a * f // c  # independent reference: floor(a·F/c)
-    ch = create(w, p.proposer, p.cid, p.opponent, a=a, c=c)
+    ch = create(w, p.proposer, p.cid, p.opponent, a=a, c=c, arbiter_member_id=w.member_id(p.cid, p.third))
     chid = ch["challenge_id"]
-    assert accept(p.opponent, chid, f, matched).status_code == 200
-    name_arbiter(w, chid, p.third)
+    assert accept(p.opponent, chid, f, matched, accept_arbiter=True).status_code == 200
     w.advance_clock(7200 + 1)
     assert w.run_worker() == 1
     bob, carol, dave = w.second_client(p.proposer), w.second_client(p.opponent), w.second_client(p.third)

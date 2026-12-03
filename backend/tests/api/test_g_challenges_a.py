@@ -6,13 +6,13 @@ every deadline, the frozen waits and the freeze flags (D101), the dispute reason
 from __future__ import annotations
 
 from typing import Any
-from uuid import UUID, uuid4, uuid7
+from uuid import UUID, uuid4
 
 import pytest
 from yapbet_canonical import parse_canonical_value
 
 from tests.challenges.a_support import YAP, Member, World, accept, aworld, code, norm, post, setup
-from tests.challenges.support import Pair, disagree_stand_in, freeze_settlement, lift_settlement
+from tests.challenges.support import Pair, freeze_settlement, lift_settlement, open_dispute
 from tests.challenges.test_f_challenges import propose
 from tests.markets.a_support import Staff, same_404
 from tests.markets.test_f_market_rules import _freeze, _lift
@@ -178,7 +178,7 @@ def test_actions_by_role_and_state(world: World) -> None:
                                        "other": []}  # fmt: skip
     assert propose(bob, chid, "YES").status_code == 200
     assert _actions(w, chid, cast) == {"proposer": [], "opponent": ["CONFIRM", "DISAGREE"], "arbiter": [], "other": []}
-    disagree_stand_in(Pair(w, cid, alice, bob, carol, dave), chid, disputer=carol, decider=dave)
+    open_dispute(Pair(w, cid, alice, bob, carol, dave), chid, disputer=carol)
     assert _actions(w, chid, cast) == {"proposer": [], "opponent": [], "arbiter": ["DECIDE"], "other": []}
     assert _get(dave, chid)["arbiter_accepted"] is True
 
@@ -262,20 +262,12 @@ def test_the_dispute_reason_is_for_the_parties_and_the_arbiter_only(world: World
     w.advance_clock(3001)
     w.run_worker()
     assert propose(bob, chid, "YES").status_code == 200
-    dispute_id = disagree_stand_in(Pair(w, cid, alice, bob, carol, dave), chid, disputer=carol, decider=dave)
-    claim_id = uuid7()
     reason = "The timetable shows the bus came at 09:05."
-    w.owner.execute(
-        """INSERT INTO yapbet.dispute_claim (id, dispute_id, community_id, user_id, criterion, reason, t, claim_salt)
-           VALUES (%s, %s, %s, %s, 'DISAGREE', %s, yb_now(), %s)""",
-        (claim_id, dispute_id, cid, carol.user_id, reason, b"\x01" * 32),
+    resp = carol.post(
+        f"/api/v1/challenges/{chid}/disagreement",
+        {"reason": reason, "evidence": [{"kind": "NOTE", "text": "Screenshot of the timetable"}]},
     )
-    w.owner.execute(
-        """INSERT INTO yapbet.evidence_item (id, community_id, dispute_claim_id, added_by_user_id, kind, note,
-                                             content_hash, created_at)
-           VALUES (%s, %s, %s, %s, 'NOTE', 'Screenshot of the timetable', %s, yb_now())""",
-        (uuid7(), cid, claim_id, carol.user_id, b"\x02" * 32),
-    )
+    assert resp.status_code == 200, resp.text
     for viewer in (bob, carol, dave):  # the two parties and the named decider
         d = _get(viewer, chid)["dispute"]
         assert d["reason"] == reason and [e["text"] for e in d["evidence"]] == ["Screenshot of the timetable"], (
@@ -313,9 +305,9 @@ def test_the_dispute_view_without_an_arbiter_and_the_decision_shape() -> None:
         views._dispute(ch, d2, None, [], verdict, ref, sees_reason=True)
     verdict["decider"] = arbiter
     seen = views._dispute(ch, d2, None, [], verdict, ref, sees_reason=True)["decision"]
-    assert seen["decided_by_kind"] == "REVIEWER" and seen["reason"] == "Because" and seen["outcome"] == "NO"
+    assert seen["decided_by_kind"] == "ARBITER" and seen["reason"] == "Because" and seen["outcome"] == "NO"
     hidden = views._dispute(ch, d2, None, [], verdict, ref, sees_reason=False)["decision"]
-    assert "reason" not in hidden and hidden["decision"] == "CHANGE"
+    assert hidden["reason"] == "" and hidden["decision"] == "CHANGE"
 
 
 def test_cancel_consents_show_and_lapse_with_the_close(world: World) -> None:
