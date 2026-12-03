@@ -329,14 +329,12 @@ def test_clarifications_chain_rules_versions_and_are_creator_or_resolver_only(wo
 # --- T-DB M6, D66: cancel --------------------------------------------------------------------------------------------
 
 
-def test_t_db_m6_creator_cancel_before_the_first_prediction_and_the_d66_admin_answer(world: World) -> None:
+def test_t_db_m6_creator_cancel_before_the_first_prediction_and_the_m7_admin_cancel(world: World) -> None:
     w = world
     (alice, bob, carol, dave), cid = setup(w)
     mid = create(bob, w, cid).json()["data"]["market_id"]
     url = f"/api/v1/markets/{mid}/cancellation"
     problem(carol.post(url, {"reason": "spam"}), 403, "FORBIDDEN")  # a plain member
-    problem(alice.post(url, {"reason": "not mine"}), 409, "INVALID_STATE", "NOT_IN_THIS_VERSION")  # owner, D66
-    assert w.scalar("SELECT status FROM market WHERE id = %s", UUID(mid)) == "OPEN"
     r = bob.post(url, {"reason": "asked the wrong question"})
     assert r.status_code == 200 and r.json()["data"]["status"] == "SETTLED", r.text
     settlement = w.rows("SELECT outcome, void_cause FROM settlement WHERE market_id = %s", UUID(mid))
@@ -352,6 +350,10 @@ def test_t_db_m6_creator_cancel_before_the_first_prediction_and_the_d66_admin_an
     assert p.status_code == 201, p.text
     problem(bob.post(f"/api/v1/markets/{m2}/cancellation", {"reason": "late"}), 409, "INVALID_STATE")
     problem(alice.post(f"/api/v1/markets/{m2}/cancellation", {"reason": "late"}), 403, "NOT_ELIGIBLE")
+    # M7 (M1.8): an owner without a position voids another member's market (stream A's tests: test_a_m18_*)
+    m3 = create(bob, w, cid).json()["data"]["market_id"]
+    assert alice.post(f"/api/v1/markets/{m3}/cancellation", {"reason": "not mine"}).status_code == 200
+    assert w.scalar("SELECT void_cause FROM settlement WHERE market_id = %s", UUID(m3)) == "ADMIN_CANCELLED"
     del dave
 
 

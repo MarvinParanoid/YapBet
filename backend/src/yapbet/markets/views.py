@@ -24,9 +24,9 @@ from typing import Any
 from uuid import UUID
 
 from yapbet.errors import InternalError, NotFound
-from yapbet.markets import aggregates, declarations, pseudonyms, visibility
+from yapbet.markets import aggregates, decider, declarations, pseudonyms, visibility, votes
 from yapbet.markets.core import Market, entry, get, position
-from yapbet.markets.resolution_slice import reviewer_eligible
+from yapbet.markets.resolution_slice import fallback_eligible, reviewer_eligible
 from yapbet.resolution import proposals
 from yapbet.resolution.common import (
     Ctx,
@@ -184,6 +184,40 @@ def _my_zero_stake_forecast(db: Executor, m: Market, me: UUID, has_position: boo
     return {"current_probability": _current(revs), "forecast_revisions": _revision_items(revs)}
 
 
+def _resolution_actions(  # noqa: PLR0917 - one input per public fact the hint depends on
+    db: Executor, m: Market, me: UUID, pol: Policy, res: proposals.Resolution | None, now: datetime, has_position: bool
+) -> list[str]:
+    """``PROPOSE`` (the resolver, or an eligible admin from the fallback instant), ``DISPUTE``, ``JOIN_DISPUTE``,
+    ``DECIDE`` and ``VOTE``: only while the action can still succeed, from the caller's own facts and public state."""
+    actions: list[str] = []
+    if m.status == "CLOSED" and now < m.void_at:
+        if me == m.resolver_id:
+            if not has_position or pol.resolver_may_predict:
+                actions.append("PROPOSE")
+        elif now >= m.fallback_at and fallback_eligible(db, m, me):  # M9b: own facts only (PRV-R6)
+            actions.append("PROPOSE")
+    open_window = res is not None and me != res.proposer_id and has_position and now < res.window_ends_at
+    if m.status == "PROPOSED" and open_window:
+        actions.append("DISPUTE")
+    if m.status == "DISPUTED":
+        d = proposals.dispute_of_market(db, m.id)
+        if d is not None and res is not None:
+            claimants = proposals.claimants(db, d.id)
+            if d.decider_id == me and d.status == "OPEN":
+                actions.append("DECIDE")
+            if open_window and me not in claimants:
+                actions.append("JOIN_DISPUTE")
+            if (
+                d.status == "VOTING"
+                and d.vote_ends_at is not None
+                and now < d.vote_ends_at
+                and decider.voter_eligible(db, m, me, proposer=res.proposer_id, claimants=claimants)
+                and votes.my_vote(db, d.id, me) is None
+            ):
+                actions.append("VOTE")
+    return actions
+
+
 def _actions(  # noqa: PLR0917 - one input per public fact the hint depends on
     db: Executor, m: Market, me: UUID, pol: Policy, res: proposals.Resolution | None, now: datetime
 ) -> list[str]:
@@ -210,14 +244,7 @@ def _actions(  # noqa: PLR0917 - one input per public fact the hint depends on
                 "SELECT 1 FROM forecast_revision WHERE market_id = %s AND user_id = %s LIMIT 1", (m.id, me)
             ).fetchone()
             actions.append("REVISE_FORECAST" if mine is not None or own_forecast is not None else "FORECAST")
-    if m.status == "CLOSED" and me == m.resolver_id:
-        actions.append("PROPOSE")
-    if m.status == "PROPOSED" and res is not None and me != res.proposer_id and mine is not None:
-        actions.append("DISPUTE")
-    if m.status == "DISPUTED":
-        d = proposals.dispute_of_market(db, m.id)
-        if d is not None and d.decider_id == me and d.status == "OPEN":
-            actions.append("DECIDE")
+    actions += _resolution_actions(db, m, me, pol, res, now, mine is not None)
     actions.append("COMMENT")
     return actions
 
@@ -232,7 +259,7 @@ def resolution_view(db: Executor, ctx: Ctx, m: Market, res: proposals.Resolution
         "proposed_at": fmt(res.t),
         "proposed_by": refs[res.proposer_id],
         "proposer_role": "RESOLVER" if res.proposer_id == m.resolver_id else "FALLBACK_ADMIN",
-        "event_time": None,
+        "event_time": None if res.event_time is None else fmt(res.event_time),
         "evidence": proposals.evidence_view(rows, refs, "RESOLUTION", list(payload["evidence_hashes"])),
         "window_ends_at": fmt(res.window_ends_at),
     }
@@ -342,6 +369,8 @@ def view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
         "subject": refs[m.subject_id] if m.subject_id else None,
         "created_at": fmt(m.created_at),
         "opened_at": None if m.opened_at is None else fmt(m.opened_at),
+        "resolve_fallback_at": fmt(m.fallback_at),  # public: derived from resolve_by (M9b opens, no new fact)
+        "resolve_void_at": fmt(m.void_at),  # M10 (REQ-R2)
         "consent_deadline": None
         if m.status != "PENDING_CONSENT" or m.consent_deadline is None
         else fmt(m.consent_deadline),
@@ -530,8 +559,11 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
     evidence = {UUID(str(c[0])): proposals.evidence_rows(db, claim_id=UUID(str(c[0]))) for c in claims}
     verdict = proposals.verdict(db, d.id)
     named = {d.decider_id} if d.decider_id else set()
+    # a closed vote is public: the individual votes in Open markets, only the tally when names are hidden (PRV-R4)
+    tallied = proposals.votes_of(db, d.id) if verdict is not None and verdict["decider"] is None else None
     if not m.names_hidden:
         named |= claimants | {r["user_id"] for rows in evidence.values() for r in rows}
+        named |= {v.user_id for v in tallied or []}
     refs = member_refs(db, ctx.k_member, m.community_id, named, me)
     authors = claimants | {r["user_id"] for rows in evidence.values() for r in rows}
     labels = pseudonyms.labels_of(db, m.id, authors) if m.names_hidden else {}
@@ -546,11 +578,17 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
         return proposals.evidence_view(rows, {}, "DISPUTE_CLAIM", None, pseudonyms=labels)
 
     active = set(active_member_ids(db, m.community_id))
-    eligible = (
-        d.status == "OPEN"
-        and d.decider_id == me
-        and reviewer_eligible(db, m, me, active, proposer=res.proposer_id, claimants=claimants)
-    )
+    mine_vote = votes.my_vote(db, d.id, me)
+    if d.status == "VOTING":  # the electorate test is the caller's own fact; no list or count is ever shown
+        eligible = mine_vote is None and decider.voter_eligible(
+            db, m, me, proposer=res.proposer_id, claimants=list(claimants)
+        )
+    else:
+        eligible = (
+            d.status == "OPEN"
+            and d.decider_id == me
+            and reviewer_eligible(db, m, me, active, proposer=res.proposer_id, claimants=claimants)
+        )
     decision = None
     if verdict is not None:
         decision = {
@@ -570,16 +608,22 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
         "opened_at": fmt(d.opened_at),
         "window_ends_at": fmt(res.window_ends_at),
         "decider": {
-            # S0 minimum (M1.8 D107); stream A adds vote_ends_at, my_vote and the actions (contracts §8.4)
-            "step": "VOTE" if d.status == "VOTING" else "NAMED_REVIEWER",
+            "step": d.decider_step or "NONE",  # NAMED_REVIEWER, VOTE; NONE: no decider (the next advance voids, M16)
             "reviewer": refs.get(d.decider_id) if d.decider_id else None,
             "step_deadline": None if step_deadline is None else fmt(step_deadline),
             "i_am_eligible": eligible,
         },
+        "vote_ends_at": None if d.vote_ends_at is None else fmt(d.vote_ends_at),
         "claims": [],
-        "my_vote": None,
+        "my_vote": mine_vote,  # the caller's own vote only; nobody else's is ever shown before the vote closes
         "decision": decision,
     }
+    if tallied is not None:
+        if m.names_hidden:
+            out["vote_tally"] = {k: sum(1 for v in tallied if v.vote == k) for k in ("YES", "NO", "INVALID")}
+        else:
+            ordered = sorted((v.t, refs[v.user_id]["cmid"], v) for v in tallied)  # the log's order (CF §5.9)
+            out["votes"] = [{"voter": refs[v.user_id], "vote": v.vote} for _, _, v in ordered]
     for c in claims:
         user = UUID(str(c[1]))
         ref = author(user)
@@ -595,3 +639,56 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
             }
         )
     return out
+
+
+# --- getEvidence (read-only; D112: links and notes, never fetched by the backend) -------------------------------------
+
+
+def evidence_item_view(db: Executor, ctx: Ctx, evidence_id: UUID, me: UUID) -> dict[str, Any]:
+    """``Evidence`` of one item attached to a market proposal or dispute claim, through the same visibility guard as
+    the market (``member_access``: the byte-identical ``404`` for everyone else, and for items of challenges, which
+    are shown inside their own views). Claim evidence of a names-hidden market is attributed by pseudonym only; the
+    proposal's author (resolver or fallback admin) is a public role. An item hidden by moderation
+    or erased by retention is ``REMOVED`` without its URL or text; its hash stays. The URL is plain data: nothing
+    here fetches it and the client renders it as text."""
+    row = db.execute(
+        """SELECT e.resolution_id, e.dispute_claim_id, e.erased_at IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM hidden_content h WHERE h.target_type = 'EVIDENCE' AND h.target_id = e.id)
+             FROM evidence_item e WHERE e.id = %s""",
+        (evidence_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFound("No such resource.")
+    removed = bool(row[2])
+    if row[0] is not None:
+        res_row = db.execute("SELECT market_id FROM resolution WHERE id = %s", (row[0],)).fetchone()
+        market_id = None if res_row is None or res_row[0] is None else UUID(str(res_row[0]))
+        kind, rows = "RESOLUTION", proposals.evidence_rows(db, resolution_id=UUID(str(row[0])))
+    else:
+        claim = db.execute("SELECT dispute_id FROM dispute_claim WHERE id = %s", (row[1],)).fetchone()
+        mk = (
+            None if claim is None else db.execute("SELECT market_id FROM dispute WHERE id = %s", (claim[0],)).fetchone()
+        )
+        market_id = None if mk is None or mk[0] is None else UUID(str(mk[0]))
+        kind, rows = "DISPUTE_CLAIM", proposals.evidence_rows(db, claim_id=UUID(str(row[1])))
+    if market_id is None:
+        raise NotFound("No such resource.")
+    m = visibility.member_access(db, market_id, me)
+    logged = None
+    if kind == "RESOLUTION":
+        res = proposals.resolution_of(db, market_id=m.id)
+        assert res is not None
+        _, payload = entry(db, m.community_id, "RESOLUTION_PROPOSED", res.id)
+        logged = list(payload["evidence_hashes"])
+    authors = {r["user_id"] for r in rows}
+    if m.names_hidden and kind == "DISPUTE_CLAIM":  # claimants hold positions: pseudonym only (D63)
+        shown = proposals.evidence_view(rows, {}, kind, logged, pseudonyms=pseudonyms.labels_of(db, m.id, authors))
+    else:  # a proposal's author is the resolver or a fallback admin: a public role in both visibilities
+        refs = member_refs(db, ctx.k_member, m.community_id, authors, me)
+        shown = proposals.evidence_view(rows, refs, kind, logged)
+    item = next(i for r, i in zip(rows, shown, strict=True) if r["id"] == evidence_id)
+    if removed:
+        item["state"] = "REMOVED"
+        item.pop("url", None)
+        item.pop("text", None)
+    return item

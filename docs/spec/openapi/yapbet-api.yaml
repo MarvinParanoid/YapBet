@@ -3432,9 +3432,10 @@ paths:
       summary: Cancel a market (event void)
       description: 'M6 (creator, before the first prediction) and M7 (OWNER/ADMIN without a position, not the subject). Names-hidden
         markets: see api.md §8.5 (creator-cancel guard). M1.6: names-hidden creator cancel only before the first batch boundary
-        after `opened_at`, whatever the predictions, afterwards `INVALID_STATE` (`AFTER_FIRST_BATCH`); **admin cancel (M7) is not
-        available in this version** (D66, M1.8): an eligible owner/admin gets `INVALID_STATE` with `params.reason =
-        NOT_IN_THIS_VERSION` and nothing is written; an owner/admin with a position or who is the subject gets `NOT_ELIGIBLE`.'
+        after `opened_at`, whatever the predictions, afterwards `INVALID_STATE` (`AFTER_FIRST_BATCH`); **admin cancel (M7, M1.8)**:
+        an eligible owner/admin (no position, not the subject) voids an `OPEN` or `CLOSED` market (`ADMIN_CANCELLED`, every stake
+        refunded exactly); an owner/admin with a position or who is the subject gets `NOT_ELIGIBLE`; a market in any other state
+        is `INVALID_STATE`; refused with `SETTLEMENT_FROZEN` while settlements are frozen.'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -14316,7 +14317,7 @@ components:
     MarketAction:
       type: string
       enum: [PREDICT, REVISE_FORECAST, FORECAST, CLARIFY, CANCEL, CONSENT, DECLINE, WITHDRAW, PROPOSE, ADD_EVIDENCE, DISPUTE,
-        CLAIM_REVIEW, DECIDE, VOTE, COMMENT, REPORT]
+        CLAIM_REVIEW, DECIDE, VOTE, COMMENT, REPORT, JOIN_DISPUTE]
       description: |
         Actions the caller may currently attempt (UI hint only; every request is re-authorized by the server).
         Computed only from public market state and the caller's own data (api.md §8). `FORECAST` = record a zero-stake
@@ -14472,6 +14473,14 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Timestamp'
           - type: 'null'
+        resolve_fallback_at:
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
+          description: '`resolve_by + 72 h` (M1.8, M9b): from here an eligible owner or admin may propose the outcome.'
+        resolve_void_at:
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
+          description: '`resolve_by + 144 h` (M1.8, M10): a closed market without a proposal is void at this instant.'
         consent_deadline:
           oneOf:
           - $ref: '#/components/schemas/Timestamp'
@@ -15376,6 +15385,11 @@ components:
           $ref: '#/components/schemas/Timestamp'
         decider:
           $ref: '#/components/schemas/DeciderInfo'
+        vote_ends_at:
+          oneOf:
+          - $ref: '#/components/schemas/Timestamp'
+          - type: 'null'
+          description: Set exactly while the dispute is `VOTING` (M1.8); the vote closes at this instant, never earlier.
         claims:
           type: array
           items:

@@ -279,6 +279,9 @@ def test_t_prv_07_twin_markets_answer_identically_with_and_without_x(world: Worl
     def norm(resp: Any, mid: UUID) -> Any:
         text = resp.text.replace(str(mid), "<market>")
         text = _HASH.sub('"rules_hash": "<hash>"', text.replace('"rules_hash":', '"rules_hash": '))
+        # M1.8: owners and admins now really void the twin they probe (M7), so the second twin's settlement entry sits
+        # one position later in the log; the position of an entry is global bookkeeping, not a fact about X
+        text = _LOG_INDEX.sub('"log_index": "<i>"', text)
         body = leak.normalise(text)
         body = json.loads(_TIMES.sub('"<t>"', json.dumps(body)))
         return resp.status_code, body
@@ -286,12 +289,14 @@ def test_t_prv_07_twin_markets_answer_identically_with_and_without_x(world: Worl
     for v in leak.viewers(c):
         if v.member is c.creator:
             continue  # the creator's cancel probe would succeed on one twin and change it (A's T-PRV-28 covers it)
+        # an owner's or admin's cancel probe (M7) now succeeds on both twins with the same normalised answer
         a = [norm(r, m1) for r in probes(v.member, m1)]
         b = [norm(r, m2) for r in probes(v.member, m2)]
         diffs = [(i, x, y) for i, (x, y) in enumerate(zip(a, b, strict=True)) if x != y]
         assert diffs == [], f"[{v.role}] responses differ between the twins: {diffs[:2]}"
 
 
+_LOG_INDEX = re.compile(r'"log_index": ?[0-9]+')
 _TIMES = re.compile(r'"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z"')
 _HASH = re.compile(r'"rules_hash": "[0-9a-f]{64}"')
 
