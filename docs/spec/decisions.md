@@ -266,7 +266,7 @@ stage. D20 and D21 were deferred to blockchain integration; D20 now needs an alp
 - **Blocks implementation:** no. **Blocks alpha:** no.
 
 ### D22 — Challenge disagreements
-- **Status: ACCEPTED PROVISIONALLY** (owner, 2026-12-02) as the working default.
+- **Status: APPROVED** (owner, 2026-12-03, decision register D115) in the full wording of [M1.7 blocking decisions §1.2](../research/m1.7-blocking-decisions.md#12-formulation-proposed-for-approval-no-new-rule-the-existing-text-made-complete); earlier ACCEPTED PROVISIONALLY (2026-12-02) as the working default.
 - **Question:** How is a two-person challenge decided when the parties disagree?
 - **Recommended:** arbiter (if accepted) → a member both accept within 48 h → event void; decider 72 h; no
   proposal within 14 days of close → void.

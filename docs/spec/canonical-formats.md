@@ -538,10 +538,14 @@ A challenge has no C3/C4/C5 records; its `settlement` row commits to the log ins
   | arbiter decision (H14) | `CHALLENGE_DISPUTED` that names the arbiter as `decider` |
   | no agreement or no decision in time (H15) | `CHALLENGE_DISPUTED` |
   | joint decider (H13, H14 and H15 after a nomination; M1.8) | `CHALLENGE_DECIDER_ASSIGNED` |
+  | moderation removal of an accepted challenge (M1.8; D108) | the `MODERATION_ACTION` entry with `target_type CHALLENGE`, `action REMOVE` and this challenge's id |
+  | community closure void of an accepted challenge (M1.8; D108) | the `COMMUNITY_CLOSED` entry of the challenge's community |
 
   The settled outcome, `decided_by`, the arbiter's `decision` and the `void_cause` are bound by the
   `output_commitment`. A mutual cancellation (H6) has no settlement row: `CHALLENGE_CANCELLED` carries both refunds.
-  Moderation removal (M1.8) is specified with M1.8.
+  The two M1.8 rows (owner decision D108, 2026-12-03) are additive: same tag, same two-hash encoding, same library
+  function; no new entry type, field or tag. A challenge removed or closure-voided while still `OPEN` has no settlement
+  row (its stake is released with the removal), so no commitment applies.
 - `output_commitment = payload_hash` (§6.1, `H("YAPBET/v1/log-payload", JCS(payload))`) of the `CHALLENGE_SETTLED`
   payload (outcome, decided by, payouts), so the row and the signed log entry cannot disagree.
 
