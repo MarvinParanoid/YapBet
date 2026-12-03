@@ -131,7 +131,7 @@ def test_acceptance_refusals_terms_and_expiry_release(world: World) -> None:
     alice, bob, carol = w.member("Alice"), w.member("Bob", fund=50 * YAP), w.member("Carol", fund=3 * YAP)
     dave = w.member("Dave")
     cid = w.community(alice, [bob, carol, dave])
-    ch = create(w, bob, cid, carol, a=1, c=3, accept_in=600)
+    ch = create(w, bob, cid, carol, a=1, c=3, accept_in=1000)
     chid = ch["challenge_id"]
     assert code(carol.get(f"/api/v1/challenges/{chid}/quote", amount="1")) == "TOO_SMALL"  # floor(1·1/3) = 0
     assert code(carol.get(f"/api/v1/challenges/{chid}/quote", amount="4")) == "VALIDATION_FAILED"  # F > c
@@ -142,10 +142,10 @@ def test_acceptance_refusals_terms_and_expiry_release(world: World) -> None:
     assert stale.status_code == 409 and code(stale) == "TERMS_CHANGED"
     assert stale.json()["params"]["current_terms"] == {"terms_version": 1, "matched_stake": "1"}
     assert code(accept(carol, chid, 3, 1, version=2)) == "TERMS_CHANGED"
-    big = create(w, bob, cid, carol, a=10 * YAP, c=10 * YAP, accept_in=600)
+    big = create(w, bob, cid, carol, a=10 * YAP, c=10 * YAP, accept_in=1000)
     assert code(accept(carol, big["challenge_id"], 10 * YAP, 10 * YAP)) == "INSUFFICIENT_BALANCE"
     assert w.scalar("SELECT count(*) FROM posting WHERE kind = 'CHALLENGE_ACCEPT'") == 0
-    w.advance_clock(600)
+    w.advance_clock(1000)
     late = accept(carol, chid, 3, 1)
     assert late.status_code == 409 and code(late) == "CHALLENGE_EXPIRED"
     # the refused request's own advance expired the challenge and released a (H5); the worker does the other
@@ -176,8 +176,11 @@ def test_create_challenge_refusals(world: World) -> None:
     for change, pointer in (
         ({"opponent_member_id": w.member_id(cid, bob)}, "/opponent_member_id"),
         ({"opponent_member_id": str(uuid4())}, "/opponent_member_id"),
-        ({"arbiter_member_id": w.member_id(cid, alice)}, "/arbiter_member_id"),
-        ({"probability": 40}, "/probability"),
+        (
+            {"arbiter_member_id": w.member_id(cid, carol)},
+            "/arbiter_member_id",
+        ),  # M1.7: the arbiter must be a third member
+        ({"probability": 100}, "/probability"),  # M1.7: 1-99 or null
         ({"claim": "short"}, "/claim"),
     ):
         resp = bob.post(url, {**challenge_body(w, cid, carol, a=YAP, c=YAP), **change})
@@ -195,7 +198,7 @@ def test_create_challenge_refusals(world: World) -> None:
     assert first.status_code == 201 and bob.post(url, body, key=key).content == first.content
     assert w.scalar("SELECT count(*) FROM challenge") == 1
     view = carol.get(f"/api/v1/challenges/{first.json()['data']['challenge_id']}").json()["data"]
-    assert view["actions"] == ["ACCEPT"] and view["opponent"]["is_me"]
+    assert view["actions"] == ["ACCEPT", "DECLINE"] and view["opponent"]["is_me"]  # M1.7: D101 required actions
     assert outsider.get(f"/api/v1/challenges/{first.json()['data']['challenge_id']}").status_code == 404
 
 

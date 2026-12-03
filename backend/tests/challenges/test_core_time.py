@@ -194,7 +194,7 @@ def test_h9_waits_during_a_settlement_freeze_refuses_late_proposals_and_settles_
     w = world
     p = pair(w)
     s = closed(p, a=A, c=C, f=F)
-    other = create(w, p.proposer, p.cid, p.opponent, a=YAP, c=YAP, accept_in=600, close_in=1200)["challenge_id"]
+    other = create(w, p.proposer, p.cid, p.opponent, a=YAP, c=YAP, accept_in=1000, close_in=2000)["challenge_id"]
     freeze_settlement(w)
     w.advance_clock(H9_DAYS * DAY)
     changed = w.run_worker()
@@ -223,7 +223,7 @@ def test_due_pages_do_not_let_frozen_settlements_starve_releases(world: World) -
     w = world
     p = pair(w)
     s = closed(p, a=A, c=C, f=F)
-    other = create(w, p.proposer, p.cid, p.opponent, a=YAP, c=YAP, accept_in=60, close_in=120)["challenge_id"]
+    other = create(w, p.proposer, p.cid, p.opponent, a=YAP, c=YAP, accept_in=1000, close_in=2000)["challenge_id"]
     freeze_settlement(w)
     w.advance_clock(H9_DAYS * DAY)
     assert jobs.run_once(w.pool, w.ctx, strict_lock_order=True, limit=1) == 1

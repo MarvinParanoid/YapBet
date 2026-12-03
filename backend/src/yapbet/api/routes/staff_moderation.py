@@ -15,6 +15,7 @@ from starlette.responses import Response
 from yapbet.api import auth
 from yapbet.api.common import idempotent, paged, read_json, reject_unknown_query, validate
 from yapbet.api.routes.item_common import Body, Text, ctx_of, path_id, run_tx
+from yapbet.challenges import review as challenge_review
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
 from yapbet.markets import review_requests
@@ -87,10 +88,22 @@ async def staff_decide_review_request(request: Request, review_request_id: str,
 
     def handler(tx: Tx) -> tuple[int, Any]:
         _step_up(request, principal, tx)
-        rr, _market = review_requests.decide(
-            tx, ctx, request_id=rid, staff_user_id=principal.user_id, decision=body.decision,
-            staff_note=body.staff_note, rejection_category=body.rejection_category, author_message=body.author_message,
-        )  # fmt: skip
+        found = review_requests.get(tx, rid)
+        if found is not None and found.item_type == "CHALLENGE":
+            # M1.7 granted exception (contracts §2.4): a held challenge is approved or rejected by its own module
+            challenge_review.decide(
+                tx, ctx, request_id=rid, staff_user_id=principal.user_id, decision=body.decision,
+                staff_note=body.staff_note, rejection_category=body.rejection_category,
+                author_message=body.author_message,
+            )  # fmt: skip
+            rr = review_requests.get(tx, rid)
+            assert rr is not None
+        else:
+            rr, _market = review_requests.decide(
+                tx, ctx, request_id=rid, staff_user_id=principal.user_id, decision=body.decision,
+                staff_note=body.staff_note, rejection_category=body.rejection_category,
+                author_message=body.author_message,
+            )  # fmt: skip
         return 200, review_requests.view(rr, tx.now())
 
     return await idempotent(request, principal, handler, body=raw)
