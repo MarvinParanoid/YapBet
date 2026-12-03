@@ -1376,7 +1376,8 @@ def test_m17_acceptance_over_http_on_the_real_localnet(m17: M17) -> None:
     refused(dave.post(f"/api/v1/challenges/{ch['C7']}/cancel-consent"), 503, "SETTLEMENT_FROZEN")
     assert view(bob, "C7")["cancel_consents"] == [] and "CONSENT_TO_CANCEL" not in view(bob, "C7")["actions"]
     refused(decide("C13", "CONFIRM", None), 503, "SETTLEMENT_FROZEN")
-    assert view(dave, "C13")["actions"] == ["DECLINE_ARBITRATION"] and status("C13") == "DISPUTED" and escrow("C13") == 6 * YAP
+    assert view(dave, "C13")["actions"] == ["DECLINE_ARBITRATION"]
+    assert status("C13") == "DISPUTED" and escrow("C13") == 6 * YAP
     frozen_amounts = {tag: escrow(tag) for tag in ("C10", "C12", "C13", "C6", "C20", "C21")}
     # jump past: H15 of C10 (48 h), C12/C13 (72 h) and H9 of C6, C20, C21 (close_at + 14 d): all due, none settles
     w.advance_to(
