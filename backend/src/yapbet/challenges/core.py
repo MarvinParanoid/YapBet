@@ -43,6 +43,8 @@ from uuid import UUID
 
 from yapbet_canonical import challenge_settlement_input_commitment, parse_canonical_value, payload_hash
 
+from yapbet import failpoints
+from yapbet.challenges import receipts
 from yapbet.db.tx import LockLevel, Tx
 from yapbet.errors import InternalError, NotFound, SettlementFrozen
 from yapbet.evidence import log
@@ -387,7 +389,9 @@ def _expire(tx: Tx, ctx: Ctx, ch: Challenge, t: datetime) -> Challenge:
     escrow.challenge_release(
         tx, challenge_id=ch.id, community_id=ch.community_id, proposer_id=ch.proposer_id, amount=ch.a
     )
-    append(tx, ctx, ch, "CHALLENGE_EXPIRED", ch.id, {"challenge_id": str(ch.id), "released": str(ch.a)})
+    failpoints.hit("challenge.expire.after_release")  # crash test (T-CRASH): the release without the log entry
+    logged = append(tx, ctx, ch, "CHALLENGE_EXPIRED", ch.id, {"challenge_id": str(ch.id), "released": str(ch.a)})
+    receipts.issue_expired(tx, ctx, ch, logged, t)  # O1: the proposer's release receipt (same transaction)
     return replace(ch, status="EXPIRED", ended_at=t, last_event_at=t, next_due_at=None)
 
 
@@ -469,11 +473,13 @@ def settle(
         output_commitment=payload_hash(payload),
         t=t,
     )
+    failpoints.hit("challenge.settle.after_settlement")  # crash test: posting and settlement row, no status/log entry
     tx.execute(
         "UPDATE challenge SET status = 'SETTLED', ended_at = %s, last_event_at = %s, next_due_at = NULL WHERE id = %s",
         (t, t, ch.id),
     )
-    append(tx, ctx, ch, "CHALLENGE_SETTLED", ch.id, payload)
+    logged = append(tx, ctx, ch, "CHALLENGE_SETTLED", ch.id, payload)
+    receipts.issue_both_settled(tx, ctx, ch, logged, t)  # O1: both parties' payout or refund receipt
     return replace(ch, status="SETTLED", ended_at=t, last_event_at=t, next_due_at=None)
 
 

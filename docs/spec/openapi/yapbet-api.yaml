@@ -5449,7 +5449,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/UnavailableOrSettlementFrozen'
   /challenges/{challenge_id}/outcome-proposal:
     post:
       operationId: proposeChallengeOutcome
