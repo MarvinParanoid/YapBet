@@ -28,6 +28,11 @@ _INVISIBLE = frozenset("\u200b\u200c\u200d\u2060\ufeff\u00ad\u180e") | frozenset
     chr(c) for c in [*range(0x202A, 0x202F), *range(0x2066, 0x206A)]
 )
 
+# From ``screening-2026.12-4`` (``fold_selectors`` in ``config.toml``): variation selectors and the combining grapheme
+# joiner are removed from the internal screening representation (stored and displayed text is untouched), so that
+# ``sui\ufe0fcide`` is one word. Earlier versions keep their recorded behaviour and do not use this set.
+_SELECTORS = frozenset(chr(c) for c in [*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0), 0x034F])
+
 # look-alike letters (both cases) between Latin and Cyrillic
 _LAT_TO_CYR = dict(
     zip(
@@ -112,12 +117,13 @@ def _strip_marks(text: str) -> str:
     )
 
 
-def clean(text: str) -> str:
-    """Steps 1–2: invisible and control characters removed, NFKC."""
+def clean(text: str, *, fold_selectors: bool = False) -> str:
+    """Steps 1–2: invisible and control characters removed (with ``fold_selectors``, also variation selectors and
+    U+034F), NFKC."""
     kept = "".join(
         " " if unicodedata.category(ch) in ("Cc", "Zl", "Zp") else ch
         for ch in text
-        if ch not in _INVISIBLE and unicodedata.category(ch) != "Cf"
+        if ch not in _INVISIBLE and unicodedata.category(ch) != "Cf" and not (fold_selectors and ch in _SELECTORS)
     )
     return unicodedata.normalize("NFKC", kept)
 
@@ -172,15 +178,15 @@ def _token(word: str) -> Token:
     return Token(base, frozenset(alts), translit(base))
 
 
-def surface(text: str) -> list[str]:
+def surface(text: str, *, fold_selectors: bool = False) -> list[str]:
     """The words of stream A as written (cleaned, not case-folded): ``surface(t)[i]`` is the source of
     ``streams(t)[0][i]`` (used to see whether a member's name is written with a capital letter)."""
-    return [p for w in _WORD.findall(clean(text)) for p in _PART.findall(w)]
+    return [p for w in _WORD.findall(clean(text, fold_selectors=fold_selectors)) for p in _PART.findall(w)]
 
 
-def streams(text: str) -> list[list[Token]]:
+def streams(text: str, *, fold_selectors: bool = False) -> list[list[Token]]:
     """The three token streams (A, B, C) of the module doc for one cleaned text."""
-    words = _WORD.findall(clean(text))
+    words = _WORD.findall(clean(text, fold_selectors=fold_selectors))
     a = [_token(p) for w in words for p in _PART.findall(w)]
     b = [_token("".join(_PART.findall(w))) for w in words]
     c: list[Token] = []

@@ -1,0 +1,66 @@
+# Context word lists — screening-2026.12-1 (DRAFT FOR OWNER REVIEW, D68). A rule with needs = "person" fires only
+# when one of these person references (or a first name below, or a member's display name) appears anywhere in the
+# submission; "animate" also accepts animals; "wager" needs a betting word. Syntax as in terms_ru.toml.
+
+[context]
+person = [
+  # Russian: personal pronouns (3rd person and "I"), indefinite persons, roles, kinship
+  "он", "она", "его", "ее", "ему", "ей", "ним", "ней", "нему", "нее", "него", "ней", "сам", "сама", "себя", "собой",
+  "ктото", "когото", "комуто", "ктонибудь", "когонибудь", "комунибудь", "ктолибо", "коголибо", "кто то", "кого то",
+  "кто нибудь", "кого нибудь", "коллег*", "начальник*", "начальниц*", "босс*", "руководител*", "тимлид*",
+  "директор", "директора", "директору", "директором", "сотрудник*", "сотрудниц*", "стажер*", "новичок", "новичка",
+  "джун", "джуна", "джуну", "джуном", "сеньор", "сеньора", "мидл", "мидла", "одноклассник*",
+  # kinship: exact case forms (a prefix would also match "соседний", "дочерний", "папка", "мамонт")
+  "сосед", "соседа", "соседу", "соседом", "соседи", "соседей", "соседка", "соседку", "соседки", "сын", "сына",
+  "сыну", "сыном", "сынок", "дочь", "дочка", "дочку", "дочки", "дочери", "жена", "жену", "жене", "женой", "муж",
+  "мужа", "мужу", "мужем", "брат", "брата", "брату", "братом", "сестра", "сестру", "сестры", "сестре", "мама",
+  "маму", "мамы", "маме", "мамой", "папа", "папу", "папы", "папе", "папой", "отец", "отца", "отцу", "мать",
+  "матери", "бабушк*", "дедушк*", "девушк*", "парень", "парня", "друг", "друга", "подруг*",
+  "мой", "моя", "моего", "моей", "мою", "мне", "меня", "я",
+  # English
+  "he", "she", "him", "her", "his", "hers", "himself", "herself", "someone", "somebody", "anyone", "anybody",
+  "everyone", "colleague*", "coworker*", "co worker*", "boss", "manager", "teammate*", "intern", "interns",
+  "new hire", "ceo", "cto", "cfo", "founder", "my", "i", "me", "wife", "husband", "girlfriend", "boyfriend",
+  "son", "daughter", "kid", "kids", "child", "brother", "sister", "mom", "mum", "dad", "mother", "father",
+  "grandma", "grandpa", "grandmother", "grandfather", "aunt", "uncle", "cousin", "neighbour", "neighbor",
+]
+animate = [
+  "кот", "кота", "коту", "котом", "кошк*", "котик*", "собак*", "пес", "пса", "псу", "щен*", "хомяк*", "попуга*",
+  "рыбк*", "лошад*", "питом*",
+  "cat", "cats", "kitten*", "dog", "dogs", "puppy", "puppies", "hamster*", "parrot*", "goldfish", "horse*", "pet",
+  "pets",
+]
+wager = [
+  "спорим", "поспорим", "спор", "ставлю", "ставка", "ставку", "ставим", "пари", "проиграет", "проиграют",
+  "проигравш*", "выиграет ... (получ*|забер*)", "на кон",
+  "bet", "bets", "betting", "wager*", "loser", "losers", "winner", "pays", "owes", "on the line",
+]
+
+# Common first names (base forms; Russian names are declined automatically: Петя → Петю, Пети, Петей, Пете …).
+# Words that are also ordinary words are left out on purpose (Роман, Вера, Надежда, Любовь, Лев, Слава; Will, Max,
+# Mark, Bill, Grace, May, June, Rose, Frank, Jack, Pat, Rob, Sue, Drew, Ruby, Hope, Joy, Faith, Guy, Ray).
+[names]
+ru = [
+  "Александр", "Саша", "Алексей", "Леша", "Андрей", "Антон", "Артем", "Борис", "Вадим", "Василий", "Вася",
+  "Виктор", "Виталий", "Владимир", "Вова", "Володя", "Владислав", "Влад", "Геннадий", "Гена", "Глеб", "Григорий",
+  "Гриша", "Денис", "Дмитрий", "Дима", "Евгений", "Женя", "Егор", "Иван", "Ваня", "Игорь", "Илья", "Кирилл",
+  "Константин", "Костя", "Максим", "Макс", "Матвей", "Михаил", "Миша", "Никита", "Николай", "Коля", "Олег",
+  "Павел", "Паша", "Петр", "Петя", "Руслан", "Рустам", "Семен", "Сергей", "Сережа", "Станислав", "Стас",
+  "Степан", "Тимур", "Федор", "Федя", "Филипп", "Юрий", "Юра", "Ярослав", "Ахмед", "Арсений",
+  "Александра", "Алина", "Алиса", "Алена", "Анастасия", "Настя", "Анна", "Аня", "Валентина", "Валя", "Вероника",
+  "Виктория", "Вика", "Галина", "Галя", "Дарья", "Даша", "Евгения", "Екатерина", "Катя", "Елена", "Лена",
+  "Елизавета", "Лиза", "Ирина", "Ира", "Кристина", "Ксения", "Ксюша", "Людмила", "Люда", "Маргарита", "Рита",
+  "Марина", "Мария", "Маша", "Наталья", "Наташа", "Нина", "Оксана", "Ольга", "Оля", "Полина", "Светлана", "Света",
+  "Софья", "Соня", "Таня", "Татьяна", "Юлия", "Юля", "Яна",
+]
+en = [
+  "Alex", "Alexander", "Andrew", "Anthony", "Ben", "Benjamin", "Bob", "Brian", "Charles", "Chris", "Christopher",
+  "Daniel", "Dan", "Dave", "David", "Edward", "Eric", "Ethan", "George", "Greg", "Henry", "Ivan", "Jacob", "Jake",
+  "James", "Jason", "John", "Jonathan", "Joseph", "Josh", "Kevin", "Liam", "Matt", "Matthew", "Michael", "Mike",
+  "Nathan", "Nick", "Noah", "Oliver", "Oscar", "Paul", "Peter", "Raj", "Richard", "Robert", "Ryan", "Sam",
+  "Samuel", "Scott", "Sean", "Steve", "Steven", "Thomas", "Tim", "Timothy", "Tom", "Tyler", "William", "Omar",
+  "Alice", "Amanda", "Amy", "Anna", "Ashley", "Chloe", "Claire", "Diana", "Elizabeth", "Ella", "Emily", "Emma",
+  "Grace", "Hannah", "Isabella", "Jennifer", "Jessica", "Julia", "Kate", "Katie", "Laura", "Lily", "Linda",
+  "Lisa", "Lucy", "Maria", "Mary", "Megan", "Mia", "Natalie", "Nina", "Olivia", "Priya", "Rachel", "Sarah",
+  "Sophie", "Sophia", "Victoria", "Zoe", "Jordan", "Taylor", "Morgan", "Casey", "Jamie",
+]

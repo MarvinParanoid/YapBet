@@ -23,6 +23,7 @@ from yapbet.platform.screening import Outcome, engine
 
 V2 = "screening-2026.12-2"
 V3 = "screening-2026.12-3"
+V4 = "screening-2026.12-4"  # current; same rules as -3 (test_screening_selectors.py)
 
 # display names chosen to provoke holds: ordinary English and Russian words, team and tool names, short words
 ABUSE_ROSTER = (
@@ -47,8 +48,7 @@ def named(result: screening.Result) -> bool:
 # --- versioning --------------------------------------------------------------------------------------------------------
 
 
-def test_v3_is_current_and_changes_only_the_member_name_rule() -> None:
-    assert screening.CURRENT_VERSION == V3
+def test_v3_changes_only_the_member_name_rule() -> None:
     old, new = cfg(V2), cfg(V3)
     assert old.member_rule is None and new.member_rule is not None
     assert (new.member_rule.short_max, new.member_rule.identifier_min, new.member_rule.cue_gap) == (3, 4, 0)
@@ -234,4 +234,4 @@ def test_a_renamed_member_through_the_api(world: World) -> None:
     new = alice.post(url, market_body(w, cid, question="Will Laura Green finish the migration?"))
     assert new.status_code == 202, new.text
     cats = w.rows("SELECT matched_categories, screening_version FROM review_request ORDER BY created_at")
-    assert [("MEMBER_NAMED" in c, v) for c, v in cats] == [(True, V3), (True, V3)]
+    assert [("MEMBER_NAMED" in c, v) for c, v in cats] == [(True, V4), (True, V4)]

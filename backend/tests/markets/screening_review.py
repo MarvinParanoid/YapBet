@@ -25,7 +25,7 @@ from yapbet.platform import screening
 from yapbet.platform.screening import Outcome
 
 DOC = Path(__file__).resolve().parents[3] / "docs" / "research" / "m1.6-screening-dictionaries-review.md"
-PREVIOUS = "screening-2026.12-2"
+PREVIOUS = "screening-2026.12-3"
 BLOCK = re.compile(r"<!-- BEGIN generated:(?P<name>[a-z-]+) -->\n(?P<body>.*?)<!-- END generated:(?P=name) -->", re.S)
 
 

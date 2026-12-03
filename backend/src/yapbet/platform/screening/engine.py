@@ -37,7 +37,8 @@ from typing import Any
 from yapbet.platform.screening.normalize import Token, clean, norm_word, streams, surface, translit
 
 # Decision 1: full-display-name matching (2026.12-1 and 2026.12-2 kept, immutable, with their recorded behaviour)
-CURRENT_VERSION = "screening-2026.12-3"
+# screening-2026.12-4: variation selectors and U+034F no longer split a word (narrow fix, D102; ``fold_selectors``)
+CURRENT_VERSION = "screening-2026.12-4"
 GAP = "..."  # written "..." in the data files (NFKC turns "…" into "...")
 MAX_GAP = 3
 TRANSLIT_MIN = 5  # a Russian term token is matched against transliterated Latin words only from this length
@@ -173,6 +174,7 @@ class Config:
     names: frozenset[str]
     stats: Mapping[str, int] = field(default_factory=dict)
     member_rule: MemberRule | None = None  # None: the word-by-word rule of 2026.12-1/-2
+    fold_selectors: bool = False  # 2026.12-4: variation selectors and U+034F removed from the screening representation
 
 
 # --- names: case forms of common first names (Russian declension, generated) -----------------------------------------
@@ -265,7 +267,8 @@ def load(version: str = CURRENT_VERSION) -> Config:
         "allow": len(allow),
         "names": len(names),
     }
-    return Config(version, categories, tuple(rules), allow, context, names, stats, member_rule)
+    fold = bool(meta.get("fold_selectors", False))
+    return Config(version, categories, tuple(rules), allow, context, names, stats, member_rule, fold)
 
 
 def _member_rule(version: str, raw: Mapping[str, Any] | None) -> MemberRule | None:
@@ -313,7 +316,9 @@ def screen(
     """Screen the submitted text fields (``{"question": …, "yes_criteria": …}``). ``member_names``: the current display
     names of the community's active members, passed only when no subject is set (SEC-MO3)."""
     cfg = config or load()
-    per_field = {name: _gate_translit(streams(text)) for name, text in fields.items()}
+    per_field = {
+        name: _gate_translit(streams(text, fold_selectors=cfg.fold_selectors)) for name, text in fields.items()
+    }
     everything = [s for ss in per_field.values() for s in ss]
     names, named = _members(cfg, tuple(member_names), fields, per_field)
     member_person = cfg.member_rule is not None and bool(named)  # 2026.12-3: a held member name is a person reference
@@ -321,7 +326,7 @@ def screen(
     matches: list[Match] = []
     for name, field_streams in per_field.items():
         masks = [_masked(cfg, s) for s in field_streams]
-        cleaned = clean(fields[name])
+        cleaned = clean(fields[name], fold_selectors=cfg.fold_selectors)
         for rule in cfg.rules:
             if context is Context.COMMENT and rule.action is not Outcome.REJECT:
                 continue
@@ -391,7 +396,7 @@ def _word_readings(word: str, rule: MemberRule) -> frozenset[str]:
 
 def compile_member_name(display: str, cfg: Config, rule: MemberRule) -> MemberName | None:
     """``None`` for a display name without a word."""
-    a, b, _ = streams(display)
+    a, b, _ = streams(display, fold_selectors=cfg.fold_selectors)
     words = [t.text for t in a]
     if not words:
         return None
@@ -447,7 +452,7 @@ def _member_uses(
     members = [m for m in (compile_member_name(n, cfg, rule) for n in dict.fromkeys(member_names)) if m is not None]
     out: set[str] = set()
     for name, field_streams in per_field.items():
-        written = surface(fields[name])
+        written = surface(fields[name], fold_selectors=cfg.fold_selectors)
         stream_a = field_streams[0]
         for member in members:
             if member.distinctive:
