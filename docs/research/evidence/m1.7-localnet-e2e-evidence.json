@@ -36,86 +36,86 @@
     ]
   },
   "aliases": {
-    "01a23bcd-c83b-774c-8fbf-db0a13d5d2e8": "C1",
-    "01a23bcd-c902-7352-8fe8-ed5830c16e9a": "C19",
-    "01a23bcd-c9d1-779b-b909-8c4f51e772b6": "C2",
-    "01a23bcd-ca13-72c1-9ea4-e1e80abc7652": "C3",
-    "01a23bcd-ca55-72ab-88af-d37dea7e0a0a": "C4",
-    "01a23bcd-ca7a-7360-902a-533e8ace4514": "C5",
-    "01a23bcd-caf2-7528-90f0-f642a79462e1": "C6",
-    "01a23bcd-cb2a-703f-8be0-9d8f583bb947": "C7",
-    "01a23bcd-cb62-7197-95b5-078a09be8cc5": "C8",
-    "01a23bcd-cb97-7389-a23b-5aa70eeed197": "C9",
-    "01a23bcd-cbd2-744c-a1c2-a123c9d78e55": "C10",
-    "01a23bcd-cc0a-73ee-8dda-193d5e526b24": "C11",
-    "01a23bcd-cc3d-71c4-88fe-56f556f6c513": "C12",
-    "01a23bcd-cc72-7150-8ec8-ded1a3c927ae": "C13",
-    "01a23bcd-cca7-713e-8c70-443a9c024327": "C20",
-    "01a23bcd-ccdc-7579-b5f2-2075c678ec42": "C21",
-    "01a23bcd-cf60-73b1-bb33-58fb9f17ebf3": "H1",
-    "01a23bcd-d00b-7647-81da-052f13503521": "P0",
-    "01a23bcd-d033-75c5-bb8a-25194fdabf6e": "P1",
-    "01a23bcd-d06f-71eb-a653-09c36f361619": "P2",
-    "01a23bcd-d0d6-7278-8af5-989542cc456a": "R0",
-    "01a23bcd-d0fd-75b2-996e-4786e5636e11": "R1",
-    "01a23bcd-d127-7736-8cb3-5e6bfc531a11": "R2",
-    "01a23bcd-d14f-72fe-9386-ad86b19578ba": "R3",
-    "01a23bcd-d177-7076-b99b-e68eb0e7429b": "R4",
-    "01a23bcd-d19c-71a7-b092-cd270c1a4fb0": "R5",
-    "01a23bcd-d1c1-738a-ac22-69dc78ae3a1c": "R6",
-    "01a23bcd-d1e6-7479-913e-d15505a2e6c3": "R7",
-    "01a23bcd-d20c-7723-aaf9-b37e537711c8": "R8",
-    "01a23bcd-d231-7774-a8cf-d220e419be99": "R9",
-    "01a23bce-02cb-70d3-bb47-4d4048e65934": "C14",
-    "01a23bce-191e-724b-8a3f-e5b1ee35fe60": "C15",
-    "01a23bce-1942-7303-82cc-972bb952488b": "C16",
-    "01a23bce-37c1-713b-ba22-5fcd60deb60d": "C17",
-    "01a23bce-37e6-7070-b08b-6a3f985a3325": "C18",
-    "01a23bce-380d-70ca-a5bf-c1d7fcfa2e22": "C22"
+    "01a23bf6-9388-77d4-9754-1a93bd2401d0": "C1",
+    "01a23bf6-941e-752f-b303-15040fccb31d": "C19",
+    "01a23bf6-948c-708c-b280-21c0a8517e68": "C2",
+    "01a23bf6-94c8-721a-9296-62b3cf986e0d": "C3",
+    "01a23bf6-9506-74af-804a-36256ddac523": "C4",
+    "01a23bf6-9529-7227-8828-0a141db878df": "C5",
+    "01a23bf6-9594-71aa-b6df-13c79d568a76": "C6",
+    "01a23bf6-95cf-7117-8416-b00e09af9ffc": "C7",
+    "01a23bf6-9603-71a0-9dba-5f59972b3d1e": "C8",
+    "01a23bf6-9634-7581-b759-ecab5a12cceb": "C9",
+    "01a23bf6-9666-715c-9a9d-0580052199f0": "C10",
+    "01a23bf6-969c-740b-9050-01ed8da40796": "C11",
+    "01a23bf6-96cc-72ce-9931-0ab974e9bed9": "C12",
+    "01a23bf6-96fe-77eb-83b7-d77cabee7064": "C13",
+    "01a23bf6-9730-762c-aa66-a35b5befb15a": "C20",
+    "01a23bf6-9761-7140-8baf-1c3b7537f07e": "C21",
+    "01a23bf6-99dd-73cf-8d93-fc74d7c64ca1": "H1",
+    "01a23bf6-9a81-74c8-ae8c-0da3908d5d52": "P0",
+    "01a23bf6-9aa3-761f-a113-578ffbbcdb2c": "P1",
+    "01a23bf6-9ac3-7518-929e-ad0b9815ad69": "P2",
+    "01a23bf6-9b0a-76c3-a68d-0ece487c7606": "R0",
+    "01a23bf6-9b2c-726d-91f7-9ae0e1d43ff2": "R1",
+    "01a23bf6-9b4e-720d-a379-bdd01227c079": "R2",
+    "01a23bf6-9b70-71ee-b762-352e916c3b9e": "R3",
+    "01a23bf6-9b93-70a7-9759-0c6395a1455f": "R4",
+    "01a23bf6-9bb5-77c2-b2b5-bb00b8c5c989": "R5",
+    "01a23bf6-9bd8-71fa-827d-a010b219df03": "R6",
+    "01a23bf6-9bfa-71e5-baff-f65d07abe357": "R7",
+    "01a23bf6-9c1c-72cf-be1c-9f85a9b0f5e1": "R8",
+    "01a23bf6-9c3e-74ff-8934-c6fa33730ea0": "R9",
+    "01a23bf6-cf06-7147-aaa7-53ebefcc81ad": "C14",
+    "01a23bf6-e6ef-72e6-b5ff-e15636ea67d1": "C15",
+    "01a23bf6-e71f-7233-b7c2-c59d848a8c4b": "C16",
+    "01a23bf7-05f2-74f0-a7fc-0b7e882a31d3": "C17",
+    "01a23bf7-0626-731d-9e91-50f33e84264c": "C18",
+    "01a23bf7-0651-7586-a890-a798ddcf273c": "C22"
   },
   "bootstrap": {
     "ledger": {
       "singleton_accounts": {
-        "CHAIN_RESERVE": "01a23bcd-67a5-778e-9751-f7387d82a312",
-        "GRANT_BUDGET": "01a23bcd-67a6-76c2-90f6-de62fc2296a3",
-        "NETWORK_FEES": "01a23bcd-67a7-771f-bf23-f97f38292335",
-        "OPERATOR_EQUITY": "01a23bcd-67a7-771f-bf23-f9801f2ef574",
-        "OPERATOR_FEES": "01a23bcd-67a7-771f-bf23-f98118c40642",
-        "SUSPENSE_DEPOSIT": "01a23bcd-67a7-771f-bf23-f98202858109",
-        "UNCLAIMED": "01a23bcd-67a7-771f-bf23-f983e9fe21f8"
+        "CHAIN_RESERVE": "01a23bf6-31ff-77e4-814e-10b1929c695b",
+        "GRANT_BUDGET": "01a23bf6-3200-70f4-a306-912f736b2455",
+        "NETWORK_FEES": "01a23bf6-3200-70f4-a306-9130e6de06f4",
+        "OPERATOR_EQUITY": "01a23bf6-3200-70f4-a306-913120612bf8",
+        "OPERATOR_FEES": "01a23bf6-3200-70f4-a306-91321a88b681",
+        "SUSPENSE_DEPOSIT": "01a23bf6-3200-70f4-a306-9133d70c549f",
+        "UNCLAIMED": "01a23bf6-3200-70f4-a306-913425511eed"
       }
     },
     "network": {
       "chain_network": "yapbet-localnet-1",
       "inserted": true,
-      "start_height": 450
+      "start_height": 111
     },
     "reserve": [
       {
         "inserted": true,
-        "reserve_address": "tyap1qq0ru7cl2nlstv4wdcrgkp9atkuwhjwlfmy236ww0yek0tjv82aaq8zk9t9",
+        "reserve_address": "tyap1q4s2tt9a8glkd234ev7z6dn48u8yzjnsyraavaa9gwwpj2z2mxjwq4vn47k",
         "role": "HOT"
       },
       {
         "inserted": true,
-        "reserve_address": "tyap1qm9cgln7r5p7zcwt3hzsg4f65nrk9rfturz5c0vanqxca7pdsetmq2dz9ys",
+        "reserve_address": "tyap1qmnawsxaast28lhgr9zasrnveezjutk0mhz4schvr854y06fas7hq52teu0",
         "role": "COLD"
       },
       {
         "inserted": true,
-        "reserve_address": "tyap1qu9utnw2tnqy4gljv4dzqvrhjjllyc3j6fluczq9s0u9snj2v3v8smn0sdr",
+        "reserve_address": "tyap1quyxu5tp07fghewcxsal2p4vjntqr5nxp48kn2mjr47wrh7kujyxsa52klw",
         "role": "ANCHOR"
       }
     ],
     "log_key": {
-      "key_id": "8128dcac31f31b7a8e4008fc889a8247123763b640f6d42d690190d80f2b71c8",
+      "key_id": "68b04e697f91fe30d44491132cd4e38ca3ef2ec420e8b2f74a09bd9119e0f37c",
       "inserted": true
     },
-    "start_height": 450,
+    "start_height": 111,
     "chain_id": "yapbet-localnet-1",
-    "genesis_hash": "d0d4ced3bfb9cec812ebb67a02b650a64aef645b931cf296b7990cf59a5289ca",
+    "genesis_hash": "60d31a2b74f9574028a521badeae7b0059fce6f27fdad5831a931c32c7030ca5",
     "operator": {
-      "user_id": "01a23bcd-6af8-7228-a15f-e363f91b528d",
+      "user_id": "01a23bf6-3517-73ab-af3b-5f510e28d98f",
       "role": "OPERATOR"
     },
     "grant_policy_v1": {
@@ -148,38 +148,38 @@
       "why": "past every accept_deadline and close_at of phase one (not C7)"
     },
     {
-      "advance_s": 86429.829024,
-      "offset_s": 871350.829024,
+      "advance_s": 86429.822964,
+      "offset_s": 871350.822964,
       "why": "C9: window_ends_at passed without a response (H11 silence)"
     },
     {
-      "advance_s": 1133845.977511,
-      "offset_s": 2005196.806535,
+      "advance_s": 1133845.722782,
+      "offset_s": 2005196.545746,
       "why": "C6/C20/C21 H9 and C10/C12/C13 H15 due"
     },
     {
       "advance_s": 1260,
-      "offset_s": 2006456.806535,
+      "offset_s": 2006456.545746,
       "why": "C14 close_at"
     },
     {
-      "advance_s": 259194.990211,
-      "offset_s": 2265651.796746,
+      "advance_s": 259194.988762,
+      "offset_s": 2265651.534508,
       "why": "C14: five seconds before the decider deadline"
     },
     {
       "advance_s": 1220400.0,
-      "offset_s": 3486051.796746,
+      "offset_s": 3486051.534508,
       "why": "C15 expiry due; C16 H7 + H9 due (worker down)"
     },
     {
       "advance_s": 1220400.0,
-      "offset_s": 4706451.796746001,
+      "offset_s": 4706451.534508,
       "why": "C17/C18 expiry and C22 H7 + H9 due for two workers"
     }
   ],
   "community": {
-    "community_id": "01a23bcd-788f-77d7-b827-1333ae26e6d0",
+    "community_id": "01a23bf6-427e-76df-bbd8-8b9ac9dbe1d0",
     "members": 7,
     "welcome_grants": {
       "Bob": "CREDITED",
@@ -193,53 +193,53 @@
   "deposits": {
     "Bob": [
       {
-        "yap_tx_id": "c03c1e3af9c540a1da41ec8b2f31ba02a607309689550fca8a2d22bd96041830",
-        "height": 456,
+        "yap_tx_id": "ec637c264222ba2354acc9a13ce2d590825f6ccb9dbc2501930b62cf508751fd",
+        "height": 117,
         "amount": 20000000
       },
       {
-        "yap_tx_id": "1bb7e91ae45b3119bdeaedb58f0c0459a64f744b9d005e385b74ad5208c77e58",
-        "height": 458,
+        "yap_tx_id": "89bde851e7e1b1de02e19a9b4026a83a513b722be8c1dea30234f75da10d9a20",
+        "height": 119,
         "amount": 60000000
       }
     ],
     "Carol": [
       {
-        "yap_tx_id": "0643118a66dbf53698fd6b2ec34e746be387739651a313b14062775854cc0771",
-        "height": 460,
+        "yap_tx_id": "b42188ded3c0233fdca903e2ed0e246cb82fdb4b08191dea10a4fa0f4f127004",
+        "height": 121,
         "amount": 60000000
       }
     ],
     "Dave": [
       {
-        "yap_tx_id": "e2da9c6eb325447d05fbb760a807ba39d222e57f1dfeeb647791708db43ad283",
-        "height": 462,
+        "yap_tx_id": "bc0c04efb5745d0517d2279a5c5065fef5d23d82bab8e27f9547faa4a7cba97a",
+        "height": 123,
         "amount": 20000000
       }
     ],
     "Erin": [
       {
-        "yap_tx_id": "79c04b5a95f476aa76ed872e69c57b5271299fae8792ce3d53eef3862d909f0d",
-        "height": 464,
+        "yap_tx_id": "47ffec9c6eee5cfecda51b53c1f12502755de860a9dd0d225f36b32a283fc53c",
+        "height": 125,
         "amount": 40000000
       }
     ],
     "Frank": [
       {
-        "yap_tx_id": "e06cb20a5efe3b66e1a784e6b4da778b5658ca7ef4525a32f82cd45d7eb67022",
-        "height": 466,
+        "yap_tx_id": "2e5f3868ab0cd69edd1d77b17916bc413e43d1b41538c9a7996e0072c2f7cc8d",
+        "height": 127,
         "amount": 40000000
       }
     ],
     "Hank": [
       {
-        "yap_tx_id": "6be0722ffee214c4331bae42c9416a0eee5df4a67c0e81162976ad4d4b459300",
-        "height": 468,
+        "yap_tx_id": "fca6849d3700dc1a07286b35f39dcd2ee20382b4c204fad6b942aae9a0197727",
+        "height": 129,
         "amount": 5000000
       }
     ]
   },
-  "clock_origin_t0": "2026-12-12T12:07:52.563513Z",
+  "clock_origin_t0": "2026-12-12T12:52:26.034684Z",
   "review": {
     "held_status": 202,
     "approved": "APPROVED",
@@ -274,9 +274,9 @@
   "reconciliations": [
     {
       "at": "before lifting settlement_frozen",
-      "run": "a06c5e94-12e9-4f13-9812-7ce96c855009",
+      "run": "019dd442-3400-42a6-a682-dcd5ff5123cb",
       "result": "PASS",
-      "cut_height": 470,
+      "cut_height": 131,
       "chain_balance": 965000000,
       "mirror_balance": 965000000,
       "explained": [
@@ -288,9 +288,9 @@
     },
     {
       "at": "final",
-      "run": "ba38f103-5746-4414-86e4-3a48a17745c1",
+      "run": "c898860f-0f39-40cb-b890-05790c33dd24",
       "result": "PASS",
-      "cut_height": 474,
+      "cut_height": 135,
       "chain_balance": 945000000,
       "mirror_balance": 945000000,
       "explained": [
@@ -310,12 +310,12 @@
     "lifted": {
       "active": false,
       "flag": "settlement_frozen",
-      "set_by": "operator:01a23bcd-6af8-7228-a15f-e363f91b528d"
+      "set_by": "operator:01a23bf6-3517-73ab-af3b-5f510e28d98f"
     },
     "reserve_pass_before_lift": {
-      "run": "a06c5e94-12e9-4f13-9812-7ce96c855009",
+      "run": "019dd442-3400-42a6-a682-dcd5ff5123cb",
       "result": "PASS",
-      "cut_height": 470,
+      "cut_height": 131,
       "chain_balance": 965000000,
       "mirror_balance": 965000000,
       "explained": [
@@ -377,14 +377,14 @@
     "log": {
       "entries": 123,
       "verified_to": 122,
-      "heads_checked": 125,
-      "last_entry_hash": "0b65ba64369bc4900d83add225290bca928e6c4ab2332d969ea34984432506dc"
+      "heads_checked": 133,
+      "last_entry_hash": "ec249d9b7052371eab21ff2244d146e46f32e51e8952a7b02cd4ac77fa662200"
     },
     "schema_validated": {
       "log_entries": 123,
-      "receipts": 124
+      "receipts": 132
     },
-    "receipts_verified": 124,
+    "receipts_verified": 132,
     "settled_challenges_verified": 13,
     "deciding_entries": {
       "CHALLENGE_CLOSED": 5,
@@ -394,68 +394,68 @@
     "commitments": {
       "C1": {
         "deciding_entry": "CHALLENGE_DISPUTED",
-        "input_commitment": "e4961ca2e1287c2f34f378454b1d18feca0d408808f3874903b3c67615a9edd9",
-        "output_commitment": "f570dab8c6b2acaf797ea444109a81188abd790609c9d170c0f4907e0ceb3f83"
+        "input_commitment": "a2e20f9efa971875ddeb86d7bf54e0d5f007463a236f2c394e854ad9746855e5",
+        "output_commitment": "c5b5a28d0f0ba47df60b9d82767ae181faf65ceb9ef1c16fb1b1f82bd6fb833a"
       },
       "C10": {
         "deciding_entry": "CHALLENGE_DISPUTED",
-        "input_commitment": "b726c59b91506dda0bdf72447c04e5e6f2d2336b00fac7d71e715b867815ce87",
-        "output_commitment": "c053a58ff1cc0c2c9e9775ebcc59b5c5488d3b54d5067061a97e8f47b75ea64f"
+        "input_commitment": "e22f96f02e65ba06bbfe3a80e2d4f8d4acbb3928de5bc7a7870b7448e2725cd7",
+        "output_commitment": "1181dbec57c6829fae5b06df603c71e2c8c031d76a0c7f9ee78533405d3bb613"
       },
       "C11": {
         "deciding_entry": "CHALLENGE_DISPUTED",
-        "input_commitment": "3053c787e0bda100587b0ae774d3537e36024f3c73f675e2bed57f625b87852a",
-        "output_commitment": "a6656ee5989ef0437b99b980f88255501849c9f0517aae8bca18fcc4afedb6c8"
+        "input_commitment": "84b794ffaef16f3d56931b9f367a6b57dfe623159d91836c0844efabbb302261",
+        "output_commitment": "17b69188cb94c65d7b90d7cca2c11e14f833c5156682437cd41282b0246f20ab"
       },
       "C12": {
         "deciding_entry": "CHALLENGE_DISPUTED",
-        "input_commitment": "76052b36965dc3f1c5afb0c0f5c6f9a16788c10b7e1cfc1439dab1f713db1382",
-        "output_commitment": "a86adc87d7f60968a793dd371496aac1efb9825ed872019a484e68fdbf3fe7be"
+        "input_commitment": "7d57859069237dcb9737e0b5a59d858d5c486cd673b6c3018a7842948db3138f",
+        "output_commitment": "0312507b630c8124a902083585889c955ae3ccf0638e65afa002b5b133049158"
       },
       "C13": {
         "deciding_entry": "CHALLENGE_DISPUTED",
-        "input_commitment": "072907b0820f1d4d9df03e5efd0056792c403a95d5777ab528be3fade8ab58e9",
-        "output_commitment": "12c043fd5ad9faebbea1329779bdea41566a45efa755ee8139cc6d689a2406ce"
+        "input_commitment": "9a1f50bf1093098dbf04c14a224c04dad474af84f9d04e6c4603418cee62326a",
+        "output_commitment": "7a747cb6cea298666c52cd79a2739793f6780a5d33b70bddaafe505ec73cef13"
       },
       "C14": {
         "deciding_entry": "CHALLENGE_DISPUTED",
-        "input_commitment": "afbf0416b8aefe1cc93236f339767742e7b8cb724ee3961579dec60a47d5237e",
-        "output_commitment": "47a910bde016bc38dd0c66f986b2942b0d2846d5cca2e5bad76fc28d56e7cfb9"
+        "input_commitment": "2170766f5c4b3b7d702cba92c309c0d4431dfce27b15ff3e68627f06ca78de01",
+        "output_commitment": "cff81160ecaba45ae6e1fe61cec53fd756d80a95992c4b6c5f7f7eaa1c7783e1"
       },
       "C16": {
         "deciding_entry": "CHALLENGE_CLOSED",
-        "input_commitment": "8a07c829e53e8fe25b54c33c055905cc686b46f50a8580a2593382baf0dfaa90",
-        "output_commitment": "7311a179b1c442b89e0538ba23c47906e401728b70aafb0aa7d46d266ccf07c8"
+        "input_commitment": "29e30bbeeaae5c52d8cf6de854f116a6f574d7cef3526d5f35aa8935f2f688a3",
+        "output_commitment": "d924e003f1b25b4ba5bda6034e66cf4f41b967650571f369ce28653f9f9d8cd8"
       },
       "C20": {
         "deciding_entry": "CHALLENGE_CLOSED",
-        "input_commitment": "1931ccd1cef400869cafc4b76e115f7e0ce9c5124d056f554514d0a9eec8bb46",
-        "output_commitment": "5c265c9b8c3aeb47572eccfd14e4be181d5e274013a30810cdedf68c42aa5040"
+        "input_commitment": "993e98282a956b72964fd0b7c08badb22ef9eb0df3bf202352eb54427f0cfef9",
+        "output_commitment": "d363d2dd3bc59fad41f517e45330d5e887d463a4586a0ef879335c396111a75d"
       },
       "C21": {
         "deciding_entry": "CHALLENGE_CLOSED",
-        "input_commitment": "f42a3e87cf4c9faaa7b21eb751d583268a7181c232bb4a196d7484329af44b14",
-        "output_commitment": "66a4a6cf4812368b5a72d7976ca9fcda2970a3583e03fbb825b476d2ab1f823c"
+        "input_commitment": "663f0a5d93f32a27b087dded092cb0de27cd86035c0cede06b0e22e6ffc01026",
+        "output_commitment": "bb829ffde8162352430a7dce9acf405acda5f12a6151f0186995433d8cae0cd5"
       },
       "C22": {
         "deciding_entry": "CHALLENGE_CLOSED",
-        "input_commitment": "cc4f5ed1f85bce42fcc8c79626ceedf08e6181a1bbe49ec5f214306d77856215",
-        "output_commitment": "2eb4ec751eceab43bd166202d14131f39d94c66d6cca95d28bf9bbe24490812c"
+        "input_commitment": "709a8e32cee7e34a6f883764f534e59cbc85baa05591324e46491e63a858bc2b",
+        "output_commitment": "70d0edecca6cdb1f8e1c6f21adb01fb956dccc64130d2aecd3d182fc3e4af9a1"
       },
       "C6": {
         "deciding_entry": "CHALLENGE_CLOSED",
-        "input_commitment": "50d705654f261aad2ba8aa92da30dbf750f811509e3791c52972779227982937",
-        "output_commitment": "43f925962602e47b25ebf217cf8f17be2505be6a910275f05caf0ca77ca5e932"
+        "input_commitment": "2d8626b4149749a4fccf911abac03cfae471a1a648672a27ff4785c39e291c83",
+        "output_commitment": "88463db69d94102487849c27f184841dd8872b39e86b0a1d196423627b815112"
       },
       "C8": {
         "deciding_entry": "CHALLENGE_OUTCOME_PROPOSED",
-        "input_commitment": "fda34c9dc63e29f41cf712d18cc3b83752dbd965c21f7d0b28b4d01aa4f40933",
-        "output_commitment": "b809e547f9043ec3f1c2fa4c4fd424eb531657c77de2edc61ac8190378e6a75d"
+        "input_commitment": "9c397528e632319443afed2aba830e592ca3d517b4c4db0f68b06ff69de2d230",
+        "output_commitment": "dec42ef93b9e12df286d77c7430fcde3de479495b6cd000d5179cfe7d89bcf8a"
       },
       "C9": {
         "deciding_entry": "CHALLENGE_OUTCOME_PROPOSED",
-        "input_commitment": "774536e2a55de52c2dee54ca3d4b16e8be3ed4b53613f4df2c3c54411952e2b7",
-        "output_commitment": "52094e96d63b268fd6c12dc296bc6f4129fcfcfab54c1624d9390cf062ba0970"
+        "input_commitment": "8afb799438b6f472fbad89798eb41c0b07b4b25c2df2746062a0660d689d00e6",
+        "output_commitment": "56e80ff764ae70e204b94756aeb60033edb3fff4408863d511640f04e2fac8eb"
       }
     }
   },
@@ -471,15 +471,15 @@
   },
   "withdrawal": {
     "status": "FINAL",
-    "yap_tx_id": "d50ad43eeb8fcfc32c7ed34af63583e018e49193f986d53892ae4741d2f2a26c",
-    "height": 472,
+    "yap_tx_id": "011ae5c029b715f6e2f7fd7cc3be8ef12b28528467c1106d33263402d5bf32dd",
+    "height": 133,
     "net_amount": "19999000"
   },
   "reconciliation": {
     "gateway_run": {
-      "run": "ba38f103-5746-4414-86e4-3a48a17745c1",
+      "run": "c898860f-0f39-40cb-b890-05790c33dd24",
       "result": "PASS",
-      "cut_height": 474,
+      "cut_height": 135,
       "chain_balance": 945000000,
       "mirror_balance": 945000000,
       "explained": [
@@ -495,21 +495,21 @@
     }
   },
   "heights": {
-    "grant_budget_funding": 451,
-    "operator_fee_float": 452,
-    "member_wallet_funded": 454,
-    "deposit_bob_1": 456,
-    "deposit_bob_2": 458,
-    "deposit_carol_1": 460,
-    "deposit_dave_1": 462,
-    "deposit_erin_1": 464,
-    "deposit_frank_1": 466,
-    "deposit_hank_1": 468,
-    "withdrawal_final": 472
+    "grant_budget_funding": 112,
+    "operator_fee_float": 113,
+    "member_wallet_funded": 115,
+    "deposit_bob_1": 117,
+    "deposit_bob_2": 119,
+    "deposit_carol_1": 121,
+    "deposit_dave_1": 123,
+    "deposit_erin_1": 125,
+    "deposit_frank_1": 127,
+    "deposit_hank_1": 129,
+    "withdrawal_final": 133
   },
   "challenges": {
     "C1": {
-      "id": "01a23bcd-c83b-774c-8fbf-db0a13d5d2e8",
+      "id": "01a23bf6-9388-77d4-9754-1a93bd2401d0",
       "proposer": "Bob",
       "opponent": "Carol",
       "arbiter": "Dave",
@@ -577,7 +577,7 @@
       ]
     },
     "C10": {
-      "id": "01a23bcd-cbd2-744c-a1c2-a123c9d78e55",
+      "id": "01a23bf6-9666-715c-9a9d-0580052199f0",
       "proposer": "Bob",
       "opponent": "Frank",
       "arbiter": "Dave",
@@ -640,7 +640,7 @@
       ]
     },
     "C11": {
-      "id": "01a23bcd-cc0a-73ee-8dda-193d5e526b24",
+      "id": "01a23bf6-969c-740b-9050-01ed8da40796",
       "proposer": "Carol",
       "opponent": "Bob",
       "arbiter": "Dave",
@@ -707,7 +707,7 @@
       ]
     },
     "C12": {
-      "id": "01a23bcd-cc3d-71c4-88fe-56f556f6c513",
+      "id": "01a23bf6-96cc-72ce-9931-0ab974e9bed9",
       "proposer": "Erin",
       "opponent": "Bob",
       "arbiter": "Dave",
@@ -771,7 +771,7 @@
       ]
     },
     "C13": {
-      "id": "01a23bcd-cc72-7150-8ec8-ded1a3c927ae",
+      "id": "01a23bf6-96fe-77eb-83b7-d77cabee7064",
       "proposer": "Frank",
       "opponent": "Bob",
       "arbiter": "Dave",
@@ -834,7 +834,7 @@
       ]
     },
     "C14": {
-      "id": "01a23bce-02cb-70d3-bb47-4d4048e65934",
+      "id": "01a23bf6-cf06-7147-aaa7-53ebefcc81ad",
       "proposer": "Carol",
       "opponent": "Erin",
       "arbiter": "Dave",
@@ -901,7 +901,7 @@
       ]
     },
     "C15": {
-      "id": "01a23bce-191e-724b-8a3f-e5b1ee35fe60",
+      "id": "01a23bf6-e6ef-72e6-b5ff-e15636ea67d1",
       "proposer": "Frank",
       "opponent": "Dave",
       "arbiter": null,
@@ -929,7 +929,7 @@
       ]
     },
     "C16": {
-      "id": "01a23bce-1942-7303-82cc-972bb952488b",
+      "id": "01a23bf6-e71f-7233-b7c2-c59d848a8c4b",
       "proposer": "Erin",
       "opponent": "Dave",
       "arbiter": null,
@@ -983,7 +983,7 @@
       ]
     },
     "C17": {
-      "id": "01a23bce-37c1-713b-ba22-5fcd60deb60d",
+      "id": "01a23bf7-05f2-74f0-a7fc-0b7e882a31d3",
       "proposer": "Dave",
       "opponent": "Erin",
       "arbiter": null,
@@ -1011,7 +1011,7 @@
       ]
     },
     "C18": {
-      "id": "01a23bce-37e6-7070-b08b-6a3f985a3325",
+      "id": "01a23bf7-0626-731d-9e91-50f33e84264c",
       "proposer": "Dave",
       "opponent": "Bob",
       "arbiter": null,
@@ -1039,7 +1039,7 @@
       ]
     },
     "C19": {
-      "id": "01a23bcd-c902-7352-8fe8-ed5830c16e9a",
+      "id": "01a23bf6-941e-752f-b303-15040fccb31d",
       "proposer": "Bob",
       "opponent": "Carol",
       "arbiter": null,
@@ -1071,7 +1071,7 @@
       ]
     },
     "C2": {
-      "id": "01a23bcd-c9d1-779b-b909-8c4f51e772b6",
+      "id": "01a23bf6-948c-708c-b280-21c0a8517e68",
       "proposer": "Frank",
       "opponent": "Erin",
       "arbiter": null,
@@ -1103,7 +1103,7 @@
       ]
     },
     "C20": {
-      "id": "01a23bcd-cca7-713e-8c70-443a9c024327",
+      "id": "01a23bf6-9730-762c-aa66-a35b5befb15a",
       "proposer": "Erin",
       "opponent": "Dave",
       "arbiter": null,
@@ -1157,7 +1157,7 @@
       ]
     },
     "C21": {
-      "id": "01a23bcd-ccdc-7579-b5f2-2075c678ec42",
+      "id": "01a23bf6-9761-7140-8baf-1c3b7537f07e",
       "proposer": "Dave",
       "opponent": "Frank",
       "arbiter": null,
@@ -1211,7 +1211,7 @@
       ]
     },
     "C22": {
-      "id": "01a23bce-380d-70ca-a5bf-c1d7fcfa2e22",
+      "id": "01a23bf7-0651-7586-a890-a798ddcf273c",
       "proposer": "Erin",
       "opponent": "Frank",
       "arbiter": null,
@@ -1264,7 +1264,7 @@
       ]
     },
     "C3": {
-      "id": "01a23bcd-ca13-72c1-9ea4-e1e80abc7652",
+      "id": "01a23bf6-94c8-721a-9296-62b3cf986e0d",
       "proposer": "Frank",
       "opponent": "Carol",
       "arbiter": null,
@@ -1292,7 +1292,7 @@
       ]
     },
     "C4": {
-      "id": "01a23bcd-ca55-72ab-88af-d37dea7e0a0a",
+      "id": "01a23bf6-9506-74af-804a-36256ddac523",
       "proposer": "Frank",
       "opponent": "Erin",
       "arbiter": null,
@@ -1320,7 +1320,7 @@
       ]
     },
     "C5": {
-      "id": "01a23bcd-ca7a-7360-902a-533e8ace4514",
+      "id": "01a23bf6-9529-7227-8828-0a141db878df",
       "proposer": "Bob",
       "opponent": "Carol",
       "arbiter": null,
@@ -1366,7 +1366,7 @@
       ]
     },
     "C6": {
-      "id": "01a23bcd-caf2-7528-90f0-f642a79462e1",
+      "id": "01a23bf6-9594-71aa-b6df-13c79d568a76",
       "proposer": "Erin",
       "opponent": "Carol",
       "arbiter": null,
@@ -1420,7 +1420,7 @@
       ]
     },
     "C7": {
-      "id": "01a23bcd-cb2a-703f-8be0-9d8f583bb947",
+      "id": "01a23bf6-95cf-7117-8416-b00e09af9ffc",
       "proposer": "Dave",
       "opponent": "Bob",
       "arbiter": null,
@@ -1465,7 +1465,7 @@
       ]
     },
     "C8": {
-      "id": "01a23bcd-cb62-7197-95b5-078a09be8cc5",
+      "id": "01a23bf6-9603-71a0-9dba-5f59972b3d1e",
       "proposer": "Bob",
       "opponent": "Carol",
       "arbiter": null,
@@ -1527,7 +1527,7 @@
       ]
     },
     "C9": {
-      "id": "01a23bcd-cb97-7389-a23b-5aa70eeed197",
+      "id": "01a23bf6-9634-7581-b759-ecab5a12cceb",
       "proposer": "Erin",
       "opponent": "Frank",
       "arbiter": null,
@@ -1586,7 +1586,7 @@
       ]
     },
     "H1": {
-      "id": "01a23bcd-cf60-73b1-bb33-58fb9f17ebf3",
+      "id": "01a23bf6-99dd-73cf-8d93-fc74d7c64ca1",
       "proposer": "Bob",
       "opponent": "Carol",
       "arbiter": null,
@@ -1614,7 +1614,7 @@
       ]
     },
     "P0": {
-      "id": "01a23bcd-d00b-7647-81da-052f13503521",
+      "id": "01a23bf6-9a81-74c8-ae8c-0da3908d5d52",
       "proposer": "Frank",
       "opponent": "Hank",
       "arbiter": null,
@@ -1642,7 +1642,7 @@
       ]
     },
     "P1": {
-      "id": "01a23bcd-d033-75c5-bb8a-25194fdabf6e",
+      "id": "01a23bf6-9aa3-761f-a113-578ffbbcdb2c",
       "proposer": "Frank",
       "opponent": "Hank",
       "arbiter": null,
@@ -1670,7 +1670,7 @@
       ]
     },
     "P2": {
-      "id": "01a23bcd-d06f-71eb-a653-09c36f361619",
+      "id": "01a23bf6-9ac3-7518-929e-ad0b9815ad69",
       "proposer": "Frank",
       "opponent": "Hank",
       "arbiter": null,
@@ -1698,7 +1698,7 @@
       ]
     },
     "R0": {
-      "id": "01a23bcd-d0d6-7278-8af5-989542cc456a",
+      "id": "01a23bf6-9b0a-76c3-a68d-0ece487c7606",
       "proposer": "Hank",
       "opponent": "Bob",
       "arbiter": null,
@@ -1726,7 +1726,7 @@
       ]
     },
     "R1": {
-      "id": "01a23bcd-d0fd-75b2-996e-4786e5636e11",
+      "id": "01a23bf6-9b2c-726d-91f7-9ae0e1d43ff2",
       "proposer": "Hank",
       "opponent": "Carol",
       "arbiter": null,
@@ -1754,7 +1754,7 @@
       ]
     },
     "R2": {
-      "id": "01a23bcd-d127-7736-8cb3-5e6bfc531a11",
+      "id": "01a23bf6-9b4e-720d-a379-bdd01227c079",
       "proposer": "Hank",
       "opponent": "Dave",
       "arbiter": null,
@@ -1782,7 +1782,7 @@
       ]
     },
     "R3": {
-      "id": "01a23bcd-d14f-72fe-9386-ad86b19578ba",
+      "id": "01a23bf6-9b70-71ee-b762-352e916c3b9e",
       "proposer": "Hank",
       "opponent": "Erin",
       "arbiter": null,
@@ -1810,7 +1810,7 @@
       ]
     },
     "R4": {
-      "id": "01a23bcd-d177-7076-b99b-e68eb0e7429b",
+      "id": "01a23bf6-9b93-70a7-9759-0c6395a1455f",
       "proposer": "Hank",
       "opponent": "Frank",
       "arbiter": null,
@@ -1838,7 +1838,7 @@
       ]
     },
     "R5": {
-      "id": "01a23bcd-d19c-71a7-b092-cd270c1a4fb0",
+      "id": "01a23bf6-9bb5-77c2-b2b5-bb00b8c5c989",
       "proposer": "Hank",
       "opponent": "Bob",
       "arbiter": null,
@@ -1866,7 +1866,7 @@
       ]
     },
     "R6": {
-      "id": "01a23bcd-d1c1-738a-ac22-69dc78ae3a1c",
+      "id": "01a23bf6-9bd8-71fa-827d-a010b219df03",
       "proposer": "Hank",
       "opponent": "Carol",
       "arbiter": null,
@@ -1894,7 +1894,7 @@
       ]
     },
     "R7": {
-      "id": "01a23bcd-d1e6-7479-913e-d15505a2e6c3",
+      "id": "01a23bf6-9bfa-71e5-baff-f65d07abe357",
       "proposer": "Hank",
       "opponent": "Dave",
       "arbiter": null,
@@ -1922,7 +1922,7 @@
       ]
     },
     "R8": {
-      "id": "01a23bcd-d20c-7723-aaf9-b37e537711c8",
+      "id": "01a23bf6-9c1c-72cf-be1c-9f85a9b0f5e1",
       "proposer": "Hank",
       "opponent": "Erin",
       "arbiter": null,
@@ -1950,7 +1950,7 @@
       ]
     },
     "R9": {
-      "id": "01a23bcd-d231-7774-a8cf-d220e419be99",
+      "id": "01a23bf6-9c3e-74ff-8934-c6fa33730ea0",
       "proposer": "Hank",
       "opponent": "Frank",
       "arbiter": null,
@@ -1982,7 +1982,7 @@
   "final": {
     "chain": {
       "hot": 945000000,
-      "height": 475
+      "height": 136
     },
     "ledger_reserve_mirror_db": 945000000,
     "process_runs": {
@@ -1996,7 +1996,7 @@
     "settled": 13
   },
   "requests": {
-    "total": 1897,
+    "total": 1907,
     "by_route": [
       {
         "method": "GET",
@@ -2015,7 +2015,7 @@
         "method": "GET",
         "path": "/api/v1/challenges/{id}",
         "status": 200,
-        "count": 399
+        "count": 401
       },
       {
         "method": "GET",
@@ -2110,7 +2110,7 @@
         "method": "GET",
         "path": "/api/v1/receipts/{id}",
         "status": 200,
-        "count": 124
+        "count": 132
       },
       {
         "method": "GET",
@@ -2578,21 +2578,21 @@
       "postings": [
         {
           "kind": "GRANT_BUDGET_FUNDING",
-          "key": "deposit:03214ff814073b2e9929d5eda58b4da61008901102ebd7a5620f76d73ab351b5",
+          "key": "deposit:c5def27bf29f706d3af53ae61cd8666659a493d82ef592d0c5839fd8dec3529f",
           "entries": {
             "chain_reserve": -700000000,
             "grant_budget": 700000000
           },
-          "yap_tx_id": "03214ff814073b2e9929d5eda58b4da61008901102ebd7a5620f76d73ab351b5"
+          "yap_tx_id": "c5def27bf29f706d3af53ae61cd8666659a493d82ef592d0c5839fd8dec3529f"
         },
         {
           "kind": "OPERATOR_FUNDING",
-          "key": "deposit:41e60619c00820124a3b5e7842cf128f913c5de2d51378507549a2cdb1556bd8",
+          "key": "deposit:6547af0d861d86615eb9aaa822315945be795dee88930f7f5755f98827fcdc48",
           "entries": {
             "chain_reserve": -20000000,
             "operator_fees": 20000000
           },
-          "yap_tx_id": "41e60619c00820124a3b5e7842cf128f913c5de2d51378507549a2cdb1556bd8"
+          "yap_tx_id": "6547af0d861d86615eb9aaa822315945be795dee88930f7f5755f98827fcdc48"
         }
       ],
       "balances_after": {
@@ -2614,7 +2614,7 @@
       "postings": [
         {
           "kind": "GRANT",
-          "key": "grant:01a23bcd-7a48-7215-834a-5e5eca29b337",
+          "key": "grant:01a23bf6-4445-728a-b8b1-8f013081d3e7",
           "entries": {
             "grant_budget": -100000000,
             "member:Bob": 100000000
@@ -2622,7 +2622,7 @@
         },
         {
           "kind": "GRANT",
-          "key": "grant:01a23bcd-7bf0-737b-ac42-c5b78640d073",
+          "key": "grant:01a23bf6-45f6-7772-9ef2-19f09e617989",
           "entries": {
             "grant_budget": -100000000,
             "member:Carol": 100000000
@@ -2630,7 +2630,7 @@
         },
         {
           "kind": "GRANT",
-          "key": "grant:01a23bcd-7d94-7618-b3bf-14682e71393c",
+          "key": "grant:01a23bf6-47a2-76a0-9fcf-88cac254504e",
           "entries": {
             "grant_budget": -100000000,
             "member:Dave": 100000000
@@ -2638,7 +2638,7 @@
         },
         {
           "kind": "GRANT",
-          "key": "grant:01a23bcd-7f3a-734e-b0f6-805dab75203d",
+          "key": "grant:01a23bf6-494d-7162-9535-1813c5362c28",
           "entries": {
             "grant_budget": -100000000,
             "member:Erin": 100000000
@@ -2646,7 +2646,7 @@
         },
         {
           "kind": "GRANT",
-          "key": "grant:01a23bcd-80dd-748a-97b4-4151fa484d09",
+          "key": "grant:01a23bf6-4af7-76fb-ada2-73110661bda4",
           "entries": {
             "grant_budget": -100000000,
             "member:Frank": 100000000
@@ -2654,7 +2654,7 @@
         },
         {
           "kind": "GRANT",
-          "key": "grant:01a23bcd-827f-7792-a01b-c4013d8ad022",
+          "key": "grant:01a23bf6-4c9b-7482-b334-f1fb2b2fc2e0",
           "entries": {
             "grant_budget": -100000000,
             "member:Hank": 100000000
@@ -2737,66 +2737,66 @@
       "postings": [
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:c03c1e3af9c540a1da41ec8b2f31ba02a607309689550fca8a2d22bd96041830",
+          "key": "deposit:ec637c264222ba2354acc9a13ce2d590825f6ccb9dbc2501930b62cf508751fd",
           "entries": {
             "chain_reserve": -20000000,
             "member:Bob": 20000000
           },
-          "yap_tx_id": "c03c1e3af9c540a1da41ec8b2f31ba02a607309689550fca8a2d22bd96041830"
+          "yap_tx_id": "ec637c264222ba2354acc9a13ce2d590825f6ccb9dbc2501930b62cf508751fd"
         },
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:1bb7e91ae45b3119bdeaedb58f0c0459a64f744b9d005e385b74ad5208c77e58",
+          "key": "deposit:89bde851e7e1b1de02e19a9b4026a83a513b722be8c1dea30234f75da10d9a20",
           "entries": {
             "chain_reserve": -60000000,
             "member:Bob": 60000000
           },
-          "yap_tx_id": "1bb7e91ae45b3119bdeaedb58f0c0459a64f744b9d005e385b74ad5208c77e58"
+          "yap_tx_id": "89bde851e7e1b1de02e19a9b4026a83a513b722be8c1dea30234f75da10d9a20"
         },
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:0643118a66dbf53698fd6b2ec34e746be387739651a313b14062775854cc0771",
+          "key": "deposit:b42188ded3c0233fdca903e2ed0e246cb82fdb4b08191dea10a4fa0f4f127004",
           "entries": {
             "chain_reserve": -60000000,
             "member:Carol": 60000000
           },
-          "yap_tx_id": "0643118a66dbf53698fd6b2ec34e746be387739651a313b14062775854cc0771"
+          "yap_tx_id": "b42188ded3c0233fdca903e2ed0e246cb82fdb4b08191dea10a4fa0f4f127004"
         },
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:e2da9c6eb325447d05fbb760a807ba39d222e57f1dfeeb647791708db43ad283",
+          "key": "deposit:bc0c04efb5745d0517d2279a5c5065fef5d23d82bab8e27f9547faa4a7cba97a",
           "entries": {
             "chain_reserve": -20000000,
             "member:Dave": 20000000
           },
-          "yap_tx_id": "e2da9c6eb325447d05fbb760a807ba39d222e57f1dfeeb647791708db43ad283"
+          "yap_tx_id": "bc0c04efb5745d0517d2279a5c5065fef5d23d82bab8e27f9547faa4a7cba97a"
         },
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:79c04b5a95f476aa76ed872e69c57b5271299fae8792ce3d53eef3862d909f0d",
+          "key": "deposit:47ffec9c6eee5cfecda51b53c1f12502755de860a9dd0d225f36b32a283fc53c",
           "entries": {
             "chain_reserve": -40000000,
             "member:Erin": 40000000
           },
-          "yap_tx_id": "79c04b5a95f476aa76ed872e69c57b5271299fae8792ce3d53eef3862d909f0d"
+          "yap_tx_id": "47ffec9c6eee5cfecda51b53c1f12502755de860a9dd0d225f36b32a283fc53c"
         },
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:e06cb20a5efe3b66e1a784e6b4da778b5658ca7ef4525a32f82cd45d7eb67022",
+          "key": "deposit:2e5f3868ab0cd69edd1d77b17916bc413e43d1b41538c9a7996e0072c2f7cc8d",
           "entries": {
             "chain_reserve": -40000000,
             "member:Frank": 40000000
           },
-          "yap_tx_id": "e06cb20a5efe3b66e1a784e6b4da778b5658ca7ef4525a32f82cd45d7eb67022"
+          "yap_tx_id": "2e5f3868ab0cd69edd1d77b17916bc413e43d1b41538c9a7996e0072c2f7cc8d"
         },
         {
           "kind": "DEPOSIT_CREDIT",
-          "key": "deposit:6be0722ffee214c4331bae42c9416a0eee5df4a67c0e81162976ad4d4b459300",
+          "key": "deposit:fca6849d3700dc1a07286b35f39dcd2ee20382b4c204fad6b942aae9a0197727",
           "entries": {
             "chain_reserve": -5000000,
             "member:Hank": 5000000
           },
-          "yap_tx_id": "6be0722ffee214c4331bae42c9416a0eee5df4a67c0e81162976ad4d4b459300"
+          "yap_tx_id": "fca6849d3700dc1a07286b35f39dcd2ee20382b4c204fad6b942aae9a0197727"
         }
       ],
       "balances_after": {
@@ -2875,7 +2875,7 @@
       "postings": [
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:lock",
+          "key": "challenge:01a23bf6-9388-77d4-9754-1a93bd2401d0:lock",
           "entries": {
             "member:Bob": -10000000,
             "challenge_escrow:C1": 10000000
@@ -2883,7 +2883,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:accept",
+          "key": "challenge:01a23bf6-9388-77d4-9754-1a93bd2401d0:accept",
           "entries": {
             "member:Carol": -10000000,
             "challenge_escrow:C1": 10000000
@@ -2891,7 +2891,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:release",
+          "key": "challenge:01a23bf6-9388-77d4-9754-1a93bd2401d0:release",
           "entries": {
             "challenge_escrow:C1": -5000000,
             "member:Bob": 5000000
@@ -2899,7 +2899,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-c902-7352-8fe8-ed5830c16e9a:lock",
+          "key": "challenge:01a23bf6-941e-752f-b303-15040fccb31d:lock",
           "entries": {
             "member:Bob": -1,
             "challenge_escrow:C19": 1
@@ -2907,7 +2907,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-c902-7352-8fe8-ed5830c16e9a:release",
+          "key": "challenge:01a23bf6-941e-752f-b303-15040fccb31d:release",
           "entries": {
             "challenge_escrow:C19": -1,
             "member:Bob": 1
@@ -2915,7 +2915,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-c9d1-779b-b909-8c4f51e772b6:lock",
+          "key": "challenge:01a23bf6-948c-708c-b280-21c0a8517e68:lock",
           "entries": {
             "member:Frank": -3000000,
             "challenge_escrow:C2": 3000000
@@ -2923,7 +2923,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-c9d1-779b-b909-8c4f51e772b6:release",
+          "key": "challenge:01a23bf6-948c-708c-b280-21c0a8517e68:release",
           "entries": {
             "challenge_escrow:C2": -3000000,
             "member:Frank": 3000000
@@ -2931,7 +2931,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-ca13-72c1-9ea4-e1e80abc7652:lock",
+          "key": "challenge:01a23bf6-94c8-721a-9296-62b3cf986e0d:lock",
           "entries": {
             "member:Frank": -2000000,
             "challenge_escrow:C3": 2000000
@@ -2939,7 +2939,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-ca13-72c1-9ea4-e1e80abc7652:release",
+          "key": "challenge:01a23bf6-94c8-721a-9296-62b3cf986e0d:release",
           "entries": {
             "challenge_escrow:C3": -2000000,
             "member:Frank": 2000000
@@ -2947,7 +2947,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-ca55-72ab-88af-d37dea7e0a0a:lock",
+          "key": "challenge:01a23bf6-9506-74af-804a-36256ddac523:lock",
           "entries": {
             "member:Frank": -3000000,
             "challenge_escrow:C4": 3000000
@@ -2955,7 +2955,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:lock",
+          "key": "challenge:01a23bf6-9529-7227-8828-0a141db878df:lock",
           "entries": {
             "member:Bob": -100000,
             "challenge_escrow:C5": 100000
@@ -2963,7 +2963,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:accept",
+          "key": "challenge:01a23bf6-9529-7227-8828-0a141db878df:accept",
           "entries": {
             "member:Carol": -40000,
             "challenge_escrow:C5": 40000
@@ -2971,7 +2971,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:release",
+          "key": "challenge:01a23bf6-9529-7227-8828-0a141db878df:release",
           "entries": {
             "challenge_escrow:C5": -42858,
             "member:Bob": 42858
@@ -2979,7 +2979,7 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-ca7a-7360-902a-533e8ace4514:settle",
+          "key": "challenge:01a23bf6-9529-7227-8828-0a141db878df:settle",
           "entries": {
             "challenge_escrow:C5": -97142,
             "member:Carol": 40000,
@@ -2988,7 +2988,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:lock",
+          "key": "challenge:01a23bf6-9594-71aa-b6df-13c79d568a76:lock",
           "entries": {
             "member:Erin": -300000,
             "challenge_escrow:C6": 300000
@@ -2996,7 +2996,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:accept",
+          "key": "challenge:01a23bf6-9594-71aa-b6df-13c79d568a76:accept",
           "entries": {
             "member:Carol": -100000,
             "challenge_escrow:C6": 100000
@@ -3004,7 +3004,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:release",
+          "key": "challenge:01a23bf6-9594-71aa-b6df-13c79d568a76:release",
           "entries": {
             "challenge_escrow:C6": -150000,
             "member:Erin": 150000
@@ -3012,7 +3012,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cb2a-703f-8be0-9d8f583bb947:lock",
+          "key": "challenge:01a23bf6-95cf-7117-8416-b00e09af9ffc:lock",
           "entries": {
             "member:Dave": -2000000,
             "challenge_escrow:C7": 2000000
@@ -3020,7 +3020,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cb2a-703f-8be0-9d8f583bb947:accept",
+          "key": "challenge:01a23bf6-95cf-7117-8416-b00e09af9ffc:accept",
           "entries": {
             "member:Bob": -2000000,
             "challenge_escrow:C7": 2000000
@@ -3028,7 +3028,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cb62-7197-95b5-078a09be8cc5:lock",
+          "key": "challenge:01a23bf6-9603-71a0-9dba-5f59972b3d1e:lock",
           "entries": {
             "member:Bob": -6000000,
             "challenge_escrow:C8": 6000000
@@ -3036,7 +3036,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cb62-7197-95b5-078a09be8cc5:accept",
+          "key": "challenge:01a23bf6-9603-71a0-9dba-5f59972b3d1e:accept",
           "entries": {
             "member:Carol": -6000000,
             "challenge_escrow:C8": 6000000
@@ -3044,7 +3044,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:lock",
+          "key": "challenge:01a23bf6-9634-7581-b759-ecab5a12cceb:lock",
           "entries": {
             "member:Erin": -1000000,
             "challenge_escrow:C9": 1000000
@@ -3052,7 +3052,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:accept",
+          "key": "challenge:01a23bf6-9634-7581-b759-ecab5a12cceb:accept",
           "entries": {
             "member:Frank": -250000,
             "challenge_escrow:C9": 250000
@@ -3060,7 +3060,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:release",
+          "key": "challenge:01a23bf6-9634-7581-b759-ecab5a12cceb:release",
           "entries": {
             "challenge_escrow:C9": -583334,
             "member:Erin": 583334
@@ -3068,7 +3068,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cbd2-744c-a1c2-a123c9d78e55:lock",
+          "key": "challenge:01a23bf6-9666-715c-9a9d-0580052199f0:lock",
           "entries": {
             "member:Bob": -300000,
             "challenge_escrow:C10": 300000
@@ -3076,7 +3076,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cbd2-744c-a1c2-a123c9d78e55:accept",
+          "key": "challenge:01a23bf6-9666-715c-9a9d-0580052199f0:accept",
           "entries": {
             "member:Frank": -300000,
             "challenge_escrow:C10": 300000
@@ -3084,7 +3084,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cc0a-73ee-8dda-193d5e526b24:lock",
+          "key": "challenge:01a23bf6-969c-740b-9050-01ed8da40796:lock",
           "entries": {
             "member:Carol": -5000000,
             "challenge_escrow:C11": 5000000
@@ -3092,7 +3092,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cc0a-73ee-8dda-193d5e526b24:accept",
+          "key": "challenge:01a23bf6-969c-740b-9050-01ed8da40796:accept",
           "entries": {
             "member:Bob": -5000000,
             "challenge_escrow:C11": 5000000
@@ -3100,7 +3100,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:lock",
+          "key": "challenge:01a23bf6-96cc-72ce-9931-0ab974e9bed9:lock",
           "entries": {
             "member:Erin": -7,
             "challenge_escrow:C12": 7
@@ -3108,7 +3108,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:accept",
+          "key": "challenge:01a23bf6-96cc-72ce-9931-0ab974e9bed9:accept",
           "entries": {
             "member:Bob": -2,
             "challenge_escrow:C12": 2
@@ -3116,7 +3116,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:release",
+          "key": "challenge:01a23bf6-96cc-72ce-9931-0ab974e9bed9:release",
           "entries": {
             "challenge_escrow:C12": -3,
             "member:Erin": 3
@@ -3124,7 +3124,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cc72-7150-8ec8-ded1a3c927ae:lock",
+          "key": "challenge:01a23bf6-96fe-77eb-83b7-d77cabee7064:lock",
           "entries": {
             "member:Frank": -3000000,
             "challenge_escrow:C13": 3000000
@@ -3132,7 +3132,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cc72-7150-8ec8-ded1a3c927ae:accept",
+          "key": "challenge:01a23bf6-96fe-77eb-83b7-d77cabee7064:accept",
           "entries": {
             "member:Bob": -3000000,
             "challenge_escrow:C13": 3000000
@@ -3140,7 +3140,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:lock",
+          "key": "challenge:01a23bf6-9730-762c-aa66-a35b5befb15a:lock",
           "entries": {
             "member:Erin": -10000000,
             "challenge_escrow:C20": 10000000
@@ -3148,7 +3148,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:accept",
+          "key": "challenge:01a23bf6-9730-762c-aa66-a35b5befb15a:accept",
           "entries": {
             "member:Dave": -1000000,
             "challenge_escrow:C20": 1000000
@@ -3156,7 +3156,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:release",
+          "key": "challenge:01a23bf6-9730-762c-aa66-a35b5befb15a:release",
           "entries": {
             "challenge_escrow:C20": -6666667,
             "member:Erin": 6666667
@@ -3164,7 +3164,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:lock",
+          "key": "challenge:01a23bf6-9761-7140-8baf-1c3b7537f07e:lock",
           "entries": {
             "member:Dave": -2000000,
             "challenge_escrow:C21": 2000000
@@ -3172,7 +3172,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:accept",
+          "key": "challenge:01a23bf6-9761-7140-8baf-1c3b7537f07e:accept",
           "entries": {
             "member:Frank": -3000000,
             "challenge_escrow:C21": 3000000
@@ -3180,7 +3180,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:release",
+          "key": "challenge:01a23bf6-9761-7140-8baf-1c3b7537f07e:release",
           "entries": {
             "challenge_escrow:C21": -500000,
             "member:Dave": 500000
@@ -3276,7 +3276,7 @@
       "postings": [
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-cf60-73b1-bb33-58fb9f17ebf3:lock",
+          "key": "challenge:01a23bf6-99dd-73cf-8d93-fc74d7c64ca1:lock",
           "entries": {
             "member:Bob": -1000000,
             "challenge_escrow:H1": 1000000
@@ -3284,7 +3284,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-cf60-73b1-bb33-58fb9f17ebf3:release",
+          "key": "challenge:01a23bf6-99dd-73cf-8d93-fc74d7c64ca1:release",
           "entries": {
             "challenge_escrow:H1": -1000000,
             "member:Bob": 1000000
@@ -3380,7 +3380,7 @@
       "postings": [
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d00b-7647-81da-052f13503521:lock",
+          "key": "challenge:01a23bf6-9a81-74c8-ae8c-0da3908d5d52:lock",
           "entries": {
             "member:Frank": -1000000,
             "challenge_escrow:P0": 1000000
@@ -3388,7 +3388,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d033-75c5-bb8a-25194fdabf6e:lock",
+          "key": "challenge:01a23bf6-9aa3-761f-a113-578ffbbcdb2c:lock",
           "entries": {
             "member:Frank": -1000000,
             "challenge_escrow:P1": 1000000
@@ -3396,7 +3396,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d06f-71eb-a653-09c36f361619:lock",
+          "key": "challenge:01a23bf6-9ac3-7518-929e-ad0b9815ad69:lock",
           "entries": {
             "member:Frank": -1000000,
             "challenge_escrow:P2": 1000000
@@ -3404,7 +3404,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d0d6-7278-8af5-989542cc456a:lock",
+          "key": "challenge:01a23bf6-9b0a-76c3-a68d-0ece487c7606:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R0": 1
@@ -3412,7 +3412,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d0fd-75b2-996e-4786e5636e11:lock",
+          "key": "challenge:01a23bf6-9b2c-726d-91f7-9ae0e1d43ff2:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R1": 1
@@ -3420,7 +3420,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d127-7736-8cb3-5e6bfc531a11:lock",
+          "key": "challenge:01a23bf6-9b4e-720d-a379-bdd01227c079:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R2": 1
@@ -3428,7 +3428,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d14f-72fe-9386-ad86b19578ba:lock",
+          "key": "challenge:01a23bf6-9b70-71ee-b762-352e916c3b9e:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R3": 1
@@ -3436,7 +3436,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d177-7076-b99b-e68eb0e7429b:lock",
+          "key": "challenge:01a23bf6-9b93-70a7-9759-0c6395a1455f:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R4": 1
@@ -3444,7 +3444,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d19c-71a7-b092-cd270c1a4fb0:lock",
+          "key": "challenge:01a23bf6-9bb5-77c2-b2b5-bb00b8c5c989:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R5": 1
@@ -3452,7 +3452,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d1c1-738a-ac22-69dc78ae3a1c:lock",
+          "key": "challenge:01a23bf6-9bd8-71fa-827d-a010b219df03:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R6": 1
@@ -3460,7 +3460,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d1e6-7479-913e-d15505a2e6c3:lock",
+          "key": "challenge:01a23bf6-9bfa-71e5-baff-f65d07abe357:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R7": 1
@@ -3468,7 +3468,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d20c-7723-aaf9-b37e537711c8:lock",
+          "key": "challenge:01a23bf6-9c1c-72cf-be1c-9f85a9b0f5e1:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R8": 1
@@ -3476,7 +3476,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bcd-d231-7774-a8cf-d220e419be99:lock",
+          "key": "challenge:01a23bf6-9c3e-74ff-8934-c6fa33730ea0:lock",
           "entries": {
             "member:Hank": -1,
             "challenge_escrow:R9": 1
@@ -3585,7 +3585,7 @@
       "postings": [
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-ca55-72ab-88af-d37dea7e0a0a:release",
+          "key": "challenge:01a23bf6-9506-74af-804a-36256ddac523:release",
           "entries": {
             "challenge_escrow:C4": -3000000,
             "member:Frank": 3000000
@@ -3593,7 +3593,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d00b-7647-81da-052f13503521:release",
+          "key": "challenge:01a23bf6-9a81-74c8-ae8c-0da3908d5d52:release",
           "entries": {
             "challenge_escrow:P0": -1000000,
             "member:Frank": 1000000
@@ -3601,7 +3601,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d033-75c5-bb8a-25194fdabf6e:release",
+          "key": "challenge:01a23bf6-9aa3-761f-a113-578ffbbcdb2c:release",
           "entries": {
             "challenge_escrow:P1": -1000000,
             "member:Frank": 1000000
@@ -3609,7 +3609,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d06f-71eb-a653-09c36f361619:release",
+          "key": "challenge:01a23bf6-9ac3-7518-929e-ad0b9815ad69:release",
           "entries": {
             "challenge_escrow:P2": -1000000,
             "member:Frank": 1000000
@@ -3617,7 +3617,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d0d6-7278-8af5-989542cc456a:release",
+          "key": "challenge:01a23bf6-9b0a-76c3-a68d-0ece487c7606:release",
           "entries": {
             "challenge_escrow:R0": -1,
             "member:Hank": 1
@@ -3625,7 +3625,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d0fd-75b2-996e-4786e5636e11:release",
+          "key": "challenge:01a23bf6-9b2c-726d-91f7-9ae0e1d43ff2:release",
           "entries": {
             "challenge_escrow:R1": -1,
             "member:Hank": 1
@@ -3633,7 +3633,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d127-7736-8cb3-5e6bfc531a11:release",
+          "key": "challenge:01a23bf6-9b4e-720d-a379-bdd01227c079:release",
           "entries": {
             "challenge_escrow:R2": -1,
             "member:Hank": 1
@@ -3641,7 +3641,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d14f-72fe-9386-ad86b19578ba:release",
+          "key": "challenge:01a23bf6-9b70-71ee-b762-352e916c3b9e:release",
           "entries": {
             "challenge_escrow:R3": -1,
             "member:Hank": 1
@@ -3649,7 +3649,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d177-7076-b99b-e68eb0e7429b:release",
+          "key": "challenge:01a23bf6-9b93-70a7-9759-0c6395a1455f:release",
           "entries": {
             "challenge_escrow:R4": -1,
             "member:Hank": 1
@@ -3657,7 +3657,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d19c-71a7-b092-cd270c1a4fb0:release",
+          "key": "challenge:01a23bf6-9bb5-77c2-b2b5-bb00b8c5c989:release",
           "entries": {
             "challenge_escrow:R5": -1,
             "member:Hank": 1
@@ -3665,7 +3665,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d1c1-738a-ac22-69dc78ae3a1c:release",
+          "key": "challenge:01a23bf6-9bd8-71fa-827d-a010b219df03:release",
           "entries": {
             "challenge_escrow:R6": -1,
             "member:Hank": 1
@@ -3673,7 +3673,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d1e6-7479-913e-d15505a2e6c3:release",
+          "key": "challenge:01a23bf6-9bfa-71e5-baff-f65d07abe357:release",
           "entries": {
             "challenge_escrow:R7": -1,
             "member:Hank": 1
@@ -3681,7 +3681,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d20c-7723-aaf9-b37e537711c8:release",
+          "key": "challenge:01a23bf6-9c1c-72cf-be1c-9f85a9b0f5e1:release",
           "entries": {
             "challenge_escrow:R8": -1,
             "member:Hank": 1
@@ -3689,7 +3689,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bcd-d231-7774-a8cf-d220e419be99:release",
+          "key": "challenge:01a23bf6-9c3e-74ff-8934-c6fa33730ea0:release",
           "entries": {
             "challenge_escrow:R9": -1,
             "member:Hank": 1
@@ -3697,7 +3697,7 @@
         },
         {
           "kind": "SETTLEMENT",
-          "key": "challenge:01a23bcd-c83b-774c-8fbf-db0a13d5d2e8:settle",
+          "key": "challenge:01a23bf6-9388-77d4-9754-1a93bd2401d0:settle",
           "entries": {
             "challenge_escrow:C1": -15000000,
             "member:Carol": 15000000
@@ -3705,7 +3705,7 @@
         },
         {
           "kind": "SETTLEMENT",
-          "key": "challenge:01a23bcd-cb62-7197-95b5-078a09be8cc5:settle",
+          "key": "challenge:01a23bf6-9603-71a0-9dba-5f59972b3d1e:settle",
           "entries": {
             "challenge_escrow:C8": -12000000,
             "member:Bob": 12000000
@@ -3713,7 +3713,7 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-cc0a-73ee-8dda-193d5e526b24:settle",
+          "key": "challenge:01a23bf6-969c-740b-9050-01ed8da40796:settle",
           "entries": {
             "challenge_escrow:C11": -10000000,
             "member:Carol": 5000000,
@@ -3806,7 +3806,7 @@
       "postings": [
         {
           "kind": "SETTLEMENT",
-          "key": "challenge:01a23bcd-cb97-7389-a23b-5aa70eeed197:settle",
+          "key": "challenge:01a23bf6-9634-7581-b759-ecab5a12cceb:settle",
           "entries": {
             "challenge_escrow:C9": -666666,
             "member:Frank": 666666
@@ -3814,16 +3814,16 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-cbd2-744c-a1c2-a123c9d78e55:settle",
+          "key": "challenge:01a23bf6-9666-715c-9a9d-0580052199f0:settle",
           "entries": {
             "challenge_escrow:C10": -600000,
-            "member:Frank": 300000,
-            "member:Bob": 300000
+            "member:Bob": 300000,
+            "member:Frank": 300000
           }
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-cc3d-71c4-88fe-56f556f6c513:settle",
+          "key": "challenge:01a23bf6-96cc-72ce-9931-0ab974e9bed9:settle",
           "entries": {
             "challenge_escrow:C12": -6,
             "member:Bob": 2,
@@ -3832,16 +3832,16 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-cc72-7150-8ec8-ded1a3c927ae:settle",
+          "key": "challenge:01a23bf6-96fe-77eb-83b7-d77cabee7064:settle",
           "entries": {
             "challenge_escrow:C13": -6000000,
-            "member:Frank": 3000000,
-            "member:Bob": 3000000
+            "member:Bob": 3000000,
+            "member:Frank": 3000000
           }
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-caf2-7528-90f0-f642a79462e1:settle",
+          "key": "challenge:01a23bf6-9594-71aa-b6df-13c79d568a76:settle",
           "entries": {
             "challenge_escrow:C6": -250000,
             "member:Carol": 100000,
@@ -3850,7 +3850,7 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-cca7-713e-8c70-443a9c024327:settle",
+          "key": "challenge:01a23bf6-9730-762c-aa66-a35b5befb15a:settle",
           "entries": {
             "challenge_escrow:C20": -4333333,
             "member:Dave": 1000000,
@@ -3859,7 +3859,7 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-ccdc-7579-b5f2-2075c678ec42:settle",
+          "key": "challenge:01a23bf6-9761-7140-8baf-1c3b7537f07e:settle",
           "entries": {
             "challenge_escrow:C21": -4500000,
             "member:Dave": 1500000,
@@ -3945,7 +3945,7 @@
       "postings": [
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bcd-cb2a-703f-8be0-9d8f583bb947:settle",
+          "key": "challenge:01a23bf6-95cf-7117-8416-b00e09af9ffc:settle",
           "entries": {
             "challenge_escrow:C7": -4000000,
             "member:Bob": 2000000,
@@ -3954,7 +3954,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bce-02cb-70d3-bb47-4d4048e65934:lock",
+          "key": "challenge:01a23bf6-cf06-7147-aaa7-53ebefcc81ad:lock",
           "entries": {
             "member:Carol": -2000000,
             "challenge_escrow:C14": 2000000
@@ -3962,7 +3962,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bce-02cb-70d3-bb47-4d4048e65934:accept",
+          "key": "challenge:01a23bf6-cf06-7147-aaa7-53ebefcc81ad:accept",
           "entries": {
             "member:Erin": -2000000,
             "challenge_escrow:C14": 2000000
@@ -3970,7 +3970,7 @@
         },
         {
           "kind": "SETTLEMENT",
-          "key": "challenge:01a23bce-02cb-70d3-bb47-4d4048e65934:settle",
+          "key": "challenge:01a23bf6-cf06-7147-aaa7-53ebefcc81ad:settle",
           "entries": {
             "challenge_escrow:C14": -4000000,
             "member:Erin": 4000000
@@ -3978,7 +3978,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bce-191e-724b-8a3f-e5b1ee35fe60:lock",
+          "key": "challenge:01a23bf6-e6ef-72e6-b5ff-e15636ea67d1:lock",
           "entries": {
             "member:Frank": -1000000,
             "challenge_escrow:C15": 1000000
@@ -3986,7 +3986,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:lock",
+          "key": "challenge:01a23bf6-e71f-7233-b7c2-c59d848a8c4b:lock",
           "entries": {
             "member:Erin": -10000000,
             "challenge_escrow:C16": 10000000
@@ -3994,7 +3994,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:accept",
+          "key": "challenge:01a23bf6-e71f-7233-b7c2-c59d848a8c4b:accept",
           "entries": {
             "member:Dave": -1000000,
             "challenge_escrow:C16": 1000000
@@ -4002,7 +4002,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:release",
+          "key": "challenge:01a23bf6-e71f-7233-b7c2-c59d848a8c4b:release",
           "entries": {
             "challenge_escrow:C16": -6666667,
             "member:Erin": 6666667
@@ -4010,7 +4010,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bce-191e-724b-8a3f-e5b1ee35fe60:release",
+          "key": "challenge:01a23bf6-e6ef-72e6-b5ff-e15636ea67d1:release",
           "entries": {
             "challenge_escrow:C15": -1000000,
             "member:Frank": 1000000
@@ -4018,7 +4018,7 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bce-1942-7303-82cc-972bb952488b:settle",
+          "key": "challenge:01a23bf6-e71f-7233-b7c2-c59d848a8c4b:settle",
           "entries": {
             "challenge_escrow:C16": -4333333,
             "member:Dave": 1000000,
@@ -4027,7 +4027,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bce-37c1-713b-ba22-5fcd60deb60d:lock",
+          "key": "challenge:01a23bf7-05f2-74f0-a7fc-0b7e882a31d3:lock",
           "entries": {
             "member:Dave": -1000000,
             "challenge_escrow:C17": 1000000
@@ -4035,7 +4035,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bce-37e6-7070-b08b-6a3f985a3325:lock",
+          "key": "challenge:01a23bf7-0626-731d-9e91-50f33e84264c:lock",
           "entries": {
             "member:Dave": -1000000,
             "challenge_escrow:C18": 1000000
@@ -4043,7 +4043,7 @@
         },
         {
           "kind": "CHALLENGE_LOCK",
-          "key": "challenge:01a23bce-380d-70ca-a5bf-c1d7fcfa2e22:lock",
+          "key": "challenge:01a23bf7-0651-7586-a890-a798ddcf273c:lock",
           "entries": {
             "member:Erin": -4000000,
             "challenge_escrow:C22": 4000000
@@ -4051,7 +4051,7 @@
         },
         {
           "kind": "CHALLENGE_ACCEPT",
-          "key": "challenge:01a23bce-380d-70ca-a5bf-c1d7fcfa2e22:accept",
+          "key": "challenge:01a23bf7-0651-7586-a890-a798ddcf273c:accept",
           "entries": {
             "member:Frank": -4000000,
             "challenge_escrow:C22": 4000000
@@ -4059,7 +4059,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bce-37c1-713b-ba22-5fcd60deb60d:release",
+          "key": "challenge:01a23bf7-05f2-74f0-a7fc-0b7e882a31d3:release",
           "entries": {
             "challenge_escrow:C17": -1000000,
             "member:Dave": 1000000
@@ -4067,7 +4067,7 @@
         },
         {
           "kind": "CHALLENGE_RELEASE",
-          "key": "challenge:01a23bce-37e6-7070-b08b-6a3f985a3325:release",
+          "key": "challenge:01a23bf7-0626-731d-9e91-50f33e84264c:release",
           "entries": {
             "challenge_escrow:C18": -1000000,
             "member:Dave": 1000000
@@ -4075,7 +4075,7 @@
         },
         {
           "kind": "REFUND",
-          "key": "challenge:01a23bce-380d-70ca-a5bf-c1d7fcfa2e22:settle",
+          "key": "challenge:01a23bf7-0651-7586-a890-a798ddcf273c:settle",
           "entries": {
             "challenge_escrow:C22": -8000000,
             "member:Erin": 4000000,
@@ -4233,7 +4233,7 @@
       "postings": [
         {
           "kind": "WITHDRAWAL_REQUEST",
-          "key": "withdrawal:01a23bce-5e54-76db-b679-e8554aa5922c:request",
+          "key": "withdrawal:01a23bf7-2bd1-7269-aafe-c5f1577aa86c:request",
           "entries": {
             "member:Bob": -20000000,
             "pending_withdrawal": 20000000
@@ -4241,13 +4241,13 @@
         },
         {
           "kind": "WITHDRAWAL_FINAL",
-          "key": "withdrawal:01a23bce-5e54-76db-b679-e8554aa5922c:final",
+          "key": "withdrawal:01a23bf7-2bd1-7269-aafe-c5f1577aa86c:final",
           "entries": {
             "pending_withdrawal": -20000000,
             "network_fees": 1000,
             "chain_reserve": 19999000
           },
-          "yap_tx_id": "d50ad43eeb8fcfc32c7ed34af63583e018e49193f986d53892ae4741d2f2a26c"
+          "yap_tx_id": "011ae5c029b715f6e2f7fd7cc3be8ef12b28528467c1106d33263402d5bf32dd"
         }
       ],
       "balances_after": {
