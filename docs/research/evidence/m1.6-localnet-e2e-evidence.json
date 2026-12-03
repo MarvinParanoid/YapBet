@@ -1,0 +1,2319 @@
+{
+  "real_chain": true,
+  "pin": {
+    "repository": "https://github.com/MarvinParanoid/YapChain.git",
+    "commit": "093927a40d64a2b3f3a22d7591e495cd203cdcec",
+    "images": [
+      "yapbet-pin/yapchain-cometbft:093927a",
+      "yapbet-pin/yapchain:093927a"
+    ]
+  },
+  "fake_vs_real": {
+    "real": [
+      "YapChain localnet at the pin (4 validators + own full node)",
+      "gateway signing via the CLI bridge",
+      "PostgreSQL 18",
+      "yapbet-api (uvicorn) over HTTP",
+      "yapbet-worker (advance_due with the M1.6 wiring: hidden_aggregates, consent and review-request expiry)",
+      "yapbet-gateway serve",
+      "yapbet-admin (CLI)"
+    ],
+    "fake": [
+      "email delivery: development file sink outbox.jsonl",
+      "test clock (owner-role offset of yb_now())",
+      "test-generated keys and secrets",
+      "fictional users",
+      "localnet genesis key 'alice' as the faucet"
+    ],
+    "observed_from_db_not_written": [
+      "chain_tx rows",
+      "market status",
+      "forecast_score rows",
+      "pseudonym labels and cmids (as leak markers only)",
+      "settlement commitments",
+      "stored rules salt"
+    ]
+  },
+  "bootstrap": {
+    "ledger": {
+      "singleton_accounts": {
+        "CHAIN_RESERVE": "01a23989-53db-7285-b31e-fd6830909875",
+        "GRANT_BUDGET": "01a23989-53dd-7541-827d-1f82edbaa50b",
+        "NETWORK_FEES": "01a23989-53dd-7541-827d-1f8358889616",
+        "OPERATOR_EQUITY": "01a23989-53dd-7541-827d-1f84c9571c8c",
+        "OPERATOR_FEES": "01a23989-53dd-7541-827d-1f858fc1eecb",
+        "SUSPENSE_DEPOSIT": "01a23989-53dd-7541-827d-1f869d12e29d",
+        "UNCLAIMED": "01a23989-53dd-7541-827d-1f871822bd2a"
+      }
+    },
+    "network": {
+      "chain_network": "yapbet-localnet-1",
+      "inserted": true,
+      "start_height": 92
+    },
+    "reserve": [
+      {
+        "inserted": true,
+        "reserve_address": "tyap1qnujm7qcfztcydc5lxxumj3f9tyaa759zxmx5mvuzvdaaz7ct786qvng0hw",
+        "role": "HOT"
+      },
+      {
+        "inserted": true,
+        "reserve_address": "tyap1qukxtuwmlq2lhh6j0d9edtgn8vs0m7wdehtwc83vgf9cqmy36h6eqa5g893",
+        "role": "COLD"
+      },
+      {
+        "inserted": true,
+        "reserve_address": "tyap1q9nree0gurl8aqty40dlgmfnpmpudqxpcsuy366x8wl0r4ey3vrqs6mtj80",
+        "role": "ANCHOR"
+      }
+    ],
+    "log_key": {
+      "key_id": "25a5e2ef4cb8a3344e1b22a30925575468d1114fbf139a08ba8f79b3516b8514",
+      "inserted": true
+    },
+    "start_height": 92,
+    "chain_id": "yapbet-localnet-1",
+    "genesis_hash": "26620f3d36ff1bfc1992ecad13e288aa67a9eff7a817e4f594c65f05f0721c63",
+    "operator": {
+      "user_id": "01a23989-56cd-74bf-9758-1599deaed8c8",
+      "role": "OPERATOR"
+    },
+    "grant_policy_v1": {
+      "daily_cap": "20",
+      "grant_amount": "100000000",
+      "paused": false,
+      "per_inviter_cap": "20",
+      "version": "1"
+    },
+    "seal_deposit_codes": {
+      "batches": 0,
+      "plaintext_remaining": 0,
+      "sealed": 0
+    }
+  },
+  "clock": [
+    {
+      "advance_s": 604801,
+      "offset_s": 604801.0,
+      "why": "SEC-GR3: community older than 24 h, inviter account older than 7 days"
+    },
+    {
+      "advance_s": 172800,
+      "offset_s": 777601.0,
+      "why": "the address is older than 24 h before a deposit verifies it"
+    },
+    {
+      "advance_s": 1553.36718,
+      "offset_s": 779154.36718,
+      "why": "past the next :00/:30 boundary (hidden_aggregates)"
+    },
+    {
+      "advance_s": 18000,
+      "offset_s": 797154.36718,
+      "why": "both markets are past close_at"
+    },
+    {
+      "advance_s": 86460,
+      "offset_s": 883614.36718,
+      "why": "the dispute windows passed"
+    },
+    {
+      "advance_s": 604800,
+      "offset_s": 1488414.36718,
+      "why": "the account is older than 7 days (SEC-W7 first-withdrawal review does not apply)"
+    }
+  ],
+  "community": {
+    "community_id": "01a23989-6282-7070-8984-93962576c515",
+    "members": 6,
+    "welcome_grants": {
+      "Bob": "CREDITED",
+      "Carol": "CREDITED",
+      "Dave": "CREDITED",
+      "Erin": "CREDITED",
+      "Frank": "CREDITED"
+    }
+  },
+  "deposits": {
+    "Bob": {
+      "yap_tx_id": "45be9f9580f25b6ac0ce1bdbf2250d4f2df7d74c43afa874e7fd8fbeb3cdfb3b",
+      "height": 98,
+      "amount": 20000000
+    },
+    "Carol": {
+      "yap_tx_id": "783cdd126dd2e85fae3699cd8ce6d7831d67e046748f6b9124854341051bf2a4",
+      "height": 100,
+      "amount": 40000000
+    },
+    "Dave": {
+      "yap_tx_id": "08fd40ed3e09356846341205c867a306494c41034186c80e67937add2a3f827e",
+      "height": 102,
+      "amount": 30000000
+    }
+  },
+  "review": {
+    "held_status": 202,
+    "decision": "APPROVED",
+    "log_after_approval": [
+      "MARKET_OPENED"
+    ],
+    "audit_actions": [
+      "STAFF_REVIEW_REQUEST_APPROVED"
+    ],
+    "creator_cancel": "SETTLED"
+  },
+  "quotes": {
+    "open": {
+      "basis": "CURRENT_POOL",
+      "estimated_multiplier": {
+        "den": 3,
+        "num": 7
+      }
+    },
+    "names_hidden": {
+      "basis": "PUBLISHED_BATCH",
+      "estimated_multiplier": {
+        "den": 7,
+        "num": 10
+      }
+    }
+  },
+  "aggregates_at_boundary": {
+    "as_of": "2026-12-12T02:00:00.000000Z",
+    "shown": true,
+    "predictors": "RANGE_3_4",
+    "yes_share_pct": 70,
+    "pool_total_rounded": "30000000",
+    "community_probability_pct": 55,
+    "final": false
+  },
+  "settlement": {
+    "open": {
+      "summary": {
+        "event_time": null,
+        "kind": "WINNER",
+        "outcome": "YES",
+        "reason": "WINNER",
+        "scored": true,
+        "settled_at": "2026-12-13T07:01:03.467819Z",
+        "void_cause": null
+      },
+      "lines": 2
+    },
+    "names_hidden_own_line_carol": "WON",
+    "forecast_scores_observed": 4
+  },
+  "canonical_verification": {
+    "log": {
+      "entries": 23,
+      "verified_to": 22,
+      "heads_checked": 11,
+      "last_entry_hash": "02fef83aaa7fbacbf5fa6e66bb68438b91660b9aa4a4aca562c44368981bec68"
+    },
+    "receipts": {
+      "total": 10,
+      "names_hidden": 5
+    },
+    "open_markets": [
+      {
+        "market_id": "01a23989-94dd-7494-9a16-91ed3b9dfc17",
+        "leaves": 0,
+        "inclusion_proofs_verified": 0,
+        "kind": "EVENT_VOID",
+        "outcome": "CANCELLED"
+      },
+      {
+        "market_id": "01a23989-9235-7671-9105-6e3a04157b75",
+        "leaves": 5,
+        "inclusion_proofs_verified": 5,
+        "kind": "WINNER",
+        "outcome": "YES"
+      }
+    ],
+    "names_hidden_own_proofs": [
+      {
+        "market_id": "01a23989-92b1-7692-9371-63ba9a60c305",
+        "tree_size": "8",
+        "root": "94ecf6cfc6eddf6c41df28c5066e19b46b16dd89a888c369bad1db6f7071783a",
+        "item_hash": "983691e1ee08c5f7d96f134b66b5bad1640ce9d39282cd64701e38df756c3c2e"
+      },
+      {
+        "market_id": "01a23989-92b1-7692-9371-63ba9a60c305",
+        "tree_size": "8",
+        "root": "94ecf6cfc6eddf6c41df28c5066e19b46b16dd89a888c369bad1db6f7071783a",
+        "item_hash": "fc8df69c10771d27228b4be665012b11778a2f97f18c184a062d158b63092d26"
+      },
+      {
+        "market_id": "01a23989-92b1-7692-9371-63ba9a60c305",
+        "tree_size": "8",
+        "root": "94ecf6cfc6eddf6c41df28c5066e19b46b16dd89a888c369bad1db6f7071783a",
+        "item_hash": "49454b50d270ac77e981254bec766c1be278553bd02f53ea0a9ab2cc8bce0107"
+      },
+      {
+        "market_id": "01a23989-92b1-7692-9371-63ba9a60c305",
+        "tree_size": "8",
+        "root": "94ecf6cfc6eddf6c41df28c5066e19b46b16dd89a888c369bad1db6f7071783a",
+        "item_hash": "c649d60938c4bcf996ba61a3ff764d63342f843c7cead7c77d2994ffa3048cc5"
+      },
+      {
+        "market_id": "01a23989-92b1-7692-9371-63ba9a60c305",
+        "tree_size": "8",
+        "root": "94ecf6cfc6eddf6c41df28c5066e19b46b16dd89a888c369bad1db6f7071783a",
+        "item_hash": "260d68716876663c65bb684aed63ab567326c1c4b08950d70d35993fba0e9c6b"
+      }
+    ]
+  },
+  "leak_crawl": {
+    "viewers": 5,
+    "routes_per_viewer": 11,
+    "requests": 55,
+    "markers": [
+      "cmid",
+      "display_name",
+      "member_id",
+      "pmid",
+      "user_id",
+      "pseudonym label"
+    ],
+    "findings": 0,
+    "names_hidden_log_entries_scanned": 3
+  },
+  "withdrawal": {
+    "status": "FINAL",
+    "yap_tx_id": "abd4c4bda72c08c36ae25c17e34126cda6bb30940793cf070fdce062d879ed43",
+    "height": 104,
+    "net_amount": "19999000"
+  },
+  "reconciliations": [
+    {
+      "at": "final",
+      "run": "84a9ed57-2cfd-4b35-a882-44e2f4427cb4",
+      "result": "PASS",
+      "cut_height": 106,
+      "chain_balance": 690000000,
+      "mirror_balance": 690000000,
+      "explained": [
+        690000000,
+        690000000
+      ],
+      "causes": [],
+      "raised": []
+    }
+  ],
+  "reconciliation": {
+    "gateway_run": {
+      "run": "84a9ed57-2cfd-4b35-a882-44e2f4427cb4",
+      "result": "PASS",
+      "cut_height": 106,
+      "chain_balance": 690000000,
+      "mirror_balance": 690000000,
+      "explained": [
+        690000000,
+        690000000
+      ],
+      "causes": [],
+      "raised": []
+    },
+    "invariant_check": {
+      "ok": true,
+      "failures": []
+    }
+  },
+  "heights": {
+    "grant_budget_funding": 93,
+    "operator_fee_float": 94,
+    "member_wallet_funded": 96,
+    "deposit_bob": 98,
+    "deposit_carol": 100,
+    "deposit_dave": 102,
+    "withdrawal_final": 104
+  },
+  "markets": {
+    "open": "01a23989-9235-7671-9105-6e3a04157b75",
+    "names_hidden": "01a23989-92b1-7692-9371-63ba9a60c305",
+    "held_then_cancelled": "01a23989-94dd-7494-9a16-91ed3b9dfc17"
+  },
+  "final": {
+    "chain": {
+      "hot": 690000000,
+      "height": 106
+    },
+    "ledger_reserve_mirror_db": 690000000,
+    "process_runs": {
+      "api": 1,
+      "worker": 1,
+      "gateway": 1
+    },
+    "frozen_flags": []
+  },
+  "requests": [
+    {
+      "who": "Public",
+      "method": "GET",
+      "path": "/api/v1/verification/keys",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "status": 201
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/communities",
+      "status": 201
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/invitations",
+      "status": 201
+    },
+    {
+      "who": "Anon",
+      "method": "GET",
+      "path": "/api/v1/invitations/<code>",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "status": 201
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/invitations/<code>/join",
+      "status": 201
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "status": 201
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/invitations/<code>/join",
+      "status": 201
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "status": 201
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/invitations/<code>/join",
+      "status": 201
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "status": 201
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/invitations/<code>/join",
+      "status": 201
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/auth/signup",
+      "status": 201
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/invitations/<code>/join",
+      "status": 201
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/step-up/email-code",
+      "status": 202
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/step-up/email-code/verify",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/auth/session",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/users/me/wallet/addresses",
+      "status": 201
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/deposit-instructions",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/deposit-instructions",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/deposit-instructions",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 201
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/predictions",
+      "status": 422,
+      "code": "INFLUENCE_DECLARATION_REQUIRED"
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/quote",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/predictions",
+      "status": 201
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/predictions",
+      "status": 201
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/forecast-revisions",
+      "status": 201
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/forecast-revisions",
+      "status": 201
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/forecast-revisions",
+      "status": 201
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/predictions",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/quote",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/members",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 201
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/consent",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 403,
+      "code": "SUBJECT_CANNOT_PREDICT"
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 201
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 201
+    },
+    {
+      "who": "Dave",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 201
+    },
+    {
+      "who": "Frank",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/forecast-revisions",
+      "status": 201
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/forecast-revisions",
+      "status": 201
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 202
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/log/entries",
+      "status": 200
+    },
+    {
+      "who": "Operator",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Operator",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Operator",
+      "method": "GET",
+      "path": "/api/v1/staff/review-requests",
+      "status": 200
+    },
+    {
+      "who": "Operator",
+      "method": "POST",
+      "path": "/api/v1/staff/review-requests/01a23989-9325-76c7-8e82-f4d47b491ea9/decision",
+      "status": 200
+    },
+    {
+      "who": "Operator",
+      "method": "GET",
+      "path": "/api/v1/staff/audit-events",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/log/entries",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-94dd-7494-9a16-91ed3b9dfc17/cancellation",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/resolution",
+      "status": 201
+    },
+    {
+      "who": "Owner",
+      "method": "POST",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/resolution",
+      "status": 201
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-9235-7671-9105-6e3a04157b75/settlement",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/log/entries",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/log/heads/latest",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-924e-749f-92cb-ef4b15359956",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-9258-7366-8c11-1975350465b6",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-925e-7644-aff2-5967aa7dd5f9",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-9264-74bd-92fb-643270edee66",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-9269-709a-bd91-07742ee30425",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92ca-708c-8411-b7a3547a71de",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92d2-7644-9ec7-6cd434d9709d",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92da-776c-92e0-f20700d7ded5",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92e0-721a-8119-f34150b29e48",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92e5-740e-84fb-48b5bbd85b12",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92ca-708c-8411-b7a3547a71de",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92e5-740e-84fb-48b5bbd85b12",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92d2-7644-9ec7-6cd434d9709d",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92da-776c-92e0-f20700d7ded5",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/receipts/01a23989-92e0-721a-8119-f34150b29e48",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/members",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/comments",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 409,
+      "code": "MARKET_CLOSED"
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/dispute",
+      "status": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/my-influence-declaration",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/predictions",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/receipts",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/comments",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 409,
+      "code": "MARKET_CLOSED"
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/dispute",
+      "status": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/my-influence-declaration",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/predictions",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/receipts",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/comments",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 409,
+      "code": "MARKET_CLOSED"
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/dispute",
+      "status": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/my-influence-declaration",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/predictions",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/receipts",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/comments",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 409,
+      "code": "MARKET_CLOSED"
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/dispute",
+      "status": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/my-influence-declaration",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/predictions",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/receipts",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/predictions",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/comments",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/settlement",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/inclusion-proofs",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/quote",
+      "status": 409,
+      "code": "MARKET_CLOSED"
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/dispute",
+      "status": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/markets/01a23989-92b1-7692-9371-63ba9a60c305/my-influence-declaration",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/communities/01a23989-6282-7070-8984-93962576c515/markets",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/predictions",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/receipts",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests",
+      "status": 202
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/login-requests/verify",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/step-up/email-code",
+      "status": 202
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/auth/step-up/email-code/verify",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/auth/session",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawal-quote",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "POST",
+      "path": "/api/v1/users/me/wallet/withdrawals",
+      "status": 201
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet/withdrawals/01a23989-a012-7256-863f-b0c27b58eef5",
+      "status": 200
+    },
+    {
+      "who": "Owner",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Bob",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Carol",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Dave",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Erin",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    },
+    {
+      "who": "Frank",
+      "method": "GET",
+      "path": "/api/v1/users/me/wallet",
+      "status": 200
+    }
+  ],
+  "accounting_trace": [
+    {
+      "step": "1 funding",
+      "postings": [
+        {
+          "kind": "GRANT_BUDGET_FUNDING",
+          "key": "deposit:4f076df83084d962c4e7f4e6d3083f76be30b85356ae16f957680d5080516d54",
+          "entries": {
+            "chain_reserve": -600000000,
+            "grant_budget": 600000000
+          },
+          "yap_tx_id": "4f076df83084d962c4e7f4e6d3083f76be30b85356ae16f957680d5080516d54"
+        },
+        {
+          "kind": "OPERATOR_FUNDING",
+          "key": "deposit:d2def3d175a126cefe84c68128404d7bf60af61a800c0721d2fa56730545ea53",
+          "entries": {
+            "chain_reserve": -20000000,
+            "operator_fees": 20000000
+          },
+          "yap_tx_id": "d2def3d175a126cefe84c68128404d7bf60af61a800c0721d2fa56730545ea53"
+        }
+      ],
+      "balances_after": {
+        "members_api": {},
+        "ledger_singletons_db": {
+          "chain_reserve": -620000000,
+          "grant_budget": 600000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "2 community, joins, grants",
+      "postings": [
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23989-65c8-7481-bc23-e481e914eb36",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Bob": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23989-6770-73cf-b73d-778a407807ab",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Carol": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23989-6915-722c-955d-2a071bfd4224",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Dave": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23989-6abb-77e8-b84a-7efbda066875",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Erin": 100000000
+          }
+        },
+        {
+          "kind": "GRANT",
+          "key": "grant:01a23989-6c5d-739e-b4f6-f429eafb9471",
+          "entries": {
+            "grant_budget": -100000000,
+            "member:Frank": 100000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Carol": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Dave": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -620000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "3 deposits on chain",
+      "postings": [
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:45be9f9580f25b6ac0ce1bdbf2250d4f2df7d74c43afa874e7fd8fbeb3cdfb3b",
+          "entries": {
+            "chain_reserve": -20000000,
+            "member:Bob": 20000000
+          },
+          "yap_tx_id": "45be9f9580f25b6ac0ce1bdbf2250d4f2df7d74c43afa874e7fd8fbeb3cdfb3b"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:783cdd126dd2e85fae3699cd8ce6d7831d67e046748f6b9124854341051bf2a4",
+          "entries": {
+            "chain_reserve": -40000000,
+            "member:Carol": 40000000
+          },
+          "yap_tx_id": "783cdd126dd2e85fae3699cd8ce6d7831d67e046748f6b9124854341051bf2a4"
+        },
+        {
+          "kind": "DEPOSIT_CREDIT",
+          "key": "deposit:08fd40ed3e09356846341205c867a306494c41034186c80e67937add2a3f827e",
+          "entries": {
+            "chain_reserve": -30000000,
+            "member:Dave": 30000000
+          },
+          "yap_tx_id": "08fd40ed3e09356846341205c867a306494c41034186c80e67937add2a3f827e"
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 120000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Carol": {
+            "available": 140000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Dave": {
+            "available": 130000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 130000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -710000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "4 open market, predictions, zero-stake forecasts",
+      "postings": [
+        {
+          "kind": "STAKE",
+          "key": "stake:01a23989-924c-7613-a55b-fcdcb003dad7",
+          "entries": {
+            "member:Bob": -20000000,
+            "market_escrow:01a23989-9235-7671-9105-6e3a04157b75": 20000000
+          }
+        },
+        {
+          "kind": "STAKE",
+          "key": "stake:01a23989-9255-73c3-9c46-0ca0bde13eab",
+          "entries": {
+            "member:Carol": -10000000,
+            "market_escrow:01a23989-9235-7671-9105-6e3a04157b75": 10000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 100000000,
+            "locked": 20000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Carol": {
+            "available": 130000000,
+            "locked": 10000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Dave": {
+            "available": 130000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 130000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -710000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "market_escrow:01a23989-9235-7671-9105-6e3a04157b75": 30000000
+        }
+      }
+    },
+    {
+      "step": "5 names-hidden market, consent, hidden predictions",
+      "postings": [
+        {
+          "kind": "STAKE",
+          "key": "stake:01a23989-92c8-7527-8444-e67c9fe9dfd0",
+          "entries": {
+            "member:Bob": -15000000,
+            "market_escrow:01a23989-92b1-7692-9371-63ba9a60c305": 15000000
+          }
+        },
+        {
+          "kind": "STAKE",
+          "key": "stake:01a23989-92d0-74ae-822b-920116d81f85",
+          "entries": {
+            "member:Carol": -8000000,
+            "market_escrow:01a23989-92b1-7692-9371-63ba9a60c305": 8000000
+          }
+        },
+        {
+          "kind": "STAKE",
+          "key": "stake:01a23989-92d8-756e-bf32-9bfbbc6ab168",
+          "entries": {
+            "member:Dave": -5000000,
+            "market_escrow:01a23989-92b1-7692-9371-63ba9a60c305": 5000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 85000000,
+            "locked": 35000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Carol": {
+            "available": 122000000,
+            "locked": 18000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Dave": {
+            "available": 125000000,
+            "locked": 5000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 130000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -710000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "market_escrow:01a23989-9235-7671-9105-6e3a04157b75": 30000000,
+          "market_escrow:01a23989-92b1-7692-9371-63ba9a60c305": 28000000
+        }
+      }
+    },
+    {
+      "step": "6 held submission approved, creator-cancel void",
+      "postings": [],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 85000000,
+            "locked": 35000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 120000000
+          },
+          "Carol": {
+            "available": 122000000,
+            "locked": 18000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 140000000
+          },
+          "Dave": {
+            "available": 125000000,
+            "locked": 5000000,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 130000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -710000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {
+          "market_escrow:01a23989-9235-7671-9105-6e3a04157b75": 30000000,
+          "market_escrow:01a23989-92b1-7692-9371-63ba9a60c305": 28000000
+        }
+      }
+    },
+    {
+      "step": "8 settled (open, names hidden)",
+      "postings": [
+        {
+          "kind": "SETTLEMENT",
+          "key": "settle:01a23989-9235-7671-9105-6e3a04157b75",
+          "entries": {
+            "market_escrow:01a23989-9235-7671-9105-6e3a04157b75": -30000000,
+            "member:Bob": 30000000
+          }
+        },
+        {
+          "kind": "SETTLEMENT",
+          "key": "settle:01a23989-92b1-7692-9371-63ba9a60c305",
+          "entries": {
+            "market_escrow:01a23989-92b1-7692-9371-63ba9a60c305": -28000000,
+            "member:Carol": 28000000
+          }
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 115000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 115000000
+          },
+          "Carol": {
+            "available": 150000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 150000000
+          },
+          "Dave": {
+            "available": 125000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 125000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -710000000,
+          "grant_budget": 100000000,
+          "network_fees": 0,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    },
+    {
+      "step": "11 withdrawal FINAL",
+      "postings": [
+        {
+          "kind": "WITHDRAWAL_REQUEST",
+          "key": "withdrawal:01a23989-a012-7256-863f-b0c27b58eef5:request",
+          "entries": {
+            "member:Bob": -20000000,
+            "pending_withdrawal": 20000000
+          }
+        },
+        {
+          "kind": "WITHDRAWAL_FINAL",
+          "key": "withdrawal:01a23989-a012-7256-863f-b0c27b58eef5:final",
+          "entries": {
+            "pending_withdrawal": -20000000,
+            "network_fees": 1000,
+            "chain_reserve": 19999000
+          },
+          "yap_tx_id": "abd4c4bda72c08c36ae25c17e34126cda6bb30940793cf070fdce062d879ed43"
+        }
+      ],
+      "balances_after": {
+        "members_api": {
+          "Owner": {
+            "available": 0,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 0
+          },
+          "Bob": {
+            "available": 95000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 95000000
+          },
+          "Carol": {
+            "available": 150000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 150000000
+          },
+          "Dave": {
+            "available": 125000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 125000000
+          },
+          "Erin": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          },
+          "Frank": {
+            "available": 100000000,
+            "locked": 0,
+            "pending_deposits": 0,
+            "pending_withdrawals": 0,
+            "total": 100000000
+          }
+        },
+        "ledger_singletons_db": {
+          "chain_reserve": -690001000,
+          "grant_budget": 100000000,
+          "network_fees": 1000,
+          "operator_equity": 0,
+          "operator_fees": 20000000,
+          "pending_withdrawal": 0,
+          "suspense_deposit": 0,
+          "unclaimed": 0
+        },
+        "open_escrows_db": {}
+      }
+    }
+  ],
+  "sanitized_checks": [
+    "no e-mail address (no at-sign anywhere)",
+    "no login link token",
+    "no session or request-forgery token",
+    "no sign-up ticket",
+    "no deposit code",
+    "no secret or key file content"
+  ]
+}
