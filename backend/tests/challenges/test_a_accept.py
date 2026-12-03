@@ -331,3 +331,43 @@ def test_two_acceptances_race_one_wins_the_other_gets_invalid_state(world: World
     th.join()
     assert res[0].status_code == 409 and code(res[0]) == "INVALID_STATE"
     assert w.scalar("SELECT count(*) FROM posting WHERE kind = 'CHALLENGE_ACCEPT'") == 1
+
+
+def test_accept_at_d_minus_one_microsecond_wins_and_at_d_the_expiry_wins(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-CONC-06 at the exact instants (contracts §3.3, TIME-3): the request's clock is pinned to ``D − 1 µs`` and to
+    ``D`` (``Tx.now``), so the single comparison ``t < accept_deadline`` is exercised at its boundary, not within seconds.
+    At ``D − 1 µs`` the acceptance is applied; at ``D`` the time transition wins and the acceptance is refused with
+    ``CHALLENGE_EXPIRED`` (and ``a`` is released exactly once)."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from yapbet.db.tx import Tx  # noqa: PLC0415
+    from yapbet.resolution.errors import ChallengeExpired  # noqa: PLC0415
+
+    w = world
+    (_alice, bob, carol, *_), cid = setup(w)
+    before = post(bob, w, cid, carol, accept_in=1000).json()["data"]["challenge_id"]
+    at = post(bob, w, cid, carol, accept_in=1000).json()["data"]["challenge_id"]
+    for chid, offset, wins in ((before, timedelta(microseconds=-1), True), (at, timedelta(0), False)):
+        deadline = w.scalar("SELECT accept_deadline FROM challenge WHERE id = %s", UUID(chid))
+        monkeypatch.setattr(Tx, "now", lambda self, instant=deadline + offset: instant)
+        try:
+            with w.tx() as tx:
+                core.advance_by_id(tx, w.ctx, UUID(chid), frozen=core.Frozen.SKIP)
+            expected = "OPEN" if wins else "EXPIRED"
+            assert status_of(w, chid) == expected
+            if wins:
+                with w.tx() as tx:
+                    lifecycle.accept(tx, w.ctx, challenge_id=UUID(chid), user_id=carol.user_id, f=YAP,
+                                     terms_version=1, matched_stake=YAP)  # fmt: skip
+                assert status_of(w, chid) == "ACCEPTED"
+            else:
+                with pytest.raises(ChallengeExpired), w.tx() as tx:
+                    lifecycle.accept(tx, w.ctx, challenge_id=UUID(chid), user_id=carol.user_id, f=YAP,
+                                     terms_version=1, matched_stake=YAP)  # fmt: skip
+        finally:
+            monkeypatch.undo()
+    assert [k for k, _ in w.postings(challenge_id=UUID(at))] == ["CHALLENGE_LOCK", "CHALLENGE_RELEASE"]
+    assert [k for k, _ in w.postings(challenge_id=UUID(before))] == ["CHALLENGE_LOCK", "CHALLENGE_ACCEPT"]
+    assert w.balance(bob) == 100 * YAP - 1 * YAP and w.balance(carol) == 100 * YAP - YAP
