@@ -500,6 +500,7 @@ def accept(
         },
     )
     _receipt(tx, ctx, ch, user_id, entry, t, probability)
+    receipts.issue_accept_released(tx, ctx, ch, ch.a - a_m, entry, t)
     return replace(
         ch,
         status="ACCEPTED",

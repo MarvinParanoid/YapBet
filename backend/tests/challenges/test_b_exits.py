@@ -246,36 +246,36 @@ def test_decline_vs_accept_in_both_orders(bw: World) -> None:
     assert sum(1 for k, _ in ledger(w, second) if k == "CHALLENGE_RELEASE") == 1  # the acceptance's own release
 
 
-def test_accept_decline_withdraw_in_parallel_one_winner(bw: World) -> None:
+@pytest.mark.parametrize("_round", range(3))  # one world per round: two declines of one pair in a row start SEC-CH4
+def test_accept_decline_withdraw_in_parallel_one_winner(bw: World, _round: int) -> None:
     w = bw
     p = pair(w)
-    for _ in range(3):
-        chid = _open(w, p)
-        barrier = threading.Barrier(3)
-        results: dict[str, Any] = {}
+    chid = _open(w, p)
+    barrier = threading.Barrier(3)
+    results: dict[str, Any] = {}
 
-        def run(name: str, fn: Any, barrier: threading.Barrier = barrier, results: dict[str, Any] = results) -> None:
-            barrier.wait()
-            results[name] = fn()
+    def run(name: str, fn: Any, barrier: threading.Barrier = barrier, results: dict[str, Any] = results) -> None:
+        barrier.wait()
+        results[name] = fn()
 
-        threads = [
-            threading.Thread(target=run, args=("accept", lambda chid=chid: _accept(p, chid))),
-            threading.Thread(target=run, args=("decline", lambda chid=chid: decline(p.opponent, chid))),
-            threading.Thread(target=run, args=("withdraw", lambda chid=chid: withdraw(p.proposer, chid))),
-        ]
-        for th in threads:
-            th.start()
-        for th in threads:
-            th.join()
-        winners = [n for n, r in results.items() if r.status_code == 200]
-        assert len(winners) == 1, {n: r.status_code for n, r in results.items()}
-        losers = [r for n, r in results.items() if n not in winners]
-        assert all(r.status_code == 409 and r.json()["code"] == "INVALID_STATE" for r in losers)
-        assert status_of(w, chid) == {"accept": "ACCEPTED", "decline": "DECLINED", "withdraw": "WITHDRAWN"}[winners[0]]
-        releases = [k for k, _ in ledger(w, chid) if k == "CHALLENGE_RELEASE"]
-        assert len(releases) == 1  # a − A at acceptance, or a at decline/withdraw: never both, never twice
-        assert w.scalar("SELECT balance FROM ledger_account WHERE kind = 'CHALLENGE_ESCROW' AND challenge_id = %s",
-                        UUID(chid)) == (A_ESCROW if winners[0] == "accept" else 0)  # fmt: skip
+    threads = [
+        threading.Thread(target=run, args=("accept", lambda chid=chid: _accept(p, chid))),
+        threading.Thread(target=run, args=("decline", lambda chid=chid: decline(p.opponent, chid))),
+        threading.Thread(target=run, args=("withdraw", lambda chid=chid: withdraw(p.proposer, chid))),
+    ]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    winners = [n for n, r in results.items() if r.status_code == 200]
+    assert len(winners) == 1, {n: r.status_code for n, r in results.items()}
+    losers = [r for n, r in results.items() if n not in winners]
+    assert all(r.status_code == 409 and r.json()["code"] == "INVALID_STATE" for r in losers)
+    assert status_of(w, chid) == {"accept": "ACCEPTED", "decline": "DECLINED", "withdraw": "WITHDRAWN"}[winners[0]]
+    releases = [k for k, _ in ledger(w, chid) if k == "CHALLENGE_RELEASE"]
+    assert len(releases) == 1  # a − A at acceptance, or a at decline/withdraw: never both, never twice
+    assert w.scalar("SELECT balance FROM ledger_account WHERE kind = 'CHALLENGE_ESCROW' AND challenge_id = %s",
+                    UUID(chid)) == (A_ESCROW if winners[0] == "accept" else 0)  # fmt: skip
 
 
 A_ESCROW = matched(A, C, 50_000) + 50_000

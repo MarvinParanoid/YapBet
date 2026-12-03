@@ -120,6 +120,10 @@ QUERIES: dict[str, list[dict[str, str]]] = {
     f"{P}/markets/{{market_id}}/quote": [{"side": "YES", "stake": "1000000"}, {"side": "NO", "stake": "3000000"}],
     f"{P}/users/me/receipts": [{}, {"limit": "1"}],
     f"{P}/users/me/predictions": [{}, {"limit": "1"}],
+    # M1.7 (stream D): the challenge lists in every view and state, with a page size that forces a cursor
+    f"{P}/communities/{{community_id}}/challenges": [{}]
+    + [{"view": v, "limit": "1"} for v in ("ACTIVE", "ENDED", "MINE")],
+    f"{P}/users/me/challenges": [{}] + [{"state": v, "limit": "1"} for v in ("ACTIVE", "ENDED", "ALL")],
 }
 
 
