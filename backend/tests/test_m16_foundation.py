@@ -74,9 +74,20 @@ M16_NEW: dict[str, str] = {
     **dict.fromkeys(["listComments", "postComment", "deleteComment", "hideComment", "listCommunityActivity"], "C6"),
 }
 M16_OPERATIONS: dict[str, str] = {op: _M13_MARKETS_REOWNED.get(op, o) for op, o in M15_OPERATIONS.items()} | M16_NEW
-# M1.7 stream A: the two list operations mounted in the challenges router (stream D generalises this test to the full
-# M1.7 operation set, contracts §2.3)
-M17_A_OPERATIONS: dict[str, str] = {"listChallenges": "F", "listMyChallenges": "F"}
+# M1.7 (contracts §8.1): the 16 challenge operations, each owned by the stream that mounted it. Nine are new in M1.7; the
+# seven M1.3 operations are re-owned by the streams (A creation/reads/acceptance, B settlement read, C outcome).
+_M17_A = ("createChallenge", "getChallenge", "quoteChallengeAcceptance", "acceptChallenge", "listChallenges",
+          "listMyChallenges", "getChallengePreferences", "updateChallengePreferences")  # fmt: skip
+_M17_B = ("declineChallenge", "withdrawChallenge", "consentToCancelChallenge", "getChallengeSettlement")
+_M17_C = ("proposeChallengeOutcome", "confirmChallengeOutcome", "disputeChallengeOutcome", "decideChallenge")
+M17_OWNERS: dict[str, str] = {
+    **dict.fromkeys(_M17_A, "A7"),
+    **dict.fromkeys(_M17_B, "B7"),
+    **dict.fromkeys(_M17_C, "C7"),
+}
+M17_OPERATIONS: dict[str, str] = M16_OPERATIONS | M17_OWNERS
+# declared in the OpenAPI document, deliberately not mounted before M1.8 (D88): no stub may move YAP
+M18_OPERATIONS = frozenset({"nominateChallengeDecider", "staffRemoveChallenge"})
 ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "auth": frozenset({"A"}),
     "users": frozenset({"A"}),
@@ -84,7 +95,10 @@ ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "wallet": frozenset({"C"}),
     "staff": frozenset({"C"}),
     "markets": frozenset({"A6"}),
-    "challenges": frozenset({"F"}),
+    "challenges": frozenset({"A7", "B7"}),
+    "challenge_preferences": frozenset({"A7"}),
+    "challenge_exits": frozenset({"B7"}),
+    "challenge_outcome": frozenset({"C7"}),
     "verification": frozenset({"F", "B", "B6"}),
     "staff_accounts": frozenset({"A"}),
     "staff_communities": frozenset({"B"}),
@@ -121,9 +135,37 @@ def test_every_mounted_route_is_an_operation_of_its_router_owner() -> None:
         for route in router.routes:
             for method in getattr(route, "methods", set()) - {"HEAD"}:
                 op = by_route.get((method, route.path))  # type: ignore[attr-defined]
-                if op is None or (M16_OPERATIONS | M17_A_OPERATIONS).get(op) not in ROUTER_OWNERS[area]:
+                if op is None or M17_OPERATIONS.get(op) not in ROUTER_OWNERS[area]:
                     problems.append(f"{area}: {method} {route.path} -> {op}")  # type: ignore[attr-defined]
     assert problems == []
+
+
+def _mounted_operations() -> dict[str, str]:
+    by_route = {route: op for op, route in _openapi_operations().items()}
+    out: dict[str, str] = {}
+    for area, router in ROUTERS:
+        for route in router.routes:
+            for method in getattr(route, "methods", set()) - {"HEAD"}:
+                op = by_route.get((method, route.path))  # type: ignore[attr-defined]
+                assert op is not None, (area, method, route.path)  # type: ignore[attr-defined]
+                assert op not in out, f"{op} is mounted twice ({out[op]} and {area})"
+                out[op] = area
+    return out
+
+
+def test_the_m17_operation_set_is_mounted_exactly_and_m18_operations_are_not() -> None:
+    """contracts §8.1: the 16 challenge operations are mounted once each, by their owner's router; nothing shadows them;
+    ``nominateChallengeDecider`` and ``staffRemoveChallenge`` (M1.8) are declared in the OpenAPI document but not
+    mounted."""
+    declared, mounted = _openapi_operations(), _mounted_operations()
+    assert len(M17_OWNERS) == 16
+    assert set(declared) >= M18_OPERATIONS and not M18_OPERATIONS & set(mounted)
+    assert set(M17_OWNERS) <= set(mounted)
+    assert all(M17_OWNERS[op] in ROUTER_OWNERS[mounted[op]] for op in M17_OWNERS)
+    assert set(mounted) <= set(M17_OPERATIONS)  # nothing mounted outside the cumulative list
+    # no other router answers a challenge path: every challenge operation of the document is either mounted by its
+    # owner or one of the two M1.8 operations
+    assert {op for op in declared if "hallenge" in op and op not in M18_OPERATIONS} <= set(mounted)
 
 
 def test_the_market_package_split_keeps_one_module_per_owner() -> None:
