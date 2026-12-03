@@ -34,7 +34,7 @@ from uuid import UUID, uuid7
 from yapbet.audit import events as audit
 from yapbet.db.tx import Tx
 from yapbet.identity import reassignment
-from yapbet.identity.address import exclude_old_address_from_grants, set_address
+from yapbet.identity.address import exclude_old_address_from_grants, lock_addresses, set_address
 from yapbet.identity.emails import email_hash, mask
 from yapbet.identity.ip_hashing import NO_CONTEXT, RequestContext
 from yapbet.identity.login import (
@@ -247,6 +247,7 @@ def confirm(
     me = tx.execute("SELECT email, locale FROM app_user WHERE id = %s", (principal.user_id,)).fetchone()
     assert me is not None
     old_email, locale = str(me[0]), str(me[1] or "en")
+    lock_addresses(tx, k_member, [old_email, p.new_email])  # D75: before the address changes
     if not set_address(tx, principal.user_id, p.new_email):
         raise TokenInvalid("the code is not valid")  # T-CONC-40: the same answer as a wrong code
     exclude_old_address_from_grants(tx, k_member, principal.user_id, old_email)

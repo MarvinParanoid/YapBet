@@ -282,15 +282,17 @@ async def preview_login_link(request: Request) -> Response:
     reject_unknown_query(request)
     body = validate(LoginLinkRequest, await read_json(request))
     ipd, rl = ip_digest(request), rate_limits(request)
+    key, handle = k_session(request), request.cookies.get(auth.LOGIN_COOKIE)
 
     def run(tx: Tx) -> tuple[login.LinkPreview | None, datetime]:
-        return login.preview_link(tx, token=body.token, ip_digest=ipd, rate_limits=rl), tx.now()
+        found = login.preview_link(tx, token=body.token, ip_digest=ipd, rate_limits=rl, k_session=key, handle=handle)
+        return found, tx.now()
 
     preview, now = await write(request, run)
     if preview is None:
         raise TokenInvalid("the link is not valid")
     data = {"email_masked": preview.email_masked, "purpose": preview.purpose,
-            "expires_at": users.ts(preview.expires_at)}  # fmt: skip
+            "expires_at": users.ts(preview.expires_at), "this_device": preview.this_device}  # fmt: skip
     return json_response(200, envelope(data, now))
 
 

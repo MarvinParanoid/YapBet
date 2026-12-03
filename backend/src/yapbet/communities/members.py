@@ -131,11 +131,12 @@ def transfer_ownership(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: 
 
 
 def remove_member(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: UUID, member_id: UUID,
-                  expected_version: int) -> dict[str, Any]:  # fmt: skip
+                  expected_version: int, reason: str | None = None) -> dict[str, Any]:  # fmt: skip
     """``removeMember`` (row 9): the owner removes admins and members; an admin removes members only (c5). Removing
     oneself is a leave (``INVALID_STATE``). The removed member keeps every position and balance (REQ-C6) and cannot
-    rejoin (SEC-I6). The request's free-text reason is not stored: the log and the audit hold ids and enums only
-    (canonical formats §6.2, SEC-AL1)."""
+    rejoin (SEC-I6). The request's free-text reason is kept in the access-controlled audit only (``audit_event.reason``,
+    M1.5 carry-over 2): the member-visible log holds ids and enums only (canonical formats §6.2, SEC-AL1). The
+    unused invitations the removed member issued here are revoked in the same transaction (carry-over 1)."""
     require_not_closing(tx, user_id)
     community = lock_community(tx, community_id)
     caller = active_role(tx, community_id, user_id)
@@ -153,14 +154,16 @@ def remove_member(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: UUID,
         raise Forbidden("admins remove members only; the owner cannot be removed")
     if target.status != "ACTIVE":
         raise InvalidState("the member is not active")
-    _end(tx, community_id, target.user_id, "REMOVED", ended_by=user_id)
+    now = _end(tx, community_id, target.user_id, "REMOVED", ended_by=user_id)
+    revoked = revoke_issued_invitations(tx, community_id, target.user_id, now)
     bump_version(tx, community_id)
     remover = member_row(tx, ctx.k_member, community_id, user_id)
     assert remover is not None
     log.append(tx, ctx.signer, community_id=community_id, entry_type="MEMBER_REMOVED", source_id=uuid7(),
                payload=build_payload("MEMBER_REMOVED", member=target.cmid, removed_by=remover.cmid))  # fmt: skip
     audit.append(tx, actor_kind="USER", actor_id=user_id, action="MEMBER_REMOVED", target_type="membership",
-                 target_id=target.user_id, community_id=community_id)  # fmt: skip
+                 target_id=target.user_id, community_id=community_id, reason=reason,
+                 details={"revoked_invitations": str(revoked)})  # fmt: skip
     return member_view(tx, ctx.k_member, community_id, target.user_id, user_id)
 
 
@@ -176,12 +179,30 @@ def leave(tx: Tx, ctx: LogContext, *, community_id: UUID, user_id: UUID) -> dict
     me = member_row(tx, ctx.k_member, community_id, user_id)
     if me is None or me.status != "ACTIVE":
         raise InvalidState("not an active member")
-    _end(tx, community_id, user_id, "LEFT", ended_by=user_id)
+    now = _end(tx, community_id, user_id, "LEFT", ended_by=user_id)
+    revoked = revoke_issued_invitations(tx, community_id, user_id, now)
     log.append(tx, ctx.signer, community_id=community_id, entry_type="MEMBER_LEFT", source_id=uuid7(),
                payload=build_payload("MEMBER_LEFT", member=me.cmid))  # fmt: skip
     audit.append(tx, actor_kind="USER", actor_id=user_id, action="MEMBER_LEFT", target_type="membership",
-                 target_id=user_id, community_id=community_id)  # fmt: skip
+                 target_id=user_id, community_id=community_id,
+                 details={"revoked_invitations": str(revoked)})  # fmt: skip
     return member_view(tx, ctx.k_member, community_id, user_id, user_id)
+
+
+def revoke_issued_invitations(tx: Tx, community_id: UUID, user_id: UUID, now: datetime) -> int:
+    """M1.5 carry-over 1: the unused invitations ``user_id`` issued in the community are revoked when the member leaves
+    or is removed — in the leave/removal transaction, under the community row lock that every join takes too
+    (``service.accept`` re-reads the invitation after that lock), so a join either completed before (it stays, with
+    its D57 attribution) or sees ``REVOKED``. Completed joins, ``invitation_use`` rows and grant attribution are not
+    touched; a later rejoin never clears ``revoked_at``. Returns the number revoked."""
+    return int(
+        tx.execute(
+            """UPDATE invitation SET revoked_at = %s
+                WHERE community_id = %s AND created_by_user_id = %s AND revoked_at IS NULL AND uses < max_uses
+                  AND expires_at > %s""",
+            (now, community_id, user_id, now),
+        ).rowcount
+    )
 
 
 def _end(tx: Tx, community_id: UUID, user_id: UUID, status: str, *, ended_by: UUID) -> datetime:
@@ -217,6 +238,7 @@ def staff_remove_member(tx: Tx, ctx: LogContext, *, community_id: UUID, staff_us
     if target.role == "OWNER":
         raise InvalidState("the owner cannot be removed before an ownership transfer")
     now = _end(tx, community.id, target.user_id, "REMOVED", ended_by=staff_user_id)
+    revoked = revoke_issued_invitations(tx, community_id, target.user_id, now)
     bump_version(tx, community_id)
     case_id = report_id or uuid7()
     entry = log.append(tx, ctx.signer, community_id=community_id, entry_type="MODERATION_ACTION", source_id=uuid7(),
@@ -225,5 +247,6 @@ def staff_remove_member(tx: Tx, ctx: LogContext, *, community_id: UUID, staff_us
                                              reason_code=STAFF_REMOVAL_REASON_CODE))  # fmt: skip
     seq = audit.append(tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_MEMBER_REMOVED",
                        target_type="membership", target_id=target.user_id, community_id=community_id, reason=reason,
-                       case_id=str(case_id), details={"log_index": str(entry.index)})  # fmt: skip
+                       case_id=str(case_id),
+                       details={"log_index": str(entry.index), "revoked_invitations": str(revoked)})  # fmt: skip
     return {"user_id": target.user_id, "audit_seq": seq, "log_index": entry.index, "at": ts(now)}

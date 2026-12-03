@@ -8,6 +8,7 @@
 #      money field a yip decimal string (YipAmount family), an x-priority on every operation, staff-only
 #      security on /staff, step-up on wallet operations of SEC-UP3, and structural privacy of names-hidden
 #      views and wallet/reserve outputs (instances that must validate / must be rejected).
+#   4. api.md §3.3 error-code counts recomputed from the YAML (docs/spec/tools/check_error_counts.py, M1.6 O7)
 #
 # All tool versions are pinned. Tools are installed into a cache directory, never into the repository:
 #   YB_TOOL_CACHE (default: ${TMPDIR:-/tmp}/yapbet-spec-tools)
@@ -28,16 +29,16 @@ export UV_CACHE_DIR="$CACHE/uv"
 export npm_config_cache="$CACHE/npm"
 export npm_config_update_notifier=false
 
-echo "== 1/3 openapi-spec-validator $OPENAPI_SPEC_VALIDATOR_VERSION"
+echo "== 1/4 openapi-spec-validator $OPENAPI_SPEC_VALIDATOR_VERSION"
 uv run --quiet --no-project --isolated \
   --with "openapi-spec-validator==$OPENAPI_SPEC_VALIDATOR_VERSION" \
   openapi-spec-validator "$SPEC"
 
-echo "== 2/3 @redocly/cli $REDOCLY_CLI_VERSION lint (recommended ruleset)"
+echo "== 2/4 @redocly/cli $REDOCLY_CLI_VERSION lint (recommended ruleset)"
 # Redocly exits non-zero on errors; warnings are printed and must be justified in api.md §11.
 npx --yes "@redocly/cli@$REDOCLY_CLI_VERSION" lint --format stylish "$SPEC"
 
-echo "== 3/3 contract checks (jsonschema $JSONSCHEMA_VERSION, PyYAML $PYYAML_VERSION)"
+echo "== 3/4 contract checks (jsonschema $JSONSCHEMA_VERSION, PyYAML $PYYAML_VERSION)"
 uv run --quiet --no-project --isolated \
   --with "jsonschema==$JSONSCHEMA_VERSION" --with "pyyaml==$PYYAML_VERSION" \
   python3 -I - "$SPEC" <<'PY'
@@ -380,4 +381,8 @@ for item in doc["paths"].values():
 print(f"contract checks OK: {len(seen_ids)} operations "
       f"(P0 {prio.get('P0', 0)}, P1 {prio.get('P1', 0)}, P2 {prio.get('P2', 0)}), {len(cases)} schema cases")
 PY
+
+echo "== 4/4 api.md §3.3 error-code operation counts recomputed from the YAML (PyYAML $PYYAML_VERSION; M1.6, O7)"
+uv run --quiet --no-project --isolated --with "pyyaml==$PYYAML_VERSION" \
+  python3 -I "$ROOT/docs/spec/tools/check_error_counts.py"
 echo "All OpenAPI checks passed."

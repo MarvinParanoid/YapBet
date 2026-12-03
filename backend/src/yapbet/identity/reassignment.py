@@ -33,7 +33,7 @@ from yapbet.audit import events as audit
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InvalidState, NotFound, ValidationFailed
 from yapbet.identity import emails
-from yapbet.identity.address import exclude_old_address_from_grants, set_address
+from yapbet.identity.address import exclude_old_address_from_grants, lock_addresses, set_address
 from yapbet.identity.ip_hashing import NO_CONTEXT, RequestContext
 from yapbet.identity.login import code_mac, new_code
 from yapbet.identity.sessions import Principal, revoke_all
@@ -157,6 +157,8 @@ def apply_due(tx: Tx, k_member: bytes | None, *, limit: int = 50) -> int:
             ORDER BY r.reassignment_effective_at LIMIT %s FOR UPDATE OF r SKIP LOCKED""",
         (limit,),
     ).fetchall()
+    # D75: every old and new address of this batch is locked once, ascending, before any address changes
+    lock_addresses(tx, k_member, [str(e) for row in due for e in (row[2], row[4])])
     applied = 0
     for rid, uid, new_email, ref, old_email, locale in due:
         user_id = UUID(str(uid))

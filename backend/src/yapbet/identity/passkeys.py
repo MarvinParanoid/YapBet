@@ -66,6 +66,7 @@ from yapbet.identity.users import ts
 from yapbet.notifications import outbox
 from yapbet.platform import limits
 from yapbet.platform.errors import ProblemError, validation_failed
+from yapbet.platform.idempotency import CommitThenRefuse
 from yapbet.platform.limits import DEFAULTS, RateLimits
 
 CHALLENGE_TTL = timedelta(minutes=5)
@@ -177,7 +178,9 @@ def finish_registration(
     name: str | None,
     ctx: RequestContext = NO_CONTEXT,
 ) -> Registered:
-    """``finishPasskeyRegistration``: :class:`PasskeyVerificationFailed` for any failure (nothing is applied)."""
+    """``finishPasskeyRegistration``: :class:`PasskeyVerificationFailed` for any failure. An unknown, used or expired
+    ceremony applies nothing; a response that fails verification consumes the challenge (committed) and applies
+    nothing else (:class:`~yapbet.platform.idempotency.CommitThenRefuse`, M1.5 carry-over 4)."""
     row = tx.execute(
         """UPDATE webauthn_challenge SET consumed_at = yb_now()
             WHERE id = %s AND purpose = 'REGISTER' AND user_id = %s AND session_id = %s
@@ -193,7 +196,10 @@ def finish_registration(
             expected_origin=rp.origin, require_user_verification=principal.is_staff,
         )  # fmt: skip
     except (WebAuthnException, ValueError, KeyError, TypeError) as exc:
-        raise PasskeyVerificationFailed("the passkey could not be verified") from exc
+        # M1.5 carry-over 4: a completed but failed verification consumes the challenge — the consumption above
+        # commits (atomically with nothing else) and the request then answers PASSKEY_VERIFICATION_FAILED; a replay of
+        # the same response fails as "used", a fresh ceremony works
+        raise CommitThenRefuse(PasskeyVerificationFailed("the passkey could not be verified")) from exc
     tx.execute("SELECT 1 FROM app_user WHERE id = %s FOR UPDATE", (principal.user_id,))  # serialise the 10-passkey cap
     if len(_credential_ids(tx, principal.user_id)) >= MAX_PASSKEYS:
         raise _too_many()

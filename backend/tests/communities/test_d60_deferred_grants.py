@@ -245,7 +245,9 @@ def test_one_grant_per_user_and_per_address_ever_after_closure(world: World) -> 
     assert _join(world, first, world.invite(alice, aged))["status"] == "CREDITED"
     # the granted account's address moves on (stream A's e-mail change stand-in: the exclusion and the new address)
     old = world.scalar("SELECT email FROM app_user WHERE id = %s", (first.user_id,))
-    world.owner.execute("INSERT INTO yapbet.grant_email_exclusion (email_hash, user_id) VALUES (%s, %s)",
+    # D75 (M1.6 integration): the credit already recorded the address as GRANTED; the stand-in insert is a no-op now
+    world.owner.execute("""INSERT INTO yapbet.grant_email_exclusion (email_hash, user_id) VALUES (%s, %s)
+                           ON CONFLICT (email_hash) DO NOTHING""",
                         (ids.grant_email_hash(world.settings.member_id_key, old), first.user_id))  # fmt: skip
     world.owner.execute("UPDATE yapbet.app_user SET email = 'moved@example.org' WHERE id = %s", (first.user_id,))
     world.step_up(alice)

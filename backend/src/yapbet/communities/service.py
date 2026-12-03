@@ -11,9 +11,12 @@ House rules are stored as a JSON array in ``community.house_rules`` (text, ≤ 1
 and echoed by ``acceptInvitation`` (``TERMS_CHANGED``). ``member_id`` (``MemberRef``, ``MyMembership``) is a
 community-scoped opaque UUID derived from the member's ``cmid`` (the DDL has no membership id).
 
-Welcome grants (M1.5): the decision at the first invitation join and every claim also refuse (``NOT_ELIGIBLE``,
-nothing written) when the caller's current address is in ``grant_email_exclusion`` (SEC-GR1: one grant per address
-ever; the list is written by stream A at an e-mail change of a granted account and at deletion), and a credited grant
+Welcome grants (M1.5; D75 at the M1.6 integration, "first successful issuance wins"): the decision at the first
+invitation join and every claim lock the account's grant e-mail identifiers (its provisional ones and its current
+address, :func:`lock_grant_identifiers`) and refuse (``NOT_ELIGIBLE``, final, nothing written) when one of them is
+GRANTED to another account; a credit records every identifier as GRANTED to the account in the crediting transaction
+(:func:`record_credited_identifiers`); an address change stores the old address as PROVISIONAL unless the account was
+credited (``identity.address``), so a temporary refusal never excludes another account; and a credited grant
 yields its signed ``yapbet.grant-receipt/1`` (``evidence.account_receipts.issue``) and the audit event
 ``WELCOME_GRANT_CREDITED`` in the crediting transaction; a recorded refusal yields ``WELCOME_GRANT_REFUSED`` (SEC-AL2).
 Every creation path takes the community lock and refuses once ``closed_at`` is set (D60).
@@ -35,8 +38,8 @@ from yapbet_canonical import build_payload, build_record
 
 from yapbet.audit import events as audit
 from yapbet.db.tx import LockLevel, Tx
-from yapbet.errors import DomainError, Forbidden, Frozen, GrantUnavailable, InvalidState, NotFound
-from yapbet.evidence import account_receipts, ids, log
+from yapbet.errors import DomainError, Forbidden, Frozen, GrantUnavailable, InvalidState, NotFound, TransientError
+from yapbet.evidence import account_receipts, grant_email, ids, log
 from yapbet.evidence.log_signing import LogSigner
 from yapbet.freeze import flags as freeze
 from yapbet.ledger import grants
@@ -717,17 +720,46 @@ def gr3_blocks(db: Any, *, inviter_user_id: UUID, community_id: UUID, at: dateti
     return gr3_reason(db, inviter_user_id=inviter_user_id, community_id=community_id, at=at) is not None
 
 
-def email_excluded(db: Any, k_member: bytes | None, user_id: UUID) -> bool:
-    """SEC-GR1 (one grant per address ever, M1.5 defect fix F6): the caller's **current** address is listed in
-    ``grant_email_exclusion`` — it was used by an account that received a grant (the list is keyed with
-    :func:`yapbet.evidence.ids.grant_email_hash` and survives the deletion of that account and any e-mail change). The
-    stored address is the normalised one (``identity.emails.normalize`` at sign-up and e-mail change)."""
+def _identifiers(db: Any, k_member: bytes | None, user_id: UUID) -> list[bytes]:
+    """The account's grant e-mail identifiers (D75): its PROVISIONAL ones (addresses it used before a credit) and the
+    hash of its current address (``identity.emails.normalize`` form), ascending and de-duplicated."""
+    hashes = set(grant_email.provisional_hashes(db, user_id))
     row = db.execute("SELECT email FROM app_user WHERE id = %s", (user_id,)).fetchone()
-    if row is None or row[0] is None:
-        return False
-    digest = ids.grant_email_hash(k_member, str(row[0]))
-    found = db.execute("SELECT 1 FROM grant_email_exclusion WHERE email_hash = %s", (digest,)).fetchone()
-    return found is not None
+    if row is not None and row[0] is not None:
+        hashes.add(ids.grant_email_hash(k_member, str(row[0])))
+    return sorted(hashes)
+
+
+def email_excluded(db: Any, k_member: bytes | None, user_id: UUID) -> bool:
+    """SEC-GR1 as amended by D75 (first successful issuance wins), **read-only**: one of the account's identifiers
+    (provisional or current, :func:`_identifiers`) is GRANTED to **another** account. A provisional identifier never
+    excludes anyone (a temporary refusal is never an issuance). Used for display (``grant_status``); a decision locks
+    first (:func:`lock_grant_identifiers`)."""
+    return bool(grant_email.granted_to_others(db, user_id, _identifiers(db, k_member, user_id)))
+
+
+def lock_grant_identifiers(tx: Tx, k_member: bytes | None, user_id: UUID) -> tuple[list[bytes], bool]:
+    """D75 crediting order, step 1–2 (M1.6 contracts §5.6): lock every identifier of the account
+    (``evidence.grant_email.lock``: advisory locks in ascending hash order at ``LockLevel.GRANT_EMAIL``, after the
+    memberships, before the ledger accounts), re-read them under the locks and report whether one is GRANTED to
+    another account. An address change commits only under the locks of its old and new hashes
+    (``identity.address``), so after the locks the re-read set is final — unless a change committed between the first
+    read and the locks; then the request is answered ``503`` (``TransientError``: nothing committed, retry) rather
+    than taking a lock out of order. Returns ``(identifiers, granted_elsewhere)``."""
+    wanted = _identifiers(tx, k_member, user_id)
+    locked = grant_email.lock(tx, wanted)
+    again = _identifiers(tx, k_member, user_id)
+    if not set(again) <= set(locked):
+        raise TransientError("the account's address changed during the grant decision; retry")
+    return locked, bool(grant_email.granted_to_others(tx, user_id, locked))
+
+
+def record_credited_identifiers(tx: Tx, user_id: UUID, identifiers: list[bytes]) -> None:
+    """D75 step 4: in the crediting transaction, every identifier of the account becomes GRANTED to it (the primary
+    key of ``grant_email_exclusion`` is the database uniqueness: a competing credit that slipped past the locks fails
+    as a whole, ``GrantedElsewhereError``). Its provisional rows stay (inert) until retention deletes them."""
+    for h in identifiers:
+        grant_email.record_granted(tx, user_id, h)
 
 
 def _not_eligible_view(tx: Tx) -> dict[str, Any]:
@@ -805,7 +837,8 @@ def decide_grant_at_join(tx: Tx, ctx: LogContext, *, user_id: UUID, invitation_i
     * otherwise ``claim_welcome_grant`` decides and records ``CREDITED`` (with the grant receipt) or ``REFUSED`` with
       its reason; the decision's audit event is returned for the caller to append last.
     """
-    if email_excluded(tx, ctx.k_member, user_id):
+    identifiers, excluded = lock_grant_identifiers(tx, ctx.k_member, user_id)
+    if excluded:
         return GrantDecision(_not_eligible_view(tx))
     reason = gr3_reason(tx, inviter_user_id=inviter_user_id, community_id=community_id, at=at)
     if reason is not None:
@@ -821,6 +854,8 @@ def decide_grant_at_join(tx: Tx, ctx: LogContext, *, user_id: UUID, invitation_i
         if exc.params.get("reason") == "PAUSED":
             return GrantDecision(_pending_view(tx, "PAUSED", claimable=True))
         return GrantDecision(_not_eligible_view(tx))
+    if outcome.status is GrantStatus.CREDITED and outcome.changed:
+        record_credited_identifiers(tx, user_id, identifiers)
     event = _record_outcome(tx, ctx, user_id=user_id, outcome=outcome, via="JOIN")
     return GrantDecision(grant_view(tx, user_id), event)
 
@@ -973,7 +1008,8 @@ def claim_grant(tx: Tx, *, user_id: UUID, ctx: LogContext) -> dict[str, Any]:
         raise GrantUnavailable("no welcome grant applies to this account", params={"reason": "NOT_ELIGIBLE"})
     else:
         invitation_id, inviter = fj.invitation_id, fj.inviter_user_id
-    if email_excluded(tx, ctx.k_member, user_id):
+    identifiers, excluded = lock_grant_identifiers(tx, ctx.k_member, user_id)
+    if excluded:  # D75: an identifier was credited to another account first: final, no second grant
         raise GrantUnavailable("no welcome grant applies to this account", params={"reason": "NOT_ELIGIBLE"})
     community_id = fj.community_id if fj is not None and fj.invitation_id == invitation_id else None
     if community_id is None:
@@ -989,6 +1025,7 @@ def claim_grant(tx: Tx, *, user_id: UUID, ctx: LogContext) -> dict[str, Any]:
     if outcome.status is not GrantStatus.CREDITED:
         reason = outcome.refusal_reason.value if outcome.refusal_reason is not None else "NOT_ELIGIBLE"
         raise GrantUnavailable("the welcome grant cannot be credited now", params={"reason": reason})
+    record_credited_identifiers(tx, user_id, identifiers)
     view_ = grant_view(tx, user_id)
     assert view_ is not None
     event = _record_outcome(tx, ctx, user_id=user_id, outcome=outcome, via="CLAIM")

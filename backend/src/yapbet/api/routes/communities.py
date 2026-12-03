@@ -492,14 +492,15 @@ async def remove_member(request: Request, community_id: UUID, member_id: UUID,
     await _member_exists(request, principal, community_id, member_id)
     reject_unknown_query(request)
     raw = await read_json(request)
-    validate(RemoveMemberRequest, raw)
+    body = validate(RemoveMemberRequest, raw)
     expected = if_match(request)
     ctx = log_context(request)
 
     def handler(tx: Tx) -> tuple[int, dict[str, Any]]:
         auth.require_active_account(principal)
         return 200, members.remove_member(tx, ctx, community_id=community_id, user_id=principal.user_id,
-                                          member_id=member_id, expected_version=expected)  # fmt: skip
+                                          member_id=member_id, expected_version=expected,
+                                          reason=body.reason)  # fmt: skip
 
     return await idempotent(request, principal, handler, body=raw)
 

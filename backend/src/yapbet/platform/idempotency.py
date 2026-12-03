@@ -63,6 +63,16 @@ class _NotStored(Exception):  # noqa: N818 - internal control flow
         self.body = body
 
 
+class CommitThenRefuse(Exception):  # noqa: N818 - control flow, like _NotStored
+    """Raised by a handler whose refusal must **commit** what it wrote so far (no idempotency record is stored, so a
+    retry is evaluated afresh, ID-7) and then answer ``error`` — e.g. a failed passkey registration consumes its
+    WebAuthn challenge (M1.5 carry-over 4): the consumption and the refusal are one atomic outcome."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
 def fingerprint(
     *,
     method: str,
@@ -146,20 +156,29 @@ def _attempt(
                     )
                 return IdempotentResult(status=int(status), body=body, replayed=True)
             tx.execute("DELETE FROM idempotency_record WHERE user_id = %s AND key = %s", (principal, key))
-        status, body = handler(tx)
-        if not 200 <= status < 300:
+        try:
+            status, body = handler(tx)
+        except CommitThenRefuse as refusal:
+            deferred: Exception | None = refusal.error
+        else:
+            deferred = None
+        # CommitThenRefuse: leave the block normally — the transaction commits what the handler wrote, no record
+        if deferred is None and not 200 <= status < 300:
             raise _NotStored(status, body)
-        failpoints.hit("idempotency.before_record")
-        tx.mark(LockLevel.IDEMPOTENCY_RECORD)
-        tx.execute(
-            """
-            INSERT INTO idempotency_record
-              (user_id, key, method, route, fingerprint, response_status, response_body, created_at, expires_at)
-            SELECT %s, %s, %s, %s, %s, %s, %s, n, n + interval '24 hours' FROM (SELECT yb_now() AS n) AS now
-            """,
-            (principal, key, method.upper(), route, fp, status, Jsonb(body)),
-        )
-        return IdempotentResult(status=status, body=body, replayed=False)
+        if deferred is None:
+            failpoints.hit("idempotency.before_record")
+            tx.mark(LockLevel.IDEMPOTENCY_RECORD)
+            tx.execute(
+                """
+                INSERT INTO idempotency_record
+                  (user_id, key, method, route, fingerprint, response_status, response_body, created_at, expires_at)
+                SELECT %s, %s, %s, %s, %s, %s, %s, n, n + interval '24 hours' FROM (SELECT yb_now() AS n) AS now
+                """,
+                (principal, key, method.upper(), route, fp, status, Jsonb(body)),
+            )
+            return IdempotentResult(status=status, body=body, replayed=False)
+    assert deferred is not None
+    raise deferred
 
 
 def run_idempotent(

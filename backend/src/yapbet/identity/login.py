@@ -373,6 +373,7 @@ class LinkPreview:
     email_masked: str
     purpose: str
     expires_at: datetime
+    this_device: bool = False  # M1.5 carry-over 6: the browser holds the login handle of this request
 
 
 def _link_row(tx: Tx, token: str) -> Any:
@@ -388,15 +389,30 @@ def _link_row(tx: Tx, token: str) -> Any:
     ).fetchone()
 
 
-def preview_link(tx: Tx, *, token: str, ip_digest: str, rate_limits: RateLimits = DEFAULTS) -> LinkPreview | None:
+def preview_link(
+    tx: Tx,
+    *,
+    token: str,
+    ip_digest: str,
+    rate_limits: RateLimits = DEFAULTS,
+    k_session: bytes | None = None,
+    handle: str | None = None,
+) -> LinkPreview | None:
     """``previewLoginLink`` (SEC-L9): the masked address the link signs into; consumes nothing. ``None`` (commit, then
-    ``TOKEN_INVALID``) for an unknown, used or expired token."""
+    ``TOKEN_INVALID``) for an unknown, used or expired token. ``this_device`` (M1.5 carry-over 6): whether the
+    presented ``__Host-yb_login`` handle (HttpOnly; never echoed) is the one of this login request — the same
+    comparison ``consumeLoginLink`` makes for SEC-L10, so the page can warn before a cross-device sign-in."""
     limits.consume(tx, [rate_limits.limit("link.ip_hour", f"link:ip-h:{ip_digest}")])
     row = _link_row(tx, token)
     if row is None:
         return None
     address = str(row[6] if row[3] == "SIGNUP" else row[7])
-    return LinkPreview(mask(address), str(row[3]), row[5])
+    same = (
+        k_session is not None
+        and bool(handle)
+        and hmac.compare_digest(handle_hash(k_session, handle or ""), bytes(row[4]))
+    )
+    return LinkPreview(mask(address), str(row[3]), row[5], same)
 
 
 def consume_link(

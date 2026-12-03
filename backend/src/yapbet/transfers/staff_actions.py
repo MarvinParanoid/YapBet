@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid7
 
 from yapbet.audit import events as audit
 from yapbet.db.tx import Tx
@@ -57,8 +57,8 @@ def freeze_tx(tx: Tx, *, staff_user_id: UUID, scope: list[str], reason: str) -> 
     freeze.raise_freeze(tx, flags, cause=freeze.FreezeCause.MANUAL, reason=reason, set_by=f"staff:{staff_user_id}")
     changed = frozenset(f for f in flags if not (before.get(f) and before[f].active))
     seq = audit.append(
-        tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_WALLET_FROZEN", target_type="system_flag",
-        reason=reason, details={"scope": sorted(scope), "raised": sorted(f.value for f in changed)},
+        tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_WALLET_FROZEN", target_type="wallet_freeze",
+        target_id=uuid7(), reason=reason, details={"scope": sorted(scope), "raised": sorted(f.value for f in changed)},
     )  # fmt: skip
     return FreezeAction(seq, changed)
 
@@ -85,8 +85,8 @@ def unfreeze_tx(tx: Tx, *, staff_user_id: UUID, scope: list[str], reason: str) -
     for flag in active:
         freeze.lift(tx, flag, actor_user_id=staff_user_id, reason=reason)
     seq = audit.append(
-        tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_WALLET_UNFROZEN", target_type="system_flag",
-        reason=reason, details={"scope": sorted(scope), "lifted": [f.value for f in active]},
+        tx, actor_kind="STAFF", actor_id=staff_user_id, action="STAFF_WALLET_UNFROZEN", target_type="wallet_freeze",
+        target_id=uuid7(), reason=reason, details={"scope": sorted(scope), "lifted": [f.value for f in active]},
     )  # fmt: skip
     if active:
         log_event(logger, logging.WARNING, "WalletUnfrozen", check=",".join(f.value for f in active))

@@ -221,8 +221,11 @@ def _exclude(world: World, m: Member, *, new_email: str) -> str:
     ``grant_email_exclusion`` and the account moves to another address (stand-in rows, owner role)."""
     old = world.scalar("SELECT email FROM app_user WHERE id = %s", (m.user_id,))
     digest = ids.grant_email_hash(world.settings.member_id_key, old)
-    world.owner.execute("INSERT INTO yapbet.grant_email_exclusion (email_hash, user_id) VALUES (%s, %s)",
-                        (digest, m.user_id))  # fmt: skip
+    # D75 (M1.6 integration): the credit itself already recorded the address as GRANTED to the account; the stand-in
+    # insert is kept for accounts credited before that and is a no-op now
+    world.owner.execute("""INSERT INTO yapbet.grant_email_exclusion (email_hash, user_id) VALUES (%s, %s)
+                           ON CONFLICT (email_hash) DO NOTHING""", (digest, m.user_id))  # fmt: skip
+    assert world.scalar("SELECT user_id FROM grant_email_exclusion WHERE email_hash = %s", (digest,)) == m.user_id
     world.owner.execute("UPDATE yapbet.app_user SET email = %s WHERE id = %s", (new_email, m.user_id))
     return str(old)
 
