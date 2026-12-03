@@ -15638,13 +15638,14 @@ components:
           description: Settlement output commitment, the payload hash of the logged `CHALLENGE_SETTLED` entry.
         deciding_entry:
           type: object
-          description: The log entry the input commitment binds (proposal, `CHALLENGE_CLOSED` or the dispute).
+          description: The log entry the input commitment binds (proposal, `CHALLENGE_CLOSED` or the dispute; M1.8, canonical formats §5.8a — `CHALLENGE_DECIDER_ASSIGNED` after a joint nomination, the `MODERATION_ACTION` entry of a removal, the `COMMUNITY_CLOSED` entry of a closure).
           required: [entry_type, entry_hash]
           additionalProperties: false
           properties:
             entry_type:
               type: string
-              enum: [CHALLENGE_OUTCOME_PROPOSED, CHALLENGE_CLOSED, CHALLENGE_DISPUTED]
+              enum: [CHALLENGE_OUTCOME_PROPOSED, CHALLENGE_CLOSED, CHALLENGE_DISPUTED, CHALLENGE_DECIDER_ASSIGNED, MODERATION_ACTION,
+                COMMUNITY_CLOSED]
             entry_hash:
               $ref: '#/components/schemas/Sha256Hex'
     ChallengeSettlementResult:
