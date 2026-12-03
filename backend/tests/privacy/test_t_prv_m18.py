@@ -290,9 +290,8 @@ def test_removed_content_is_excluded_from_every_ordinary_surface_for_every_role(
         removed = [m for m in listing if m["market_id"] == str(r_id)]
         assert all("question" not in m or m["question"] != QUESTION for m in removed)  # at most the removal notice
         feed = who.get(f"/api/v1/communities/{c.cid}/activity").json()["data"]
-        # the accepted masking (integration §14): the log-derived items stay without a title, the comments leave the feed.
-        # Whether the items themselves (a PREDICTED on a removed market names its actor and side in an Open market)
-        # should leave the feed too is an open point reported to the coordinator, not asserted here.
+        # removed items leave the feed entirely (contract §14.1; the focused suite is test_t_prv_m18_removed_lists.py)
+        assert not [i for i in feed if i["ref"]["id"] in (str(r_id), str(ch_r))]
         assert all("title" not in i for i in feed if i["ref"]["id"] == str(r_id))
         assert not [i for i in feed if i["kind"] == "COMMENTED" and i["ref"]["id"] == "zebra-comment-marker"]
         assert "zebra-comment-marker" not in json.dumps(feed)

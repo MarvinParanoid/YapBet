@@ -347,6 +347,8 @@ _MINE_SQL = (
 SELECT c.id, c.created_at AS k FROM challenge c
   JOIN membership m ON m.community_id = c.community_id AND m.user_id = %(me)s AND m.status = 'ACTIVE'
  WHERE (c.proposer_user_id = %(me)s OR c.opponent_user_id = %(me)s OR c.arbiter_user_id = %(me)s)
+   AND ({VISIBLE}
+        OR c.proposer_user_id = %(me)s OR c.opponent_user_id = %(me)s)
    AND (%(c)s::uuid IS NULL OR c.community_id = %(c)s::uuid)
    AND (%(state)s = 'ALL' OR (%(state)s = 'ENDED') = (c.status IN """
     + _TERMINAL_SQL
@@ -359,7 +361,7 @@ SELECT c.id, c.created_at AS k FROM challenge c
 _ACTIVE_SQL = (
     """
 SELECT c.id, c.next_due_at AS k FROM challenge c
- WHERE c.community_id = %(c)s AND c.status NOT IN """
+ WHERE c.community_id = %(c)s AND {VISIBLE} AND c.status NOT IN """
     + _TERMINAL_SQL
     + """ AND c.next_due_at IS NOT NULL
    AND (%(k)s::timestamptz IS NULL OR (c.next_due_at, c.id) > (%(k)s::timestamptz, %(kid)s::uuid))
@@ -370,7 +372,7 @@ SELECT c.id, c.next_due_at AS k FROM challenge c
 _ENDED_SQL = (
     """
 SELECT c.id, c.ended_at AS k FROM challenge c
- WHERE c.community_id = %(c)s AND c.status IN """
+ WHERE c.community_id = %(c)s AND {VISIBLE} AND c.status IN """
     + _TERMINAL_SQL
     + """
    AND (%(k)s::timestamptz IS NULL OR (c.ended_at, c.id) < (%(k)s::timestamptz, %(kid)s::uuid))
@@ -382,9 +384,19 @@ _MINE_COMMUNITY_SQL = """
 SELECT c.id, c.created_at AS k FROM challenge c
  WHERE c.community_id = %(c)s AND (c.proposer_user_id = %(me)s OR c.opponent_user_id = %(me)s
                                    OR c.arbiter_user_id = %(me)s)
+   AND ({VISIBLE}
+        OR c.proposer_user_id = %(me)s OR c.opponent_user_id = %(me)s)
    AND (%(k)s::timestamptz IS NULL OR (c.created_at, c.id) < (%(k)s::timestamptz, %(kid)s::uuid))
  ORDER BY c.created_at DESC, c.id DESC LIMIT %(n)s
 """
+
+# Removed challenges (REQ-S3, contract §14.1) leave every ordinary list before the keyset, so pages and cursors run over
+# filtered set. A party keeps their own entry in their own lists (their financial outcome), masked by ``view``.
+_NOT_REMOVED = "NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'CHALLENGE' AND h.target_id = c.id)"
+_MINE_SQL = _MINE_SQL.replace("{VISIBLE}", _NOT_REMOVED)
+_ACTIVE_SQL = _ACTIVE_SQL.replace("{VISIBLE}", _NOT_REMOVED)
+_ENDED_SQL = _ENDED_SQL.replace("{VISIBLE}", _NOT_REMOVED)
+_MINE_COMMUNITY_SQL = _MINE_COMMUNITY_SQL.replace("{VISIBLE}", _NOT_REMOVED)
 
 _COMMUNITY_SQL = {"ACTIVE": _ACTIVE_SQL, "ENDED": _ENDED_SQL, "MINE": _MINE_COMMUNITY_SQL}
 

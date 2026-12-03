@@ -18,6 +18,11 @@ What the feed lists (``ActivityKind``):
   pure time transition) has no item; a held challenge has no log entry and never appears (D79). Probabilities are in
   no log entry.
 
+**Removed content (owner requirement, M1.8 fix):** every item of a market or challenge moderation removed (Open or
+names-hidden, whatever its kind) and every comment on it is left out of the feed: no actor, side, title or reference.
+So are comments hidden one by one. The filter is in the query, before the keyset, so pages and cursors run over the
+filtered set and cannot show a gap. The community log itself is never edited: it stays the signed, append-only record.
+
 Times are those of public events only: a market's ``opened_at``, its ``close_at`` for ``MARKET_CLOSED``
 (time-determined, not the moment some request or the worker applied it) and the settlement time; ``activity_id``
 is an opaque deterministic id. Markets awaiting consent and held or rejected submissions (D79) have no log entry
@@ -82,9 +87,13 @@ WITH e AS (
          WHEN e.entry_type = 'PREDICTION_ACCEPTED' THEN (e.p->'leaf'->>'market_id')::uuid
          ELSE (e.p->>'market_id')::uuid END
     LEFT JOIN settlement s ON s.market_id = m.id AND e.entry_type = 'MARKET_SETTLED'
-   WHERE (e.entry_type IN ('MEMBER_JOINED') OR e.entry_type LIKE 'CHALLENGE%%')
+   WHERE (e.entry_type IN ('MEMBER_JOINED')
+          OR (e.entry_type LIKE 'CHALLENGE%%'
+              AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'CHALLENGE'
+                                 AND h.target_id = (e.p->>'challenge_id')::uuid)))
       OR (m.id IS NOT NULL
-          AND (m.visibility = 'OPEN' OR e.entry_type IN ('MARKET_OPENED','MARKET_CLOSED','MARKET_SETTLED')))
+          AND (m.visibility = 'OPEN' OR e.entry_type IN ('MARKET_OPENED','MARKET_CLOSED','MARKET_SETTLED'))
+          AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'MARKET' AND h.target_id = m.id))
   UNION ALL
   SELECT c.id, 'COMMENT', c.created_at, m.id, 'OPEN', NULL, mc.cmid, NULL, NULL
     FROM market_comment c JOIN market m ON m.id = c.market_id
@@ -96,8 +105,7 @@ WITH e AS (
      AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'MARKET' AND h.target_id = m.id)
 )
 SELECT i.activity_id, i.source, i.at, i.market_id, i.visibility, i.outcome, i.side, i.challenge_id, u.user_id,
-       (SELECT question FROM market_rules r WHERE r.market_id = i.market_id AND r.version = 1
-           AND NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'MARKET' AND h.target_id = r.market_id))
+       (SELECT question FROM market_rules r WHERE r.market_id = i.market_id AND r.version = 1)
   FROM items i LEFT JOIN membership_cmid u ON u.community_id = %(c)s AND u.cmid = i.actor_cmid
  WHERE %(after_t)s::timestamptz IS NULL OR (i.at, i.activity_id) < (%(after_t)s::timestamptz, %(after_id)s::uuid)
  ORDER BY i.at DESC, i.activity_id DESC

@@ -438,6 +438,8 @@ SELECT m.id, k FROM (
     FROM market m LEFT JOIN settlement s ON s.market_id = m.id
    WHERE m.community_id = %(c)s
      AND (m.status NOT IN ('PENDING_CONSENT','REJECTED') OR %(me)s IN (m.created_by_user_id, m.subject_user_id))
+     AND (NOT EXISTS (SELECT 1 FROM hidden_content h WHERE h.target_type = 'MARKET' AND h.target_id = m.id)
+          OR (%(v)s = 'MINE' AND EXISTS (SELECT 1 FROM prediction p WHERE p.market_id = m.id AND p.user_id = %(me)s)))
      AND ((%(v)s = 'OPEN' AND m.status = 'OPEN')
        OR (%(v)s = 'CLOSING_SOON' AND m.status = 'OPEN' AND m.close_at <= yb_now() + interval '24 hours')
        OR (%(v)s = 'BEING_RESOLVED' AND m.status IN ('CLOSED','PROPOSED','DISPUTED'))

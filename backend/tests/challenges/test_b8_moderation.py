@@ -112,7 +112,9 @@ def test_removal_masks_the_content_in_every_view_and_a_second_removal_is_refused
         assert v["status"] == "SETTLED" and v["settlement_summary"]["void_cause"] == "MODERATION_REMOVED"
         assert v["actions"] == []
     listed = p.owner.get(f"/api/v1/communities/{p.cid}/challenges", view="ENDED").json()["data"]
-    assert [x["claim"] for x in listed] == [""]
+    assert listed == []  # a removed challenge leaves the ordinary community lists (contract 14.1)
+    mine = p.proposer.get(f"/api/v1/communities/{p.cid}/challenges", view="MINE").json()["data"]
+    assert [x["claim"] for x in mine] == [""] and mine[0]["removed"] is True  # the party keeps a masked entry
     problem(remove_challenge(staff, s.chid), 409, "INVALID_STATE")  # already removed; nothing written twice
     assert w.scalar("SELECT count(*) FROM moderation_action") == 1
     settlement = p.proposer.get(f"/api/v1/challenges/{s.chid}/settlement").json()["data"]
