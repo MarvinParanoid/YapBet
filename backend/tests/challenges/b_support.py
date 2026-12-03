@@ -1,6 +1,6 @@
-"""Helpers of the M1.7 stream B tests (exits, receipts, settlement views, crash tests, vectors): the exits router mounted
-on the world's app (the integrator adds it to ``ROUTERS``), request helpers, receipt and ledger reads, and the
-independent arithmetic. Expected figures are computed here or in the tests, never imported from production code."""
+"""Helpers of the M1.7 stream B tests (exits, receipts, settlement views, crash tests, vectors): request
+helpers, receipt and ledger reads, and the independent arithmetic. Expected figures are computed here or in the tests,
+never imported from production code."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from yapbet_canonical.verify import verify_receipt
 
 from tests.challenges.support import Pair, accepted, closed, matched
 from tests.markets.world import Member, World
-from yapbet.api.routes import challenge_exits
 from yapbet.db.tx import Tx
 
 __all__ = [
@@ -40,8 +39,7 @@ __all__ = [
 
 @pytest.fixture
 def bw(world: World) -> World:
-    """The world with the exits router mounted (stream B tests only)."""
-    world.app.include_router(challenge_exits.router)
+    """The shared world (the exits router is in ``ROUTERS``); the name is kept for the stream B tests."""
     return world
 
 

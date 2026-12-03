@@ -10,9 +10,8 @@
   (``503 SETTLEMENT_FROZEN``, nothing committed; a freeze that outlasts ``decider_deadline`` ends as an H15 void,
   contracts §11 O3). ``CONFIRM`` settles the proposed outcome, ``CHANGE`` another one, ``INVALID`` refunds; the
   settlement is the core's (``decided_by ARBITER``, ``decision``; deciding entry ``CHALLENGE_DISPUTED``).
-* the **dispute part of the read model** (:func:`dispute_view`, :func:`actions`, D99, D101): the reason, the evidence
-  and the decision reason are visible only to the two parties and the decider; everyone else sees that a dispute
-  exists, who decides and the deadlines.
+* the dispute part of the read model is :mod:`yapbet.challenges.views` (D99, D101): the reason, the evidence and the
+  decision reason are visible only to the two parties and the decider.
 
 Lock order (contracts §5.1): the caller's :func:`yapbet.challenges.core.begin` (community, challenge, memberships);
 H14 then takes the settlement accounts (one call) before the community-log head, exactly like every settling path.
@@ -22,20 +21,18 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
 from uuid import UUID, uuid7
 
-from yapbet.challenges import core, outcome_receipts
+from yapbet.challenges import core, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
-from yapbet.errors import Forbidden, InvalidState, SettlementFrozen
+from yapbet.errors import Forbidden, InvalidState
 from yapbet.failpoints import hit
-from yapbet.freeze import flags as freeze
 from yapbet.ledger.settlement import refuse_if_frozen
 from yapbet.platform.errors import ProblemError, validation_failed
 from yapbet.platform.screening import Context, Outcome, screen
 from yapbet.resolution import proposals
-from yapbet.resolution.common import Ctx, Executor, cmid, fmt, member_refs
+from yapbet.resolution.common import Ctx, Executor, cmid, fmt
 from yapbet.resolution.errors import DisputeWindowClosed, NotParticipant
 
 DISAGREEMENT_CRITERION = "OUTCOME_DISAGREEMENT"  # ``dispute_claim.criterion`` of a challenge disagreement
@@ -167,7 +164,7 @@ def disagree(
             "agreement_deadline": None if agreement_deadline is None else fmt(agreement_deadline),
         },
     )
-    outcome_receipts.issue_once(tx, ctx, ch, user_id, dispute_id, entry.position, t)  # §7.2: source = dispute.id
+    receipts.issue_fact(tx, ctx, ch, user_id, dispute_id, entry, t)  # §7.2: source = dispute.id
     return replace(disputed, next_due_at=due)
 
 
@@ -236,88 +233,5 @@ def decide(
         dispute_id=d.id,
         t=t,
     )
-    outcome_receipts.settled_action_receipt(tx, ctx, ch, user_id, "decide", t)
+    receipts.issue_decided(tx, ctx, ch, user_id, core.settled_position(tx, ch), t)  # both settlement receipts: core
     return settled
-
-
-# --- read model (D99, D101) ------------------------------------------------------------------------------------------
-
-
-def _now(db: Executor) -> datetime:
-    row = db.execute("SELECT yb_now()").fetchone()
-    assert row is not None
-    now: datetime = row[0]
-    return now
-
-
-def _settlement_frozen(db: Executor) -> bool:
-    try:
-        freeze.check(db, freeze.Operation.SETTLEMENT)
-    except SettlementFrozen:
-        return True
-    return False
-
-
-def sees_dispute_text(ch: Challenge, d: core.Dispute, me: UUID) -> bool:
-    """D99: the dispute's reason, its evidence and the decision reason are for the two parties and the decider."""
-    return me in (ch.proposer_id, ch.opponent_id) or me == d.decider_user_id
-
-
-def dispute_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any] | None:
-    """``ChallengeDisputeView`` as seen by ``me`` (``None`` before a disagreement)."""
-    d = core.dispute_of(db, ch.id)
-    if d is None:
-        return None
-    claim = db.execute("SELECT id, user_id, reason FROM dispute_claim WHERE dispute_id = %s", (d.id,)).fetchone()
-    verdict = proposals.verdict(db, d.id)
-    wanted = {d.decider_user_id} if d.decider_user_id is not None else set()
-    if claim is not None:
-        wanted.add(UUID(str(claim[1])))
-    refs = member_refs(db, ctx.k_member, ch.community_id, {u for u in wanted if u is not None}, me)
-    private = sees_dispute_text(ch, d, me)
-    evidence: list[dict[str, Any]] = []
-    if private and claim is not None:
-        rows = proposals.evidence_rows(db, claim_id=UUID(str(claim[0])))
-        evidence = proposals.evidence_view(rows, refs, "CHALLENGE_DISAGREEMENT", None)
-    out: dict[str, Any] = {
-        "disagreed_at": fmt(d.opened_at),
-        "reason": str(claim[2] or "") if private and claim is not None else "",
-        "evidence": evidence,
-        "decider_source": "ARBITER" if d.decider_user_id is not None else "NONE_YET",
-        "decider": None if d.decider_user_id is None else refs[d.decider_user_id],
-        "agreement_deadline": None if d.agreement_deadline is None else fmt(d.agreement_deadline),
-        "decider_deadline": None if d.decider_deadline is None else fmt(d.decider_deadline),
-        "decision": None,
-    }
-    if verdict is not None:  # H14 only: an H15 void has no verdict (the cause is in ``settlement_summary``)
-        decider = verdict["decider"]
-        out["decision"] = {
-            "decision": verdict["decision"],
-            "outcome": verdict["outcome"],
-            "decided_at": fmt(verdict["t"]),
-            "decided_by_kind": "ARBITER",
-            "decided_by": None if decider is None else refs.get(decider),
-            "reason": str(verdict["reason"] or "") if private else "",
-        }
-    return out
-
-
-def actions(db: Executor, ch: Challenge, me: UUID) -> list[str]:
-    """The outcome-path ``ChallengeAction`` values of ``me`` (guards identical to the transitions, §8.4): a due but
-    unprocessed deadline (frozen wait) yields no action."""
-    t = max(_now(db), ch.last_event_at)
-    party = me in (ch.proposer_id, ch.opponent_id)
-    out: list[str] = []
-    if ch.status == "CLOSED" and party and t < ch.no_proposal_deadline:
-        out.append("PROPOSE_OUTCOME")
-    elif ch.status == "PROPOSED" and party:
-        res = proposals.resolution_of(db, challenge_id=ch.id)
-        if res is not None and res.proposer_id != me and t < res.window_ends_at:
-            if not _settlement_frozen(db):
-                out.append("CONFIRM")
-            out.append("DISAGREE")
-    elif ch.status == "DISPUTED":
-        d = core.dispute_of(db, ch.id)
-        if d is not None and d.decider_user_id == me and t < d.deadline and not _settlement_frozen(db):
-            out.append("DECIDE")
-    return out

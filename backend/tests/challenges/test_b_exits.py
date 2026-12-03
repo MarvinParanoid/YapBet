@@ -34,7 +34,7 @@ from tests.challenges.support import advance_to, create, due, freeze_settlement,
 from tests.communities.b_support import wait_for_lock_waiter
 from tests.markets.a_support import hold_open, in_thread
 from tests.markets.world import YAP, World
-from yapbet.challenges import core, exits, service
+from yapbet.challenges import core, exits, lifecycle
 from yapbet.errors import InvalidState
 
 pytestmark = pytest.mark.db
@@ -222,7 +222,7 @@ def test_decline_vs_accept_in_both_orders(bw: World) -> None:
     # order 2: the accept commits first → the decline and the withdrawal are refused
     release, t, out = hold_open(
         w,
-        lambda tx: service.accept(
+        lambda tx: lifecycle.accept(
             tx,
             w.ctx,
             challenge_id=UUID(second),

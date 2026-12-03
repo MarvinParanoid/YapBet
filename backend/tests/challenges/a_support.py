@@ -1,6 +1,6 @@
 """Stream A (M1.7) test helpers: communities of 3-8 funded members, challenge requests without asserting the status,
-the preferences router mounted on the test app (the integrator wires it into ``ROUTERS`` later), byte comparison of
-responses, lock-wait helpers re-exported from the M1.6 tests, and independent reference arithmetic. Test-only."""
+byte comparison of responses, lock-wait helpers re-exported from the M1.6 tests, and independent reference arithmetic.
+Test-only."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from tests.communities.b_support import wait_for_lock_waiter
 from tests.markets.a_support import Staff, decide, hold_open, in_thread, log_count, problem
 from tests.markets.world import YAP, Member, World, code, make_world
 from tests.support.testdb import TestDatabase
-from yapbet.api.routes import challenge_preferences
 
 __all__ = [
     "YAP",
@@ -53,11 +52,8 @@ STRIP = ("request_id", "instance", "server_time")
 
 @pytest.fixture
 def aworld(db: TestDatabase, app_pool: ConnectionPool) -> Iterator[World]:
-    """The M1.6/M1.7 test world with the stream-A preferences router mounted (not yet in ``ROUTERS``)."""
-    for w in make_world(db, app_pool):
-        if not any(getattr(r, "path", "").endswith("/me/challenge-preferences") for r in w.app.routes):
-            w.app.include_router(challenge_preferences.router)
-        yield w
+    """The M1.6/M1.7 test world (the preferences router is in ``ROUTERS``); the name is kept for the stream A tests."""
+    yield from make_world(db, app_pool)
 
 
 def setup(w: World, n: int = 5, *, fund: int = 100 * YAP, **policy: Any) -> tuple[list[Member], UUID]:
