@@ -344,7 +344,7 @@ audit head, ledger totals and the composition of `N` (`L`, `O_retired`, `O_funde
 markets, challenges, disputes, receipts, postings), issuance history (`ISSUANCE_FUNDING`/`RETIREMENT` totals, cap versions), target chain id and
 genesis hash, the reserve addresses with `nonce_baseline`, funding transactions (`yap_tx_id`, `cometbft_tx_hash`, height, block time, sender, amount, memo),
 the invariant-run ids that passed before and (as a revision) after, the deadline census result and the chosen policy, the backup hash, the anchoring plan
-(section 11), the statements (no treasury claim; history is internal-currency history), signer key id and signature.
+(section 9), the statements (no treasury claim; history is internal-currency history), signer key id and signature.
 
 ### 8.2 Format options (F-M3) [D4]
 
