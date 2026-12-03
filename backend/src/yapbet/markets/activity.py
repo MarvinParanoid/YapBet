@@ -12,7 +12,11 @@ What the feed lists (``ActivityKind``):
   ``MARKET_CANCELLED``, all as ``SystemActivity`` without an actor — no prediction, forecast, comment, clarification,
   dispute, vote or result item and no "N people predicted";
 * challenges (always named, REQ-H6): ``CHALLENGE_OFFERED`` (the proposer), ``CHALLENGE_ACCEPTED``,
-  ``CHALLENGE_ENDED``, ``CHALLENGE_SETTLED``.
+  ``CHALLENGE_ENDED``, ``CHALLENGE_SETTLED``; the proposal of an outcome is ``RESOLUTION_PROPOSED`` (the proposing
+  party, never the outcome) and a disagreement is ``DISPUTE_OPENED`` (the disagreeing party, never a reason, evidence
+  or the decider's identity beyond the challenge's own page; M1.7 integration contracts §7.3). ``CHALLENGE_CLOSED`` (a
+  pure time transition) has no item; a held challenge has no log entry and never appears (D79). Probabilities are in
+  no log entry.
 
 Times are those of public events only: a market's ``opened_at``, its ``close_at`` for ``MARKET_CLOSED``
 (time-determined, not the moment some request or the worker applied it) and the settlement time; ``activity_id``
@@ -40,6 +44,8 @@ _KINDS = {
     "MARKET_SETTLED": "MARKET_SETTLED",
     "CHALLENGE_CREATED": "CHALLENGE_OFFERED",
     "CHALLENGE_ACCEPTED": "CHALLENGE_ACCEPTED",
+    "CHALLENGE_OUTCOME_PROPOSED": "RESOLUTION_PROPOSED",
+    "CHALLENGE_DISPUTED": "DISPUTE_OPENED",
     "CHALLENGE_DECLINED": "CHALLENGE_ENDED",
     "CHALLENGE_WITHDRAWN": "CHALLENGE_ENDED",
     "CHALLENGE_EXPIRED": "CHALLENGE_ENDED",
@@ -65,7 +71,9 @@ WITH e AS (
                            WHEN 'PREDICTION_ACCEPTED' THEN e.p->'leaf'->>'participant'
                            WHEN 'RESOLUTION_PROPOSED' THEN e.p->>'proposer'
                            WHEN 'DISPUTE_OPENED' THEN e.p->>'claimant'
-                           WHEN 'CHALLENGE_CREATED' THEN e.p->>'proposer' END AS actor_cmid,
+                           WHEN 'CHALLENGE_CREATED' THEN e.p->>'proposer'
+                           WHEN 'CHALLENGE_OUTCOME_PROPOSED' THEN e.p->>'proposer'
+                           WHEN 'CHALLENGE_DISPUTED' THEN e.p->>'disputed_by' END AS actor_cmid,
          CASE WHEN e.entry_type = 'PREDICTION_ACCEPTED' THEN e.p->'leaf'->>'side' END AS side,
          (e.p->>'challenge_id')::uuid AS challenge_id
     FROM e
