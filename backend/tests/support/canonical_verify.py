@@ -163,13 +163,13 @@ def _votes(
                       key=lambda r: (r["cast_at"], r["voter"]))  # fmt: skip
         tally = {k: sum(1 for r in recs if r["vote"] == k) for k in ("YES", "NO", "INVALID")}
         if p["votes_root"] is None:
-            assert not recs and p["tally"] == {"yes": 0, "no": 0, "invalid": 0}, p
+            assert not recs and p["tally"] == {"yes": "0", "no": "0", "invalid": "0"}, p
             out.append({"dispute_id": p["dispute_id"], "votes": 0, "votes_root": None, "outcome": p["outcome"]})
             continue
         assert recs, f"no vote receipts to recompute the root of {p['dispute_id']}"
         root = merkle_root([record_hash(r) for r in recs]).hex()
         assert root == p["votes_root"], f"votes_root of {p['dispute_id']}"
-        assert p["tally"] == {k.lower(): v for k, v in tally.items()}, (p["tally"], tally)
+        assert p["tally"] == {k.lower(): str(v) for k, v in tally.items()}, (p["tally"], tally)
         if p["votes"]:  # an Open market lists the votes; a names-hidden one never does (PRV-R4)
             assert [(v["voter"], v["vote"]) for v in p["votes"]] == [(r["voter"], r["vote"]) for r in recs]
         out.append({"dispute_id": p["dispute_id"], "votes": len(recs), "votes_root": root, "tally": tally,
