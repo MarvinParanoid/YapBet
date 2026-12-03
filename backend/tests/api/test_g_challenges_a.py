@@ -179,7 +179,12 @@ def test_actions_by_role_and_state(world: World) -> None:
     assert propose(bob, chid, "YES").status_code == 200
     assert _actions(w, chid, cast) == {"proposer": [], "opponent": ["CONFIRM", "DISAGREE"], "arbiter": [], "other": []}
     open_dispute(Pair(w, cid, alice, bob, carol, dave), chid, disputer=carol)
-    assert _actions(w, chid, cast) == {"proposer": [], "opponent": [], "arbiter": ["DECIDE"], "other": []}
+    assert _actions(w, chid, cast) == {
+        "proposer": [],
+        "opponent": [],
+        "arbiter": ["DECIDE", "DECLINE_ARBITRATION"],
+        "other": [],
+    }  # fmt: skip (D118: the named arbiter may also decline)
     assert _get(dave, chid)["arbiter_accepted"] is True
 
 

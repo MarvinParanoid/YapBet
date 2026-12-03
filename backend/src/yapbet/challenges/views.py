@@ -8,7 +8,8 @@
 * ``actions`` are computed with the guards of the transitions, from the server time of the read (D101): ``ACCEPT``
   (opponent, ``OPEN``, before the deadline, not ``exposure_frozen``), ``DECLINE``, ``WITHDRAW``, ``CONSENT_TO_CANCEL``
   (omitted while ``settlement_frozen``), ``PROPOSE_OUTCOME``, ``CONFIRM`` (omitted while ``settlement_frozen``),
-  ``DISAGREE``, ``DECIDE`` (the arbiter or the nominee; omitted while ``settlement_frozen``), ``NOMINATE_DECIDER`` (a
+  ``DISAGREE``, ``DECIDE`` (the arbiter or the nominee; omitted while ``settlement_frozen``), ``DECLINE_ARBITRATION``
+  (the named arbiter before ``decider_deadline``, D118; also while frozen), ``NOMINATE_DECIDER`` (a
   party of a disputed challenge without a decider before ``agreement_deadline``, M1.8 H13). After a deadline has
   passed and the time
   transition is waiting (a settlement during a freeze, or the worker's next cycle) the status stays and ``actions`` is
@@ -109,15 +110,17 @@ def actions(
         if not settlement_frozen:
             out.append("CONFIRM")
         out.append("DISAGREE")
-    if (
+    deciding = (
         ch.status == "DISPUTED"
         and decider is not None
         and me == decider
         and decider_deadline is not None
         and now < decider_deadline
-        and not settlement_frozen
-    ):
+    )
+    if deciding and not settlement_frozen:
         out.append("DECIDE")
+    if deciding and ch.arbiter_accepted and me == ch.arbiter_id:
+        out.append("DECLINE_ARBITRATION")  # D118: the named arbiter only; moves no YAP, offered also while frozen
     if (
         ch.status == "DISPUTED"
         and party
@@ -312,6 +315,8 @@ def _dispute(  # noqa: PLR0917
         "decider_deadline": None if d.decider_deadline is None else fmt(d.decider_deadline),
         "decision": None,
     }
+    if me is not None and core.arbiter_declined(ch, d) and me in (ch.proposer_id, ch.opponent_id, ch.arbiter_id):
+        out["arbiter_declined"] = True  # D118: the refusal is not in the community log; parties and the arbiter see it
     if me is not None and me in (ch.proposer_id, ch.opponent_id) and d.decider_user_id is None and d.status == "OPEN":
         given = nominations or {}
         other = ch.opponent_id if me == ch.proposer_id else ch.proposer_id

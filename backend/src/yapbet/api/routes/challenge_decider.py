@@ -47,3 +47,26 @@ async def nominate_challenge_decider(
         body_model=NominateIn,
         run=run,
     )
+
+
+@router.post("/challenges/{challenge_id}/arbitration-refusal")
+async def decline_challenge_arbitration(
+    request: Request,
+    challenge_id: str,
+    principal: Principal = Depends(member_writer),  # noqa: B008
+) -> Response:
+    """declineChallengeArbitration (D118): the named arbiter declines; the dispute continues without an arbiter."""
+
+    def run(tx: Tx, ctx: Ctx, chid: UUID, _body: Any, _extra: Any) -> tuple[int, Any]:
+        ch = disputes.decline_arbitration(tx, ctx, challenge_id=chid, user_id=principal.user_id)
+        return 200, views.view(tx, ctx, ch, principal.user_id)
+
+    return await item_write(
+        request,
+        principal,
+        challenge_id,
+        visible=core.visible,
+        advance=lambda tx, ctx, cid: core.advance_by_id(tx, ctx, cid, frozen=Frozen.SKIP),
+        body_model=None,
+        run=run,
+    )

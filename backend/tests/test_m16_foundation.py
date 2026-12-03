@@ -87,20 +87,23 @@ M17_OWNERS: dict[str, str] = {
 }
 M17_OPERATIONS: dict[str, str] = M16_OPERATIONS | M17_OWNERS
 # M1.8 (integration, contracts §2.3): every M1.8 operation is mounted by the router of the stream that built it, except
-# the two on-hold items (owner decisions Q-B1, Q-B2) and the deprecated ``claimDispute``: no stub may move YAP
+# the deprecated ``claimDispute``: no stub may move YAP
 M18_OWNERS: dict[str, str] = {
     "castDisputeVote": "A8",
     "getEvidence": "A8",
     "nominateChallengeDecider": "B8",
     "staffRemoveMarket": "B8",
     "staffRemoveChallenge": "B8",
+    "staffCloseCommunity": "B8",  # D117
+    "getCommunityClosure": "B8",  # D117 (progress read)
+    "declineChallengeArbitration": "B8",  # D118
     **dict.fromkeys(
         ["reportContent", "staffListReports", "staffGetReport", "staffDecideReport", "staffRemoveComment",
          "staffRemoveEvidence", "staffRevealIdentity", "listNotifications", "markNotificationsRead", "listMyTasks"],
         "C8",
     ),
 }  # fmt: skip
-M18_NOT_MOUNTED = frozenset({"staffCloseCommunity", "claimDispute"})  # Q-B1 on hold; deprecated (D107)
+M18_NOT_MOUNTED = frozenset({"claimDispute"})  # deprecated (D107); D117 and D118 are implemented
 M18_OPERATIONS: dict[str, str] = M17_OPERATIONS | M18_OWNERS
 ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "auth": frozenset({"A"}),
@@ -115,7 +118,7 @@ ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "challenge_outcome": frozenset({"C7"}),
     "verification": frozenset({"F", "B", "B6"}),
     "staff_accounts": frozenset({"A"}),
-    "staff_communities": frozenset({"B"}),
+    "staff_communities": frozenset({"B", "B8"}),
     "predictions": frozenset({"B6"}),
     "market_resolution": frozenset({"B6"}),
     "market_reads": frozenset({"C6"}),
@@ -177,17 +180,17 @@ def _mounted_operations() -> dict[str, str]:
 
 def test_the_m17_operation_set_is_mounted_exactly_and_the_m18_set_is_mounted_but_the_held_items() -> None:
     """contracts §8.1: the 16 challenge operations are mounted once each, by their owner's router; nothing shadows them.
-    M1.8 integration: every M1.8 operation is mounted by its stream's router; ``staffCloseCommunity`` (Q-B1, on hold)
-    and the deprecated ``claimDispute`` are declared in the OpenAPI document and not mounted."""
+    M1.8: every M1.8 operation (staff closure D117, arbiter refusal D118 included) is mounted by its stream's router;
+    the deprecated ``claimDispute`` is declared in the OpenAPI document and not mounted."""
     declared, mounted = _openapi_operations(), _mounted_operations()
-    assert len(M17_OWNERS) == 16 and len(M18_OWNERS) == 15
+    assert len(M17_OWNERS) == 16 and len(M18_OWNERS) == 18
     assert set(M18_OWNERS) | set(M18_NOT_MOUNTED) <= set(declared)
     assert not M18_NOT_MOUNTED & set(mounted)
     assert set(M17_OWNERS) | set(M18_OWNERS) <= set(mounted)
     assert all(M17_OWNERS[op] in ROUTER_OWNERS[mounted[op]] for op in M17_OWNERS)
     assert all(M18_OWNERS[op] in ROUTER_OWNERS[mounted[op]] for op in M18_OWNERS)
     assert set(mounted) <= set(M18_OPERATIONS)  # nothing mounted outside the cumulative list
-    # every challenge operation of the document is mounted, except the held closure operation (a community operation)
+    # every challenge operation of the document is mounted
     assert {op for op in declared if "hallenge" in op and op not in M18_NOT_MOUNTED} <= set(mounted)
 
 

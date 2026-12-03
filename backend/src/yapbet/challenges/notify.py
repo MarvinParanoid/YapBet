@@ -69,6 +69,11 @@ def decider_assigned(tx: Tx, challenge_id: UUID, nominee_id: UUID) -> None:
     inbox.challenge_decider_invited(tx, challenge_id, nominee_id)
 
 
+def arbiter_declined(tx: Tx, challenge_id: UUID) -> None:
+    """D118: both parties are told that the arbiter declined and a joint decider has to be named (H13); no reason."""
+    inbox.challenge_arbiter_declined(tx, challenge_id)
+
+
 def settled(tx: Tx, challenge_id: UUID) -> None:
     """Every settlement or void path and the completed mutual cancel: both parties, each with their own amount."""
     s = tx.execute("SELECT id, outcome, void_cause FROM settlement WHERE challenge_id = %s", (challenge_id,)).fetchone()

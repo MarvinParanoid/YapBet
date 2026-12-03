@@ -213,7 +213,7 @@ def test_flow_from_creation_to_the_arbiters_change(world: World) -> None:
     assert propose(bob, chid, "YES").status_code == 200
     assert carol.get(f"/api/v1/challenges/{chid}").json()["data"]["actions"] == ["CONFIRM", "DISAGREE"]
     assert disagree(carol, chid, "Not what the timetable says.").status_code == 200
-    assert dave.get(f"/api/v1/challenges/{chid}").json()["data"]["actions"] == ["DECIDE"]
+    assert dave.get(f"/api/v1/challenges/{chid}").json()["data"]["actions"] == ["DECIDE", "DECLINE_ARBITRATION"]  # D118
     done = decide(dave, chid, "CHANGE", "The record shows NO.", outcome="NO")
     assert done.status_code == 200
     data = done.json()["data"]

@@ -271,6 +271,7 @@ ACTION_ROUTE = {
     "CONFIRM": "confirmation",
     "DISAGREE": "disagreement",
     "DECIDE": "decision",
+    "DECLINE_ARBITRATION": "arbitration-refusal",  # D118
 }
 
 

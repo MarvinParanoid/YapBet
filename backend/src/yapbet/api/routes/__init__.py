@@ -10,9 +10,10 @@ B — ``predictions``, ``market_resolution`` and the receipt/proof reads in ``ve
 M1.7 owners: A — ``challenges``, ``challenge_preferences``; B — ``challenge_exits`` and the settlement read; C —
 ``challenge_outcome``. The M1.3 operations of ``verification`` stay frozen M1.3 code. Shared
 request helpers: ``item_common`` (frozen).
-M1.8 owners: A — ``market_votes``, ``market_evidence``; B — ``challenge_decider``, ``staff_removals``; C — ``reports``,
-``tasks``, ``notifications``, ``staff_reveal``. Not mounted (owner decisions Q-B1, Q-B2 on hold):
-``staffCloseCommunity`` and arbiter refusal; the deprecated ``claimDispute`` is not mounted either.
+M1.8 owners: A — ``market_votes``, ``market_evidence``; B — ``challenge_decider`` (with arbiter refusal, D118),
+``staff_removals`` and, in ``staff_communities``, ``staffCloseCommunity`` / ``getCommunityClosure`` (D117);
+C — ``reports``,
+``tasks``, ``notifications``, ``staff_reveal``. The deprecated ``claimDispute`` is not mounted.
 """
 
 from __future__ import annotations

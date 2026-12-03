@@ -152,7 +152,10 @@ def test_h12_receipt_view_and_actions(world: World) -> None:
     assert view["status"] == "DISPUTED" and view["proposal"]["response"] == "DISAGREED"
     assert view["actions"] == []  # the disagreeing party has nothing left to do
     assert p.proposer.get(f"/api/v1/challenges/{s.chid}").json()["data"]["actions"] == []
-    assert p.third.get(f"/api/v1/challenges/{s.chid}").json()["data"]["actions"] == ["DECIDE"]
+    assert p.third.get(f"/api/v1/challenges/{s.chid}").json()["data"]["actions"] == [
+        "DECIDE",
+        "DECLINE_ARBITRATION",
+    ]  # D118: the named arbiter may also decline
     assert p.owner.get(f"/api/v1/challenges/{s.chid}").json()["data"]["actions"] == []
 
 
@@ -485,7 +488,9 @@ def test_h14_while_settlement_is_frozen_is_refused_commits_nothing_and_succeeds_
     assert w.scalar("SELECT count(*) FROM dispute_verdict") == 0 and w.scalar("SELECT count(*) FROM settlement") == 0
     assert w.scalar("SELECT status FROM dispute WHERE id = %s", dispute) == "OPEN"
     view = p.third.get(f"/api/v1/challenges/{s.chid}").json()["data"]
-    assert view["actions"] == []  # DECIDE is omitted while settlement_frozen
+    assert view["actions"] == [
+        "DECLINE_ARBITRATION"
+    ]  # DECIDE is omitted while settlement_frozen (D118: declining moves no YAP)
     lift_settlement(w)
     ok = decide(p.third, s.chid, "CHANGE", outcome="NO", key=key)  # the same key may be retried: nothing was stored
     assert ok.status_code == 200 and settled_row(w, s.chid)["outcome"] == "NO"

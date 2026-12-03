@@ -27,6 +27,7 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid7
 
+from yapbet.audit import events as audit
 from yapbet.challenges import core, notify, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
@@ -248,13 +249,65 @@ def decide(
     return settled
 
 
+# --- D118: the named arbiter declines ---------------------------------------------------------------------------------
+
+
+def decline_arbitration(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge:
+    """``declineChallengeArbitration`` (D118): the arbiter named at creation and accepted at H2, before deciding and
+    while ``t < decider_deadline`` (``DISPUTE_WINDOW_CLOSED`` from the deadline on, also while a frozen H15 waits; the
+    deadline wins the race). The dispute continues as a dispute without an arbiter: ``decider_user_id``,
+    ``decider_step`` and ``decider_deadline`` ``NULL``, ``agreement_deadline = t + 48 h``
+    (:data:`core.NO_AGREEMENT_WINDOW`) and ``next_due_at`` follows — H13 applies unchanged with the arbiter
+    excluded (:func:`excluded_nominees`), otherwise H15 voids with exact refunds. A refusal can happen once (the
+    arbiter is fixed at creation), so the lifecycle is bounded by ``72 h + 48 h + 72 h``. Recorded **only** in the
+    restricted audit log (``CHALLENGE_ARBITER_DECLINED``): no community-log entry, no receipt. Moves no YAP and is
+    allowed under every freeze. A nominee cannot refuse.
+
+    Lock order (contracts §5.1): community, challenge, memberships (as :func:`decide`); then the audit chain."""
+    ch, _ = core.begin(tx, challenge_id, user_id)
+    ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)  # H15 first; a due frozen void waits
+    d = core.dispute_of(tx, ch.id)
+    if d is None or user_id != ch.arbiter_id or not ch.arbiter_accepted or user_id in (ch.proposer_id, ch.opponent_id):
+        raise NotParticipant("Only the arbiter named for this challenge can decline to decide it.")
+    if ch.status == "SETTLED":
+        if proposals.verdict(tx, d.id) is None and _void_cause(tx, ch) == "CHALLENGE_NO_AGREEMENT":
+            raise DisputeWindowClosed("The decision window has closed; the dispute ended as a void.")
+        raise InvalidState("The dispute has ended.")  # decided, or voided by moderation or closure
+    if ch.status != "DISPUTED" or d.status != "OPEN":
+        raise InvalidState("The challenge is not disputed.")
+    if d.decider_user_id != user_id:
+        raise InvalidState("The arbiter already declined to decide this challenge.")
+    t = core.action_time(tx, ch)
+    if t >= d.deadline:  # the deadline passed: refused even while a frozen H15 waits
+        raise DisputeWindowClosed("The decision window has closed.")
+    agreement_deadline = t + core.NO_AGREEMENT_WINDOW
+    tx.execute(
+        """UPDATE dispute SET decider_step = NULL, decider_user_id = NULL, decider_deadline = NULL,
+                              agreement_deadline = %s WHERE id = %s""",
+        (agreement_deadline, d.id),
+    )
+    hit("challenge.decline_arbitration.after_dispute")  # crash test: the dispute without the status follow-up
+    open_dispute = core.Dispute(d.id, d.resolution_id, d.status, d.opened_at, None, None, agreement_deadline)
+    due = core.next_due(ch, dispute=open_dispute)
+    tx.execute("UPDATE challenge SET last_event_at = %s, next_due_at = %s WHERE id = %s", (t, due, ch.id))
+    audit.append(
+        tx, actor_kind="USER", actor_id=user_id, action="CHALLENGE_ARBITER_DECLINED", target_type="challenge",
+        target_id=ch.id, community_id=ch.community_id,
+        details={"dispute_id": str(d.id), "agreement_deadline": fmt(agreement_deadline)},
+    )  # fmt: skip
+    notify.arbiter_declined(tx, ch.id)
+    return replace(ch, last_event_at=t, next_due_at=due)
+
+
 # --- H13: nominate a decider (D115) ----------------------------------------------------------------------------------
 
 
 def excluded_nominees(ch: Challenge, d: core.Dispute) -> set[UUID]:
-    """Who cannot be nominated: the two parties (and, once the arbiter refusal exists, the arbiter who declined)."""
-    del d
-    return {ch.proposer_id, ch.opponent_id}
+    """Who cannot be nominated: the two parties and the arbiter who declined (D118)."""
+    out = {ch.proposer_id, ch.opponent_id}
+    if core.arbiter_declined(ch, d) and ch.arbiter_id is not None:
+        out.add(ch.arbiter_id)
+    return out
 
 
 def nominee_error() -> Exception:
