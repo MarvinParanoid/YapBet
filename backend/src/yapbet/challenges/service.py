@@ -18,7 +18,7 @@ from uuid import UUID, uuid7
 
 from yapbet_canonical import build_record, record_hash
 
-from yapbet.challenges import core
+from yapbet.challenges import core, disputes
 from yapbet.challenges.core import MAX_AHEAD, Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InsufficientBalance, InternalError, InvalidState, NotFound
@@ -355,7 +355,7 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
         "close_at": fmt(ch.close_at),
         "cancel_consents": [],
         "proposal": None,
-        "dispute": None,
+        "dispute": disputes.dispute_view(db, ctx, ch, me),
         "settlement_summary": None if settlement is None else _summary(settlement),
         "actions": [],
     }
@@ -372,7 +372,9 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
         refs |= member_refs(db, ctx.k_member, ch.community_id, {r["user_id"] for r in rows}, me)
         _, _, payload = core.entry(db, ch.community_id, "CHALLENGE_OUTCOME_PROPOSED", res.id)
         response = "PENDING"
-        if settlement is not None:
+        if core.dispute_of(db, ch.id) is not None:
+            response = "DISAGREED"
+        elif settlement is not None:
             response = "CONFIRMED" if settlement[6] < res.window_ends_at else "CONFIRMED_BY_SILENCE"
         out["proposal"] = {
             "proposed_by": refs[res.proposer_id],
@@ -385,10 +387,7 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
     actions: list[str] = []
     if ch.status == "OPEN" and me == ch.opponent_id:
         actions.append("ACCEPT")
-    if ch.status == "CLOSED" and me in (ch.proposer_id, ch.opponent_id):
-        actions.append("PROPOSE_OUTCOME")
-    if ch.status == "PROPOSED" and res is not None and me in (ch.proposer_id, ch.opponent_id) and me != res.proposer_id:
-        actions.append("CONFIRM")
+    actions += disputes.actions(db, ch, me)  # PROPOSE_OUTCOME, CONFIRM, DISAGREE, DECIDE (stream C, §8.4)
     out["actions"] = actions
     return out
 
