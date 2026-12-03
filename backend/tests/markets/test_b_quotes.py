@@ -52,13 +52,12 @@ def test_pool_estimate_is_exact_integer_and_rational(yes: int, no: int, stake: i
 def test_batch_estimate_uses_only_the_rounded_share(pct: int, stake: int, held: int, side: str) -> None:
     est = quotes.batch_estimate(yes_share_pct=pct, side=side, stake=stake, held_on_side=held)
     share = pct if side == "YES" else 100 - pct
-    if share == 100:
-        assert est == "NO_OPPOSING_STAKE"
+    if share in (0, 100):  # owner decision 2: no invented share (no clamp to 5 %), no claim beyond the rounded batch
+        assert est == "INSUFFICIENT_DATA"
         return
     assert isinstance(est, dict)
-    s = max(share, 5)
-    assert int(est["estimated_gross_payout"]) == (held + stake) * 100 // s
-    assert Fraction(est["estimated_multiplier"]["num"], est["estimated_multiplier"]["den"]) == Fraction(100, s)
+    assert int(est["estimated_gross_payout"]) == (held + stake) * 100 // share
+    assert Fraction(est["estimated_multiplier"]["num"], est["estimated_multiplier"]["den"]) == Fraction(100, share)
 
 
 def _quote(m: Any, mid: Any, side: str, stake: int) -> Any:
@@ -161,3 +160,77 @@ def test_t_prv_30_pool_figures_and_forecasts_are_distinct_quantities(world: Worl
     assert (pool2["community_probability"], pool2["forecast_count"]) == ({"num": 155, "den": 3}, 3)
     assert pool2["total"] == pool1["total"] and pool2["yes_total"] == pool1["yes_total"]
     assert _quote(dave, m.id, "YES", YAP).json()["data"] != q1  # the pool moved, the quote follows the pool only
+
+
+def _publish_batch(w: World, m: Any, yes_share_pct: int, pool_total_rounded: int) -> None:
+    with w.tx() as tx:  # the stored batch as stream C publishes it (rounded values only)
+        tx.execute(
+            """INSERT INTO market_published_aggregate (market_id, as_of, final, shown, predictors, yes_share_pct,
+                                                       pool_total_rounded, community_probability_pct, computed_at)
+               VALUES (%s, %s, false, true, 'RANGE_3_4', %s, %s, NULL, yb_now())
+               ON CONFLICT (market_id) DO UPDATE SET yes_share_pct = EXCLUDED.yes_share_pct,
+                                                     pool_total_rounded = EXCLUDED.pool_total_rounded""",
+            (m.id, m.opened_at, yes_share_pct, pool_total_rounded),
+        )
+
+
+NO_ESTIMATE_KEYS = {"basis", "side", "stake", "amount_at_risk", "max_stake", "reason"}
+
+
+def test_published_batch_at_0_or_100_percent_is_an_explicit_unavailable_estimate(world: World) -> None:
+    """Owner decision 2 (M1.6 acceptance): a names-hidden side with a rounded share of 0 % (or 100 %) gets
+    ``basis: NONE`` / ``INSUFFICIENT_DATA`` instead of a substituted 5 %; the answer keeps the caller's own stake, the
+    maximum possible loss and ``max_stake``, and carries nothing finer than the shown batch (no pool value, no ``as_of``,
+    no figure that depends on the live pool)."""
+    w = world
+    (alice, bob, carol, dave, erin), cid = five(w, stake_cap=10 * YAP, min_stake=YAP // 10)
+    m = make_market(w, alice, cid, visibility="NAMES_HIDDEN")
+    for who, side, amount in ((bob, "YES", 9 * YAP), (carol, "YES", 9 * YAP), (erin, "NO", YAP // 10)):
+        assert predict(who, m.id, side, amount).status_code == 201
+    _publish_batch(w, m, 100, 20 * YAP)  # NO rounds to 0 %, YES to 100 %
+    q_no = _quote(dave, m.id, "NO", 2 * YAP).json()["data"]
+    assert q_no == {"basis": "NONE", "side": "NO", "stake": str(2 * YAP), "amount_at_risk": str(2 * YAP),
+                    "max_stake": str(10 * YAP), "reason": "INSUFFICIENT_DATA"}  # fmt: skip
+    q_yes = _quote(dave, m.id, "YES", 2 * YAP).json()["data"]
+    assert set(q_yes) == NO_ESTIMATE_KEYS and (q_yes["basis"], q_yes["reason"]) == ("NONE", "INSUFFICIENT_DATA")
+    # the own position counts into the maximum possible loss on the own side only
+    q_erin = _quote(erin, m.id, "NO", YAP).json()["data"]
+    assert (q_erin["reason"], q_erin["amount_at_risk"]) == ("INSUFFICIENT_DATA", str(YAP + YAP // 10))
+    # no extra precision: further live stakes change nothing in the NONE answer until the next batch
+    before = [_quote(dave, m.id, s, 2 * YAP).json()["data"] for s in ("YES", "NO")]
+    finn = w.member("Finn", fund=100 * YAP)
+    w.join(cid, finn)
+    assert predict(finn, m.id, "NO", 9 * YAP).status_code == 201
+    after = [_quote(w.second_client(dave), m.id, s, 2 * YAP).json()["data"] for s in ("YES", "NO")]
+    for b, a in zip(before, after, strict=True):
+        assert set(a) == set(b) == NO_ESTIMATE_KEYS
+        assert {k: v for k, v in a.items() if k != "max_stake"} == {k: v for k, v in b.items() if k != "max_stake"}
+    # the response carries nothing of the shown batch beyond what the market view already shows
+    assert str(20 * YAP) not in str(q_no) and "as_of" not in q_no
+    # the mirrored batch: YES 0 %
+    _publish_batch(w, m, 0, 20 * YAP)
+    assert _quote(dave, m.id, "YES", YAP).json()["data"]["reason"] == "INSUFFICIENT_DATA"
+    assert _quote(dave, m.id, "NO", YAP).json()["data"]["reason"] == "INSUFFICIENT_DATA"
+    # a share strictly between 0 % and 100 % still gives the published-batch estimate (5 % → multiplier 20)
+    _publish_batch(w, m, 95, 20 * YAP)
+    q5 = _quote(dave, m.id, "NO", YAP).json()["data"]
+    assert (q5["basis"], q5["estimated_gross_payout"], q5["estimated_multiplier"]) == (
+        "PUBLISHED_BATCH", str(20 * YAP), {"num": 20, "den": 1})  # fmt: skip
+
+
+def test_open_market_quote_is_unchanged_for_a_lopsided_pool(world: World) -> None:
+    """Owner decision 2: Open payout calculations are unchanged — a side under 2.5 % of the pool still gets the
+    exact ``CURRENT_POOL`` estimate (no rounding, no ``INSUFFICIENT_DATA``)."""
+    w = world
+    (alice, bob, carol, dave, _e), cid = five(w, stake_cap=10 * YAP, min_stake=YAP // 10)
+    m = make_market(w, alice, cid)
+    assert predict(bob, m.id, "YES", 10 * YAP).status_code == 201
+    assert predict(carol, m.id, "YES", 10 * YAP).status_code == 201
+    assert predict(dave, m.id, "NO", YAP // 10).status_code == 201
+    q = _quote(dave, m.id, "NO", YAP // 10).json()["data"]
+    # T' = 20.2 YAP, W' = 0.2 YAP, a = 0.2 YAP → gross = 20.2 YAP, multiplier 101
+    assert (q["basis"], q["estimated_gross_payout"], q["estimated_multiplier"], q["amount_at_risk"]) == (
+        "CURRENT_POOL", str(20 * YAP + YAP // 5), {"num": 101, "den": 1}, str(YAP // 5))  # fmt: skip
+    q_yes = _quote(dave, m.id, "YES", YAP).json()["data"]  # T' = 21.1, W' = 21, a = 1 → floor(21.1/21 YAP)
+    assert (q_yes["basis"], q_yes["estimated_multiplier"]) == ("CURRENT_POOL", {"num": 211, "den": 210})
+    assert q_yes["estimated_gross_payout"] == str(21_100_000 * YAP // 21_000_000)

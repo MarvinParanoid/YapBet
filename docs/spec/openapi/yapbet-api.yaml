@@ -14767,6 +14767,8 @@ components:
         description: |
           Names-hidden market. Computed only from the published rounded YES share of the last batch
           (`gross ≈ position · 100 / share_pct`), never from the live pool, so repeated quotes reveal nothing new.
+          Only for a rounded share of the chosen side strictly between 0 % and 100 %; otherwise `NONE`
+          (`INSUFFICIENT_DATA`).
         required: [basis, side, stake, amount_at_risk, estimated_gross_payout, estimated_net_gain, estimated_multiplier, max_stake,
           as_of]
         additionalProperties: false
@@ -14792,6 +14794,13 @@ components:
             $ref: '#/components/schemas/Timestamp'
       - type: object
         title: NoEstimate
+        description: |
+          No estimate. Only the caller's own figures (`amount_at_risk` is the maximum possible loss) and the reason; the
+          payout rules are those of the market (`getMarket`). `NO_OPPOSING_STAKE`: an Open pool with no stake on the
+          other side (a one-sided pool is refunded). `AGGREGATES_NOT_SHOWN`: a names-hidden market without a shown batch.
+          `INSUFFICIENT_DATA`: a names-hidden market whose published rounded share of the chosen side is 0 % or 100 %;
+          no share is invented and nothing finer than the shown batch is revealed. Suggested copy: "Insufficient data for
+          a payout estimate."
         required: [basis, side, stake, amount_at_risk, max_stake, reason]
         additionalProperties: false
         properties:
@@ -14808,7 +14817,7 @@ components:
             $ref: '#/components/schemas/YipAmount'
           reason:
             type: string
-            enum: [NO_OPPOSING_STAKE, AGGREGATES_NOT_SHOWN]
+            enum: [NO_OPPOSING_STAKE, AGGREGATES_NOT_SHOWN, INSUFFICIENT_DATA]
     PlacePredictionRequest:
       type: object
       required: [side, stake]

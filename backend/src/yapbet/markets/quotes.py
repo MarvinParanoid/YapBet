@@ -8,8 +8,12 @@
 * ``PUBLISHED_BATCH`` (names hidden, PRV-A4): only the stored, rounded YES share of the last published batch
   (``market_published_aggregate``, stream C) — never the live pool, so repeated quotes reveal nothing new. With
   ``s`` = the side's rounded share in percent: ``gross = floor(a·100 / s)``, ``multiplier = 100 / s``. No shown batch
-  → ``NONE`` (``AGGREGATES_NOT_SHOWN``); the other side's rounded share 0 % → ``NONE`` (``NO_OPPOSING_STAKE``); the
-  side's own rounded share 0 % is taken as the smallest step, 5 % (a conservative estimate; reported).
+  → ``NONE`` (``AGGREGATES_NOT_SHOWN``). A rounded share of 0 % or 100 % for the chosen side → ``NONE``
+  (``INSUFFICIENT_DATA``, owner decision 2 of the M1.6 acceptance): a rounded 0 % gives no finite multiplier, and a
+  rounded 100 % does not establish that the other side is empty (it may hold up to 2.5 %), so no share is invented
+  (the earlier clamp to 5 % is gone) and no reason that claims more than the published batch states is given. The
+  ``NONE`` answer carries only the caller's own figures (``side``, ``stake``, ``amount_at_risk`` = the maximum
+  possible loss, ``max_stake``) and the reason — no pool value, no ``as_of``, nothing finer than the shown batch.
 
 ``max_stake = max(0, min(stake_cap − own position, available balance))``. Integer and exact-rational arithmetic only
 (never a float, api.md §1.3). The figures are labelled estimates (D-M2), never a chance; they are pool shares and
@@ -27,8 +31,6 @@ from uuid import UUID
 from yapbet.markets.core import Market, position
 from yapbet.resolution.common import Executor, fmt, policy, rational
 from yapbet.resolution.errors import MarketClosed
-
-MIN_SHARE_STEP = 5
 
 
 def _pools(db: Executor, market_id: UUID) -> tuple[int, int]:
@@ -62,9 +64,8 @@ def pool_estimate(*, yes: int, no: int, side: str, stake: int, held_on_side: int
 def batch_estimate(*, yes_share_pct: int, side: str, stake: int, held_on_side: int) -> dict[str, Any] | str:
     """The ``PUBLISHED_BATCH`` figures from the rounded YES share only, or the ``NONE`` reason. Pure."""
     share = yes_share_pct if side == "YES" else 100 - yes_share_pct
-    if share >= 100:
-        return "NO_OPPOSING_STAKE"
-    share = max(share, MIN_SHARE_STEP)
+    if share <= 0 or share >= 100:
+        return "INSUFFICIENT_DATA"
     a = held_on_side + stake
     gross = a * 100 // share
     return {"estimated_gross_payout": str(gross), "estimated_net_gain": str(gross - a),

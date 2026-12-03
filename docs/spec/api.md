@@ -413,7 +413,7 @@ Only the member and the operator may learn it. The API implements this structura
 |---|---|---|
 | Market view | aggregates only, from the last published batch, only with ≥ 3 distinct predictors; counts as ranges `RANGE_3_4`, `RANGE_5_9`, `RANGE_10_PLUS`; shares and community probability rounded to 5 %; pool total rounded to 5 YAP below 100 YAP and to 10 YAP from 100 YAP (PRV-A4; corrected in M1.6, D74); multipliers from rounded shares; no field that changes on a prediction | `NamesHiddenMarket` (`unevaluatedProperties: false`) with `HiddenAggregates` = `AggregatesWithheld` (no count at all) or `AggregatesShown` |
 | Per-person predictions | none | `listMarketPredictions` returns an empty page with `visibility: NAMES_HIDDEN` (`maxItems: 0`), identical for every caller and state |
-| Payout estimate | from the published rounded share only, never the live pool | `PredictionQuoteResult` with `basis: PUBLISHED_BATCH` |
+| Payout estimate | from the published rounded share only, never the live pool; a rounded share of the chosen side of 0 % or 100 % gives no estimate (no invented share) | `PredictionQuoteResult` with `basis: PUBLISHED_BATCH`, or `basis: NONE` with `reason: INSUFFICIENT_DATA` (own `stake`, `amount_at_risk` and `max_stake` only) |
 | Own position | full detail, only to the member | `my_position` |
 | Comments | pseudonym "Participant n" (n a random six-digit label, D70, assigned at the first prediction, zero-stake forecast **or** comment), resolver named | `PseudonymousComment`; `NamedComment` with `author_role: RESOLVER` |
 | Dispute | claimants by pseudonym; votes as a tally after the vote closes; eligible-voter list and count never shown | `NamesHiddenMarketDispute` (no `votes`), `DisputeClaimant` |

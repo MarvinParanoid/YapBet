@@ -324,6 +324,12 @@ not listed get their own new key with generic behaviour):
 Prediction confirmation does not echo the pool (state machines §9.3): the estimate shown may differ from the final
 payout, and the copy says so (D31).
 
+`quotePrediction` with `basis: NONE` shows no payout figure. The screen still shows the member's own stake, the maximum
+possible loss (`amount_at_risk`) and the market's payout rules, with a reason-specific line: `INSUFFICIENT_DATA`
+(names hidden, the published rounded share of the chosen side is 0 % or 100 %) → "Insufficient data for a payout
+estimate."; `AGGREGATES_NOT_SHOWN` → "Pool figures are not shown yet."; `NO_OPPOSING_STAKE` → "Nobody has predicted
+the other side yet; a one-sided pool is refunded." The client never substitutes its own share or multiplier.
+
 ### 6.5 Countdowns from `server_time`
 
 - Each response carries `server_time`. The client keeps `offset = server_time − Date.now()` from the most recent
