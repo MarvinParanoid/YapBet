@@ -39,6 +39,7 @@ from yapbet.platform import limits
 from yapbet.platform.errors import ProblemError, validation_failed
 from yapbet.platform.screening import Context, Outcome, screen
 from yapbet.resolution.common import Ctx, Executor, fmt, lock_community, lock_members, member_refs
+from yapbet.resolution.hidden import is_hidden
 
 MAX_TEXT = 2000
 UNCOMMENTABLE = visibility.HIDDEN_UNTIL_OPEN  # a market awaiting consent or rejected before opening
@@ -71,10 +72,11 @@ def _views(db: Executor, ctx: Ctx, m: Market, rows: list[tuple[Any, ...]], me: U
     named = authors if not m.names_hidden else authors & {m.resolver_id}
     refs = member_refs(db, ctx.k_member, m.community_id, named, me)
     labels = pseudonyms.labels_of(db, m.id, authors - named) if m.names_hidden else {}
+    removed_market = is_hidden(db, "MARKET", m.id)  # a removed market's comments are removal notices too (contract 7.1)
     out = []
     for cid, user, body, created, edited, deleted, hidden in rows:
         uid = UUID(str(user))
-        state = "REMOVED" if hidden else "DELETED" if deleted is not None else "VISIBLE"
+        state = "REMOVED" if hidden or removed_market else "DELETED" if deleted is not None else "VISIBLE"
         item: dict[str, Any] = {
             "comment_id": str(cid),
             "market_id": str(m.id),
