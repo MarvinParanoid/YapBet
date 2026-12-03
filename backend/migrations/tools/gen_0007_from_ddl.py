@@ -62,8 +62,13 @@ FRAGMENTS = (
     "  claim_salt     bytea CHECK (octet_length(claim_salt) = 32),",
     "  created_at   timestamptz NOT NULL DEFAULT yb_now(),",
     "  observed_at              timestamptz NOT NULL DEFAULT yb_now(),",
-    "    'terms_version','accept_deadline','close_at','created_at','terms_salt');",
 )
+
+# Frozen at 0007: ddl.sql's trigger gained ``screening_version`` in 0010, so 0007 no longer reads it from ddl.sql.
+CHALLENGE_IMMUTABLE_0007 = """CREATE TRIGGER challenge_immutable BEFORE UPDATE ON challenge
+  FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','proposer_user_id',
+    'opponent_user_id','arbiter_user_id','claim','yes_means','source_text','proposer_side','a','c',
+    'terms_version','accept_deadline','close_at','created_at','terms_salt');"""
 
 CHALLENGE_IMMUTABLE_0006 = """CREATE TRIGGER challenge_immutable BEFORE UPDATE ON challenge
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','proposer_user_id',
@@ -91,7 +96,7 @@ def generate() -> tuple[str, str]:
     function = _code(ddl, "CREATE FUNCTION correction_operator_check()")
     trigger_correction = _code(ddl, "CREATE TRIGGER correction_operator_only")
     trigger_posting = _code(ddl, "CREATE TRIGGER posting_correction_operator_only")
-    challenge_immutable = _code(ddl, "CREATE TRIGGER challenge_immutable")
+    challenge_immutable = CHALLENGE_IMMUTABLE_0007
     up = "\n".join(
         [
             HEADER,

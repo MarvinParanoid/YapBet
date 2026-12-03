@@ -777,6 +777,9 @@ CREATE TABLE challenge (
   next_due_at           timestamptz,
   created_at            timestamptz NOT NULL,
   terms_salt            bytea CHECK (octet_length(terms_salt) = 32),  -- 0007: salt of yapbet.challenge-terms/1 (§8.1)
+  -- 0010 a (D96, SEC-MO2): version of the screening configuration (term lists, SEC-MO1) and of the category
+  -- confirmation the challenge was screened and confirmed against; NULL only for challenges created before 0010
+  screening_version     text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
   UNIQUE (community_id, id),
   FOREIGN KEY (community_id, policy_version)   REFERENCES community_policy(community_id, version),
   FOREIGN KEY (community_id, proposer_user_id) REFERENCES membership(community_id, user_id),
@@ -791,7 +794,11 @@ CREATE TABLE challenge (
   CHECK (status NOT IN ('ACCEPTED','CLOSED','PROPOSED','DISPUTED','CANCELLED_MUTUAL') OR f IS NOT NULL),
   CHECK (status NOT IN ('OPEN','DECLINED','WITHDRAWN','EXPIRED') OR f IS NULL),
   CHECK ((status IN ('SETTLED','DECLINED','WITHDRAWN','EXPIRED','CANCELLED_MUTUAL')) = (ended_at IS NOT NULL)),
-  CHECK (ended_at IS NULL OR next_due_at IS NULL)
+  CHECK (ended_at IS NULL OR next_due_at IS NULL),
+  -- 0010 c (D89): no stranded escrow — every non-terminal challenge has a time exit (OPEN accept_deadline, ACCEPTED
+  -- close_at, CLOSED close_at + 14 d (H9), PROPOSED window_ends_at, DISPUTED agreement/decider deadline); together
+  -- with the check above: next_due_at IS NULL exactly when the challenge ended
+  CONSTRAINT challenge_next_due_check CHECK (ended_at IS NOT NULL OR next_due_at IS NOT NULL)
 );
 CREATE INDEX challenge_due_idx ON challenge (next_due_at)
   WHERE status NOT IN ('SETTLED','DECLINED','WITHDRAWN','EXPIRED','CANCELLED_MUTUAL') AND next_due_at IS NOT NULL;
@@ -822,7 +829,7 @@ CREATE TRIGGER challenge_transition BEFORE UPDATE ON challenge
 CREATE TRIGGER challenge_immutable BEFORE UPDATE ON challenge
   FOR EACH ROW EXECUTE FUNCTION forbid_column_change('id','community_id','policy_version','proposer_user_id',
     'opponent_user_id','arbiter_user_id','claim','yes_means','source_text','proposer_side','a','c',
-    'terms_version','accept_deadline','close_at','created_at','terms_salt');
+    'terms_version','accept_deadline','close_at','created_at','terms_salt','screening_version');
 
 CREATE TABLE challenge_cancel_consent (            -- fact (H6)
   challenge_id   uuid NOT NULL REFERENCES challenge(id),
@@ -2543,10 +2550,13 @@ CREATE TABLE review_request (                     -- SEC-MO6: held submission, n
   approval_failure      text CHECK (approval_failure IN ('TIMES_NO_LONGER_VALID','ROLE_NOT_AVAILABLE',
                                                          'COMMUNITY_RULES_CHANGED','SUBMITTER_NOT_ELIGIBLE',
                                                          'CONTENT_NOT_ALLOWED','NO_LONGER_VALID')),
+  -- 0010 b (D96): the challenge created by an approval (a held CHALLENGE request, SEC-MO6)
+  challenge_id          uuid REFERENCES challenge(id),
   CHECK ((status = 'PENDING') = (decided_at IS NULL)),
   CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)
-    AND (status = 'APPROVED') = (market_id IS NOT NULL)
+    AND (status = 'APPROVED') = (market_id IS NOT NULL OR challenge_id IS NOT NULL)
     AND (market_id IS NULL OR item_type = 'MARKET')
+    AND (challenge_id IS NULL OR item_type = 'CHALLENGE')
     AND (rejection_category IS NULL OR status = 'REJECTED')
     AND (author_message IS NULL OR status = 'REJECTED')
     AND (status <> 'REJECTED' OR rejection_category IS NOT NULL OR author_message IS NOT NULL)

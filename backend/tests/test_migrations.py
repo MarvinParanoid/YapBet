@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -163,7 +164,8 @@ def test_mig01_head_equals_reference_ddl(cluster: Cluster, empty_db: TestDatabas
     assert set(diff) == KNOWN_DIFFERENCES, {k: v for k, v in diff.items() if k not in KNOWN_DIFFERENCES}
     assert diff["table.job.comment"][0] is None
     # ddl.sql: 79 tables + job (M1.1) + account_receipt, grant_email_exclusion (0008) + market_pseudonym,
-    # market_draft, market_consent, market_commitment_secret, grant_email_provisional, market_influence_declaration (0009)
+    # market_draft, market_consent, market_commitment_secret, grant_email_provisional, market_influence_declaration (0009);
+    # 0010 adds no table
     assert len([r for r in reference["relations"] if r[1] == "r"]) == 88
 
 
@@ -184,7 +186,7 @@ def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: Test
         assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
 
 
-@pytest.mark.parametrize("target", ["0008", "0007", "0006", "0005", "0004", "0003", "0002"])
+@pytest.mark.parametrize("target", ["0009", "0008", "0007", "0006", "0005", "0004", "0003", "0002"])
 def test_mig04_downgrade_restores_the_earlier_schema(cluster: Cluster, empty_db: TestDatabase, target: str) -> None:
     """Downgrading from head to 0004, 0003 (or 0002, the M1.1 head) on an empty database gives exactly the catalog of a
     fresh database migrated to that revision; upgrading again reaches head."""
@@ -342,3 +344,54 @@ def test_mig_0009_moves_existing_pseudonyms_and_back(cluster: Cluster, empty_db:
     with empty_db.admin() as conn:
         back = conn.execute("SELECT participant_no, pmid FROM yapbet.market_position ORDER BY first_seq").fetchall()
         assert [(int(r[0]), r[1]) for r in back] == list(zip(labels, ["pmid-one", "pmid-two"], strict=True))
+
+
+_M17_STRANDED = """
+INSERT INTO yapbet.app_user (id, email, display_name, locale, age_confirmed_at, age_threshold, terms_version,
+                             terms_accepted_at) VALUES
+  ('00000000-0000-7000-8000-000000000001', 'a@example.test', 'A', 'en', now(), 18, 't1', now()),
+  ('00000000-0000-7000-8000-000000000002', 'b@example.test', 'B', 'en', now(), 18, 't1', now());
+INSERT INTO yapbet.community (id, name, language, created_by_user_id)
+  VALUES ('00000000-0000-7000-8000-0000000000c1', 'Mig', 'en', '00000000-0000-7000-8000-000000000001');
+INSERT INTO yapbet.community_policy (community_id, version, min_stake, stake_cap, dispute_window_s, created_by_user_id)
+  VALUES ('00000000-0000-7000-8000-0000000000c1', 1, 10000, 25000000, 172800, '00000000-0000-7000-8000-000000000001');
+INSERT INTO yapbet.membership (community_id, user_id, role) VALUES
+  ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001', 'OWNER'),
+  ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000002', 'MEMBER');
+-- the published M1.3 code left a closed challenge without a due time: its escrow was stranded
+INSERT INTO yapbet.challenge (id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means,
+                              source_text, proposer_side, a, c, f, a_matched, status, accept_deadline, close_at,
+                              accepted_at, last_event_at, next_due_at, created_at)
+  VALUES ('00000000-0000-7000-8000-0000000000b1', '00000000-0000-7000-8000-0000000000c1', 1,
+          '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002', 'Claim', 'Means', 'Source',
+          'YES', 300000, 200000, 100000, 150000, 'CLOSED', now() - interval '3 days', now() - interval '2 days',
+          now() - interval '3 days', now() - interval '2 days', NULL, now() - interval '4 days');
+"""
+
+
+def test_mig_0010_gives_stranded_closed_challenges_their_h9_deadline(
+    cluster: Cluster, empty_db: TestDatabase, reference: Any
+) -> None:
+    """Revision 0010 with data (M1.7 contracts §6, D89): a CLOSED challenge without a due time gets close_at + 14 days
+    (the H9 deadline), the new check then refuses any non-terminal challenge without one, review_request can point at
+    a challenge, and the downgrade restores the 0009 schema."""
+    cluster.bootstrap(empty_db.name)
+    cluster.migrate(empty_db.name, "0009")
+    with empty_db.owner() as conn:
+        conn.execute(_M17_STRANDED)  # type: ignore[arg-type]
+    cluster.migrate(empty_db.name)
+    with empty_db.admin() as conn:
+        due, close = conn.execute(
+            "SELECT next_due_at, close_at FROM yapbet.challenge WHERE id = '00000000-0000-7000-8000-0000000000b1'"
+        ).fetchone()  # type: ignore[misc]
+        assert due == close + timedelta(days=14)
+        assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
+        with pytest.raises(psycopg.errors.CheckViolation, match="challenge_next_due_check"):
+            conn.execute(
+                "UPDATE yapbet.challenge SET next_due_at = NULL WHERE id = '00000000-0000-7000-8000-0000000000b1'"
+            )
+    migrate.downgrade(cluster.target("migrate", "yapbet_migrator", empty_db.name), "0009")
+    with empty_db.admin() as conn:
+        assert conn.execute("SELECT count(*) FROM yapbet.challenge WHERE next_due_at IS NOT NULL").fetchone() == (
+            1,
+        )  # the backfilled due time stays; only the constraint is gone

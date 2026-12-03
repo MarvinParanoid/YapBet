@@ -1673,6 +1673,58 @@ DO $$ BEGIN RAISE NOTICE 'ok   revision 0009 pseudonyms, commitment secrets, lin
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------
+-- 13e. Revision 0010 (M1.7 foundation): the challenge screening version (immutable), a held challenge request that an
+--      approval turns into a challenge, and no non-terminal challenge without a time exit (D89, D96)
+-- ---------------------------------------------------------------------------------------------------
+BEGIN;
+INSERT INTO challenge (id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means, source_text,
+                       proposer_side, a, c, accept_deadline, close_at, last_event_at, created_at, next_due_at,
+                       screening_version) VALUES
+  ('00000000-0000-7000-8000-0000000000b2', '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000001',
+   '00000000-0000-7000-8000-000000000002', 'Rain by Friday', 'Any rain', 'Window', 'NO', 1000000, 600000,
+   now() + interval '1 day', now() + interval '2 days', now(), now(), now() + interval '1 day', 'screening-2026.12-3');
+SELECT pg_temp.expect_error('a malformed challenge screening version (revision 0010)', $q$
+  INSERT INTO challenge (id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means, source_text,
+                         proposer_side, a, c, accept_deadline, close_at, last_event_at, created_at, next_due_at,
+                         screening_version) VALUES
+    ('00000000-0000-7000-8000-0000000000b3', '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000001',
+     '00000000-0000-7000-8000-000000000002', 'Rain by Friday', 'Any rain', 'Window', 'NO', 1000000, 600000,
+     now() + interval '1 day', now() + interval '2 days', now(), now(), now() + interval '1 day', 'Bad Version') $q$, '23514');
+SELECT pg_temp.expect_error('the challenge screening version is immutable (revision 0010)', $q$
+  UPDATE challenge SET screening_version = 'screening-2026.12-1' WHERE id = '00000000-0000-7000-8000-0000000000b2' $q$, '23000');
+SELECT pg_temp.expect_error('an open challenge without a due time (revision 0010, D89)', $q$
+  INSERT INTO challenge (id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means, source_text,
+                         proposer_side, a, c, accept_deadline, close_at, last_event_at, created_at, next_due_at) VALUES
+    ('00000000-0000-7000-8000-0000000000b4', '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000001',
+     '00000000-0000-7000-8000-000000000002', 'Rain by Friday', 'Any rain', 'Window', 'NO', 1000000, 600000,
+     now() + interval '1 day', now() + interval '2 days', now(), now(), NULL) $q$, '23514');
+SELECT pg_temp.expect_error('an accepted challenge cannot lose its due time (revision 0010, D89)', $q$
+  UPDATE challenge SET next_due_at = NULL WHERE id = '00000000-0000-7000-8000-0000000000b1' $q$, '23514');
+-- a closed challenge waits for the H9 deadline: close_at + 14 days
+UPDATE challenge SET status = 'CLOSED', next_due_at = close_at + interval '14 days' WHERE id = '00000000-0000-7000-8000-0000000000b1';
+SELECT pg_temp.expect_error('a closed challenge without a due time (revision 0010, D89)', $q$
+  UPDATE challenge SET next_due_at = NULL WHERE id = '00000000-0000-7000-8000-0000000000b1' $q$, '23514');
+-- a held CHALLENGE request approved by staff points at the challenge it created
+INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payload, matched_categories, expires_at,
+                            screening_version)
+  VALUES ('00000000-0000-7000-8000-000000000911', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'CHALLENGE', '{}', ARRAY['X7'], now() + interval '72 hours', 'screening-2026.12-3'),
+         ('00000000-0000-7000-8000-000000000912', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'MARKET', '{}', ARRAY['X7'], now() + interval '72 hours', 'screening-2026.12-3');
+SELECT pg_temp.expect_error('a challenge approval without its challenge (revision 0010)', $q$
+  UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009'
+   WHERE id = '00000000-0000-7000-8000-000000000911' $q$, '23514');
+SELECT pg_temp.expect_error('a market request approved with a challenge (revision 0010)', $q$
+  UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
+         challenge_id = '00000000-0000-7000-8000-0000000000b2'
+   WHERE id = '00000000-0000-7000-8000-000000000912' $q$, '23514');
+UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
+       challenge_id = '00000000-0000-7000-8000-0000000000b2'
+ WHERE id = '00000000-0000-7000-8000-000000000911';
+DO $$ BEGIN RAISE NOTICE 'ok   revision 0010 challenge screening version, challenge approval, due-time check'; END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------------------------------
 -- 14. Invariant queries from accounting-invariants.md §7 return no violations; the reserve identity holds
 -- ---------------------------------------------------------------------------------------------------
 DO $$

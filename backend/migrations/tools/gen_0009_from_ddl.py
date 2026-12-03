@@ -69,6 +69,7 @@ SET search_path = yapbet;
 """
 
 # Hand-written ALTERs must reproduce these ddl.sql texts exactly; the generator refuses to run if one changed.
+# (``review_request_decision_check`` is written out below as of 0009; revision 0010 replaces it in ddl.sql.)
 FRAGMENTS = (
     "  screening_version    text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),",
     "  screening_version    text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),\n  -- (D76",
@@ -81,13 +82,6 @@ FRAGMENTS = (
     """  approval_failure      text CHECK (approval_failure IN ('TIMES_NO_LONGER_VALID','ROLE_NOT_AVAILABLE',
                                                          'COMMUNITY_RULES_CHANGED','SUBMITTER_NOT_ELIGIBLE',
                                                          'CONTENT_NOT_ALLOWED','NO_LONGER_VALID')),""",
-    """  CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)
-    AND (status = 'APPROVED') = (market_id IS NOT NULL)
-    AND (market_id IS NULL OR item_type = 'MARKET')
-    AND (rejection_category IS NULL OR status = 'REJECTED')
-    AND (author_message IS NULL OR status = 'REJECTED')
-    AND (status <> 'REJECTED' OR rejection_category IS NOT NULL OR author_message IS NOT NULL)
-    AND (status = 'APPROVAL_FAILED') = (approval_failure IS NOT NULL))""",
     """  status                text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED',
                                                                           'APPROVAL_FAILED')),""",
     "  rejection_category    text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),",
