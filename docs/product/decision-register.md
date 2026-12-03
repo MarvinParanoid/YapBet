@@ -23,6 +23,11 @@ evidence of a material defect.
 | D105 | **`screening-2026.12-4` and D102 accepted.** Automated keyword screening stays a best-effort moderation aid; no further adversarial screening research or dictionary expansion. |
 | D106 | **Product Feedback #001** recorded ([product feedback](product-feedback-2026-12-03.md)); the backend and frontend changes it implies are scheduled no later than M1.10 and are not implemented in M1.8 unless its accepted scope already requires them. Product positioning: YapBet is a social gaming economy for small communities, not merely a prediction-market platform. |
 
+**Publication (2026-12-03):** M1.7 published as a fast-forward `ad1aa41..13932f8` (the published public demo kept);
+remote CI run **47122454113** on `13932f8`: **10/10 jobs passed** — backend 1 604 passed; real localnet 49 passed, 1
+skipped (F5, by design), M1.7 acceptance included and its evidence uploaded. The backend job's time budget was raised
+from 20 to 40 minutes for the larger suite (it ran 24 min).
+
 The exact D22 wording ([blocking decisions §1.2](../research/m1.7-blocking-decisions.md#12-formulation-proposed-for-approval-no-new-rule-the-existing-text-made-complete))
 and the written D42 policy draft ([draft](d42-identity-disclosure-policy.md)) are submitted for separate owner review;
 neither is approved by this acceptance.
