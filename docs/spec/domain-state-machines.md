@@ -158,6 +158,7 @@ stateDiagram-v2
   CLOSED --> SETTLED: t ≥ close_at + 14 days, no proposal — event void
   PROPOSED --> SETTLED: other party confirms, or t ≥ window_ends_at — settle
   PROPOSED --> DISPUTED: other party disagrees, t < window_ends_at
+  DISPUTED --> DISPUTED: arbiter declines (agreement_deadline = t + 48 h, audit log only)
   DISPUTED --> SETTLED: arbiter / jointly accepted member decides, or no agreement within 48 h — event void
   ACCEPTED --> SETTLED: moderation — event void
   OPEN --> SETTLED: moderation — a released
@@ -182,8 +183,9 @@ all locked YAP in the same transaction, so a challenge never remains holding YAP
 | H10 | `PROPOSED` | confirm | the other party | `t < window_ends_at` | settle; log `CHALLENGE_SETTLED` | `SETTLED` |
 | H11 | `PROPOSED` | `t ≥ window_ends_at` | time | no disagreement | settle (silence confirms); log `CHALLENGE_SETTLED` | `SETTLED` |
 | H12 | `PROPOSED` | disagree | the other party | `t < window_ends_at`; reason | insert dispute; if an arbiter was accepted: decider = arbiter; else `agreement_deadline = t + 48 h`; log `CHALLENGE_DISPUTED` | `DISPUTED` |
-| H13 | `DISPUTED` | nominate / accept a member as decider | parties | no arbiter; nominee eligible (no involvement); both parties named the same member; `t < agreement_deadline` | decider = nominee; log `CHALLENGE_DECIDER_ASSIGNED` | `DISPUTED` |
+| H13 | `DISPUTED` | nominate / accept a member as decider | parties | no decider (none at H12, or the arbiter declined at H12a); nominee eligible (no involvement, and not the arbiter who declined); both parties named the same member; `t < agreement_deadline` | decider = nominee; log `CHALLENGE_DECIDER_ASSIGNED` | `DISPUTED` |
 | H14 | `DISPUTED` | decide | decider | — | decision `CONFIRM` / `CHANGE` / `INVALID`; settle; log `CHALLENGE_SETTLED` | `SETTLED` |
+| H12a | `DISPUTED` | arbiter declines (M1.8, D118) | the accepted arbiter named at creation | `t < decider_deadline`; not decided; not a nominee | `decider` cleared, `agreement_deadline = t + 48 h`; **no log entry** (restricted audit log `CHALLENGE_ARBITER_DECLINED`); no YAP moves, allowed under every freeze | `DISPUTED` |
 | H15 | `DISPUTED` | `t ≥ agreement_deadline` with no decider, or `t ≥ decider_deadline` (decider assigned + 72 h) | time | — | event void (`CHALLENGE_NO_AGREEMENT`); log `CHALLENGE_SETTLED` | `SETTLED` |
 
 Challenge settlement: winner receives `A + F`; event void refunds `A` to the proposer and `F` to the opponent
@@ -282,8 +284,10 @@ Every transaction takes locks in this order and only in this order:
 6. the `idempotency_record` insert for the request, which commits with the effect.
 
 Community closure (REQ-C8) never locks two items: it sets `closed_at` under the community lock, and the items it
-cancels are then voided one per transaction by `advance` (each as an `ADMIN_CANCELLED`-style event void with cause
-`COMMUNITY_CLOSED`).
+cancels are then voided one per transaction by `advance` (each as an event void with cause `COMMUNITY_CLOSED`). A staff
+closure (D117) appends one `MODERATION_ACTION` entry (`target_type COMMUNITY`) in its own short transaction and is the
+deciding entry of every challenge void; the closure is reported financially complete only when no market or challenge is
+pending and no escrow holds YAP (`getCommunityClosure`).
 
 Isolation level: `READ COMMITTED` with these explicit locks. A transaction that touches two items (none in the MVP)
 is not allowed.

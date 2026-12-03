@@ -5980,6 +5980,105 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/UnavailableOrSettlementFrozen'
+  /challenges/{challenge_id}/arbitration-refusal:
+    post:
+      operationId: declineChallengeArbitration
+      tags: [challenges]
+      summary: Decline to arbitrate a disputed challenge (the named arbiter)
+      description: |
+        M1.8 (D118). Only the arbiter named at creation and accepted at H2, while the dispute has not been decided and
+        the server time is before `decider_deadline` (`DISPUTE_WINDOW_CLOSED` from the deadline on, also while
+        `settlement_frozen` delays the void; `INVALID_STATE` when the dispute ended or the caller already declined;
+        `NOT_PARTICIPANT` for anyone else, a jointly selected decider included). The dispute continues as a dispute
+        without an arbiter: `agreement_deadline` is the server time of the refusal plus 48 h, so H13 joint nomination
+        (the refusing arbiter is not eligible) is possible; otherwise H15 voids with exact refunds. Moves no YAP and is
+        allowed during every freeze. Recorded in the restricted audit log only: **there is no community-log entry**, so
+        an outside verifier cannot see from the log why such a void happened before the arbiter's 72 h. The parties
+        are told in-app. The operator never determines the winner.
+      x-priority: P1
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Challenge'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `NOT_PARTICIPANT`, `ACCOUNT_DELETION_PENDING` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 403
+                    code:
+                      type: string
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, NOT_PARTICIPANT, ACCOUNT_DELETION_PENDING]
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE`, `DISPUTE_WINDOW_CLOSED` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE, DISPUTE_WINDOW_CLOSED]
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /markets/{market_id}/resolution:
     post:
       operationId: proposeResolution
@@ -9095,11 +9194,68 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /staff/communities/{community_id}/closure:
+    get:
+      operationId: getCommunityClosure
+      tags: [staff]
+      summary: Closure progress of a community
+      description: |
+        M1.8 (D117). The closure record and the cascade's progress, computed at request time: counts and statuses only
+        (no participant, line or amount). `404` for a community that is not closed and for every principal without a
+        staff role.
+      x-priority: P1
+      security:
+      - staffSession: [OPERATOR, MODERATOR]
+      parameters:
+      - $ref: '#/components/parameters/CommunityId'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommunityClosure'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/StepUpRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     post:
       operationId: staffCloseCommunity
       tags: [staff]
       summary: Close a community as a moderation action
-      description: 'Auth §7.2 c7: only for a community whose purpose is prohibited content or abuse.'
+      description: |
+        Auth §7.2 c7: only for a community whose purpose is prohibited content or abuse. M1.8 (D110, D117): one short
+        transaction closes the community, appends **one** `MODERATION_ACTION` log entry (`target_type` `COMMUNITY`,
+        `action` `REMOVE`, `reason_code` `STAFF_CLOSURE`, a deterministic `case_id`), revokes live invitations, audits
+        and sends `COMMUNITY_CLOSED` to the members. It voids nothing itself: every market and challenge of the
+        community is voided and refunded exactly by the time engine (the closure entry is the deciding entry of a
+        challenge void), also after crashes and under `settlement_frozen` (the voids wait). The answer is the closure's
+        progress; `financially_complete` is true only when nothing is pending and no escrow holds YAP. A repeat
+        (another idempotency key) appends nothing and answers the current progress; a community the owner closed is
+        `INVALID_STATE`.
       x-priority: P1
       security:
       - staffSession: [OPERATOR]
@@ -9133,7 +9289,7 @@ paths:
                 additionalProperties: false
                 properties:
                   data:
-                    $ref: '#/components/schemas/ModerationResult'
+                    $ref: '#/components/schemas/CommunityClosure'
                   server_time:
                     $ref: '#/components/schemas/ServerTime'
         '400':
@@ -15822,14 +15978,20 @@ components:
           type: boolean
           description: M1.8 (change request of stream B, additive). Present for a party while no decider is assigned and the
             dispute is open; whether the other party has a current nomination (never the nominee).
+        arbiter_declined:
+          type: boolean
+          description: M1.8 (D118, additive). Present, and `true`, for the two parties and the named arbiter when the arbiter
+            declined to decide, and the dispute then continues without an arbiter (`decider_source` `NONE_YET` until a joint
+            decider is assigned, `agreement_deadline` set; the arbiter is not eligible as nominee). Absent otherwise and
+            for every other member. The refusal is not in the community log.
         decision:
           oneOf:
           - $ref: '#/components/schemas/DisputeDecisionView'
           - type: 'null'
     ChallengeAction:
       type: string
-      description: What the caller can do now (own data only). In M1.7 `NOMINATE_DECIDER` and `REPORT` are never returned (M1.8); `CONSENT_TO_CANCEL`, `CONFIRM` and `DECIDE` are omitted while `settlement_frozen`, `ACCEPT` while `exposure_frozen`.
-      enum: [ACCEPT, DECLINE, WITHDRAW, CONSENT_TO_CANCEL, PROPOSE_OUTCOME, CONFIRM, DISAGREE, NOMINATE_DECIDER, DECIDE, REPORT]
+      description: What the caller can do now (own data only). In M1.7 `NOMINATE_DECIDER` and `REPORT` are never returned (M1.8); `DECLINE_ARBITRATION` (M1.8, D118) is offered to the named arbiter before `decider_deadline`, also under freezes; `CONSENT_TO_CANCEL`, `CONFIRM` and `DECIDE` are omitted while `settlement_frozen`, `ACCEPT` while `exposure_frozen`.
+      enum: [ACCEPT, DECLINE, WITHDRAW, CONSENT_TO_CANCEL, PROPOSE_OUTCOME, CONFIRM, DISAGREE, NOMINATE_DECIDER, DECIDE, DECLINE_ARBITRATION, REPORT]
     Challenge:
       type: object
       description: Challenges are visible to the whole community with both names (REQ-H6).
@@ -16604,6 +16766,60 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Timestamp'
           - type: 'null'
+    CommunityClosure:
+      type: object
+      description: |
+        M1.8 (D117). A closed community and the progress of its closure cascade. No identity (only the kind of closer),
+        no market or challenge id, no amount: counts and statuses.
+      required: [community_id, closed_at, closed_by, log_index, progress]
+      additionalProperties: false
+      properties:
+        community_id:
+          $ref: '#/components/schemas/Uuid'
+        closed_at:
+          $ref: '#/components/schemas/Timestamp'
+        closed_by:
+          type: string
+          enum: [STAFF, OWNER]
+        log_index:
+          type: integer
+          minimum: 0
+          description: Index of the closure entry (`MODERATION_ACTION` with `target_type` `COMMUNITY` for a staff closure, `COMMUNITY_CLOSED` for an owner closure).
+        progress:
+          $ref: '#/components/schemas/CommunityClosureProgress'
+        audit_event_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Present in the answer of `staffCloseCommunity` only (the audit event of the closure).
+    CommunityClosureProgress:
+      type: object
+      required: [pending_markets, pending_challenges, voided_markets, voided_challenges, escrows_holding, waiting_for_freeze,
+        financially_complete]
+      additionalProperties: false
+      properties:
+        pending_markets:
+          type: integer
+          minimum: 0
+          description: Non-terminal markets still to be voided or rejected.
+        pending_challenges:
+          type: integer
+          minimum: 0
+        voided_markets:
+          type: integer
+          minimum: 0
+          description: Markets settled by the closure (`void_cause` `COMMUNITY_CLOSED`).
+        voided_challenges:
+          type: integer
+          minimum: 0
+        escrows_holding:
+          type: integer
+          minimum: 0
+          description: Market and challenge escrow accounts of the community that still hold YAP.
+        waiting_for_freeze:
+          type: boolean
+          description: Voids are pending and `settlement_frozen` is active (they run after the lift).
+        financially_complete:
+          type: boolean
+          description: True only when no market or challenge is pending and no escrow holds YAP.
     ModerationResult:
       type: object
       required: [target, action, audit_event_id, at]
