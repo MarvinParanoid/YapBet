@@ -139,9 +139,13 @@ def test_backfill_records_the_credit_time_address_once_and_changes_no_money(worl
     assert (again["inserted"], again["already_present"], again["changed_after_credit"]) == (0, 2, 1)
     assert len(_rows(world)) == len(rows) + 1 and _money(world) == money
     # no raw address anywhere it wrote (the output carries account ids and counts only)
-    for text in (json.dumps(out), json.dumps(again), events, str(_rows(world))):
+    # The stored rows are hashes: print them as hex (``str()`` of a ``bytes`` hash can contain a random ``@`` byte, which
+    # made the earlier ``"@" not in str(rows)`` fail about every other run without any address being written).
+    rows_text = str([(h.hex(), str(u)) for h, u in _rows(world)])
+    for text in (json.dumps(out), json.dumps(again), events, rows_text):
         assert "@" not in text
-    del dave
+        for address_ in (bob.email, carol.email, old_carol, dave.email):
+            assert address_ not in text
 
 
 def test_backfill_closes_the_gap_for_a_later_claim_with_the_same_identifier(world: World) -> None:
