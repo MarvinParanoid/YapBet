@@ -230,6 +230,33 @@ Route `/account/delete` (account screen). Copy never says "forfeit" or "lose" be
 | 4. No wallet? | collapsed section "I can't withdraw": first **Keep it claimable** — "Your YAP stays recorded. Save this claim code; with it, or by signing in with the same email, you can ask for it later" (code shown once, copy button, confirmation "I saved the code"); then, only after that option is shown, **Give up my remaining YAP** — shows the exact amount, states that it cannot be undone by YapBet, that YapBet will hold it and not use it while the legal question is open, and requires a checkbox and step-up | `updateAccountDeletion` (`KEEP_CLAIMABLE`, or `FORFEIT` + `forfeit_acknowledged`) |
 | 5. Grace period | after all is settled: email "Your account will be deleted on …"; a login shows only the date, **Cancel deletion** and log out | `getAccountDeletion`, `cancelAccountDeletion` |
 
+### 4.8 Held submissions and review decisions
+
+`listMyReviewRequests` gives the submitter's own held submissions (D79). The decision is private to the submitter and
+shows only author-facing reasons (owner decision 5 of the M1.6 acceptance); the UI never shows, and the API never
+returns, the staff note, the deciding staff member, the matched screening categories or terms, or reporter identities.
+
+| `status` | Copy |
+|---|---|
+| `PENDING` | "Waiting for review. A moderator will look at it within 72 hours." |
+| `APPROVED` | "Approved" with a link to `created_item` (a market about a member still waits for the member's consent) |
+| `REJECTED` | "Not approved" + the title of `rejection_category` from the prohibited-category list ([auth §11.1](auth-and-security.md#111-prohibited-categories-regardless-of-consent)) when present + `author_message` as written when present |
+| `EXPIRED` | "Nobody reviewed it in time. You can submit it again." |
+| `APPROVAL_FAILED` | "It was approved, but it no longer meets the creation rules:" + the text for `approval_failure` below; "Edit and submit it again." |
+
+| `approval_failure` | Text |
+|---|---|
+| `TIMES_NO_LONGER_VALID` | "The closing or resolution time is no longer valid. Choose new times." |
+| `ROLE_NOT_AVAILABLE` | "A member you named as resolver, reviewer or subject can no longer take that role." |
+| `COMMUNITY_RULES_CHANGED` | "The community's rules changed (it may be closed, too small, or no longer allow this kind of market)." |
+| `SUBMITTER_NOT_ELIGIBLE` | "You can no longer create markets in this community right now." |
+| `CONTENT_NOT_ALLOWED` | "The text is not allowed under the current topic rules." |
+| `NO_LONGER_VALID` | "The submission no longer meets the creation rules." |
+
+The staff console (`staffDecideReviewRequest`) separates the internal **staff note** (required; audit log only) from
+the author-facing **category** and **message to the author** (a rejection needs at least one), and labels the
+message field "Shown to the author".
+
 ## 5. Errors
 
 Errors are RFC 9457 problem objects (`application/problem+json`) with the members `type`, `title`, `status`,

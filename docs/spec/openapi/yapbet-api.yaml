@@ -8303,11 +8303,13 @@ paths:
       summary: Approve or reject a held submission
       description: 'SEC-MO7: approval runs the normal creation transition with validation re-run; if it fails the request
         becomes `APPROVAL_FAILED` and the creator is told. M1.6 (D67, D79; stored since the integration, CR-A6): a failed
-        re-validation answers `200` with the request decided `APPROVAL_FAILED` (nothing of the creation is kept; the failed
-        rule is the `decision_reason` the submitter sees); a decided or expired request → `INVALID_STATE`
-        (`ALREADY_DECIDED`). A rejection stores its `rejection_category`. Approval never bypasses subject consent (a market
-        with a subject is created `PENDING_CONSENT`). Every decision is audit-only (`STAFF_REVIEW_REQUEST_APPROVED` /
-        `_REJECTED` / `_APPROVAL_FAILED` with the staff reason); no community-log entry.'
+        re-validation answers `200` with the request decided `APPROVAL_FAILED` (nothing of the creation is kept; the
+        submitter sees only the author-facing `approval_failure` class); a decided or expired request → `INVALID_STATE`
+        (`ALREADY_DECIDED`). A rejection stores its author-facing `rejection_category` and/or `author_message` (owner
+        decision 5). Approval never bypasses subject consent (a market with a subject is created `PENDING_CONSENT`).
+        Every decision is audit-only (`STAFF_REVIEW_REQUEST_APPROVED` / `_REJECTED` / `_APPROVAL_FAILED` with the
+        `staff_note` as the audit reason and the internal failure detail in the audit details); no community-log entry,
+        feed item or counter.'
       x-priority: P0
       security:
       - staffSession: [OPERATOR, MODERATOR]
@@ -17049,32 +17051,62 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ProhibitedCategory'
           - type: 'null'
+          description: '`REJECTED` only: the prohibited category the moderator chose (author-facing; its title from
+            auth-and-security.md §11.1). Never the matched screening categories or terms.'
         decided_at:
           oneOf:
           - $ref: '#/components/schemas/Timestamp'
           - type: 'null'
           description: When the request was approved, rejected or expired.
-        decision_reason:
+        author_message:
           oneOf:
           - type: string
-            maxLength: 2000
+            minLength: 1
+            maxLength: 1000
           - type: 'null'
-          description: The staff reason of the decision — the submitter's private decision status (D79); for
-            `APPROVAL_FAILED` the creation rule that failed on re-validation; `null` while pending or after expiry.
+          description: '`REJECTED` only: the moderator''s message to the submitter (author-facing; with or instead of
+            `rejection_category`). Never the staff note, which stays in the restricted audit log (owner decision 5 of
+            the M1.6 acceptance).'
+        approval_failure:
+          oneOf:
+          - type: string
+            enum: [TIMES_NO_LONGER_VALID, ROLE_NOT_AVAILABLE, COMMUNITY_RULES_CHANGED, SUBMITTER_NOT_ELIGIBLE, CONTENT_NOT_ALLOWED,
+              NO_LONGER_VALID]
+          - type: 'null'
+          description: |
+            `APPROVAL_FAILED` only: the author-facing class of the creation rule that failed on re-validation, never
+            the internal detail (frontend-integration.md §4.8 gives the copy). `TIMES_NO_LONGER_VALID`: the close or resolve time no
+            longer fits; `ROLE_NOT_AVAILABLE`: a member named as resolver, reviewer or subject can no longer take that
+            role; `COMMUNITY_RULES_CHANGED`: the community closed, shrank or no longer allows this kind of market;
+            `SUBMITTER_NOT_ELIGIBLE`: the submitter can no longer create markets there; `CONTENT_NOT_ALLOWED`: the
+            current screening refuses the text; `NO_LONGER_VALID`: any other creation rule.
     StaffReviewDecisionRequest:
       type: object
-      required: [decision, reason]
+      description: |
+        Owner decision 5 of the M1.6 acceptance. `staff_note` is internal: it is the reason of the restricted audit
+        event (operators and moderators, SEC-AL6) and is never shown to the submitter. The author-facing reason of a
+        rejection is `rejection_category` and/or `author_message` (at least one; `VALIDATION_FAILED` `REQUIRED` at
+        `/author_message` otherwise); neither is allowed with `APPROVE` (`NOT_ALLOWED`). A failed approval gets a fixed
+        author-facing `approval_failure` class.
+      required: [decision, staff_note]
       additionalProperties: false
       properties:
         decision:
           type: string
           enum: [APPROVE, REJECT]
-        rejection_category:
-          $ref: '#/components/schemas/ProhibitedCategory'
-        reason:
+        staff_note:
           type: string
           minLength: 1
           maxLength: 2000
+          description: Internal note (audit reason); never shown to the submitter.
+        rejection_category:
+          $ref: '#/components/schemas/ProhibitedCategory'
+        author_message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: '`REJECT` only: shown to the submitter as written. Must not contain staff notes, reporter
+            identities, personal data or detection details.'
     StaffReviewRequest:
       type: object
       required: [review_request, submitter_user_id, payload, matched_categories]

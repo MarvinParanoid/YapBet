@@ -136,7 +136,7 @@ def test_two_approvals_race_one_market(world: World) -> None:
     first, second = Staff(w), Staff(w, "MODERATOR")
     release, t, out = hold_open(w, lambda tx: review_requests.decide(
         tx, w.ctx, request_id=UUID(rr["review_request_id"]), staff_user_id=first.user_id, decision="APPROVE",
-        reason="first", rejection_category=None))  # fmt: skip
+        staff_note="first", rejection_category=None, author_message=None))  # fmt: skip
     assert not isinstance(out[0], Exception), out
     th, res = in_thread(lambda: decide(second, rr["review_request_id"], "APPROVE", "second"))
     wait_for_lock_waiter(w.db)
@@ -145,9 +145,8 @@ def test_two_approvals_race_one_market(world: World) -> None:
     th.join()
     problem(res[0], 409, "INVALID_STATE", "ALREADY_DECIDED")
     assert w.scalar("SELECT count(*) FROM market WHERE community_id = %s", cid) == 1
-    assert (
-        w.scalar("SELECT decision_reason FROM review_request WHERE id = %s", UUID(rr["review_request_id"])) == "first"
-    )
+    assert w.rows("SELECT reason FROM audit_event WHERE action = 'STAFF_REVIEW_REQUEST_APPROVED' AND target_id = %s",
+                  UUID(rr["review_request_id"])) == [("first",)]  # fmt: skip
 
 
 def test_approval_vs_request_expiry_in_both_orders(world: World) -> None:
@@ -159,7 +158,7 @@ def test_approval_vs_request_expiry_in_both_orders(world: World) -> None:
     # order 1, before the expiry: the approval holds the request lock; the expiry waits and finds it decided
     release, t, out = hold_open(w, lambda tx: review_requests.decide(
         tx, w.ctx, request_id=UUID(a["review_request_id"]), staff_user_id=staff.user_id, decision="APPROVE",
-        reason="ok", rejection_category=None))  # fmt: skip
+        staff_note="ok", rejection_category=None, author_message=None))  # fmt: skip
     assert not isinstance(out[0], Exception), out
     w.advance_clock(72 * 3600)  # the expiry is due once the approval's transaction is gone
     th, res = in_thread(lambda: _run(w, lambda tx: review_requests.expire_one(tx, UUID(a["review_request_id"]))))

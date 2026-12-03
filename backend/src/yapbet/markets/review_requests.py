@@ -10,14 +10,20 @@
   (``409 INVALID_STATE`` ``ALREADY_DECIDED``). **Approval** runs the normal M1/M2 transition with validation re-run
   (``lifecycle.create_approved``): a subject still needs consent (``PENDING_CONSENT``, never ``OPEN``); a past close
   time or a lost membership fails — the creation is rolled back to a savepoint and the request is decided
-  ``APPROVAL_FAILED`` (stored, decided once; M1.6 integration CR-A6) with the failed rule as the reason the submitter
-  sees; the staff member gets the decided request (``200``). **Rejection** writes nothing member-visible. Both are
-  audit-only (D79, SEC-ST5): ``STAFF_REVIEW_REQUEST_APPROVED`` / ``STAFF_REVIEW_REQUEST_REJECTED`` with the staff
-  reason, target ``review_request``; no ``MODERATION_ACTION`` entry and no ``moderation_action`` row. An approved
-  market appears through its own ``MARKET_OPENED`` (with a subject: only after consent).
+  ``APPROVAL_FAILED`` (stored, decided once; M1.6 integration CR-A6) with a fixed author-facing failure class
+  (:data:`APPROVAL_FAILURES`; the internal detail — pointers and codes — goes to the audit details only); the staff
+  member gets the decided request (``200``). **Rejection** writes nothing member-visible. Both are audit-only (D79,
+  SEC-ST5): ``STAFF_REVIEW_REQUEST_APPROVED`` / ``_REJECTED`` / ``_APPROVAL_FAILED`` with the **staff note** as the
+  audit reason, target ``review_request``; no ``MODERATION_ACTION`` entry and no ``moderation_action`` row. An
+  approved market appears through its own ``MARKET_OPENED`` (with a subject: only after consent).
+* **Reasons (owner decision 5 of the M1.6 acceptance):** the submitter sees only author-facing reasons — for a
+  rejection the category (X1–X16, optional) and/or the moderator's ``author_message`` (at least one of them); for a
+  failed approval the failure class. The staff note, the matched screening categories and terms, the internal failure
+  detail, reporter identities and staff identities never reach the submitter; the staff note is stored only in the
+  restricted audit log (``audit_event.reason``, visible to operators and moderators, SEC-AL6).
 * :func:`expire_one` / :func:`due` — the 72 h expiry (a decision request's own pre-step; the worker hook I wires).
 * :func:`list_for_staff` (oldest pending first), :func:`list_for_user` (the submitter's own, newest first, with the
-  private decision status and reason, D79).
+  private decision status and the author-facing reason, D79).
 """
 
 from __future__ import annotations
@@ -55,9 +61,10 @@ class ReviewRequest:
     decided_at: datetime | None
     decided_by: UUID | None
     screening_version: str | None
-    decision_reason: str | None
     market_id: UUID | None
-    rejection_category: str | None = None
+    rejection_category: str | None
+    author_message: str | None
+    approval_failure: str | None
 
     def status_at(self, now: datetime) -> str:
         """The status as the submitter and staff see it: an untouched request past its expiry is ``EXPIRED`` even
@@ -68,16 +75,16 @@ class ReviewRequest:
 def _row(r: tuple[Any, ...]) -> ReviewRequest:
     return ReviewRequest(
         UUID(str(r[0])), UUID(str(r[1])), UUID(str(r[2])), str(r[3]), dict(r[4]), tuple(r[5]), str(r[6]), r[7], r[8],
-        r[9], None if r[10] is None else UUID(str(r[10])), r[11], r[12], None if r[13] is None else UUID(str(r[13])),
-        None if r[14] is None else str(r[14]),
+        r[9], None if r[10] is None else UUID(str(r[10])), r[11], None if r[12] is None else UUID(str(r[12])),
+        None if r[13] is None else str(r[13]), r[14], r[15],
     )  # fmt: skip
 
 
 def get(db: Executor, request_id: UUID) -> ReviewRequest | None:
     row = db.execute(
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
-                  expires_at, decided_at, decided_by_user_id, screening_version, decision_reason, market_id,
-                  rejection_category
+                  expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
+                  author_message, approval_failure
              FROM review_request WHERE id = %s""",
         (request_id,),
     ).fetchone()
@@ -88,8 +95,8 @@ def _lock(tx: Tx, request_id: UUID) -> ReviewRequest:
     row = tx.lock(
         LockLevel.ITEM,
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
-                  expires_at, decided_at, decided_by_user_id, screening_version, decision_reason, market_id,
-                  rejection_category
+                  expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
+                  author_message, approval_failure
              FROM review_request WHERE id = %s FOR UPDATE""",
         (request_id,),
         key=f"review_request:{request_id}",
@@ -155,11 +162,43 @@ def due(db: Executor, limit: int = 50) -> list[UUID]:
 # --- staffDecideReviewRequest -----------------------------------------------------------------------------------------
 
 
+# Author-facing classes of a failed approval (owner decision 5): what the submitter can understand and correct, never
+# the internal detail (which member, which rule pointer, which screening category).
+APPROVAL_FAILURES = (
+    "TIMES_NO_LONGER_VALID",  # the close or resolve time no longer fits (e.g. now in the past)
+    "ROLE_NOT_AVAILABLE",  # a member named as resolver, reviewer or subject can no longer take that role
+    "COMMUNITY_RULES_CHANGED",  # the community closed, shrank or no longer allows this kind of market
+    "SUBMITTER_NOT_ELIGIBLE",  # the submitter can no longer create markets there
+    "CONTENT_NOT_ALLOWED",  # the current screening refuses the text (personal data)
+    "NO_LONGER_VALID",  # any other creation rule
+)
+_TIMES = ("/close_at", "/resolve_by")
+_ROLES = ("/resolver_member_id", "/reviewer_member_id", "/subject_member_id")
+_COMMUNITY = ("COMMUNITY_CLOSED", "COMMUNITY_TOO_SMALL", "NAMES_HIDDEN_NEEDS_4_MEMBERS", "POLICY_DISALLOWS")
+_SUBMITTER = ("NOT_FOUND", "CREATION_RESTRICTED", "FORBIDDEN", "NOT_ELIGIBLE")
+_BY_CODE = {
+    **dict.fromkeys(_COMMUNITY, "COMMUNITY_RULES_CHANGED"),
+    **dict.fromkeys(_SUBMITTER, "SUBMITTER_NOT_ELIGIBLE"),
+    "PROHIBITED_TOPIC": "CONTENT_NOT_ALLOWED",
+}
+
+
 def _failure_detail(exc: Exception) -> str:
+    """The internal detail of a failed approval (restricted audit details only)."""
     if isinstance(exc, ProblemError) and exc.errors:
         parts = [f"{e.get('pointer') or '/'} {e.get('code')}" for e in exc.errors]
         return "The submission no longer passes creation validation: " + ", ".join(parts) + "."
     return f"The submission no longer passes creation validation: {getattr(exc, 'code', 'INVALID_STATE')}."
+
+
+def failure_class(exc: Exception) -> str:
+    """The author-facing class (:data:`APPROVAL_FAILURES`) of a failed approval."""
+    if isinstance(exc, ProblemError) and exc.errors:
+        pointers = {str(e.get("pointer") or "") for e in exc.errors}
+        if pointers & set(_TIMES):
+            return "TIMES_NO_LONGER_VALID"
+        return "ROLE_NOT_AVAILABLE" if pointers & set(_ROLES) else "NO_LONGER_VALID"
+    return _BY_CODE.get(str(getattr(exc, "code", None)), "NO_LONGER_VALID")
 
 
 def decide(
@@ -169,10 +208,13 @@ def decide(
     request_id: UUID,
     staff_user_id: UUID,
     decision: str,
-    reason: str,
+    staff_note: str,
     rejection_category: str | None,
+    author_message: str | None,
 ) -> tuple[ReviewRequest, Market | None]:
-    """Approve or reject a pending request (module docstring). Returns the decided request and the created market."""
+    """Approve or reject a pending request (module docstring). ``staff_note`` is internal (audit only);
+    ``rejection_category`` and ``author_message`` are the author-facing reason of a rejection (the API refuses them on
+    an approval and requires one of them on a rejection). Returns the decided request and the created market."""
     found = get(tx, request_id)
     if found is None:
         raise NotFound("No such resource.")
@@ -183,7 +225,7 @@ def decide(
         raise InvalidState("The request was already decided or has expired.", params={"reason": "ALREADY_DECIDED"})
     market: Market | None = None
     if decision == "APPROVE":
-        failure: str | None = None
+        failure: Exception | None = None
         try:
             with tx.conn.transaction():  # a savepoint: a failed re-validation leaves nothing of the creation behind
                 market = lifecycle.create_approved(
@@ -192,33 +234,37 @@ def decide(
         except (YapbetError, ProblemError) as exc:
             if getattr(exc, "code", None) in ("INTERNAL_ERROR", "SERVICE_UNAVAILABLE"):
                 raise
-            failure = _failure_detail(exc)
+            failure = exc
         if market is None:
-            # CR-A6: APPROVAL_FAILED is stored (decided once) with the failed rule as the reason the submitter sees
+            # CR-A6: APPROVAL_FAILED is stored (decided once) with the author-facing failure class only (decision 5)
             assert failure is not None
+            cls = failure_class(failure)
             tx.execute(
                 """UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = %s, decided_by_user_id = %s,
-                          decision_reason = %s WHERE id = %s""",
-                (now, staff_user_id, failure[:2000], rr.id),
+                          approval_failure = %s WHERE id = %s""",
+                (now, staff_user_id, cls, rr.id),
             )
             action = "STAFF_REVIEW_REQUEST_APPROVAL_FAILED"
-            details: dict[str, Any] = {"decision": "APPROVE", "failure": failure[:500]}
+            details: dict[str, Any] = {"decision": "APPROVE", "approval_failure": cls,
+                                       "failure": _failure_detail(failure)[:500]}  # fmt: skip
         else:
             tx.execute(
                 """UPDATE review_request SET status = 'APPROVED', decided_at = %s, decided_by_user_id = %s,
-                          decision_reason = %s, market_id = %s WHERE id = %s""",
-                (now, staff_user_id, reason, market.id, rr.id),
+                          market_id = %s WHERE id = %s""",
+                (now, staff_user_id, market.id, rr.id),
             )
             action = "STAFF_REVIEW_REQUEST_APPROVED"
             details = {"decision": "APPROVE", "market_id": str(market.id), "market_status": market.status}
     else:
+        if rejection_category is None and author_message is None:
+            raise ValueError("a rejection needs a rejection_category or an author_message")
         tx.execute(
             """UPDATE review_request SET status = 'REJECTED', decided_at = %s, decided_by_user_id = %s,
-                      decision_reason = %s, rejection_category = %s WHERE id = %s""",
-            (now, staff_user_id, reason, rejection_category, rr.id),
+                      rejection_category = %s, author_message = %s WHERE id = %s""",
+            (now, staff_user_id, rejection_category, author_message, rr.id),
         )
         action = "STAFF_REVIEW_REQUEST_REJECTED"
-        details = {"decision": "REJECT", "rejection_category": rejection_category}
+        details = {"decision": "REJECT", "rejection_category": rejection_category, "author_message": author_message}
     audit.append(
         tx,
         actor_kind="STAFF",
@@ -227,7 +273,7 @@ def decide(
         target_type="review_request",
         target_id=rr.id,
         community_id=rr.community_id,
-        reason=reason,
+        reason=staff_note,
         details={**details, "screening_version": rr.screening_version},
     )
     decided = get(tx, rr.id)
@@ -239,9 +285,10 @@ def decide(
 
 
 def view(rr: ReviewRequest, now: datetime) -> dict[str, Any]:
-    """``ReviewRequest`` (OpenAPI) — for the submitter and staff only. ``decision_reason`` is the submitter's private
-    decision reason (D79): the staff reason, or for ``APPROVAL_FAILED`` the failed creation rule; ``rejection_category``
-    the staff category of a rejection (CR-A6)."""
+    """``ReviewRequest`` (OpenAPI) — the submitter's private decision status (D79) with author-facing reasons only
+    (owner decision 5): ``rejection_category`` and ``author_message`` of a rejection, ``approval_failure`` of a failed
+    approval. Never the staff note, the deciding staff member, the matched categories or terms, or any internal
+    failure detail (those stay in the restricted audit log and the staff queue)."""
     status = rr.status_at(now)
     return {
         "review_request_id": str(rr.id),
@@ -252,9 +299,10 @@ def view(rr: ReviewRequest, now: datetime) -> dict[str, Any]:
         "created_at": fmt(rr.created_at),
         "expires_at": fmt(rr.expires_at),
         "decided_at": None if rr.decided_at is None else fmt(rr.decided_at),
-        "decision_reason": rr.decision_reason,
         "created_item": None if rr.market_id is None else {"type": "MARKET", "id": str(rr.market_id)},
         "rejection_category": rr.rejection_category,
+        "author_message": rr.author_message,
+        "approval_failure": rr.approval_failure,
     }
 
 
@@ -280,8 +328,8 @@ def list_for_staff(
     t, last = _position(after)
     rows = db.execute(
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
-                  expires_at, decided_at, decided_by_user_id, screening_version, decision_reason, market_id,
-                  rejection_category
+                  expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
+                  author_message, approval_failure
              FROM review_request
             WHERE status = 'PENDING' AND expires_at > %(now)s
               AND (%(t)s::timestamptz IS NULL OR (created_at, id) > (%(t)s::timestamptz, %(id)s::uuid))
@@ -300,8 +348,8 @@ def list_for_user(
     t, last = _position(after)
     rows = db.execute(
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
-                  expires_at, decided_at, decided_by_user_id, screening_version, decision_reason, market_id,
-                  rejection_category
+                  expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
+                  author_message, approval_failure
              FROM review_request
             WHERE submitter_user_id = %(u)s AND (%(c)s::uuid IS NULL OR community_id = %(c)s::uuid)
               AND (%(t)s::timestamptz IS NULL OR (created_at, id) < (%(t)s::timestamptz, %(id)s::uuid))

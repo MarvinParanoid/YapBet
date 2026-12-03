@@ -472,7 +472,7 @@ def test_cr_a10_three_rejections_pause_challenge_creation_too(world: World) -> N
     operator = Staff(w)
     for _ in range(3):
         rr = held(alice, w, cid)
-        assert decide(operator, rr["review_request_id"], "REJECT", "no").status_code == 200
+        assert decide(operator, rr["review_request_id"], "REJECT", "no", rejection_category="X8").status_code == 200
     now = w.now()
     body = {
         "opponent_member_id": w.member_id(cid, bob), "claim": "The 9:05 bus is on time.", "yes_criteria": "By 09:06.",

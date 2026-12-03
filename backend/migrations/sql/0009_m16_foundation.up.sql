@@ -4,7 +4,7 @@
 -- b. market_commitment_secret;  c. settlement_line.salt;  d. market_published_aggregate (rounded batch);
 -- e. market.screening_version;  f. grant_email_provisional (D75);
 -- g. market_draft, market_consent and the consent guards;  h. review_request decision columns, APPROVAL_FAILED,
---    rejection_category and guard;  i. market_influence_declaration (D76).
+--    rejection_category, author-facing reasons and guard;  i. market_influence_declaration (D76).
 -- Verified by tests/test_migrations.py (T-MIG-01 full). Runs as yapbet_owner in the Alembic transaction.
 SET lock_timeout = '5s';
 SET search_path = yapbet;
@@ -234,18 +234,22 @@ GRANT DELETE ON grant_email_provisional TO yapbet_maintenance;
 
 -- h. review requests (appended: ddl.sql has the new columns last)
 ALTER TABLE review_request ADD COLUMN screening_version text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
-  ADD COLUMN decision_reason text CHECK (length(decision_reason) BETWEEN 1 AND 2000),
   ADD COLUMN market_id uuid REFERENCES market(id),
   ADD COLUMN rejection_category text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),
+  ADD COLUMN author_message text CHECK (length(author_message) BETWEEN 1 AND 1000),
+  ADD COLUMN approval_failure text CHECK (approval_failure IN ('TIMES_NO_LONGER_VALID','ROLE_NOT_AVAILABLE',
+    'COMMUNITY_RULES_CHANGED','SUBMITTER_NOT_ELIGIBLE','CONTENT_NOT_ALLOWED','NO_LONGER_VALID')),
   DROP CONSTRAINT review_request_status_check,
   ADD CONSTRAINT review_request_status_check CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED',
     'APPROVAL_FAILED')),
   ADD CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)
-    AND (status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decision_reason IS NOT NULL)
     AND (status = 'APPROVED') = (market_id IS NOT NULL)
     AND (market_id IS NULL OR item_type = 'MARKET')
-    AND (rejection_category IS NULL OR status = 'REJECTED'));
-COMMENT ON COLUMN review_request.decision_reason IS 'PD: staff text; row deleted 30 days after decision or expiry';
+    AND (rejection_category IS NULL OR status = 'REJECTED')
+    AND (author_message IS NULL OR status = 'REJECTED')
+    AND (status <> 'REJECTED' OR rejection_category IS NOT NULL OR author_message IS NOT NULL)
+    AND (status = 'APPROVAL_FAILED') = (approval_failure IS NOT NULL));
+COMMENT ON COLUMN review_request.author_message IS 'PD: moderator text to the submitter; row deleted 30 days after decision or expiry';
 CREATE INDEX review_request_pending_idx ON review_request (submitter_user_id, community_id) WHERE status = 'PENDING';
 CREATE INDEX review_request_queue_idx ON review_request (status, created_at, id);
 CREATE FUNCTION review_request_transition_guard() RETURNS trigger LANGUAGE plpgsql AS $$

@@ -106,9 +106,10 @@ class Staff:
         return self.client.get(path, params=params or None)
 
 
-def decide(staff: Staff, rid: str, decision: str, reason: str = "reviewed", **extra: Any) -> Any:
+def decide(staff: Staff, rid: str, decision: str, staff_note: str = "reviewed", **extra: Any) -> Any:
+    """``staffDecideReviewRequest``; ``extra`` carries the author-facing ``rejection_category`` / ``author_message``."""
     return staff.post(
-        f"/api/v1/staff/review-requests/{rid}/decision", {"decision": decision, "reason": reason, **extra}
+        f"/api/v1/staff/review-requests/{rid}/decision", {"decision": decision, "staff_note": staff_note, **extra}
     )
 
 

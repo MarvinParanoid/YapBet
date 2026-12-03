@@ -18,6 +18,7 @@ from yapbet.api.routes.item_common import Body, Text, ctx_of, path_id, run_tx
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
 from yapbet.markets import review_requests
+from yapbet.platform.errors import validation_failed
 
 router = APIRouter(prefix="/api/v1")
 
@@ -41,9 +42,28 @@ async def staff_list_review_requests(request: Request, principal: Principal = De
 
 
 class DecisionIn(Body):
+    """Owner decision 5 (M1.6 acceptance): ``staff_note`` is internal (the audit reason; never shown to the
+    submitter); ``rejection_category`` and ``author_message`` are the author-facing reason of a rejection (at least one
+    of them; neither is allowed on an approval)."""
+
     decision: Literal["APPROVE", "REJECT"]
-    reason: Annotated[Text, Field(min_length=1, max_length=2000)]
+    staff_note: Annotated[Text, Field(min_length=1, max_length=2000)]
     rejection_category: Annotated[str, Field(pattern=r"^X([1-9]|1[0-6])$")] | None = None
+    author_message: Annotated[Text, Field(min_length=1, max_length=1000)] | None = None
+
+
+def _check_reasons(body: DecisionIn) -> None:
+    if body.decision == "APPROVE":
+        extra = [f for f in ("rejection_category", "author_message") if getattr(body, f) is not None]
+        if extra:
+            raise validation_failed(
+                [{"pointer": f"/{f}", "code": "NOT_ALLOWED", "message": "only with a rejection"} for f in extra]
+            )
+    elif body.rejection_category is None and body.author_message is None:
+        raise validation_failed(
+            [{"pointer": "/author_message", "code": "REQUIRED",
+              "message": "a rejection needs a rejection_category or an author_message"}]
+        )  # fmt: skip
 
 
 @router.post("/staff/review-requests/{review_request_id}/decision")
@@ -61,14 +81,15 @@ async def staff_decide_review_request(request: Request, review_request_id: str,
     reject_unknown_query(request)
     raw = await read_json(request)
     body = validate(DecisionIn, raw)
+    _check_reasons(body)
     ctx = ctx_of(request)
     await run_tx(request, lambda tx: review_requests.expire_one(tx, rid))
 
     def handler(tx: Tx) -> tuple[int, Any]:
         _step_up(request, principal, tx)
         rr, _market = review_requests.decide(
-            tx, ctx, request_id=rid, staff_user_id=principal.user_id, decision=body.decision, reason=body.reason,
-            rejection_category=body.rejection_category,
+            tx, ctx, request_id=rid, staff_user_id=principal.user_id, decision=body.decision,
+            staff_note=body.staff_note, rejection_category=body.rejection_category, author_message=body.author_message,
         )  # fmt: skip
         return 200, review_requests.view(rr, tx.now())
 

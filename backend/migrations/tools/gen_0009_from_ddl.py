@@ -19,9 +19,11 @@ f. ``grant_email_provisional`` (D75): provisional exclusion identifiers; ``grant
    identifiers (its primary key is the uniqueness of a granted identifier);
 g. ``market_draft`` and ``market_consent`` (D69) with their guards, the consent-deadline check on ``market`` and the
    ``PENDING_CONSENT -> OPEN`` guard;
-h. ``review_request`` (D67): screening version, decision reason, created market, decided-once guard and indexes;
-   amended before publication at the integration (CR-A6): the ``APPROVAL_FAILED`` status (an approval whose creation
-   re-validation failed, stored with its reason) and ``rejection_category`` (X1-X16, rejections only);
+h. ``review_request`` (D67): screening version, created market, decided-once guard and indexes; amended before
+   publication at the integration (CR-A6): the ``APPROVAL_FAILED`` status (an approval whose creation re-validation
+   failed) and ``rejection_category`` (X1-X16, rejections only); amended again before publication by owner decision 5
+   of the M1.6 acceptance: no staff text is stored here (the staff note goes to the audit log only), only the
+   author-facing ``author_message`` (rejections) and ``approval_failure`` (a fixed failure class);
 i. ``market_influence_declaration`` (D76, SEC-MA2/MA3; amended before publication by stream A, replacing the boolean
    ``market.creator_can_influence`` of the first 0009 draft): append-only YES/NO/UNSURE declarations of the creator
    and the participants with a contiguity/role/state guard. Existing markets get no row (none is fabricated).
@@ -52,7 +54,7 @@ HEADER = """\
 -- b. market_commitment_secret;  c. settlement_line.salt;  d. market_published_aggregate (rounded batch);
 -- e. market.screening_version;  f. grant_email_provisional (D75);
 -- g. market_draft, market_consent and the consent guards;  h. review_request decision columns, APPROVAL_FAILED,
---    rejection_category and guard;  i. market_influence_declaration (D76).
+--    rejection_category, author-facing reasons and guard;  i. market_influence_declaration (D76).
 -- Verified by tests/test_migrations.py (T-MIG-01 full). Runs as yapbet_owner in the Alembic transaction.
 SET lock_timeout = '5s';
 SET search_path = yapbet;
@@ -74,13 +76,18 @@ FRAGMENTS = (
     AND consent_deadline = least(created_at + interval '72 hours', close_at - interval '15 minutes')))""",
     "  salt             bytea CHECK (octet_length(salt) = 32),\n  PRIMARY KEY (settlement_id, user_id),",
     "  screening_version     text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),",
-    "  decision_reason       text CHECK (length(decision_reason) BETWEEN 1 AND 2000),",
     "  market_id             uuid REFERENCES market(id),",
+    "  author_message        text CHECK (length(author_message) BETWEEN 1 AND 1000),",
+    """  approval_failure      text CHECK (approval_failure IN ('TIMES_NO_LONGER_VALID','ROLE_NOT_AVAILABLE',
+                                                         'COMMUNITY_RULES_CHANGED','SUBMITTER_NOT_ELIGIBLE',
+                                                         'CONTENT_NOT_ALLOWED','NO_LONGER_VALID')),""",
     """  CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)
-    AND (status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decision_reason IS NOT NULL)
     AND (status = 'APPROVED') = (market_id IS NOT NULL)
     AND (market_id IS NULL OR item_type = 'MARKET')
-    AND (rejection_category IS NULL OR status = 'REJECTED'))""",
+    AND (rejection_category IS NULL OR status = 'REJECTED')
+    AND (author_message IS NULL OR status = 'REJECTED')
+    AND (status <> 'REJECTED' OR rejection_category IS NOT NULL OR author_message IS NOT NULL)
+    AND (status = 'APPROVAL_FAILED') = (approval_failure IS NOT NULL))""",
     """  status                text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED',
                                                                           'APPROVAL_FAILED')),""",
     "  rejection_category    text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),",
@@ -203,7 +210,7 @@ def generate() -> tuple[str, str]:
             "secret": "CREATE TABLE market_commitment_secret",
             "provisional": "CREATE TABLE grant_email_provisional",
             "provisional_idx": "CREATE INDEX grant_email_provisional_hash_idx",
-            "rr_reason": "COMMENT ON COLUMN review_request.decision_reason",
+            "rr_message": "COMMENT ON COLUMN review_request.author_message",
             "rr_pending_idx": "CREATE INDEX review_request_pending_idx",
             "rr_queue_idx": "CREATE INDEX review_request_queue_idx",
             "rr_guard_fn": "CREATE FUNCTION review_request_transition_guard()",
@@ -299,18 +306,22 @@ def generate() -> tuple[str, str]:
             "",
             "-- h. review requests (appended: ddl.sql has the new columns last)",
             "ALTER TABLE review_request ADD COLUMN screening_version text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),",
-            "  ADD COLUMN decision_reason text CHECK (length(decision_reason) BETWEEN 1 AND 2000),",
             "  ADD COLUMN market_id uuid REFERENCES market(id),",
             "  ADD COLUMN rejection_category text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),",
+            "  ADD COLUMN author_message text CHECK (length(author_message) BETWEEN 1 AND 1000),",
+            "  ADD COLUMN approval_failure text CHECK (approval_failure IN ('TIMES_NO_LONGER_VALID','ROLE_NOT_AVAILABLE',",
+            "    'COMMUNITY_RULES_CHANGED','SUBMITTER_NOT_ELIGIBLE','CONTENT_NOT_ALLOWED','NO_LONGER_VALID')),",
             "  DROP CONSTRAINT review_request_status_check,",
             "  ADD CONSTRAINT review_request_status_check CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED',",
             "    'APPROVAL_FAILED')),",
             "  ADD CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)",
-            "    AND (status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decision_reason IS NOT NULL)",
             "    AND (status = 'APPROVED') = (market_id IS NOT NULL)",
             "    AND (market_id IS NULL OR item_type = 'MARKET')",
-            "    AND (rejection_category IS NULL OR status = 'REJECTED'));",
-            c["rr_reason"],
+            "    AND (rejection_category IS NULL OR status = 'REJECTED')",
+            "    AND (author_message IS NULL OR status = 'REJECTED')",
+            "    AND (status <> 'REJECTED' OR rejection_category IS NOT NULL OR author_message IS NOT NULL)",
+            "    AND (status = 'APPROVAL_FAILED') = (approval_failure IS NOT NULL));",
+            c["rr_message"],
             c["rr_pending_idx"],
             c["rr_queue_idx"],
             c["rr_guard_fn"],
@@ -339,8 +350,9 @@ def generate() -> tuple[str, str]:
             "DROP FUNCTION review_request_transition_guard();",
             "DROP INDEX review_request_queue_idx;",
             "DROP INDEX review_request_pending_idx;",
-            "ALTER TABLE review_request DROP CONSTRAINT review_request_decision_check, DROP COLUMN rejection_category,",
-            "  DROP COLUMN market_id, DROP COLUMN decision_reason, DROP COLUMN screening_version,",
+            "ALTER TABLE review_request DROP CONSTRAINT review_request_decision_check, DROP COLUMN approval_failure,",
+            "  DROP COLUMN author_message, DROP COLUMN rejection_category, DROP COLUMN market_id,",
+            "  DROP COLUMN screening_version,",
             "  DROP CONSTRAINT review_request_status_check,",
             "  ADD CONSTRAINT review_request_status_check CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED'));",
             "DROP TABLE grant_email_provisional;",

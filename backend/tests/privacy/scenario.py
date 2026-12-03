@@ -68,7 +68,7 @@ def held_submission(
         now = tx.now()
         tx.execute(
             """INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payload, matched_categories,
-                      status, created_at, expires_at, decided_at, decided_by_user_id, decision_reason,
+                      status, created_at, expires_at, decided_at, decided_by_user_id, author_message,
                       screening_version)
                VALUES (%s, %s, %s, 'MARKET', jsonb_build_object('question', %s::text), ARRAY['X3'], %s, %s, %s, %s,
                        %s, %s, 'screening-2026.12-1')""",

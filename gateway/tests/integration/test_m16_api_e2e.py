@@ -288,7 +288,7 @@ def test_m16_acceptance_over_http_on_the_real_localnet(m16: M16) -> None:
     decided = ok(
         opb.post(
             f"/api/v1/staff/review-requests/{rr}/decision",
-            {"decision": "APPROVE", "reason": "A traffic fine of a public figure is fine here."},
+            {"decision": "APPROVE", "staff_note": "A traffic fine of a public figure is fine here."},
         )
     )
     assert decided["status"] == "APPROVED"

@@ -11,8 +11,9 @@ DROP TRIGGER review_request_transition ON review_request;
 DROP FUNCTION review_request_transition_guard();
 DROP INDEX review_request_queue_idx;
 DROP INDEX review_request_pending_idx;
-ALTER TABLE review_request DROP CONSTRAINT review_request_decision_check, DROP COLUMN rejection_category,
-  DROP COLUMN market_id, DROP COLUMN decision_reason, DROP COLUMN screening_version,
+ALTER TABLE review_request DROP CONSTRAINT review_request_decision_check, DROP COLUMN approval_failure,
+  DROP COLUMN author_message, DROP COLUMN rejection_category, DROP COLUMN market_id,
+  DROP COLUMN screening_version,
   DROP CONSTRAINT review_request_status_check,
   ADD CONSTRAINT review_request_status_check CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED'));
 DROP TABLE grant_email_provisional;

@@ -1586,7 +1586,8 @@ SELECT pg_temp.expect_error('a second GRANTED owner of one identifier (first iss
     (pg_temp.h('shared@example.test'), '00000000-0000-7000-8000-000000000002') $q$, '23505');
 SELECT pg_temp.expect_error('app role: a provisional exclusion is never deleted (revision 0009)', $q$
   DELETE FROM grant_email_provisional $q$, '42501');
--- review requests (D67): decided once, with staff, reason and (approval) the created market
+-- review requests (D67): decided once, with staff and (approval) the created market; only author-facing reasons are
+-- stored (owner decision 5 of the M1.6 acceptance; the staff note goes to the audit log)
 INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payload, matched_categories, expires_at,
                             screening_version)
   VALUES ('00000000-0000-7000-8000-000000000901', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
@@ -1594,45 +1595,69 @@ INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payl
          ('00000000-0000-7000-8000-000000000902', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
           'MARKET', '{}', ARRAY['X1'], now() + interval '72 hours', 'screening-2026.12-1');
 SELECT pg_temp.expect_error('an approval without its market (revision 0009)', $q$
-  UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
-         decision_reason = 'fine' WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
-SELECT pg_temp.expect_error('a rejection without a reason (revision 0009)', $q$
+  UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009'
+   WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+SELECT pg_temp.expect_error('a rejection without a category or an author message (revision 0009, decision 5)', $q$
   UPDATE review_request SET status = 'REJECTED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009'
    WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+SELECT pg_temp.expect_error('an author message on an approval (revision 0009, decision 5)', $q$
+  UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
+         market_id = '00000000-0000-7000-8000-0000000000a3', author_message = 'fine'
+   WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
+SELECT pg_temp.expect_error('an empty author message (revision 0009, decision 5)', $q$
+  UPDATE review_request SET status = 'REJECTED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
+         author_message = '' WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
 UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_user_id = '00000000-0000-7000-8000-000000000009',
-       decision_reason = 'not about a person', market_id = '00000000-0000-7000-8000-0000000000a3'
+       market_id = '00000000-0000-7000-8000-0000000000a3'
  WHERE id = '00000000-0000-7000-8000-000000000901';
 UPDATE review_request SET status = 'EXPIRED', decided_at = now() WHERE id = '00000000-0000-7000-8000-000000000902';
 SELECT pg_temp.expect_error('a decided request is decided again (revision 0009)', $q$
-  UPDATE review_request SET status = 'REJECTED', decision_reason = 'late', market_id = NULL
+  UPDATE review_request SET status = 'REJECTED', author_message = 'late', market_id = NULL
    WHERE id = '00000000-0000-7000-8000-000000000901' $q$, '23514');
--- APPROVAL_FAILED and rejection_category (0009 as amended at the M1.6 integration, CR-A6)
+-- APPROVAL_FAILED and rejection_category (0009 as amended at the M1.6 integration, CR-A6, and by decision 5)
 INSERT INTO review_request (id, community_id, submitter_user_id, item_type, payload, matched_categories, expires_at,
                             screening_version)
   VALUES ('00000000-0000-7000-8000-000000000903', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
           'MARKET', '{}', ARRAY['X2'], now() + interval '72 hours', 'screening-2026.12-2'),
          ('00000000-0000-7000-8000-000000000904', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
-          'MARKET', '{}', ARRAY['X8'], now() + interval '72 hours', 'screening-2026.12-2');
-SELECT pg_temp.expect_error('a failed approval without its reason (revision 0009, CR-A6)', $q$
+          'MARKET', '{}', ARRAY['X8'], now() + interval '72 hours', 'screening-2026.12-2'),
+         ('00000000-0000-7000-8000-000000000905', '00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-000000000001',
+          'MARKET', '{}', ARRAY['MEMBER_NAMED'], now() + interval '72 hours', 'screening-2026.12-2');
+SELECT pg_temp.expect_error('a failed approval without its failure class (revision 0009, CR-A6)', $q$
   UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(),
          decided_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
+SELECT pg_temp.expect_error('a failure class outside the fixed set (revision 0009, decision 5)', $q$
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), approval_failure = 'close time passed',
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
 SELECT pg_temp.expect_error('a failed approval with a market (revision 0009, CR-A6)', $q$
-  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), decision_reason = 'close time passed',
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), approval_failure = 'TIMES_NO_LONGER_VALID',
          decided_by_user_id = '00000000-0000-7000-8000-000000000009', market_id = '00000000-0000-7000-8000-0000000000a3'
    WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
 SELECT pg_temp.expect_error('a rejection category on a failed approval (revision 0009, CR-A6)', $q$
-  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), decision_reason = 'close time passed',
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), approval_failure = 'TIMES_NO_LONGER_VALID',
          decided_by_user_id = '00000000-0000-7000-8000-000000000009', rejection_category = 'X2'
    WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
-UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), decision_reason = 'close time passed',
+SELECT pg_temp.expect_error('an author message on a failed approval (revision 0009, decision 5)', $q$
+  UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), approval_failure = 'TIMES_NO_LONGER_VALID',
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009', author_message = 'too late'
+   WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');
+UPDATE review_request SET status = 'APPROVAL_FAILED', decided_at = now(), approval_failure = 'TIMES_NO_LONGER_VALID',
        decided_by_user_id = '00000000-0000-7000-8000-000000000009' WHERE id = '00000000-0000-7000-8000-000000000903';
 SELECT pg_temp.expect_error('a rejection category outside X1-X16 (revision 0009, CR-A6)', $q$
-  UPDATE review_request SET status = 'REJECTED', decided_at = now(), decision_reason = 'about a person',
+  UPDATE review_request SET status = 'REJECTED', decided_at = now(),
          decided_by_user_id = '00000000-0000-7000-8000-000000000009', rejection_category = 'X17'
    WHERE id = '00000000-0000-7000-8000-000000000904' $q$, '23514');
-UPDATE review_request SET status = 'REJECTED', decided_at = now(), decision_reason = 'about a person',
+SELECT pg_temp.expect_error('a failure class on a rejection (revision 0009, decision 5)', $q$
+  UPDATE review_request SET status = 'REJECTED', decided_at = now(), rejection_category = 'X8',
+         decided_by_user_id = '00000000-0000-7000-8000-000000000009', approval_failure = 'NO_LONGER_VALID'
+   WHERE id = '00000000-0000-7000-8000-000000000904' $q$, '23514');
+UPDATE review_request SET status = 'REJECTED', decided_at = now(), author_message = 'Markets about a person''s health are not allowed.',
        decided_by_user_id = '00000000-0000-7000-8000-000000000009', rejection_category = 'X8'
  WHERE id = '00000000-0000-7000-8000-000000000904';
+-- a rejection with an author message only (no prohibited category, e.g. a held MEMBER_NAMED submission)
+UPDATE review_request SET status = 'REJECTED', decided_at = now(), author_message = 'Name the member as the subject.',
+       decided_by_user_id = '00000000-0000-7000-8000-000000000009'
+ WHERE id = '00000000-0000-7000-8000-000000000905';
 SELECT pg_temp.expect_error('a failed approval is decided again (revision 0009, CR-A6)', $q$
   UPDATE review_request SET status = 'APPROVED', market_id = '00000000-0000-7000-8000-0000000000a3'
    WHERE id = '00000000-0000-7000-8000-000000000903' $q$, '23514');

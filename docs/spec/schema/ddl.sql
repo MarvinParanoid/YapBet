@@ -2530,23 +2530,30 @@ CREATE TABLE review_request (                     -- SEC-MO6: held submission, n
   expires_at            timestamptz NOT NULL,
   decided_at            timestamptz,
   decided_by_user_id    uuid REFERENCES app_user(id),
-  -- 0009 (D67, SEC-MO2, SEC-MO7): the screening configuration version that held the submission, the staff reason of
-  -- the decision, and the market created by an approval (validation re-run; consent still required for a subject)
+  -- 0009 (D67, SEC-MO2, SEC-MO7): the screening configuration version that held the submission and the market created
+  -- by an approval (validation re-run; consent still required for a subject)
   screening_version     text CHECK (screening_version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
-  decision_reason       text CHECK (length(decision_reason) BETWEEN 1 AND 2000),
   market_id             uuid REFERENCES market(id),
-  -- 0009 (M1.6 integration CR-A6, D79): the staff category of a rejection (X1-X16), shown to the submitter;
-  -- APPROVAL_FAILED (status above) stores an approval whose creation re-validation failed, with the reason
+  -- 0009 (M1.6 integration CR-A6, D79; owner decision 5 of the M1.6 acceptance): only author-facing reasons are stored
+  -- here: the category of a rejection (X1-X16) and/or the moderator's message to the submitter; for APPROVAL_FAILED
+  -- (an approval whose creation re-validation failed) the fixed author-facing failure class. The staff note and the
+  -- internal failure detail go to the restricted audit log only (audit_event.reason / details).
   rejection_category    text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),
+  author_message        text CHECK (length(author_message) BETWEEN 1 AND 1000),
+  approval_failure      text CHECK (approval_failure IN ('TIMES_NO_LONGER_VALID','ROLE_NOT_AVAILABLE',
+                                                         'COMMUNITY_RULES_CHANGED','SUBMITTER_NOT_ELIGIBLE',
+                                                         'CONTENT_NOT_ALLOWED','NO_LONGER_VALID')),
   CHECK ((status = 'PENDING') = (decided_at IS NULL)),
   CONSTRAINT review_request_decision_check CHECK ((status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decided_by_user_id IS NOT NULL)
-    AND (status IN ('APPROVED','REJECTED','APPROVAL_FAILED')) = (decision_reason IS NOT NULL)
     AND (status = 'APPROVED') = (market_id IS NOT NULL)
     AND (market_id IS NULL OR item_type = 'MARKET')
-    AND (rejection_category IS NULL OR status = 'REJECTED'))
+    AND (rejection_category IS NULL OR status = 'REJECTED')
+    AND (author_message IS NULL OR status = 'REJECTED')
+    AND (status <> 'REJECTED' OR rejection_category IS NOT NULL OR author_message IS NOT NULL)
+    AND (status = 'APPROVAL_FAILED') = (approval_failure IS NOT NULL))
 );
 COMMENT ON COLUMN review_request.payload IS 'PD: submitted text; row deleted 30 days after decision or expiry';
-COMMENT ON COLUMN review_request.decision_reason IS 'PD: staff text; row deleted 30 days after decision or expiry';
+COMMENT ON COLUMN review_request.author_message IS 'PD: moderator text to the submitter; row deleted 30 days after decision or expiry';
 CREATE INDEX review_request_pending_idx ON review_request (submitter_user_id, community_id) WHERE status = 'PENDING';
 CREATE INDEX review_request_queue_idx ON review_request (status, created_at, id);
 
