@@ -79,9 +79,18 @@ There is no persisted `FINAL` state: finalising a resolution and settling it hap
 | M11 | `PROPOSED` | dispute | participant | `t < window_ends_at`; cites a criterion; not the proposer | insert dispute (`OPEN`) and claim; select decider (§6.2); log `DISPUTE_OPENED` | `DISPUTED` |
 | M12 | `PROPOSED` | `t ≥ window_ends_at` | time | no dispute | settle with the proposed outcome (§7) | `SETTLED` |
 | M13 | `DISPUTED` | join dispute | participant | `t < window_ends_at`, not already a claimant | insert claim; log `DISPUTE_JOINED` | `DISPUTED` |
-| M14 | `DISPUTED` | decide | reviewer | eligible (§6.1) at decision time | insert decision (`CONFIRM` / `CHANGE` + outcome / `INVALID`); log `DISPUTE_DECIDED`; settle with the decided outcome | `SETTLED` |
-| M15 | `DISPUTED` | vote closes (`t ≥ vote_ends_at` or all eligible voted) | time / last voter | — | majority outcome; tie or no votes → `INVALID`; log `DISPUTE_DECIDED` with the votes; settle | `SETTLED` |
-| M16 | `DISPUTED` | no decider available (§6.2) | system | — | settle event void (`NO_ELIGIBLE_REVIEWER`) | `SETTLED` |
+| M14 | `DISPUTED` | decide | named reviewer | eligible (§6.1) at decision time; `t < decider_deadline` | insert decision (`CONFIRM` / `CHANGE` + outcome / `INVALID`; `CONFIRM` of an `INVALID` proposal is refused); log `DISPUTE_DECIDED`; settle with the decided outcome | `SETTLED` |
+| M14a | `DISPUTED` (reviewer step) | `t ≥ decider_deadline` (72 h after the dispute opened) | time | no decision | open the vote (§6.2), log `DISPUTE_DECIDER_ASSIGNED` (step `VOTE`); with fewer than two eligible voters: M16 | `DISPUTED` / `SETTLED` |
+| M15 | `DISPUTED` (`VOTING`) | `t ≥ vote_ends_at` (the recorded time the vote opened + 48 h) | time | — (the vote never closes early) | strict plurality; tie or no votes → `INVALID`; log `DISPUTE_DECIDED` with the tally, `votes_root` and (Open markets) the votes; settle | `SETTLED` |
+| M16 | `DISPUTED` | no decider available (§6.2): fewer than two eligible voters when the vote would open | system | — | settle event void (`NO_ELIGIBLE_REVIEWER`) | `SETTLED` |
+| CC | any non-terminal | community closed (`community.closed_at`) | time | — (wins over every other due transition) | settle event void (`COMMUNITY_CLOSED`); `PENDING_CONSENT` → `REJECTED` | `SETTLED` / `REJECTED` |
+
+Every non-terminal market has a time exit (D114): `next_due_at` is `consent_deadline` (`PENDING_CONSENT`), `close_at`
+(`OPEN`), `resolve_by + 144 h` (`CLOSED`), `window_ends_at` (`PROPOSED`) or the dispute's current deadline (`DISPUTED`:
+`decider_deadline`, `vote_ends_at`, or the opening time when no decider exists), and `NULL` exactly when the market
+ended (database check `market_next_due_check`, revision 0011). A settling transition (M7, M8, M10, M12, M15, M16, CC)
+waits while `settlement_frozen` is active and runs unchanged after the lift; opening a vote and casting votes move no
+YAP and continue.
 
 Submissions held by prohibited-topic screening (REQ-S1) are `review_request` records outside this state machine; the
 market row is created by M1/M2 only when a moderator approves.
@@ -209,20 +218,27 @@ creation or acceptance receipt.
 | Resolver proposing | named resolver, active member, not the subject; holds no position unless `resolver_may_predict` |
 | Fallback proposer (after resolve-by + 72 h) | active admin/owner with no position, not the subject |
 | Reviewer | active member; no position and no forecast revision (including zero-stake) in the market; not the resolver or the proposer; not the subject; not a dispute claimant. In names-hidden markets the named reviewer is barred from predicting at all (P1, PRV-R2), so skipping them never reveals a position |
-| Voter | same as reviewer, and active member when the vote opened |
+| Voter | same as reviewer (the named reviewer who did not decide is not excluded); active member at cast time. The count of eligible voters at the opening is one statement-level snapshot (no membership lock); eligibility is re-checked when a vote is cast |
 
-### 6.2 Selecting the decider (M11)
+### 6.2 Selecting the decider (M11; D107)
 
-1. The **named reviewer**, if eligible. They have 72 h; if they do not decide, step 2 applies.
-2. **Eligible admins**: each is notified; the first to *claim* the dispute becomes the reviewer (claim is an
-   explicit action, logged as `DISPUTE_DECIDER_ASSIGNED`, which also records the named reviewer and vote steps); 72 h after claiming without a decision, the claim lapses and the step repeats once
-   with the other admins.
-3. **Vote** of eligible members if there are ≥ 2: opens with `vote_ends_at = t + 48 h`; each eligible member votes
-   `YES` / `NO` / `INVALID`; majority wins; ties and zero votes → `INVALID`. Votes are hidden until the vote closes.
-   `DISPUTE_DECIDED` then lists individual votes in Open markets and **tallies only** in names-hidden markets
-   (voters are by definition non-participants, so named votes would narrow down who predicted, PRV-R4). Dispute
-   claimants in names-hidden markets appear in the log only by pseudonym.
-4. Otherwise → event void `NO_ELIGIBLE_REVIEWER`.
+The chain has three steps and **no administrator-claim stage** (removed by D107; `dispute_reviewer_claim` and
+`dispute.admin_round` are not used):
+
+1. The **named reviewer**, if eligible when the dispute opens. They have 72 h from the opening
+   (`decider_deadline`); if they do not decide, step 2 applies (M14a). A market **without** a named reviewer (or whose
+   reviewer is not eligible) still supports disputes: the dispute goes straight to step 2.
+2. **Vote** of the eligible members if there are ≥ 2: opens with `vote_ends_at = t + 48 h`, where `t` is the recorded
+   time of the opening (a late worker never shortens the 48 h); each eligible member votes `YES` / `NO` / `INVALID`
+   once, finally; the vote never closes early. At `vote_ends_at` (M15) the strict plurality wins; a tie for first
+   place or no votes → `INVALID`. Votes are hidden until the vote closes. `DISPUTE_DECIDED` then lists individual votes in
+   Open markets and **tallies only** in names-hidden markets (voters are by definition non-participants, so named votes
+   would narrow down who predicted, PRV-R4); `votes_root` commits to every vote in both. Dispute claimants in
+   names-hidden markets appear in the log only by pseudonym. The proposal's `event_time` is kept only if the final
+   outcome equals the proposed outcome. The `DISPUTE_DECIDER_ASSIGNED` entry of step `VOTE` carries
+   `deadline = vote_ends_at` (its source id is `uuid5(dispute_id, "decider:VOTE")` because the reviewer's assignment uses
+   the dispute id).
+3. Otherwise → event void `NO_ELIGIBLE_REVIEWER` (M16), with exact refunds.
 
 Steps are tried in order; the transition from one step to the next is a time transition applied by `advance`.
 
@@ -342,7 +358,7 @@ mismatch instead of silently applying different terms:
 
 | Job | Trigger | Action | Idempotency |
 |---|---|---|---|
-| `advance_due` | every 30 s and on startup | select up to 50 candidate items with `next_due_at ≤ yb_now()` **without** locks; for each, in its own transaction, take the community lock, then the item lock with `SKIP LOCKED` (skip if taken), then call `advance` — preserving the §8.1 lock order ([database design §8](database-design.md)) | transitions are guarded by state; settlement unique |
+| `advance_due` | every 30 s and on startup | select candidate items (`next_due_at ≤ yb_now()`, or an item of a closed community) **without** locks in keyset pages of 50 ordered `(next_due_at, id)` (at most 20 pages per run, D114: due settling steps that wait for a freeze never hide other work); for each, in its own transaction, take the community lock, then the item lock with `SKIP LOCKED` (skip if taken), then call `advance` — preserving the §8.1 lock order ([database design §8](database-design.md)) | transitions are guarded by state; settlement unique |
 | `hidden_aggregates` | every 30 min (and at close) | recompute published aggregates for names-hidden markets (PRV-A3) | replace-by-key per batch |
 | `signed_heads` | a head is signed with every append (canonical formats CF); this job runs daily and fills any gap | sign the community log head | one head per (community, index, key) |
 | `outbox_dispatch` | continuous | send emails and in-app notifications from the outbox | per-message key; at-least-once delivery, duplicates suppressed by key |

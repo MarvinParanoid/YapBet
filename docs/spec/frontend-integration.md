@@ -273,8 +273,49 @@ Shown on the challenge creation and acceptance confirmation and behind "How chal
 5. **No proposal.** If nobody proposes an outcome within 14 days after the close, the challenge is void and everyone
    gets their stake back.
 6. **Disagreement.** If an arbiter was agreed when the challenge was accepted, the arbiter decides within 72 hours.
-   Without an arbiter, or if the arbiter does not decide in time, the challenge is void and everyone gets their stake
-   back. (Choosing a decider together after a disagreement comes later.)
+   Without an arbiter, the two sides have 48 hours to name the **same** eligible member (anyone active in the
+   community except the two of you); that member then decides within 72 hours. If the two sides do not name the same
+   member in time, or the arbiter or the chosen member does not decide in time, the challenge is void and everyone gets
+   their stake back. Nobody is forced to arbitrate and the community does not vote on a challenge.
+7. **Pauses.** If YapBet pauses settlements for a reserve check, deadlines keep running, but no money moves until the
+   pause ends. If the arbiter's 72 hours run out during a pause, the arbiter can no longer decide; when the pause ends,
+   the challenge is settled as void and everyone gets back exactly their stake. Nothing is lost through a pause.
+8. **Fees.** YapBet takes nothing: the winner receives both stakes; a void returns each stake.
+9. **Nobody at YapBet picks the winner.** The operator and the moderators never decide who wins a challenge. If a
+   challenge has to be removed (it breaks the rules) or the community is closed, the challenge is voided and every stake
+   goes back exactly as it was locked: the proposer gets their stake back and so does the opponent. Removal and closure
+   can only void and refund; they can never give one side the other side's stake.
+
+### 4.10 Market resolution and disputes shown to participants
+
+Shown behind "How resolving works" on every market page (RU/EN; plain words, no internal codes). The rules follow the
+M1.8 lifecycle (D107, D114; state machines §3 and §6.2).
+
+1. **Who resolves.** The market names a resolver. After the market closes the resolver proposes the outcome (YES, NO or
+   INVALID) with evidence: links or short notes. YapBet never fetches the links; it shows them as plain text for you to
+   open at your own risk. If the resolver does not propose in time, an administrator of the community may do it after a
+   grace period (72 hours after the "resolve by" time).
+2. **If nobody resolves.** If there is still no proposal 144 hours after the "resolve by" time, the market is void and
+   every member gets exactly their stake back. A resolver who disappears cannot keep anyone's YAP.
+3. **Disputing.** After a proposal there is a dispute window (set when the market was created). If you hold a position
+   in the market you may dispute the proposal during the window by naming what is wrong; other participants can join the
+   dispute. The proposer cannot dispute their own proposal. If nobody disputes, the proposal stands when the window ends.
+4. **Who decides a dispute.** If the market names a reviewer who is eligible, the reviewer decides within 72 hours
+   (confirm, change the outcome, or declare it INVALID). If the market has no eligible reviewer, or the reviewer does
+   not decide in time, the members of the community who have **no stake and no forecast in this market** vote for 48
+   hours (YES, NO or INVALID). Votes stay hidden until the vote ends. The outcome with the most votes wins; a tie or no
+   votes means INVALID. If fewer than two members are eligible to vote, the market is void.
+5. **What INVALID and void mean.** Every stake is returned exactly; nobody wins or loses and nothing is scored. YapBet
+   takes no fee.
+6. **Hidden-name markets.** Disputes show claimants by their market pseudonym; after a vote you see the tally, never who
+   voted for what.
+7. **Pauses.** If YapBet pauses settlements for a reserve check, deadlines keep running, but no money moves until the
+   pause ends; the market then settles exactly as it would have without the pause. Opening a dispute and voting still
+   work during a pause.
+8. **Nobody at YapBet picks an outcome.** Moderators and the operator can remove a market that breaks the rules, and
+   closing a community voids what is still open; both only void and refund every stake exactly. They never choose who
+   wins.
+
 7. **Pauses.** If YapBet pauses settlements for a reserve check, deadlines keep running, but no money moves until the
    pause ends. If the arbiter's 72 hours run out during a pause, the arbiter can no longer decide; when the pause ends,
    the challenge is settled as void and everyone gets back exactly their stake. Nothing is lost through a pause.

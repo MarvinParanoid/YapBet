@@ -552,7 +552,7 @@ Brief mapping for the M0.4.1 prototype; the full screen-by-screen plan is in
 | `PROPOSE` | `createEvidenceUpload` (images) → `proposeResolution` |
 | `ADD_EVIDENCE` | `addEvidence` |
 | `DISPUTE` | `openDispute` (opens or joins) |
-| `DECIDE` | `claimDispute` (admin step) → `decideDispute` |
+| `DECIDE` | `decideDispute` (named reviewer; D107 removed the administrator-claim step) |
 | `VOTE` | `castDisputeVote` |
 | `CANCEL_MARKET` | `cancelMarket` |
 | `CREATE_CHALLENGE` | `createChallenge` |

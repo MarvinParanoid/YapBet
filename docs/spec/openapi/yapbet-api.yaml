@@ -6411,8 +6411,10 @@ paths:
       summary: Open the dispute, or join it
       description: M11 in `PROPOSED`, M13 in `DISPUTED` (one operation, so two participants disputing at once both succeed).
         Participants only; the proposer → `NOT_ELIGIBLE`. At `t ≥ window_ends_at` with no dispute, `advance` settles and the
-        request gets `DISPUTE_WINDOW_CLOSED` (state machines §8.2). In the M1.3 slice only the named-reviewer decider exists;
-        without an eligible named reviewer → `INVALID_STATE` with `params.reason` `NO_DECIDER_IN_SLICE`, nothing written.
+        request gets `DISPUTE_WINDOW_CLOSED` (state machines §8.2). The decider chain (D107) is the named reviewer, who decides
+        within 72 h; otherwise the eligible members vote within 48 h; otherwise the market is void and every stake is
+        refunded. A market **without** an eligible named reviewer still supports disputes (the vote opens at once, or, with
+        fewer than two eligible members, the market is void at the next time cycle). There is no administrator-claim stage.
       x-priority: P1
       security:
       - sessionCookie: []
@@ -6570,9 +6572,12 @@ paths:
     post:
       operationId: claimDispute
       tags: [disputes]
-      summary: Admin claims the review
-      description: §6.2 step 2. The first eligible admin wins; later claims → `INVALID_STATE`. An ineligible admin learns
-        only about their own position (PRV-R3).
+      summary: Admin claims the review (removed by D107, not mounted)
+      description: Removed by the owner's M1.8 decision D107 — the market decider chain is the named reviewer, then a vote of
+        the eligible members, then a void, with no administrator-claim stage (state machines §6.2). The operation stays in
+        this document only so that operation counts and the history of the M1.3 specification stay stable; it is never mounted
+        (M1.8 contracts §8.3) and a call answers 404.
+      deprecated: true
       x-priority: P1
       security:
       - sessionCookie: []
@@ -6760,8 +6765,9 @@ paths:
       operationId: castDisputeVote
       tags: [disputes]
       summary: Vote in a dispute
-      description: §6.2 step 3. Votes are secret until the vote closes; the last eligible vote closes it (M15). Names-hidden
-        markets publish tallies only (PRV-R4).
+      description: §6.2 step 2 (D107). Votes are secret until the vote closes; the vote closes only at its deadline
+        `vote_ends_at` (48 h after it opened, M15), never early. One final vote per eligible member. Names-hidden markets
+        publish tallies only (PRV-R4).
       x-priority: P1
       security:
       - sessionCookie: []
@@ -16859,7 +16865,7 @@ components:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
             ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW,
-            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, NO_DECIDER_IN_SLICE, CONSENT_EXPIRED, DRAFT_CHANGED,
+            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED,
             AFTER_FIRST_BATCH, ALREADY_DECIDED, NOT_IN_THIS_VERSION, APPROVAL_FAILED, USE_DECLARATION_ENDPOINT]
           description: |
             With `INVITATION_UNAVAILABLE` (`EXPIRED`, `REVOKED`, `USED_UP`, `COMMUNITY_CLOSED`); with `ADDRESS_INVALID`
@@ -16867,8 +16873,8 @@ components:
             `ALREADY_CREDITED`, `BUDGET_EXHAUSTED`, `DAILY_CAP`, `INVITER_CAP`, `PAUSED`, and the not-yet-met grant
             eligibility of D57: `NOT_YET_ELIGIBLE`, `COMMUNITY_TOO_NEW`, see `WelcomeGrant.refusal_reason`); with
             `WITHDRAWALS_PAUSED` (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`); with `INVALID_STATE` on
-            `openDispute` (`NO_DECIDER_IN_SLICE`: the M1.3 slice implements only the named-reviewer decider and the market
-            has no eligible named reviewer; nothing is written); with `INVALID_STATE` (M1.6): `CONSENT_EXPIRED`,
+            (M1.8: `NO_DECIDER_IN_SLICE` is removed, D107: a market without a named reviewer goes to the vote); with
+            `INVALID_STATE` (M1.6): `CONSENT_EXPIRED`,
             `DRAFT_CHANGED`, `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
             cancel), `NOT_IN_THIS_VERSION` (admin cancel, D66), `APPROVAL_FAILED` (approval re-validation failed); with
             `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`.
