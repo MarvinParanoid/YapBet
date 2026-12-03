@@ -26,7 +26,9 @@ def create_market(w: World, creator: Member, cid: UUID, **kw: Any) -> dict[str, 
 
 
 def predict(m: Member, market_id: str, side: str, stake: int) -> Any:
-    return m.post(f"/api/v1/markets/{market_id}/predictions", {"side": side, "stake": str(stake)})
+    # D76: the first prediction of a member needs an influence declaration; repeating the same value changes nothing
+    body = {"side": side, "stake": str(stake), "influence_declaration": "NO"}
+    return m.post(f"/api/v1/markets/{market_id}/predictions", body)
 
 
 def propose(m: Member, market_id: str, outcome: str, note: str = "The result was announced.") -> Any:

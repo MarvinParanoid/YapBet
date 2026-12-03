@@ -8,6 +8,10 @@ members' accounts in one call, refuses while ``settlement_frozen`` is active and
 escrow balance under the lock). The database backstops (``posting_check``, ``item_terminal_check``,
 ``entry_escrow_terminal``, ACC-6/7/8) stay in force.
 
+:func:`settle_names_hidden_market` (M1.6 stream B, granted exception, D63) is the names-hidden variant of
+:func:`settle_market`: the same computation, payout lines with ``pmid`` and no ``first_seq``, each line's salt stored in
+``settlement_line.salt`` (0009 c), and the padded output tree (``evidence.private_leaves``) as output commitment.
+
 :func:`settle_market` (pool) and :func:`settle_challenge` (accounting §6) run in the transaction that finalises the
 outcome, after the item lock. Both are idempotent: an existing ``settlement`` row for the item is returned unchanged
 (``created = False``, state machines §7 step 2). The caller sets the item ``SETTLED`` and appends the log entry.
@@ -22,10 +26,11 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid7
 
-from yapbet_canonical import build_record, compute_settlement, merkle_root, record_hash
+from yapbet_canonical import SettlementSummary, build_record, compute_settlement, merkle_root, record_hash
 
 from yapbet.db.tx import Tx
 from yapbet.errors import InternalError
+from yapbet.evidence import private_leaves
 from yapbet.freeze import flags as freeze
 from yapbet.ledger.contracts import PostingKind
 from yapbet.ledger.escrow import settle_escrow
@@ -44,6 +49,7 @@ class SettlementResult:
     summary: dict[str, Any] = field(default_factory=dict)  # compute_settlement summary fields (decimal strings)
     lines: list[dict[str, Any]] = field(default_factory=list)  # payout-line records (markets) — only when created
     output_root: str = ""
+    output_tree_size: int = 0  # M1.6: Open = line count; names hidden = the padded size (only when created)
 
 
 def _existing(tx: Tx, *, market_id: UUID | None = None, challenge_id: UUID | None = None) -> SettlementResult | None:
@@ -115,6 +121,57 @@ def settle_market(
         for ln in computed
     ]
     output_root = merkle_root([record_hash(ln) for ln in lines])
+    settlement_id, posting_id = _write_pool_settlement(
+        tx,
+        community_id=community_id,
+        market_id=market_id,
+        summary=summary,
+        computed=computed,
+        users=users,
+        salts=None,
+        outcome=outcome,
+        event_time=event_time,
+        void_cause=void_cause,
+        resolution_id=resolution_id,
+        dispute_id=dispute_id,
+        input_commitment=input_commitment,
+        output_commitment=output_root,
+        t=t,
+    )
+    return SettlementResult(
+        True,
+        settlement_id,
+        summary.kind,
+        summary.reason,
+        total=int(summary.total),
+        posting_id=posting_id,
+        summary=asdict(summary),
+        lines=lines,
+        output_root=output_root.hex(),
+        output_tree_size=len(lines),
+    )
+
+
+def _write_pool_settlement(
+    tx: Tx,
+    *,
+    community_id: UUID,
+    market_id: UUID,
+    summary: SettlementSummary,
+    computed: Sequence[Mapping[str, str]],
+    users: Mapping[str, UUID],
+    salts: Sequence[bytes] | None,
+    outcome: str,
+    event_time: str | None,
+    void_cause: str | None,
+    resolution_id: UUID | None,
+    dispute_id: UUID | None,
+    input_commitment: bytes,
+    output_commitment: bytes,
+    t: datetime,
+) -> tuple[UUID, UUID | None]:
+    """The ledger half shared by both visibilities: escrow conservation, one ``SETTLEMENT``/``REFUND`` posting, the
+    ``settlement`` row and one ``settlement_line`` per participant (``salts`` = the names-hidden line salts, 0009 c)."""
     total = int(summary.total)
     balance = tx.execute(
         "SELECT balance FROM ledger_account WHERE kind = 'MARKET_ESCROW' AND market_id = %s", (market_id,)
@@ -155,15 +212,15 @@ def settle_market(
             int(summary.residual),
             posting_id,
             input_commitment,
-            output_root,
+            output_commitment,
             t,
         ),
     )
-    for ln in computed:
+    for i, ln in enumerate(computed):
         tx.execute(
             """INSERT INTO settlement_line (settlement_id, user_id, side, stake_total, eligible_stake, payout,
-                                            residual_share, late_refund, amount)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                            residual_share, late_refund, amount, salt)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 settlement_id,
                 users[ln["participant"]],
@@ -174,18 +231,115 @@ def settle_market(
                 int(ln["residual_share"]),
                 int(ln["late_refund"]),
                 int(ln["amount"]),
+                None if salts is None else salts[i],
             ),
         )
+    return settlement_id, posting_id
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenStake:
+    """One names-hidden prediction as the operator holds it: internal ``seq`` (never in a record), the member and
+    their ``pmid``, side, stake and recorded time."""
+
+    seq: int
+    user_id: UUID
+    pmid: str
+    side: str
+    stake: int
+    accepted_at: str
+
+
+def names_hidden_line(*, community_id: UUID, market_id: UUID, line: Mapping[str, Any], salt: bytes) -> dict[str, Any]:
+    """A names-hidden ``yapbet.payout-line/1`` (canonical formats §5.6, D46): ``participant`` = pmid, ``first_seq``
+    null, the stored salt. Rebuilt identically from a ``settlement_line`` row for the member's own line."""
+    return build_record(
+        "yapbet.payout-line/1",
+        community_id=str(community_id),
+        market_id=str(market_id),
+        visibility="NAMES_HIDDEN",
+        participant=line["participant"],
+        side=line["side"],
+        stake_total=str(line["stake_total"]),
+        eligible_stake=str(line["eligible_stake"]),
+        late_refund=str(line["late_refund"]),
+        payout=str(line["payout"]),
+        residual_share=str(line["residual_share"]),
+        amount=str(line["amount"]),
+        first_seq=None,
+        salt=salt.hex(),
+    )
+
+
+def settle_names_hidden_market(
+    tx: Tx,
+    *,
+    community_id: UUID,
+    market_id: UUID,
+    stakes: Sequence[HiddenStake],
+    outcome: str,
+    event_time: str | None,
+    void_cause: str | None,
+    resolution_id: UUID | None,
+    dispute_id: UUID | None,
+    input_commitment: bytes,
+    secret: private_leaves.CommitmentSecret,
+    t: datetime,
+) -> SettlementResult:
+    """Settle a names-hidden pool market (D63, granted M1.6 exception): the same canonical computation as
+    :func:`settle_market` over the predictions in the operator's internal ``seq`` order (ACC-10 re-runs it on the
+    ``prediction`` rows), payout lines with ``participant`` = pmid and ``first_seq`` null, each line's fresh salt
+    stored in ``settlement_line.salt`` (0009 c), and the padded, hash-sorted output tree of the ``PAYOUT_LINES``
+    secret as the output commitment (canonical §7.1). Idempotent like :func:`settle_market`. The lines are returned
+    to the caller for the totals commitment only; they never enter a log entry (``MARKET_SETTLED.lines = []``)."""
+    found = _existing(tx, market_id=market_id)
+    if found is not None:
+        return found
+    refuse_if_frozen(tx)
+    users: dict[str, UUID] = {}
+    for s in stakes:
+        if users.setdefault(s.pmid, s.user_id) != s.user_id:
+            raise InternalError("one pmid for two users")
+    leaves = [
+        {"seq": str(s.seq), "kind": "PREDICTION", "participant": s.pmid, "side": s.side, "stake": str(s.stake),
+         "accepted_at": s.accepted_at}
+        for s in sorted(stakes, key=lambda x: x.seq)
+    ]  # fmt: skip
+    summary, computed = compute_settlement(leaves, outcome, event_time)
+    salts = [secrets.token_bytes(32) for _ in computed]
+    lines = [
+        names_hidden_line(community_id=community_id, market_id=market_id, line=ln, salt=salt)
+        for ln, salt in zip(computed, salts, strict=True)
+    ]
+    padded = private_leaves.padded_tree([record_hash(ln) for ln in lines], secret)
+    settlement_id, posting_id = _write_pool_settlement(
+        tx,
+        community_id=community_id,
+        market_id=market_id,
+        summary=summary,
+        computed=computed,
+        users=users,
+        salts=salts,
+        outcome=outcome,
+        event_time=event_time,
+        void_cause=void_cause,
+        resolution_id=resolution_id,
+        dispute_id=dispute_id,
+        input_commitment=input_commitment,
+        output_commitment=padded.root,
+        t=t,
+    )
     return SettlementResult(
         True,
         settlement_id,
         summary.kind,
         summary.reason,
-        total,
-        posting_id,
+        total=int(summary.total),
+        posting_id=posting_id,
         summary=asdict(summary),
         lines=lines,
-        output_root=output_root.hex(),
+        output_root=padded.root.hex(),
+        output_tree_size=padded.tree_size,
     )
 
 

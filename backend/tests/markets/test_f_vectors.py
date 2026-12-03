@@ -143,7 +143,13 @@ def test_pool_vectors_through_the_database(world: World) -> None:
         for p in sorted(case["predictions"], key=lambda p: p["seq"]):
             with w.tx() as tx:
                 predictions.place_prediction(
-                    tx, w.ctx, market_id=m.id, user_id=users[p["member"]], side=p["side"], stake=int(p["stake"])
+                    tx,
+                    w.ctx,
+                    market_id=m.id,
+                    user_id=users[p["member"]],
+                    side=p["side"],
+                    stake=int(p["stake"]),
+                    declaration="NO",  # D76
                 )
         markets_by_case[case["id"]] = (m.id, {u: n for n, u in users.items()}, users["resolver"])
     w.advance_clock(21 * 60)

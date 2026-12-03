@@ -48,7 +48,7 @@ def _lift(w: World, flag: flags.FreezeFlag) -> None:
 
 def test_create_market_authz_validation_and_idempotency(world: World) -> None:
     w = world
-    alice, bob, _carol, dave, cid = _setup(w)
+    alice, _bob, _carol, dave, cid = _setup(w)
     outsider = w.member("Olga")
     url = f"/api/v1/communities/{cid}/markets"
     body = market_body(w, cid, reviewer=dave)
@@ -70,8 +70,8 @@ def test_create_market_authz_validation_and_idempotency(world: World) -> None:
 
     cases = [
         ({"close_at": market_body(w, cid, close_in=60)["close_at"]}, "/close_at", "TOO_EARLY"),
-        ({"visibility": "NAMES_HIDDEN"}, "/visibility", "NOT_ALLOWED"),
-        ({"subject_member_id": w.member_id(cid, bob)}, "/subject_member_id", "NOT_ALLOWED"),
+        # M1.6 stream A lifted the M1.3 refusals of visibility and subject; the subject rules are field rules now
+        ({"subject_member_id": w.member_id(cid, alice)}, "/subject_member_id", "MUST_DIFFER"),
         ({"resolver_member_id": str(uuid4())}, "/resolver_member_id", "NOT_A_MEMBER"),
         ({"resolver_member_id": w.member_id(cid, dave)}, "/reviewer_member_id", "MUST_DIFFER"),
         ({"question": "short"}, "/question", "TOO_SHORT"),
@@ -169,19 +169,19 @@ def test_place_prediction_refusals_follow_pe2_and_post_nothing(world: World) -> 
 
     def refused(m: Member, body: dict[str, Any], status: int, expected: str) -> None:
         before = w.scalar("SELECT count(*) FROM posting")
-        resp = m.post(f"/api/v1/markets/{mid}/predictions", body)
+        resp = m.post(f"/api/v1/markets/{mid}/predictions", {"influence_declaration": "NO", **body})  # D76
         assert resp.status_code == status and code(resp) == expected, resp.text
         assert w.scalar("SELECT count(*) FROM posting") == before
 
     refused(alice, {"side": "YES", "stake": str(YAP)}, 403, "RESOLVER_CANNOT_PREDICT")
-    refused(bob, {"side": "YES", "stake": str(YAP), "probability": 60}, 400, "VALIDATION_FAILED")
+    refused(bob, {"side": "YES", "stake": str(YAP), "probability": 100}, 400, "VALIDATION_FAILED")  # M1.6: 1..99
     refused(bob, {"side": "YES", "stake": 1000000}, 400, "VALIDATION_FAILED")  # a JSON number, not a yip string
     refused(bob, {"side": "YES", "stake": "999999"}, 422, "BELOW_MIN_STAKE")
     refused(bob, {"side": "YES", "stake": str(51 * YAP)}, 422, "OVER_STAKE_CAP")
     refused(poor, {"side": "YES", "stake": str(3 * YAP)}, 422, "INSUFFICIENT_BALANCE")
     assert predict(bob, mid, "YES", 30 * YAP).status_code == 201
     refused(bob, {"side": "NO", "stake": str(YAP)}, 422, "OTHER_SIDE")
-    over = bob.post(f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": str(21 * YAP)})
+    over = predict(bob, mid, "YES", 21 * YAP)
     assert code(over) == "OVER_STAKE_CAP" and over.json()["params"]["max_additional_stake"] == str(20 * YAP)
     ok = predict(bob, mid, "YES", 20 * YAP)  # exactly at the cap
     assert ok.status_code == 201 and ok.json()["data"]["position_total"] == str(50 * YAP)

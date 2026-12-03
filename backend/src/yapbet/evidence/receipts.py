@@ -5,6 +5,8 @@
   log-signing key (``LogSigner.envelope``; never a YapChain key) and stored as the server copy (JCS bytes, key id,
   signature) under ``UNIQUE (user_id, receipt_type, source_id)`` — a retried action never issues a second receipt.
 * :func:`fetch` — the caller's own receipt with the signed head its record names (C6 "with every receipt").
+* :func:`list_for_user` — the caller's own receipts, newest first, keyset-paged (``listMyReceipts``; M1.6 stream B,
+  granted exception).
 * :func:`signed_head` — the stored head envelope of one log index.
 * :func:`key_set` — the signed ``yapbet.key-set/1`` of the registered keys (``getVerificationKeys``).
 """
@@ -92,6 +94,41 @@ def fetch(db: Executor, receipt_id: UUID, user_id: UUID) -> dict[str, Any] | Non
     ).fetchone()
     if row is None:
         return None
+    return _receipt(db, receipt_id, row)
+
+
+def list_for_user(
+    db: Executor,
+    user_id: UUID,
+    *,
+    community_id: UUID | None,
+    item_type: str | None,
+    item_id: UUID | None,
+    limit: int,
+    after: list[str] | None,
+) -> tuple[list[dict[str, Any]], list[str] | None]:
+    """``listMyReceipts``: ``user_id``'s own receipts only (never another member's), newest first, keyset
+    ``(created_at, id)`` descending; optional community and item filters (``MARKET``/``CHALLENGE`` id, read from the
+    signed record)."""
+    a_t, a_id = (after[0], after[1]) if after else (None, None)
+    item = None if item_id is None else str(item_id)
+    rows = db.execute(
+        """SELECT id, community_id, receipt_type, body, key_id, signature, created_at FROM receipt
+            WHERE user_id = %s
+              AND (%s::uuid IS NULL OR community_id = %s::uuid)
+              AND (%s::text IS NULL OR (convert_from(body, 'UTF8')::jsonb ->> 'item_type' = %s
+                                        AND convert_from(body, 'UTF8')::jsonb ->> 'item_id' = %s::text))
+              AND (%s::timestamptz IS NULL OR (created_at, id) < (%s::timestamptz, %s::uuid))
+            ORDER BY created_at DESC, id DESC LIMIT %s""",
+        (user_id, community_id, community_id, item, item_type, item, a_t, a_t, a_id, limit + 1),
+    ).fetchall()
+    page = rows[:limit]
+    out = [_receipt(db, UUID(str(r[0])), r[1:]) for r in page]
+    nxt = [page[-1][6].isoformat(), str(page[-1][0])] if len(rows) > limit else None
+    return out, nxt
+
+
+def _receipt(db: Executor, receipt_id: UUID, row: Any) -> dict[str, Any]:
     community_id = UUID(str(row[0]))
     record = parse_canonical_value(bytes(row[2]))
     assert isinstance(record, dict)

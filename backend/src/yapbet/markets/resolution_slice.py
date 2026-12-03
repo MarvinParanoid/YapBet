@@ -1,7 +1,8 @@
 """The M1.3 resolution slice of markets (stream B of M1.6; M1.6 integration contracts §2.1): the resolver's proposal
-(M9), one dispute path with the named reviewer (M11, M14) and the decision that settles in its transaction —
-unchanged by the split. Stream B makes these paths names-hidden-safe (D63: ``pmid`` claimants, no identities in
-member-visible logs) and counts forecast revisions in reviewer eligibility (PRV-ZF7). Full disputes stay in M1.8.
+(M9), one dispute path with the named reviewer (M11, M14) and the decision that settles in its transaction. Stream B
+made these paths names-hidden-safe (D63: ``pmid`` claimants in ``DISPUTE_OPENED`` and in the claim/evidence
+descriptors; settlement through :mod:`yapbet.markets.commitments` via ``core.settle``) and counts every forecast
+revision, zero-stake included, against reviewer eligibility (PRV-ZF7). Full disputes stay in M1.8.
 
 Frozen signature used by stream C's views: :func:`reviewer_eligible`.
 """
@@ -15,6 +16,7 @@ from uuid import UUID
 from yapbet.db.tx import Tx
 from yapbet.errors import InvalidState, NotFound
 from yapbet.ledger.settlement import refuse_if_frozen
+from yapbet.markets import pseudonyms
 from yapbet.markets.core import (
     Frozen,
     Market,
@@ -99,13 +101,20 @@ def propose(
 def reviewer_eligible(
     db: Executor, m: Market, reviewer: UUID | None, active: set[UUID], *, proposer: UUID, claimants: set[UUID]
 ) -> bool:
-    """§6.1 reviewer: active member, no position (or forecast), not resolver, proposer, subject or claimant."""
+    """§6.1 reviewer: active member, no position and no forecast revision of any kind (PRV-ZF7: zero-stake forecasts
+    included), not resolver, proposer, subject or claimant. Depends only on the reviewer's own facts and public roles
+    (PRV-E2); in a names-hidden market the named reviewer can neither predict nor forecast (PRV-R2)."""
     return (
         reviewer is not None
         and reviewer in active
         and reviewer not in (m.resolver_id, proposer)
+        and (m.subject_id is None or reviewer != m.subject_id)
         and reviewer not in claimants
         and position(db, m.id, reviewer) is None
+        and db.execute(
+            "SELECT 1 FROM forecast_revision WHERE market_id = %s AND user_id = %s LIMIT 1", (m.id, reviewer)
+        ).fetchone()
+        is None
     )
 
 
@@ -160,7 +169,15 @@ def open_dispute(
         t=t,
         claim_salt=claim_salt,
     )
-    me = cmid(ctx, m.community_id, user_id)
+    # D63: a names-hidden claimant is named by their pmid (canonical §6.4), never the cmid — in the log entry and in
+    # the claim and evidence descriptors served to members
+    me = (
+        pseudonyms.assign(
+            tx, k_member=ctx.k_member, market_id=m.id, community_id=m.community_id, user_id=user_id, t=t
+        ).pmid
+        if m.names_hidden
+        else cmid(ctx, m.community_id, user_id)
+    )
     proposals.add_evidence(
         tx,
         evidence,

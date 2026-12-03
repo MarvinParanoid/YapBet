@@ -321,6 +321,7 @@ def market_body(
         "resolve_by": iso(close_at + timedelta(days=2)),
         "ambiguity_rule": "INVALID",
         "prohibited_categories_confirmed": True,
+        "influence_declaration": "NO",  # D76: the creator's declaration (createMarket refuses a missing one)
     }
     if reviewer is not None:
         body["reviewer_member_id"] = w.member_id(cid, reviewer)
