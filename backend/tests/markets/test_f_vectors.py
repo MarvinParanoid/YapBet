@@ -18,6 +18,7 @@ import pytest
 
 from tests.markets.world import DAY, World
 from tests.support import factories as f
+from yapbet.challenges import outcome as challenge_outcome
 from yapbet.challenges import service as challenges
 from yapbet.markets import lifecycle, predictions, resolution_slice
 from yapbet.resolution.errors import TooSmall
@@ -254,7 +255,7 @@ def test_challenge_vectors_through_the_database(world: World) -> None:
         chid, _, users = items[case["id"]]
         if case["steps"][-1]["op"] == "RESOLVE":
             with w.tx() as tx:
-                challenges.propose(
+                challenge_outcome.propose(
                     tx,
                     w.ctx,
                     challenge_id=chid,
@@ -263,7 +264,7 @@ def test_challenge_vectors_through_the_database(world: World) -> None:
                     evidence=EVIDENCE,
                 )
             with w.tx() as tx:
-                challenges.confirm(tx, w.ctx, challenge_id=chid, user_id=users["o"])
+                challenge_outcome.confirm(tx, w.ctx, challenge_id=chid, user_id=users["o"])
     for case in cases:
         chid, labels, _ = items[case["id"]]
         exp = case["expected"]

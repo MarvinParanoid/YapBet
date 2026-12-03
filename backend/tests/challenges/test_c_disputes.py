@@ -295,7 +295,7 @@ def test_h12_is_idempotent_per_key(world: World) -> None:
         ("NO", "INVALID", None, "INVALID", ("REFUND", {"escrow": -POT, "Bob": A_MATCHED, "Carol": 250_000})),
     ],
 )
-def test_h14_the_arbiter_settles_with_exact_payouts_and_recomputable_commitments(
+def test_h14_the_arbiter_settles_with_exact_payouts_and_recomputable_commitments(  # noqa: PLR0917
     world: World, proposed: str, decision: str, outcome: str | None, final: str, posting: tuple[str, dict[str, int]]
 ) -> None:
     w = world
