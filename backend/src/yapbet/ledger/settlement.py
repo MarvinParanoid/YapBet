@@ -437,3 +437,47 @@ def settle_challenge(
             (settlement_id, user, side, stake, stake, amount, amount),
         )
     return SettlementResult(True, settlement_id, kind, reason, total, posting.id)
+
+
+def void_open_challenge(
+    tx: Tx,
+    *,
+    challenge_id: UUID,
+    community_id: UUID,
+    proposer_id: UUID,
+    proposer_side: str,
+    amount: int,
+    void_cause: str,
+    input_commitment: bytes,
+    output_commitment: bytes,
+    t: datetime,
+) -> SettlementResult:
+    """Void an ``OPEN`` challenge (moderation removal or community closure; M1.8 contracts §2.4, §4.1; vector
+    ``CH-E12``): the proposer's locked ``a`` goes back in one ``REFUND``-kind posting through the settlement engine and
+    one ``settlement`` row records it (``EVENT_VOID``, ``CANCELLED``, never scored) with the proposer's line only — the
+    opponent had not staked. Idempotent like :func:`settle_challenge`; refused while ``settlement_frozen``."""
+    found = _existing(tx, challenge_id=challenge_id)
+    if found is not None:
+        return found
+    refuse_if_frozen(tx)
+    posting = settle_escrow(
+        tx, PostingKind.REFUND, community_id=community_id, challenge_id=challenge_id, payouts={proposer_id: amount}
+    )
+    settlement_id = uuid7()
+    tx.execute(
+        """INSERT INTO settlement (id, community_id, challenge_id, settlement_kind, settlement_reason, outcome,
+                                   void_cause, event_time, resolution_id, dispute_id, scored, total, eligible_total,
+                                   late_refund_total, winning_pool, losing_pool, residual, posting_id,
+                                   input_commitment, output_commitment, t)
+           VALUES (%s, %s, %s, 'EVENT_VOID', 'CANCELLED', 'CANCELLED', %s, NULL, NULL, NULL, false, %s, %s, 0, NULL,
+                   NULL, 0, %s, %s, %s, %s)""",
+        (settlement_id, community_id, challenge_id, void_cause, amount, amount, posting.id, input_commitment,
+         output_commitment, t),
+    )  # fmt: skip
+    tx.execute(
+        """INSERT INTO settlement_line (settlement_id, user_id, side, stake_total, eligible_stake, payout,
+                                        residual_share, late_refund, amount)
+           VALUES (%s, %s, %s, 0, 0, %s, 0, 0, %s)""",
+        (settlement_id, proposer_id, proposer_side, amount, amount),
+    )
+    return SettlementResult(True, settlement_id, "EVENT_VOID", "CANCELLED", amount, posting.id)

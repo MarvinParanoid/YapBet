@@ -15652,13 +15652,14 @@ components:
           description: Settlement output commitment, the payload hash of the logged `CHALLENGE_SETTLED` entry.
         deciding_entry:
           type: object
-          description: The log entry the input commitment binds (proposal, `CHALLENGE_CLOSED` or the dispute).
+          description: The log entry the input commitment binds (proposal, `CHALLENGE_CLOSED` or the dispute; M1.8, canonical formats §5.8a — `CHALLENGE_DECIDER_ASSIGNED` after a joint nomination, the `MODERATION_ACTION` entry of a removal, the `COMMUNITY_CLOSED` entry of a closure).
           required: [entry_type, entry_hash]
           additionalProperties: false
           properties:
             entry_type:
               type: string
-              enum: [CHALLENGE_OUTCOME_PROPOSED, CHALLENGE_CLOSED, CHALLENGE_DISPUTED]
+              enum: [CHALLENGE_OUTCOME_PROPOSED, CHALLENGE_CLOSED, CHALLENGE_DISPUTED, CHALLENGE_DECIDER_ASSIGNED, MODERATION_ACTION,
+                COMMUNITY_CLOSED]
             entry_hash:
               $ref: '#/components/schemas/Sha256Hex'
     ChallengeSettlementResult:
@@ -15806,7 +15807,8 @@ components:
         nominations:
           type: array
           maxItems: 2
-          description: The current nomination of each party.
+          description: The caller's own current nomination (H13). Only a party sees it, and only while no decider is assigned;
+            the other party's nominee is never shown (`other_party_nominated` says whether they have nominated).
           items:
             type: object
             required: [by, nominee]
@@ -15816,6 +15818,10 @@ components:
                 $ref: '#/components/schemas/MemberRef'
               nominee:
                 $ref: '#/components/schemas/MemberRef'
+        other_party_nominated:
+          type: boolean
+          description: M1.8 (change request of stream B, additive). Present for a party while no decider is assigned and the
+            dispute is open; whether the other party has a current nomination (never the nominee).
         decision:
           oneOf:
           - $ref: '#/components/schemas/DisputeDecisionView'

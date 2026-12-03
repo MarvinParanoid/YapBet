@@ -8,7 +8,9 @@
 * ``actions`` are computed with the guards of the transitions, from the server time of the read (D101): ``ACCEPT``
   (opponent, ``OPEN``, before the deadline, not ``exposure_frozen``), ``DECLINE``, ``WITHDRAW``, ``CONSENT_TO_CANCEL``
   (omitted while ``settlement_frozen``), ``PROPOSE_OUTCOME``, ``CONFIRM`` (omitted while ``settlement_frozen``),
-  ``DISAGREE``, ``DECIDE`` (the arbiter; omitted while ``settlement_frozen``). After a deadline has passed and the time
+  ``DISAGREE``, ``DECIDE`` (the arbiter or the nominee; omitted while ``settlement_frozen``), ``NOMINATE_DECIDER`` (a
+  party of a disputed challenge without a decider before ``agreement_deadline``, M1.8 H13). After a deadline has
+  passed and the time
   transition is waiting (a settlement during a freeze, or the worker's next cycle) the status stays and ``actions`` is
   empty, so a client can say "waiting for the settlement to be processed";
 * deadlines are absolute: ``accept_deadline``, ``close_at``, ``no_proposal_deadline`` (``CLOSED`` only),
@@ -85,6 +87,7 @@ def actions(
     proposed_by: UUID | None,
     decider: UUID | None,
     decider_deadline: datetime | None,
+    agreement_deadline: datetime | None = None,
 ) -> list[str]:
     """The ``ChallengeAction`` values for ``me`` — the guards of H2–H14 (contracts §8.4)."""
     out: list[str] = []
@@ -109,12 +112,19 @@ def actions(
         ch.status == "DISPUTED"
         and decider is not None
         and me == decider
-        and ch.arbiter_accepted
         and decider_deadline is not None
         and now < decider_deadline
         and not settlement_frozen
     ):
         out.append("DECIDE")
+    if (
+        ch.status == "DISPUTED"
+        and party
+        and decider is None
+        and agreement_deadline is not None
+        and now < agreement_deadline
+    ):
+        out.append("NOMINATE_DECIDER")  # H13 moves no YAP: offered also while settlement_frozen
     return out
 
 
@@ -168,6 +178,12 @@ def view(  # noqa: PLR0912, PLR0915 - one block per part of the read model
         wanted.add(verdict["decider"])
     refs = member_refs(db, ctx.k_member, ch.community_id, wanted, me)
 
+    removed = (
+        db.execute(
+            "SELECT 1 FROM hidden_content WHERE target_type = 'CHALLENGE' AND target_id = %s", (ch.id,)
+        ).fetchone()
+        is not None
+    )
     out: dict[str, Any] = {
         "challenge_id": str(ch.id),
         "community_id": str(ch.community_id),
@@ -226,7 +242,13 @@ def view(  # noqa: PLR0912, PLR0915 - one block per part of the read model
             "response": response,
         }
     if dispute is not None:
-        out["dispute"] = _dispute(ch, dispute, claim, claim_rows, verdict, refs, sees_reason)
+        nominations = proposals.latest_nominations(db, dispute.id) if dispute.decider_user_id is None else {}
+        if nominations and me in parties:
+            wanted_nominees = set(nominations.values())
+            refs |= member_refs(db, ctx.k_member, ch.community_id, wanted_nominees - set(refs), me)
+        out["dispute"] = _dispute(
+            ch, dispute, claim, claim_rows, verdict, refs, sees_reason, nominations, me, core.is_nominee(ch, dispute)
+        )
     out["actions"] = actions(
         ch,
         me,
@@ -237,8 +259,31 @@ def view(  # noqa: PLR0912, PLR0915 - one block per part of the read model
         proposed_by=None if res is None else res.proposer_id,
         decider=None if dispute is None else dispute.decider_user_id,
         decider_deadline=None if dispute is None else dispute.decider_deadline,
+        agreement_deadline=None if dispute is None else dispute.agreement_deadline,
     )
+    if removed:
+        _mask(out)
     return out
+
+
+def _decider_source(d: core.Dispute, joint: bool) -> str:
+    if d.decider_user_id is None:
+        return "NONE_YET"
+    return "JOINT_NOMINATION" if joint else "ARBITER"
+
+
+def _mask(view_: dict[str, Any]) -> None:
+    """Hidden content (REQ-S3): the texts are replaced by the removal notice the client localizes (``removed`` true and
+    empty texts, as for markets); the money facts, deadlines and parties stay."""
+    view_["removed"] = True
+    view_["claim"] = view_["yes_criteria"] = view_["source"] = ""
+    if view_["proposal"] is not None:
+        view_["proposal"]["evidence"] = []
+    if view_["dispute"] is not None:
+        view_["dispute"]["reason"] = ""
+        view_["dispute"]["evidence"] = []
+        if view_["dispute"]["decision"] is not None:
+            view_["dispute"]["decision"]["reason"] = ""
 
 
 def _dispute(  # noqa: PLR0917
@@ -249,18 +294,28 @@ def _dispute(  # noqa: PLR0917
     verdict: dict[str, Any] | None,
     refs: dict[UUID, dict[str, Any]],
     sees_reason: bool,
+    nominations: dict[UUID, UUID] | None = None,
+    me: UUID | None = None,
+    joint: bool = False,
 ) -> dict[str, Any]:
-    """``ChallengeDisputeView``; ``reason`` and ``evidence`` only for ``sees_reason`` (D99)."""
+    """``ChallengeDisputeView``; ``reason`` and ``evidence`` only for ``sees_reason`` (D99). H13: a party sees its own
+    current nomination and whether the other party has nominated (``other_party_nominated``), never the other's nominee
+    and never anything of a non-party's view (contracts §8.4); the decider is public once assigned."""
     out: dict[str, Any] = {
         "disagreed_at": fmt(claim[3] if claim is not None else d.opened_at),
         "reason": (claim[2] or "") if (claim is not None and sees_reason) else "",
         "evidence": proposals.evidence_view(claim_rows, refs, "CHALLENGE_DISAGREEMENT", None) if sees_reason else [],
-        "decider_source": "ARBITER" if d.decider_user_id is not None else "NONE_YET",
+        "decider_source": _decider_source(d, joint),
         "decider": None if d.decider_user_id is None else refs[d.decider_user_id],
         "agreement_deadline": None if d.agreement_deadline is None else fmt(d.agreement_deadline),
         "decider_deadline": None if d.decider_deadline is None else fmt(d.decider_deadline),
         "decision": None,
     }
+    if me is not None and me in (ch.proposer_id, ch.opponent_id) and d.decider_user_id is None and d.status == "OPEN":
+        given = nominations or {}
+        other = ch.opponent_id if me == ch.proposer_id else ch.proposer_id
+        out["nominations"] = [{"by": refs[me], "nominee": refs[given[me]]}] if me in given else []
+        out["other_party_nominated"] = other in given
     if verdict is not None:
         if verdict["decider"] is None:
             raise InternalError(f"challenge {ch.id}: verdict without a decider")

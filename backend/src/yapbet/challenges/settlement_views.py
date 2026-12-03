@@ -45,6 +45,12 @@ def _line_outcome(kind: str, amount: int) -> str:
     return "WON" if amount > 0 else "LOST"
 
 
+def _staked(line: tuple[Any, ...]) -> int:
+    """What the member had locked: the matched stake; the line of an ``OPEN`` challenge voided by moderation or closure
+    carries ``stake_total = 0`` (vector ``CH-E12``) and its refund is the whole locked ``a``."""
+    return int(line[2]) or int(line[3])
+
+
 def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
     """``ChallengeSettlementResult``: ``NOT_SETTLED`` or the settlement with both lines (proposer first)."""
     row = settlement_row(db, ch)
@@ -65,10 +71,10 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
             {
                 "member": refs[UUID(str(r[0]))],
                 "side": r[1],
-                "staked": str(r[2]),
+                "staked": str(_staked(r)),
                 "payout": str(r[3]),
                 "late_refund": "0",
-                "net": str(int(r[3]) - int(r[2])),
+                "net": str(int(r[3]) - _staked(r)),
                 "outcome": _line_outcome(str(row[1]), int(r[3])),
                 "scored": False,
             }
@@ -85,11 +91,28 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
 
 def deciding_entry(db: Executor, ch: Challenge) -> tuple[str, UUID]:
     """The ``(entry type, source id)`` of the deciding entry of the settled path (contracts §7.4): the proposal
-    (confirmation, silence), ``CHALLENGE_CLOSED`` (H9), the dispute (arbiter decision, H15)."""
-    row = db.execute("SELECT resolution_id, dispute_id FROM settlement WHERE challenge_id = %s", (ch.id,)).fetchone()
+    (confirmation, silence), ``CHALLENGE_CLOSED`` (H9), the dispute (arbiter decision, H15) or its H13 assignment, the
+    ``MODERATION_ACTION`` or ``COMMUNITY_CLOSED`` entry of a removal or closure (D108, canonical formats §5.8a)."""
+    row = db.execute(
+        "SELECT resolution_id, dispute_id, void_cause FROM settlement WHERE challenge_id = %s", (ch.id,)
+    ).fetchone()
     if row is None:
         raise InternalError(f"challenge {ch.id} has no settlement")
+    if row[2] == "COMMUNITY_CLOSED":  # D108: the closure entry of the community
+        return "COMMUNITY_CLOSED", ch.community_id
+    if row[2] == "MODERATION_REMOVED":  # D108: the MODERATION_ACTION entry (target CHALLENGE, REMOVE) of this challenge
+        action = db.execute(
+            """SELECT id FROM moderation_action
+                WHERE target_type = 'CHALLENGE' AND target_id = %s AND action = 'REMOVE'""",
+            (ch.id,),
+        ).fetchone()
+        if action is None:
+            raise InternalError(f"challenge {ch.id} was voided by moderation without a moderation action")
+        return "MODERATION_ACTION", UUID(str(action[0]))
     if row[1] is not None:
+        d = core.dispute_of(db, ch.id)
+        if d is not None and core.is_nominee(ch, d):  # H13 (§5.8a): the joint-decider entry
+            return "CHALLENGE_DECIDER_ASSIGNED", d.id
         return "CHALLENGE_DISPUTED", UUID(str(row[1]))
     if row[0] is not None:
         return "CHALLENGE_OUTCOME_PROPOSED", UUID(str(row[0]))

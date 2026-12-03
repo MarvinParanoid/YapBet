@@ -1,9 +1,11 @@
 """The ``advance_due`` job for challenges (state machines §10; M1.7 integration contracts §3.5): expiry (H5), closure
 (H7), the no-proposal void (H9), settlement on silence (H11) and the arbitration timeouts (H15) of due challenges
 (``markets`` and ``challenges`` are independent layers, so each has its own job function). Candidates are selected
-without locks by ``next_due_at ≤ yb_now()`` in keyset pages (so challenges whose settling step waits for a
-``settlement_frozen`` lift cannot starve releasing steps behind them), then per item: community ``FOR SHARE``,
-challenge ``FOR NO KEY UPDATE SKIP LOCKED`` and :func:`yapbet.challenges.core.advance`, which applies every due
+without locks by ``next_due_at ≤ yb_now()`` — and every non-terminal challenge of a closed community, which the
+closure cascade of :func:`yapbet.challenges.core.advance` voids (M1.8 D110) — in keyset pages (so challenges whose
+settling step waits for a ``settlement_frozen`` lift cannot starve releasing steps behind them), then per item:
+community ``FOR SHARE``, challenge ``FOR NO KEY UPDATE SKIP LOCKED`` and :func:`yapbet.challenges.core.advance`,
+which applies every due
 transition in order. A due settling step waits while ``settlement_frozen`` is active and stays due."""
 
 from __future__ import annotations
@@ -29,11 +31,12 @@ MAX_PAGES = 20  # pages of ``limit`` candidates per run; the next run (30 s) con
 def _due_page(pool: ConnectionPool, after: tuple[object, object] | None, limit: int) -> list[tuple[object, ...]]:
     with pool.connection() as conn:
         rows = conn.execute(
-            """SELECT id, community_id, next_due_at FROM challenge
-                WHERE status NOT IN ('SETTLED','DECLINED','WITHDRAWN','EXPIRED','CANCELLED_MUTUAL')
-                  AND next_due_at IS NOT NULL AND next_due_at <= yb_now()
-                  AND (%s::timestamptz IS NULL OR (next_due_at, id) > (%s::timestamptz, %s::uuid))
-                ORDER BY next_due_at, id LIMIT %s""",
+            """SELECT ch.id, ch.community_id, ch.next_due_at FROM challenge ch
+                  JOIN community c ON c.id = ch.community_id
+                WHERE ch.status NOT IN ('SETTLED','DECLINED','WITHDRAWN','EXPIRED','CANCELLED_MUTUAL')
+                  AND ((ch.next_due_at IS NOT NULL AND ch.next_due_at <= yb_now()) OR c.closed_at IS NOT NULL)
+                  AND (%s::timestamptz IS NULL OR (ch.next_due_at, ch.id) > (%s::timestamptz, %s::uuid))
+                ORDER BY ch.next_due_at, ch.id LIMIT %s""",
             (after and after[0], after and after[0], after and after[1], limit),
         ).fetchall()
         conn.rollback()

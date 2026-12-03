@@ -68,8 +68,13 @@ OWNERS: dict[str, tuple[str, ...]] = {
         "markets/review_requests.py",
         "challenges/review.py",
         "moderation/reports.py",
+        "moderation/removals.py",  # M1.8 B: staffRemoveMarket / staffRemoveChallenge (contracts §2.2, §2.4)
     ),  # C hideComment, A review decisions; M1.8 C: staff report decisions and comment/evidence removals
-    "hidden_content": ("markets/comments.py", "moderation/reports.py"),  # C hideComment; M1.8 C staff hides
+    "hidden_content": (
+        "markets/comments.py",
+        "moderation/reports.py",
+        "moderation/removals.py",
+    ),  # C hideComment; M1.8 C staff hides; M1.8 B removals
     # M1.8 stream C (contracts §2.2): the report workflow and the in-app inbox
     "report": ("moderation/reports.py",),
     "notification": ("notifications/inbox.py",),

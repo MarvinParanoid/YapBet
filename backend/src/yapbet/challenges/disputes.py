@@ -5,7 +5,11 @@
   ``claim_hash``), the disagreement's evidence, ``CHALLENGE_DISPUTED``, status ``DISPUTED``. With an accepted arbiter
   the arbiter is the decider (``decider_deadline = t + 72 h``); otherwise ``agreement_deadline = t + 48 h`` and, in
   M1.7, only the H15 timeout (:mod:`yapbet.challenges.core`) ends the dispute (H13 is M1.8).
-* **H14** :func:`decide` — the arbiter only (named at creation, accepted at H2, still an active member), while
+* **H13** :func:`nominate` (M1.8, D115) — the two parties of a disputed challenge **without a decider** each name an
+  eligible member; the transaction that records the second, matching nomination assigns that member as the decider
+  (``decider_deadline = t + 72 h``, ``CHALLENGE_DECIDER_ASSIGNED``). The nominee is not asked and cannot refuse; one who
+  does not decide in 72 h voids the challenge (H15). H13 moves no YAP and continues during freezes.
+* **H14** :func:`decide` — the arbiter (named at creation, accepted at H2, still an active member) or the nominee, while
   ``t < decider_deadline`` (also while ``settlement_frozen`` delays the H15 void) and not while ``settlement_frozen``
   (``503 SETTLEMENT_FROZEN``, nothing committed; a freeze that outlasts ``decider_deadline`` ends as an H15 void,
   contracts §11 O3). ``CONFIRM`` settles the proposed outcome, ``CHANGE`` another one, ``INVALID`` refunds; the
@@ -26,13 +30,13 @@ from uuid import UUID, uuid7
 from yapbet.challenges import core, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
-from yapbet.errors import Forbidden, InvalidState
+from yapbet.errors import Forbidden, InvalidState, NotFound
 from yapbet.failpoints import hit
 from yapbet.ledger.settlement import refuse_if_frozen
 from yapbet.platform.errors import ProblemError, validation_failed
 from yapbet.platform.screening import Context, Outcome, screen
 from yapbet.resolution import proposals
-from yapbet.resolution.common import Ctx, Executor, cmid, fmt
+from yapbet.resolution.common import Ctx, Executor, cmid, fmt, lock_community, lock_members, user_for_member_id
 from yapbet.resolution.errors import DisputeWindowClosed, NotParticipant
 
 DISAGREEMENT_CRITERION = "OUTCOME_DISAGREEMENT"  # ``dispute_claim.criterion`` of a challenge disagreement
@@ -67,6 +71,11 @@ def screen_texts(reason: str, evidence: list[proposals.EvidenceIn]) -> None:
 
 def _field_error(pointer: str, code: str, message: str) -> Exception:
     return validation_failed([{"pointer": pointer, "code": code, "message": message}])
+
+
+def _void_cause(db: Executor, ch: Challenge) -> str | None:
+    row = db.execute("SELECT void_cause FROM settlement WHERE challenge_id = %s", (ch.id,)).fetchone()
+    return None if row is None or row[0] is None else str(row[0])
 
 
 def _settled_at(db: Executor, ch: Challenge) -> datetime | None:
@@ -174,7 +183,8 @@ def disagree(
 def decide(
     tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID, decision: str, outcome: str | None, reason: str
 ) -> Challenge:
-    """H14 by the accepted arbiter, ``t < decider_deadline``: the verdict and the settlement in one transaction."""
+    """H14 by the accepted arbiter or the nominee assigned at H13 (``decided_by`` ``ARBITER`` / ``DECIDER``),
+    ``t < decider_deadline``: the verdict and the settlement in one transaction."""
     ch, _ = core.begin(tx, challenge_id, user_id)  # NOT_FOUND unless the caller is an active member (arbiter removed)
     ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)  # H15 first; a due frozen void waits (but see below)
     d = core.dispute_of(tx, ch.id)
@@ -184,9 +194,9 @@ def decide(
     if res is None:
         raise InvalidState("The challenge has no proposal to decide.")
     if ch.status == "SETTLED":
-        if proposals.verdict(tx, d.id) is None:  # the arbitration window ended (H15 voided it)
-            raise DisputeWindowClosed("The decision window has closed; the dispute ended as a void.")
-        raise InvalidState("The dispute was already decided.")
+        if proposals.verdict(tx, d.id) is None and _void_cause(tx, ch) == "CHALLENGE_NO_AGREEMENT":
+            raise DisputeWindowClosed("The decision window has closed; the dispute ended as a void.")  # H15
+        raise InvalidState("The dispute has ended.")  # decided, or voided by moderation or closure (races §3.8)
     if ch.status != "DISPUTED" or d.status != "OPEN":
         raise InvalidState("The challenge is not disputed.")
     t = core.action_time(tx, ch)
@@ -225,13 +235,95 @@ def decide(
         ctx,
         ch,
         outcome=final,
-        decided_by="ARBITER",
+        decided_by="DECIDER" if core.is_nominee(ch, d) else "ARBITER",
         decision=decision,
         void_cause=None,
-        deciding=("CHALLENGE_DISPUTED", d.id),
+        deciding=core.deciding_entry_of_dispute(ch, d),  # CHALLENGE_DISPUTED, or the H13 assignment (§5.8a)
         resolution_id=res.id,
         dispute_id=d.id,
         t=t,
     )
     receipts.issue_decided(tx, ctx, ch, user_id, core.settled_position(tx, ch), t)  # both settlement receipts: core
     return settled
+
+
+# --- H13: nominate a decider (D115) ----------------------------------------------------------------------------------
+
+
+def excluded_nominees(ch: Challenge, d: core.Dispute) -> set[UUID]:
+    """Who cannot be nominated: the two parties (and, once the arbiter refusal exists, the arbiter who declined)."""
+    del d
+    return {ch.proposer_id, ch.opponent_id}
+
+
+def nominee_error() -> Exception:
+    return _field_error("/nominee_member_id", "NOT_ALLOWED", "this member cannot decide this challenge")
+
+
+def nominate(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID, nominee_member_id: UUID) -> Challenge:
+    """H13 by a party of a ``DISPUTED`` challenge without a decider, ``t < agreement_deadline``. The party's latest
+    nomination counts; the nomination that equals the other party's latest one (and names an active member who is no
+    party) assigns the decider in the same transaction. After ``agreement_deadline`` (or once the dispute has ended)
+    the answer is ``INVALID_STATE`` — the operation documents no other conflict code. A nominee who is not eligible is
+    ``VALIDATION_FAILED``
+    (``/nominee_member_id``, ``NOT_ALLOWED``), the same for an unknown, former, other-community or party member id.
+
+    Lock order (contracts §5.1): community, challenge, then the memberships of the caller, both parties, the arbiter
+    **and the nominee** in one acquisition (the nominee is resolved before any lock); no ledger account is needed."""
+    first = core.get(tx, challenge_id)
+    if first is None:
+        raise NotFound("No such resource.")
+    nominee = user_for_member_id(tx, ctx.k_member, first.community_id, nominee_member_id)
+    lock_community(tx, first.community_id)
+    ch = core.lock_challenge(tx, challenge_id)
+    wanted = {user_id, ch.proposer_id, ch.opponent_id} | ({ch.arbiter_id} if ch.arbiter_id else set())
+    active = lock_members(tx, ch.community_id, wanted | ({nominee} if nominee else set()))
+    if user_id not in active:
+        raise NotFound("No such resource.")
+    ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)  # H15 may be due; a frozen one waits
+    d = core.dispute_of(tx, ch.id)
+    if d is None or user_id not in (ch.proposer_id, ch.opponent_id):
+        raise NotParticipant("Only a party of a disputed challenge can nominate a decider.")
+    if ch.status == "SETTLED":
+        raise InvalidState("The dispute has ended.")  # decided, or voided (H15, moderation, closure)
+    if ch.status != "DISPUTED" or d.status != "OPEN":
+        raise InvalidState("The challenge is not disputed.")
+    if d.decider_user_id is not None:
+        raise InvalidState("A decider is already assigned to this challenge.")
+    t = core.action_time(tx, ch)
+    if d.agreement_deadline is None or t >= d.agreement_deadline:  # also while a frozen H15 waits
+        raise InvalidState("The agreement window has closed.")
+    if nominee is None or nominee not in active or nominee in excluded_nominees(ch, d):
+        raise nominee_error()
+    latest = proposals.latest_nominations(tx, d.id)
+    if latest.get(user_id) != nominee:  # an identical repeat changes nothing and records nothing
+        proposals.nominate(
+            tx, dispute_id=d.id, community_id=ch.community_id, by_user_id=user_id, nominee_user_id=nominee, t=t
+        )
+        latest[user_id] = nominee
+    other = ch.opponent_id if user_id == ch.proposer_id else ch.proposer_id
+    if latest.get(other) != nominee:
+        return ch
+    return _assign(tx, ctx, ch, d, nominee, t)
+
+
+def _assign(tx: Tx, ctx: Ctx, ch: Challenge, d: core.Dispute, nominee: UUID, t: datetime) -> Challenge:  # noqa: PLR0917
+    """Both parties named ``nominee``: the decider, ``decider_deadline = t + 72 h`` (the second nomination's recorded
+    time), ``next_due_at`` follows and ``CHALLENGE_DECIDER_ASSIGNED`` (the deciding entry of every later path)."""
+    deadline = t + core.DECISION_WINDOW
+    tx.execute(
+        "UPDATE dispute SET decider_step = 'NOMINEE', decider_user_id = %s, decider_deadline = %s WHERE id = %s",
+        (nominee, deadline, d.id),
+    )
+    assigned = core.Dispute(d.id, d.resolution_id, d.status, d.opened_at, nominee, deadline, d.agreement_deadline)
+    due = core.next_due(ch, dispute=assigned)
+    tx.execute("UPDATE challenge SET last_event_at = %s, next_due_at = %s WHERE id = %s", (t, due, ch.id))
+    core.append(
+        tx,
+        ctx,
+        ch,
+        "CHALLENGE_DECIDER_ASSIGNED",
+        d.id,
+        {"challenge_id": str(ch.id), "decider": cmid(ctx, ch.community_id, nominee), "decider_deadline": fmt(deadline)},
+    )
+    return replace(ch, last_event_at=t, next_due_at=due)
