@@ -854,6 +854,12 @@ def _example(world: World, data: st.DataObject) -> None:
         elif kind == "freeze":
             run.guard()
             if op[1] and not run.frozen:
+                # The model settles a due transition at its due time; the database applies it at the next touch or
+                # worker pass (lazily). The production worker polls every few seconds, so it has run before a freeze
+                # is raised: bring the database to the model's state first, or a freeze that lands between a due
+                # time and the next touch would leave the database (correctly) waiting while the model had paid.
+                w.run_worker()
+                run.advance_all(run.now())
                 _freeze(w, flags.FreezeFlag.SETTLEMENT_FROZEN)
                 run.frozen = True
             elif not op[1] and run.frozen:
