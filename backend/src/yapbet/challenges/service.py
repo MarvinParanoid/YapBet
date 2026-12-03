@@ -1,39 +1,31 @@
-"""Two-person challenges for the M1.3 slice (state machines §5, accounting §6; M1.3 contracts §3.2, §7.2, §8.1):
-create with the lock of ``a`` (H1), quote and accept ``F`` with ``A = floor(a·F/c)`` and the release of ``a − A``
-(H2), expiry (H5), closure (H7), either party's outcome proposal (H8), the other party's confirmation (H10) or
-silence until ``window_ends_at`` (H11), and settlement (``ledger.settlement.settle_challenge`` →
-``ledger.escrow.settle_escrow``).
+"""Two-person challenges, the M1.3 paths (state machines §5, accounting §6; M1.3 contracts §3.2, §7.2, §8.1; M1.7
+integration contracts): create with the lock of ``a`` (H1), quote and accept ``F`` with ``A = floor(a·F/c)`` and the
+release of ``a − A`` (H2), either party's outcome proposal (H8) and the other party's confirmation (H10).
 
-Same transaction discipline as ``markets.service``: community ``FOR SHARE``, the challenge ``FOR UPDATE``, the
-parties' membership rows ``FOR SHARE``, then :func:`advance`, then checks, ledger, log, receipt.
-
-Deferred (contracts §3.2): arbiters, probabilities, decline, withdraw, mutual cancel, disagreement, deciders and
-the H9 no-proposal void (``next_due_at`` is cleared at close until H9 arrives).
+The challenge row, its locks, the time transitions (H5, H7, H9, H11, H15) and settlement live in
+:mod:`yapbet.challenges.core` (frozen at the M1.7 foundation); this module keeps the stream paths of the M1.3 slice
+until the M1.7 streams A, B and C replace them with their own modules (contracts §2.2). Not yet implemented here:
+arbiter, probabilities, decline, withdraw, mutual cancel, disagreement and the arbiter's decision.
 """
 
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid7
 
-from yapbet_canonical import (
-    build_record,
-    challenge_settlement_input_commitment,
-    parse_canonical_value,
-    payload_hash,
-    record_hash,
-)
+from yapbet_canonical import build_record, record_hash
 
-from yapbet.db.tx import LockLevel, Tx
-from yapbet.errors import Forbidden, InsufficientBalance, InternalError, InvalidState, NotFound, SettlementFrozen
+from yapbet.challenges import core
+from yapbet.challenges.core import MAX_AHEAD, Challenge, Frozen
+from yapbet.db.tx import Tx
+from yapbet.errors import Forbidden, InsufficientBalance, InternalError, InvalidState, NotFound
 from yapbet.evidence import log, receipts
 from yapbet.ledger import escrow
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
-from yapbet.ledger.settlement import ChallengeTerms, challenge_payouts, refuse_if_frozen, settle_challenge
 from yapbet.platform.errors import validation_failed
 from yapbet.resolution import proposals
 from yapbet.resolution.common import (
@@ -58,145 +50,6 @@ from yapbet.resolution.errors import (
     TooSmall,
 )
 from yapbet.resolution.restrictions import CreationRestricted, creation_restricted
-
-MAX_AHEAD = timedelta(days=365)
-TERMINAL = ("SETTLED", "DECLINED", "WITHDRAWN", "EXPIRED", "CANCELLED_MUTUAL")
-
-
-@dataclass(frozen=True, slots=True)
-class Challenge:
-    id: UUID
-    community_id: UUID
-    policy_version: int
-    proposer_id: UUID
-    opponent_id: UUID
-    claim: str
-    yes_means: str
-    source: str
-    proposer_side: str
-    a: int
-    c: int
-    f: int | None
-    a_matched: int | None
-    terms_version: int
-    status: str
-    accept_deadline: datetime
-    close_at: datetime
-    accepted_at: datetime | None
-    ended_at: datetime | None
-    last_event_at: datetime
-    next_due_at: datetime | None
-    created_at: datetime
-
-    def terms(self) -> ChallengeTerms:
-        assert self.f is not None and self.a_matched is not None
-        return ChallengeTerms(
-            self.id, self.community_id, self.proposer_id, self.opponent_id, self.proposer_side, self.a_matched, self.f
-        )
-
-
-def _challenge(r: tuple[Any, ...]) -> Challenge:
-    return Challenge(
-        UUID(str(r[0])),
-        UUID(str(r[1])),
-        int(r[2]),
-        UUID(str(r[3])),
-        UUID(str(r[4])),
-        str(r[5]),
-        str(r[6]),
-        str(r[7]),
-        str(r[8]),
-        int(r[9]),
-        int(r[10]),
-        None if r[11] is None else int(r[11]),
-        None if r[12] is None else int(r[12]),
-        int(r[13]),
-        str(r[14]),
-        r[15],
-        r[16],
-        r[17],
-        r[18],
-        r[19],
-        r[20],
-        r[21],
-    )
-
-
-def get(db: Executor, challenge_id: UUID) -> Challenge | None:
-    row = db.execute(
-        """SELECT id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means,
-                  source_text, proposer_side, a, c, f, a_matched, terms_version, status, accept_deadline, close_at,
-                  accepted_at, ended_at, last_event_at, next_due_at, created_at
-             FROM challenge WHERE id = %s""",
-        (challenge_id,),
-    ).fetchone()
-    return None if row is None else _challenge(row)
-
-
-def visible(db: Executor, challenge_id: UUID, user_id: UUID) -> Challenge:
-    """Challenges are visible to the whole community (REQ-H6); others get ``NOT_FOUND``."""
-    ch = get(db, challenge_id)
-    if ch is None:
-        raise NotFound("No such resource.")
-    row = db.execute(
-        "SELECT 1 FROM membership WHERE community_id = %s AND user_id = %s AND status = 'ACTIVE'",
-        (ch.community_id, user_id),
-    ).fetchone()
-    if row is None:
-        raise NotFound("No such resource.")
-    return ch
-
-
-def _lock(tx: Tx, challenge_id: UUID) -> Challenge:
-    row = tx.lock(
-        LockLevel.ITEM,
-        """SELECT id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means,
-                  source_text, proposer_side, a, c, f, a_matched, terms_version, status, accept_deadline, close_at,
-                  accepted_at, ended_at, last_event_at, next_due_at, created_at
-             FROM challenge WHERE id = %s FOR UPDATE""",
-        (challenge_id,),
-        key=f"challenge:{challenge_id}",
-    ).fetchone()
-    if row is None:
-        raise NotFound("No such resource.")
-    return _challenge(row)
-
-
-def _begin(tx: Tx, challenge_id: UUID, user_id: UUID) -> tuple[Challenge, set[UUID]]:
-    ch = get(tx, challenge_id)
-    if ch is None:
-        raise NotFound("No such resource.")
-    lock_community(tx, ch.community_id)
-    ch = _lock(tx, challenge_id)
-    active = lock_members(tx, ch.community_id, {user_id, ch.proposer_id, ch.opponent_id})
-    if user_id not in active:
-        raise NotFound("No such resource.")
-    return ch, active
-
-
-def _t(tx: Tx, ch: Challenge) -> datetime:
-    now: datetime = tx.now()
-    return max(now, ch.last_event_at)
-
-
-def _append(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: Challenge, entry_type: str, source_id: UUID, payload: dict[str, Any]
-) -> log.LogAppend:
-    return log.append(
-        tx, ctx.signer, community_id=ch.community_id, entry_type=entry_type, source_id=source_id, payload=payload
-    )
-
-
-def _entry(db: Executor, community_id: UUID, entry_type: str, source_id: UUID) -> tuple[int, str, dict[str, Any]]:
-    row = db.execute(
-        "SELECT idx, entry_hash, payload FROM log_entry WHERE community_id = %s AND entry_type = %s AND source_id = %s",
-        (community_id, entry_type, source_id),
-    ).fetchone()
-    if row is None:
-        raise InternalError(f"missing log entry {entry_type} for {source_id}")
-    payload = parse_canonical_value(bytes(row[2]))
-    assert isinstance(payload, dict)
-    return int(row[0]), bytes(row[1]).hex(), payload
 
 
 def _field_error(pointer: str, code: str, message: str) -> Exception:
@@ -338,9 +191,9 @@ def create(
         created_at=fmt(now),
         salt=terms_salt.hex(),
     )
-    ch = get(tx, challenge_id)
+    ch = core.get(tx, challenge_id)
     assert ch is not None
-    entry = _append(
+    entry = core.append(
         tx,
         ctx,
         ch,
@@ -395,13 +248,13 @@ def accept(
     tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID, f: int, terms_version: int, matched_stake: int
 ) -> Challenge:
     """H2 by the opponent: ``CHALLENGE_ACCEPT`` of ``F`` and ``CHALLENGE_RELEASE`` of ``a − A`` (one escrow call)."""
-    ch, _ = _begin(tx, challenge_id, user_id)
-    ch = advance(tx, ctx, ch, frozen=False)
+    ch, _ = core.begin(tx, challenge_id, user_id)
+    ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)
     if user_id == ch.proposer_id:
         raise Forbidden("The proposer cannot accept their own challenge.")
     if user_id != ch.opponent_id:
         raise NotParticipant("Only the opponent can accept this challenge.")
-    t = _t(tx, ch)
+    t = core.action_time(tx, ch)
     if ch.status == "EXPIRED" or (ch.status == "OPEN" and t >= ch.accept_deadline):
         raise ChallengeExpired("The acceptance deadline has passed.")
     if ch.status != "OPEN":
@@ -438,7 +291,7 @@ def accept(
         f=f,
         release=ch.a - a_m,
     )
-    entry = _append(
+    entry = core.append(
         tx,
         ctx,
         ch,
@@ -455,104 +308,6 @@ def accept(
     return replace(ch, status="ACCEPTED", f=f, a_matched=a_m, accepted_at=t, last_event_at=t, next_due_at=ch.close_at)
 
 
-# --- advance: H5 expiry, H7 close, H11 silence -----------------------------------------------------------------------
-
-
-def advance(tx: Tx, ctx: Ctx, ch: Challenge, *, frozen: bool) -> Challenge:
-    """Due time transitions after the challenge lock: ``OPEN → EXPIRED`` (H5, ``a`` released — continues during
-    freezes), ``ACCEPTED → CLOSED`` (H7), ``PROPOSED → SETTLED`` at ``window_ends_at`` (H11, silence confirms). A
-    settling step while ``settlement_frozen`` is active raises if ``frozen`` (the operation documents
-    ``SETTLEMENT_FROZEN``), otherwise stops."""
-    now: datetime = tx.now()
-    if ch.status == "OPEN" and now >= ch.accept_deadline:
-        t = max(now, ch.last_event_at)
-        tx.execute(
-            """UPDATE challenge SET status = 'EXPIRED', ended_at = %s, last_event_at = %s, next_due_at = NULL
-                WHERE id = %s""",
-            (t, t, ch.id),
-        )
-        escrow.challenge_release(
-            tx, challenge_id=ch.id, community_id=ch.community_id, proposer_id=ch.proposer_id, amount=ch.a
-        )
-        _append(tx, ctx, ch, "CHALLENGE_EXPIRED", ch.id, {"challenge_id": str(ch.id), "released": str(ch.a)})
-        return replace(ch, status="EXPIRED", ended_at=t, last_event_at=t, next_due_at=None)
-    if ch.status == "ACCEPTED" and now >= ch.close_at:
-        t = max(now, ch.last_event_at)
-        tx.execute(
-            "UPDATE challenge SET status = 'CLOSED', last_event_at = %s, next_due_at = NULL WHERE id = %s", (t, ch.id)
-        )
-        _append(tx, ctx, ch, "CHALLENGE_CLOSED", ch.id, {"challenge_id": str(ch.id)})
-        ch = replace(ch, status="CLOSED", last_event_at=t, next_due_at=None)
-    if ch.status == "PROPOSED":
-        res = proposals.resolution_of(tx, challenge_id=ch.id)
-        if res is None:
-            raise InternalError(f"challenge {ch.id} is PROPOSED without a resolution")
-        if now >= res.window_ends_at:
-            try:
-                refuse_if_frozen(tx)
-            except SettlementFrozen:
-                if frozen:
-                    raise
-                return ch
-            ch = _settle(tx, ctx, ch, res, max(now, ch.last_event_at))
-    return ch
-
-
-def advance_by_id(tx: Tx, ctx: Ctx, challenge_id: UUID, *, frozen: bool) -> Challenge | None:
-    """One ``advance`` in its own transaction (see ``markets.service.advance_by_id``)."""
-    ch = get(tx, challenge_id)
-    if ch is None or ch.status in TERMINAL:
-        return ch
-    lock_community(tx, ch.community_id)
-    return advance(tx, ctx, _lock(tx, challenge_id), frozen=frozen)
-
-
-def _settle(tx: Tx, ctx: Ctx, ch: Challenge, res: proposals.Resolution, t: datetime) -> Challenge:
-    """H10/H11: settle with the proposed outcome (decided by the parties)."""
-    terms = ch.terms()
-    pay_p, pay_o = challenge_payouts(terms, res.outcome)
-    payload = {
-        "challenge_id": str(ch.id),
-        "outcome": res.outcome,
-        "decided_by": "PARTIES",
-        "decision": None,
-        "void_cause": None,
-        "payout_proposer": str(pay_p),
-        "payout_opponent": str(pay_o),
-    }
-    _, terms_hash_payload = _created_terms(tx, ch)
-    _, proposal_hash, _ = _entry(tx, ch.community_id, "CHALLENGE_OUTCOME_PROPOSED", res.id)
-    # Challenge settlement commitments (canonical formats §5.8a, M1.3 definition awaiting owner acceptance):
-    # input = H("YAPBET/v1/challenge-settlement-input", terms_hash ‖ entry_hash of CHALLENGE_OUTCOME_PROPOSED),
-    # output = payload_hash of the CHALLENGE_SETTLED entry.
-    input_commitment = challenge_settlement_input_commitment(
-        bytes.fromhex(terms_hash_payload), bytes.fromhex(proposal_hash)
-    )
-    settle_challenge(
-        tx,
-        terms,
-        outcome=res.outcome,
-        void_cause=None,
-        resolution_id=res.id,
-        dispute_id=None,
-        input_commitment=input_commitment,
-        output_commitment=payload_hash(payload),
-        t=t,
-    )
-    tx.execute(
-        """UPDATE challenge SET status = 'SETTLED', ended_at = %s, last_event_at = %s, next_due_at = NULL
-            WHERE id = %s""",
-        (t, t, ch.id),
-    )
-    _append(tx, ctx, ch, "CHALLENGE_SETTLED", ch.id, payload)
-    return replace(ch, status="SETTLED", ended_at=t, last_event_at=t, next_due_at=None)
-
-
-def _created_terms(db: Executor, ch: Challenge) -> tuple[int, str]:
-    idx, _, payload = _entry(db, ch.community_id, "CHALLENGE_CREATED", ch.id)
-    return idx, str(payload["terms_hash"])
-
-
 # --- H8: propose, H10: confirm ---------------------------------------------------------------------------------------
 
 
@@ -560,13 +315,15 @@ def propose(
     tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID, outcome: str, evidence: list[proposals.EvidenceIn]
 ) -> Challenge:
     """H8 by either party after close: the resolution, its evidence and ``CHALLENGE_OUTCOME_PROPOSED``."""
-    ch, _ = _begin(tx, challenge_id, user_id)
-    ch = advance(tx, ctx, ch, frozen=False)
+    ch, _ = core.begin(tx, challenge_id, user_id)
+    ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)
     if user_id not in (ch.proposer_id, ch.opponent_id):
         raise NotParticipant("Only a party can propose the outcome.")
     if ch.status != "CLOSED":
         raise InvalidState("The challenge is not closed or already has a proposal.")
-    t = _t(tx, ch)
+    t = core.action_time(tx, ch)
+    if t >= ch.no_proposal_deadline:  # H9 is due but waits (settlement_frozen): a proposal is accepted iff t < deadline
+        raise InvalidState("The no-proposal deadline has passed; the challenge ends as an event void.")
     pol = policy(tx, ch.community_id, ch.policy_version)
     window_ends_at = t + timedelta(seconds=pol.dispute_window_s)
     resolution_id = proposals.insert_resolution(
@@ -594,7 +351,7 @@ def propose(
         "UPDATE challenge SET status = 'PROPOSED', last_event_at = %s, next_due_at = %s WHERE id = %s",
         (t, window_ends_at, ch.id),
     )
-    _append(
+    core.append(
         tx,
         ctx,
         ch,
@@ -614,9 +371,9 @@ def propose(
 
 def confirm(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge:
     """H10 by the other party, ``t < window_ends_at``: settle with the proposed outcome."""
-    ch, _ = _begin(tx, challenge_id, user_id)
+    ch, _ = core.begin(tx, challenge_id, user_id)
     res_before = proposals.resolution_of(tx, challenge_id=ch.id)
-    ch = advance(tx, ctx, ch, frozen=True)
+    ch = core.advance(tx, ctx, ch, frozen=Frozen.RAISE)
     if user_id not in (ch.proposer_id, ch.opponent_id):
         raise NotParticipant("Only a party can confirm the outcome.")
     res = proposals.resolution_of(tx, challenge_id=ch.id)
@@ -626,10 +383,10 @@ def confirm(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge
         raise DisputeWindowClosed("The confirmation window has closed; the proposal settled.")
     if ch.status != "PROPOSED" or res is None:
         raise InvalidState("The challenge has no proposal to confirm.")
-    t = _t(tx, ch)
+    t = core.action_time(tx, ch)
     if t >= res.window_ends_at:
         raise DisputeWindowClosed("The confirmation window has closed.")
-    return _settle(tx, ctx, ch, res, t)
+    return core.settle_proposal(tx, ctx, ch, res, t)
 
 
 # --- views -----------------------------------------------------------------------------------------------------------
@@ -695,7 +452,7 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
     if res is not None:
         rows = proposals.evidence_rows(db, resolution_id=res.id)
         refs |= member_refs(db, ctx.k_member, ch.community_id, {r["user_id"] for r in rows}, me)
-        _, _, payload = _entry(db, ch.community_id, "CHALLENGE_OUTCOME_PROPOSED", res.id)
+        _, _, payload = core.entry(db, ch.community_id, "CHALLENGE_OUTCOME_PROPOSED", res.id)
         response = "PENDING"
         if settlement is not None:
             response = "CONFIRMED" if settlement[6] < res.window_ends_at else "CONFIRMED_BY_SILENCE"
@@ -729,7 +486,7 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
     order = {ch.proposer_id: 0, ch.opponent_id: 1}
     lines = sorted(lines, key=lambda r: order.get(UUID(str(r[0])), 2))
     refs = member_refs(db, ctx.k_member, ch.community_id, {ch.proposer_id, ch.opponent_id}, me)
-    idx, _, _ = _entry(db, ch.community_id, "CHALLENGE_SETTLED", ch.id)
+    idx, _, _ = core.entry(db, ch.community_id, "CHALLENGE_SETTLED", ch.id)
 
     def outcome(amount: int) -> str:
         if row[1] != "WINNER":

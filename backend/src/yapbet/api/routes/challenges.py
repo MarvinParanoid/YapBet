@@ -32,7 +32,8 @@ from yapbet.api.routes.item_common import (
     require_absent,
     run_tx,
 )
-from yapbet.challenges import service
+from yapbet.challenges import core, service
+from yapbet.challenges.core import Frozen
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
 from yapbet.platform.errors import validation_failed
@@ -75,11 +76,11 @@ class OutcomeIn(Body):
 
 
 def _visible(tx: Tx, cid: UUID, user: UUID) -> Any:
-    return service.visible(tx, cid, user)
+    return core.visible(tx, cid, user)
 
 
-def _advance(frozen: bool) -> Callable[[Tx, Ctx, UUID], Any]:
-    return lambda tx, ctx, cid: service.advance_by_id(tx, ctx, cid, frozen=frozen)
+def _advance(frozen: Frozen) -> Callable[[Tx, Ctx, UUID], Any]:
+    return lambda tx, ctx, cid: core.advance_by_id(tx, ctx, cid, frozen=frozen)
 
 
 @router.post("/communities/{community_id}/challenges")
@@ -123,7 +124,7 @@ async def get_challenge(request: Request, challenge_id: str, principal: Principa
     ctx = ctx_of(request)
 
     def handler(tx: Tx) -> Any:
-        ch = service.visible(tx, chid, principal.user_id)
+        ch = core.visible(tx, chid, principal.user_id)
         reject_unknown_query(request)
         return service.view(tx, ctx, ch, principal.user_id)
 
@@ -139,7 +140,7 @@ async def quote_challenge_acceptance(
     chid = path_id(challenge_id)
 
     def handler(tx: Tx) -> Any:
-        ch = service.visible(tx, chid, principal.user_id)
+        ch = core.visible(tx, chid, principal.user_id)
         reject_unknown_query(request, frozenset({"amount"}))
         raw = request.query_params.get("amount")
         if raw is None:
@@ -182,7 +183,7 @@ async def accept_challenge(
         principal,
         challenge_id,
         visible=_visible,
-        advance=_advance(False),
+        advance=_advance(Frozen.SKIP),
         body_model=AcceptIn,
         run=run,
         absent=("probability",),
@@ -207,7 +208,7 @@ async def propose_challenge_outcome(
         principal,
         challenge_id,
         visible=_visible,
-        advance=_advance(False),
+        advance=_advance(Frozen.SKIP),
         body_model=OutcomeIn,
         run=run,
         absent=("note",),
@@ -226,7 +227,7 @@ async def confirm_challenge_outcome(
         return 200, service.view(tx, ctx, ch, principal.user_id)
 
     return await item_write(
-        request, principal, challenge_id, visible=_visible, advance=_advance(True), body_model=None, run=run
+        request, principal, challenge_id, visible=_visible, advance=_advance(Frozen.RAISE), body_model=None, run=run
     )
 
 
@@ -240,7 +241,7 @@ async def get_challenge_settlement(
     ctx = ctx_of(request)
 
     def handler(tx: Tx) -> Any:
-        ch = service.visible(tx, chid, principal.user_id)
+        ch = core.visible(tx, chid, principal.user_id)
         reject_unknown_query(request)
         return service.settlement_view(tx, ctx, ch, principal.user_id)
 
