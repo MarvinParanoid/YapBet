@@ -25,7 +25,7 @@ from datetime import datetime
 from uuid import UUID
 
 from yapbet import failpoints
-from yapbet.challenges import core, receipts
+from yapbet.challenges import core, notify, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InternalError, InvalidState
@@ -69,6 +69,7 @@ def decline(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge
     t = _open_exit(tx, ctx, ch, user_id, actor=ch.opponent_id)
     entry = _release_exit(tx, ctx, ch, status="DECLINED", entry_type="CHALLENGE_DECLINED", t=t)
     receipts.issue_declined(tx, ctx, ch, entry, t)
+    notify.declined(tx, ch.id)
     return replace(ch, status="DECLINED", ended_at=t, last_event_at=t, next_due_at=None)
 
 
@@ -111,6 +112,7 @@ def consent_to_cancel(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) ->
         (ch.id, user_id, ch.community_id, t),
     )
     if other not in given:
+        notify.cancel_requested(tx, ch.id, to_party=other, proposer_id=ch.proposer_id)
         return ch  # no log entry, and no receipt: a challenge receipt needs a log entry (receipts module docstring)
     return _cancel(tx, ctx, ch, user_id, t)
 
@@ -144,4 +146,5 @@ def _cancel(tx: Tx, ctx: Ctx, ch: Challenge, user_id: UUID, t: datetime) -> Chal
     )
     receipts.issue_consent(tx, ctx, ch, user_id, entry, t)
     receipts.issue_both_settled(tx, ctx, ch, entry, t)
+    notify.settled(tx, ch.id)
     return replace(ch, status="CANCELLED_MUTUAL", ended_at=t, last_event_at=t, next_due_at=None)

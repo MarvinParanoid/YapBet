@@ -60,8 +60,10 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from yapbet.challenges import jobs as challenge_jobs
 from yapbet.communities import retention as community_retention
 from yapbet.config import Settings
+from yapbet.db.errors import translate_db_errors
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
+from yapbet.errors import YapbetError
 from yapbet.evidence import heads_job
 from yapbet.evidence import log as community_log
 from yapbet.evidence.log_signing import load_signer
@@ -72,7 +74,7 @@ from yapbet.logging import log_event
 from yapbet.markets import aggregates
 from yapbet.markets import jobs as market_jobs
 from yapbet.markets import retention as markets_retention
-from yapbet.notifications import outbox
+from yapbet.notifications import inbox, outbox
 from yapbet.notifications.sinks import make_sink
 from yapbet.platform import heartbeat, idempotency, jobs, limits
 from yapbet.resolution.common import Ctx
@@ -253,11 +255,26 @@ class Worker:
         changed += challenge_jobs.run_once(self.pool, self.ctx, strict_lock_order=strict)
         changed += market_jobs.expire_review_requests(self.pool, strict_lock_order=strict)
         batches = aggregates.run_once(self.pool, self.ctx, strict_lock_order=strict)
+        reminders = self.write_reminders(strict)
         if batches:
             log_event(logger, logging.INFO, "hidden_aggregates.pass", count=batches)
         if changed:
             log_event(logger, logging.INFO, "advance_due.pass", count=changed)
-        return changed + batches
+        return changed + batches + reminders
+
+    def write_reminders(self, strict: bool) -> int:
+        """M1.8 (contracts §7.3, D111): the deadline reminders that became due by the database clock (the resolver 24 h
+        before ``void_at``, the reviewer or challenge decider 24 h before the decider deadline, voters who have not
+        voted 12 h before ``vote_ends_at``), idempotent by ``dedupe_key``, in one transaction."""
+        try:
+            with translate_db_errors(), transaction(self.pool, strict_lock_order=strict) as tx:
+                made = inbox.write_due_reminders(tx)
+        except YapbetError as exc:
+            log_event(logger, logging.ERROR, "reminders.failed", code=exc.code)
+            return 0
+        if made:
+            log_event(logger, logging.INFO, "reminders.pass", count=made)
+        return made
 
     def run_invariant_check(self) -> invariants.RunReport | None:
         """One ``invariant_check`` run unless another worker holds the session advisory lock (it runs it then)."""

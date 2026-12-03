@@ -29,7 +29,7 @@ from uuid import UUID, uuid7
 
 from yapbet_canonical import build_record, record_hash
 
-from yapbet.challenges import core, eligibility, receipts
+from yapbet.challenges import core, eligibility, notify, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import DomainError, Forbidden, InsufficientBalance, InternalError, InvalidState, NotFound
@@ -392,6 +392,7 @@ def _insert(  # noqa: PLR0917
         },
     )
     _receipt(tx, ctx, ch, user_id, entry, now, inp.probability)
+    notify.received(tx, ch.id)
     return ch
 
 
@@ -501,6 +502,7 @@ def accept(
     )
     _receipt(tx, ctx, ch, user_id, entry, t, probability)
     receipts.issue_accept_released(tx, ctx, ch, ch.a - a_m, entry, t)
+    notify.accepted(tx, ch.id)
     return replace(
         ch,
         status="ACCEPTED",

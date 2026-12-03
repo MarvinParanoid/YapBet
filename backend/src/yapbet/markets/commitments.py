@@ -35,7 +35,7 @@ from yapbet.ledger.settlement import (
     settle_market,
     settle_names_hidden_market,
 )
-from yapbet.markets import core
+from yapbet.markets import core, notify
 from yapbet.resolution import proposals
 from yapbet.resolution.common import Ctx, Executor, fmt
 
@@ -328,6 +328,7 @@ def _finish(
         m.id,
         {"resolution": c4, "settlement": c5, "checkpoint": checkpoint, "lines": lines},
     )
+    notify.settled(tx, m.id)
     return replace(m, status="SETTLED", ended_at=t, last_event_at=t, next_due_at=None)
 
 

@@ -18,7 +18,7 @@ from uuid import UUID, uuid7
 from yapbet.db.tx import Tx
 from yapbet.errors import InvalidState, NotFound
 from yapbet.ledger.settlement import refuse_if_frozen
-from yapbet.markets import decider, pseudonyms
+from yapbet.markets import decider, notify, pseudonyms
 from yapbet.markets.core import (
     Frozen,
     Market,
@@ -136,6 +136,7 @@ def propose(
             "window_ends_at": fmt(window_ends_at),
         },
     )
+    notify.proposed(tx, m.id)
     return replace(m, status="PROPOSED", last_event_at=t, next_due_at=window_ends_at)
 
 
@@ -256,6 +257,7 @@ def open_dispute(
         {"market_id": str(m.id), "dispute_id": str(dispute_id), "claimant": me, "claim_hash": claim_hash},
     )
     disputed = replace(m, status="DISPUTED", last_event_at=t, next_due_at=due)
+    notify.disputed(tx, m.id, dispute_id, reviewer)
     if reviewer is None:
         return decider.start_without_reviewer(
             tx, ctx, disputed, dispute_id, proposer=res.proposer_id, claimants=[user_id], t=t

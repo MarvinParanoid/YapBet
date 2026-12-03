@@ -38,7 +38,7 @@ from yapbet_canonical import build_record, merkle_root, record_hash
 
 from yapbet import failpoints
 from yapbet.db.tx import Tx
-from yapbet.markets import core
+from yapbet.markets import core, notify
 from yapbet.markets.core import Frozen, Market
 from yapbet.resolution import proposals
 from yapbet.resolution.common import Ctx, Executor, cmid, fmt
@@ -94,6 +94,7 @@ def open_vote(tx: Tx, ctx: Ctx, m: Market, dispute_id: UUID, *, t: datetime) -> 
             "deadline": fmt(ends),
         },
     )
+    notify.vote_opened(tx, m.id, dispute_id)
     return replace(m, last_event_at=t, next_due_at=ends)
 
 

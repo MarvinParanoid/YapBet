@@ -14,7 +14,7 @@ from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
-from yapbet.challenges import core, receipts
+from yapbet.challenges import core, notify, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InvalidState
@@ -79,6 +79,7 @@ def propose(
         },
     )
     receipts.issue_fact(tx, ctx, ch, user_id, resolution_id, entry, t)  # §7.2: source = resolution.id
+    notify.outcome_proposed(tx, ch.id, proposed_by=user_id, proposer_id=ch.proposer_id, outcome=outcome)
     return replace(ch, status="PROPOSED", last_event_at=t, next_due_at=window_ends_at)
 
 

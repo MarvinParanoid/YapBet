@@ -27,7 +27,7 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid7
 
-from yapbet.challenges import core, receipts
+from yapbet.challenges import core, notify, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InvalidState, NotFound
@@ -174,6 +174,7 @@ def disagree(
         },
     )
     receipts.issue_fact(tx, ctx, ch, user_id, dispute_id, entry, t)  # §7.2: source = dispute.id
+    notify.disputed(tx, ch.id, decider_id=decider)
     return replace(disputed, next_due_at=due)
 
 
@@ -326,4 +327,5 @@ def _assign(tx: Tx, ctx: Ctx, ch: Challenge, d: core.Dispute, nominee: UUID, t: 
         d.id,
         {"challenge_id": str(ch.id), "decider": cmid(ctx, ch.community_id, nominee), "decider_deadline": fmt(deadline)},
     )
+    notify.decider_assigned(tx, ch.id, nominee)
     return replace(ch, last_event_at=t, next_due_at=due)

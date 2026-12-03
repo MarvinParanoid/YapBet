@@ -61,6 +61,7 @@ from yapbet.evidence import log
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
 from yapbet.ledger.settlement import refuse_if_frozen, settle_market
+from yapbet.markets import notify
 from yapbet.platform.errors import validation_failed
 from yapbet.resolution import proposals
 from yapbet.resolution.common import Ctx, Executor, fmt, lock_community, lock_members
@@ -407,6 +408,7 @@ def close(tx: Tx, ctx: Ctx, m: Market, t: datetime) -> Market:
 
         closed = commitments.close_names_hidden(tx, ctx, m, t)
         aggregates.publish_batch(tx, closed, as_of=m.close_at, final=True)
+        notify.closed(tx, m.id)
         return closed
     items = [leaf for leaf, _ in leaves(tx, m)]
     yes = sum(int(x["stake"]) for x in items if x["kind"] == "PREDICTION" and x["side"] == "YES")
@@ -431,6 +433,7 @@ def close(tx: Tx, ctx: Ctx, m: Market, t: datetime) -> Market:
         "UPDATE market SET status = 'CLOSED', last_event_at = %s, next_due_at = %s WHERE id = %s", (t, due, m.id)
     )
     append(tx, ctx, m, "MARKET_CLOSED", m.id, {"checkpoint": checkpoint})
+    notify.closed(tx, m.id)
     return replace(closed, next_due_at=due)
 
 
@@ -555,6 +558,7 @@ def settle(
         m.id,
         {"resolution": c4, "settlement": c5, "checkpoint": None, "lines": result.lines},
     )
+    notify.settled(tx, m.id)
     return replace(m, status="SETTLED", ended_at=t, last_event_at=t, next_due_at=None)
 
 

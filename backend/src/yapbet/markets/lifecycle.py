@@ -46,7 +46,7 @@ from yapbet.db.tx import Tx
 from yapbet.errors import DomainError, Forbidden, InvalidState, NotFound
 from yapbet.ledger import escrow
 from yapbet.ledger.settlement import refuse_if_frozen
-from yapbet.markets import declarations, drafts
+from yapbet.markets import declarations, drafts, notify
 from yapbet.markets.core import (
     MAX_CLOSE_AHEAD,
     MAX_RESOLVE_AFTER_CLOSE,
@@ -387,6 +387,7 @@ def _insert(  # noqa: PLR0917 - one creation step
     assert m is not None
     if pending:
         _write_draft(tx, m, 1, inp.text, user_id, inp.influence, now)
+        notify.needs_consent(tx, m.id)
         return m
     return _open(tx, ctx, m, inp.text, subject_consented_at=None, t=now)
 
