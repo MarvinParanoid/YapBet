@@ -1,0 +1,67 @@
+# PRELIMINARY PROXY benchmark stack (experiment/standalone-benchmark). Driven by bench.py; see
+# docs/research/standalone-benchmark.md. One cgroup for ALL app processes: the `stack` container (PostgreSQL, API, worker,
+# Caddy + demo/ static files) carries the whole profile limit; `init` and `loadgen` are outside it.
+name: ${BENCH_PROJECT:-ybbench}
+
+x-pass: &pass
+  - BENCH_PG_ADMIN_PASSWORD
+  - BENCH_PG_MAX_CONNECTIONS
+  - BENCH_PG_SHARED_BUFFERS
+  - BENCH_PG_EFFECTIVE_CACHE_SIZE
+  - BENCH_PG_WORK_MEM
+  - BENCH_PG_MAINTENANCE_WORK_MEM
+  - BENCH_PG_MAX_WAL_SIZE
+  - BENCH_API_POOL_MAX
+  - BENCH_WORKER_POOL_MAX
+  - BENCH_WORKER_POLL_SECONDS
+  - BENCH_CHAIN_POLL_SECONDS
+  - BENCH_INVARIANT_INTERVAL_SECONDS
+  - BENCH_MALLOC_ARENA_MAX
+  - BENCH_CADDY_GOMEMLIMIT
+  - BENCH_DEFAULT_RATE_LIMITS
+  - BENCH_USERS
+  - BENCH_COMMUNITY_SIZE
+  - BENCH_LOG_LEVEL
+
+services:
+  init:
+    image: yapbet-bench-stack:local
+    build: {context: ../.., dockerfile: tools/benchmark/Dockerfile, target: stack}
+    command: ["init"]
+    environment: *pass
+    volumes: [pgdata:/pgdata, state:/state, outbox:/outbox]
+    restart: "no"
+
+  stack:
+    image: yapbet-bench-stack:local
+    depends_on: {init: {condition: service_completed_successfully}}
+    command: ["run"]
+    environment: *pass
+    volumes: [pgdata:/pgdata, state:/state, outbox:/outbox]
+    # --- the profile: ONE limit for the sum of all app processes ---
+    mem_limit: ${BENCH_MEM:-1024m}
+    memswap_limit: ${BENCH_MEM:-1024m}        # no swap: memory pressure shows up as OOM kills, not as swap
+    cpus: ${BENCH_CPUS:-1.0}
+    cpuset: ${BENCH_CPUSET:-0-15}
+    pids_limit: 512
+    ports: ["127.0.0.1:${BENCH_PORT:-18080}:8080"]
+    logging: {driver: local, options: {max-size: "20m", max-file: "5"}}
+    stop_grace_period: 30s
+    restart: "no"
+
+  loadgen:
+    image: yapbet-bench-load:local
+    build: {context: ../.., dockerfile: tools/benchmark/Dockerfile, target: loadgen}
+    profiles: [tools]
+    environment:
+      - BENCH_PG_ADMIN_PASSWORD
+      - HOST_UID
+      - HOST_GID
+    volumes:
+      - state:/state:ro
+      - outbox:/outbox:ro
+      - lgstate:/lgstate
+      - ${BENCH_RESULTS_DIR:-./results}:/results
+    cpuset: ${BENCH_LOAD_CPUSET:-0-15}
+
+volumes: {pgdata: {}, state: {}, outbox: {}, lgstate: {}}
