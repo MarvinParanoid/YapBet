@@ -54,7 +54,7 @@ pytestmark = pytest.mark.db
 
 STATS: dict[str, int] = defaultdict(int)
 SCALE = max(1, int(os.environ.get("YAPBET_HYPOTHESIS_SCALE", "1")))
-EXAMPLES = 30 * SCALE
+EXAMPLES = 50 * SCALE
 
 H = timedelta(hours=1)
 MARGIN = 3.0  # no deadline within this many seconds ahead when an action starts (the test clock flows in real time)
@@ -252,6 +252,23 @@ class Run:
         opened = value - timedelta(hours=hours)
         assert base - timedelta(seconds=1) <= opened <= self.now() + timedelta(seconds=1), (column, opened, base)
         return value
+
+    def waiting(self, mm: MM, now: datetime) -> bool:
+        """A settling step is due and waits for the lift (frozen): a request whose own ``advance`` raises (openDispute, join,
+        decide, cancel) is then refused with ``SETTLEMENT_FROZEN``; one that skips it (propose, vote, removal) goes on."""
+        if not self.frozen or mm.status == "SETTLED":
+            return False
+        if self.closed:
+            return True
+        if mm.status == "CLOSED":
+            return now >= mm.void_at
+        if mm.status == "PROPOSED":
+            return mm.window_ends is not None and now >= mm.window_ends
+        if mm.status == "DISPUTED":
+            if mm.step is None:
+                return True
+            return mm.dl is not None and now >= mm.dl and (mm.step == "VOTE" or len(self.electorate(mm)) < 2)
+        return False
 
     def m_advance(self, mm: MM, now: datetime) -> None:
         while mm.status != "SETTLED":
@@ -547,7 +564,7 @@ def m_act(run: Run, i: int, action: str, who_i: int, arg: int, *, probe: bool = 
         r = run.post(
             who, f"{base}/disputes", {"ground": "WRONG_OUTCOME", "reason": "The official source says otherwise."}
         )
-        if expect(r, legal, False, "m_join" if join else "m_dispute"):
+        if expect(r, legal, run.waiting(mm, now), "m_join" if join else "m_dispute"):
             mm.claimants.add(who.user_id)
             if join:
                 return
@@ -1041,8 +1058,14 @@ def run_to_the_end(run: Run) -> None:
 
 
 def test_zz_report_property_statistics() -> None:
-    """Prints the counters of the stateful run (``-s``); asserts that the interesting paths were exercised."""
+    """Prints the counters of the stateful run (``-s``); asserts that the M1.8 paths were exercised (the example set is
+    derandomized, so these counts do not vary from run to run)."""
     print("T-PROP-02/03 M1.8 statistics:", dict(sorted(STATS.items())))
     if STATS.get("examples"):
-        for key in ("m_created", "m_predict", "replays", "compares", "m_propose_ok", "c_created", "c_accepted"):
+        for key in (
+            "m_created", "m_predict", "replays", "compares", "closure_progress_checked", "m_propose_ok", "m_dispute_ok",
+            "m_join_ok", "m_decide_ok", "m_vote_ok", "m_vote_opened", "m_M15", "m_M16", "m_M10", "m_CC", "m_frozen_waits_seen",
+            "c_created", "c_accepted", "c_propose_ok", "c_disagree_ok", "c_nominate_ok", "c_h13_assigned", "c_H15",
+            "c_confirm_ok", "c_remove_frozen", "c_frozen_waits_seen",
+        ):  # fmt: skip
             assert STATS[key] > 0, key
