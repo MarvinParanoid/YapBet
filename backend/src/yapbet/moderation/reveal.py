@@ -81,7 +81,7 @@ def reveal(
                                   "message": "a future review date"}])  # fmt: skip
     case = tx.execute("SELECT community_id, target_type, target_id FROM report WHERE id = %s", (case_id,)).fetchone()
     if case is None:
-        raise validation_failed([{"pointer": "/report_id", "code": "NOT_FOUND", "message": "no such moderation case"}])
+        raise NotFound("No such moderation case.")
     community_id = UUID(str(case[0]))
     lock_community(tx, community_id)
     try:
@@ -93,13 +93,13 @@ def reveal(
         (market_id, community_id),
     ).fetchone()
     if in_case is None or target is None or target.market_id != market_id:
-        raise validation_failed([{"pointer": "/market_id", "code": "NOT_IN_CASE",
+        raise validation_failed([{"pointer": "/market_id", "code": "NOT_ALLOWED",
                                   "message": "the market is not the one the case is about"}])  # fmt: skip
     subject = tx.execute(
         "SELECT user_id FROM market_pseudonym WHERE market_id = %s AND label = %s", (market_id, pseudonym)
     ).fetchone()
     if subject is None:
-        raise validation_failed([{"pointer": "/pseudonym", "code": "NOT_FOUND", "message": "no such pseudonym"}])
+        raise NotFound("No such pseudonym in this market.")
     user_id = UUID(str(subject[0]))
     ident = tx.execute("SELECT display_name, email FROM app_user WHERE id = %s", (user_id,)).fetchone()
     if ident is None or ident[0] is None or ident[1] is None:

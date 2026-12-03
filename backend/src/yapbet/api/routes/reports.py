@@ -5,7 +5,7 @@
 The staff operations are for OPERATOR and MODERATOR (everyone else gets the route-hiding ``404``) and need the 5-minute
 staff step-up (SEC-ST3; the queue shows the reporter and the reported content). Writes follow api.md §3.2: session and
 CSRF → existence (``404`` before the body) → body validation (``400``) → ``Idempotency-Key`` transaction.
-``reportContent`` screens the free text for reliable personal-data patterns only (``422 PROHIBITED_TOPIC``).
+``reportContent`` screens the free text for reliable personal-data patterns only (``400`` ``/text`` ``NOT_ALLOWED``).
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from yapbet.api import auth
 from yapbet.api.common import idempotent, paged, read, read_json, reject_unknown_query, validate
 from yapbet.api.routes.item_common import Body, RequiredMemberId, Text, ctx_of, not_allowed, path_id, run_tx
 from yapbet.db.tx import Tx
-from yapbet.errors import NotFound
 from yapbet.identity.sessions import Principal
 from yapbet.moderation import reports
 from yapbet.resolution.common import visible_community
@@ -165,11 +164,13 @@ class RemovalIn(Body):
 async def _removal(request: Request, principal: Principal, target_type: str, target_id: str) -> Response:
     tid = path_id(target_id)
 
+    table = "market_comment" if target_type == "COMMENT" else "evidence_item"
+
     def exists(tx: Tx) -> None:
-        try:
-            reports.resolve_target(tx, target_type, tid)
-        except NotFound:  # hidden or unknown: the same route-hiding 404
-            raise auth.not_found() from None
+        # plain existence: a replay of a completed removal must reach the idempotency record (the target is hidden)
+        found = tx.execute(f"SELECT 1 FROM {table} WHERE id = %s", (tid,)).fetchone()
+        if found is None:
+            raise auth.not_found()
 
     await run_tx(request, exists)
     reject_unknown_query(request)

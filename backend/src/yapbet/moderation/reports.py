@@ -47,7 +47,7 @@ from yapbet.evidence import log
 from yapbet.identity.suspension import audit_event_id
 from yapbet.notifications import inbox
 from yapbet.platform import limits
-from yapbet.platform.errors import ProblemError, validation_failed
+from yapbet.platform.errors import validation_failed
 from yapbet.platform.screening import Context, Outcome, screen
 from yapbet.resolution.common import Ctx, lock_community, visible_community
 
@@ -89,18 +89,18 @@ def set_item_remover(target_type: str, remover: ItemRemover | None) -> None:
         _REMOVERS[target_type] = remover
 
 
-# --- text -----------------------------------------------------------------------------------------
+# --- text ---------------------------------------------------------------------------------------------
 
 
 def screen_text(text: str) -> None:
-    """``422 PROHIBITED_TOPIC`` for a reliable personal-data pattern only (the comment rule, D78; no keyword work)."""
+    """``400 VALIDATION_FAILED`` (``/text`` ``NOT_ALLOWED``) for a reliable personal-data pattern only (the comment
+    rule, D78; no keyword work, D102/D105). ``PROHIBITED_TOPIC`` is not a documented answer of ``reportContent``, so
+    the refusal is a field error that names no category."""
     result = screen({"text": text}, context=Context.COMMENT)
-    hits = sorted({m.category for m in result.matches if m.action is Outcome.REJECT and m.term == "<pattern>"})
-    if hits:
-        raise ProblemError(
-            422, "PROHIBITED_TOPIC", "The text contains personal data that may not be submitted.",
-            params={"categories": hits},
-        )  # fmt: skip
+    if any(m.action is Outcome.REJECT and m.term == "<pattern>" for m in result.matches):
+        raise validation_failed(
+            [{"pointer": "/text", "code": "NOT_ALLOWED", "message": "a report must not contain personal data"}]
+        )
 
 
 def _pack(text: str | None, prohibited: str | None) -> str | None:
@@ -517,7 +517,9 @@ def _remove(
     if report_id is not None:
         row = _lock_report(tx, report_id)
         if (row[3], UUID(str(row[4]))) != (target_type, target_id):
-            raise validation_failed([{"pointer": "/report_id", "code": "NOT_FOUND", "message": "no such report"}])
+            raise validation_failed(
+                [{"pointer": "/report_id", "code": "NOT_ALLOWED", "message": "the report is about another target"}]
+            )
         category = str(row[5])
     else:
         key = f"moderation:{target_type}:{target_id}"
