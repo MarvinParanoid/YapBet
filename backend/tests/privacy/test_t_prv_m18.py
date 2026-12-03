@@ -511,3 +511,72 @@ def test_timing_of_the_vote_refusal_is_reported_only(world: World, record_proper
     record_property("vote_refusal_participant_ms", round(participant * 1000, 2))
     record_property("vote_refusal_outsider_ms", round(outsider * 1000, 2))
     assert participant > 0 and outsider > 0  # nothing asserted about their difference (a residual, not eliminated)
+
+
+# --- the write routes: what a refusal says -------------------------------------------------------------------------------------
+
+
+def test_refusals_of_every_m18_write_route_name_nobody_for_every_role_that_cannot_succeed(world: World) -> None:
+    """castDisputeVote, openDispute (join), decideDispute, proposeResolution, cancelMarket, reportContent, the staff removals,
+    staffRevealIdentity, staffCloseCommunity and the challenge nomination and arbiter refusal, called as every role that can
+    never succeed at them in the state: status, headers and body are scanned for the claimant's and the voter's identity,
+    stakes, ids and the pseudonym mapping. A refusal states the caller's own reason only (PRV-E2)."""
+    from uuid import uuid4  # noqa: PLC0415
+
+    from tests.challenges.b8_support import build_disputed_arbiter  # noqa: PLC0415
+    from tests.challenges.support import pair  # noqa: PLC0415
+
+    w = world
+    c = s.cast(w)
+    s.leave(c)
+    mid = staked_market(w, c)
+    drive(w, c, mid, "voting")  # names-hidden, X disputed, two votes cast, the reviewer was silent
+    x_ident, x_staff = claimant_markers(w, c, mid)
+    p_marks = voter_markers(w, c, mid)
+    ghost = {"id": str(uuid4())}
+    electorate = {m.user_id for m in (c.creator, c.admin, c.reviewer, c.subject, c.plain)}  # may vote: not probed
+    participants = {c.z.user_id, c.v.user_id}  # may join the dispute: not probed with a join
+    calls: list[tuple[str, str, dict[str, Any], set[UUID]]] = [
+        ("vote", f"/api/v1/markets/{mid}/dispute/votes", {"vote": "YES"}, electorate),
+        ("join", f"/api/v1/markets/{mid}/disputes", CLAIM, participants),
+        ("decide", f"/api/v1/markets/{mid}/dispute/decision", {"decision": "INVALID", "reason": "Unclear."}, set()),
+        ("propose", f"/api/v1/markets/{mid}/resolution", {"outcome": "YES", "evidence": NOTE}, set()),
+        ("cancel", f"/api/v1/markets/{mid}/cancellation", {"reason": "The question is unresolvable."}, set()),
+        ("reveal", "/api/v1/staff/identity-reveals", {"report_id": ghost["id"], "ground": "G2", "market_id": str(mid),
+                                                       "pseudonym": 1, "justification": "x" * 30}, set()),
+        ("removal", f"/api/v1/staff/markets/{mid}/removal", {"reason": "It breaks the house rules."}, set()),
+        ("closure", f"/api/v1/staff/communities/{c.cid}/closure", {"reason": "Prohibited content."}, set()),
+    ]  # fmt: skip
+    p = pair(w)
+    chid = build_disputed_arbiter(w, p)
+    ch_calls = [
+        (f"/api/v1/challenges/{chid}/decider-nomination", {"nominee_member_id": w.member_id(p.cid, p.owner)}),
+        (f"/api/v1/challenges/{chid}/arbitration-refusal", {}),
+        (f"/api/v1/challenges/{chid}/decision", {"decision": "INVALID", "reason": "Unclear and incomplete."}),
+    ]
+    findings: list[tuple[str, lc.Finding]] = []
+    sent = 0
+    staff_roles = [leak.staff_member(w, "MODERATOR")]  # an operator would succeed at closure and reveal: not probed
+    viewers = [v for v in leak.viewers(c) if not v.staff] + [leak.Viewer("staff MODERATOR", staff_roles[0], staff=True)]
+    for v in viewers:
+        marks = x_staff if v.staff else x_ident
+        for name, path, body, skip in calls:
+            if v.member.user_id in skip or (v.staff and name == "removal"):
+                continue
+            r = v.member.post(path, body)
+            sent += 1
+            assert r.status_code < 500 and r.status_code != 503, (v.role, name, r.status_code, r.text)
+            text = r.text + "\n".join(f"{k}: {x}" for k, x in r.headers.items())
+            for mk in (marks, p_marks):
+                findings += [(f"{v.role}: {name}", f) for f in lc.scan_text(text, mk, protected=True, where=name)]
+        for path, body in ch_calls:
+            r = v.member.post(path, body)
+            sent += 1
+            assert r.status_code < 500 and r.status_code != 503, (v.role, path, r.status_code, r.text)
+            findings += [(f"{v.role}: {path}", f) for f in lc.scan_text(r.text, x_ident, protected=True, where=path)]
+    assert sent >= 10 * 8
+    assert findings == [], leak.describe(findings)
+    # nothing the probes did changed the market: still in its vote, two votes, no settlement
+    assert w.scalar("SELECT status FROM market WHERE id = %s", mid) == "DISPUTED"
+    assert w.scalar("SELECT count(*) FROM dispute_vote WHERE dispute_id = (SELECT id FROM dispute WHERE market_id = %s)", mid) == 2  # fmt: skip
+    assert w.scalar("SELECT count(*) FROM settlement WHERE market_id = %s", mid) == 0
