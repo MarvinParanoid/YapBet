@@ -57,6 +57,7 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
     lines = sorted(lines, key=lambda r: order.get(UUID(str(r[0])), 2))
     refs = member_refs(db, ctx.k_member, ch.community_id, {ch.proposer_id, ch.opponent_id}, me)
     idx, _, _ = core.entry(db, ch.community_id, "CHALLENGE_SETTLED", ch.id)
+    p = proof(db, ch)
     return {
         "state": "SETTLED",
         "summary": summary(row),
@@ -74,6 +75,11 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
             for r in lines
         ],
         "log_index": idx,
+        "decided_by": p["decided_by"],
+        "decision": p["decision"],
+        "input_commitment": p["input_commitment"],
+        "output_commitment": p["output_commitment"],
+        "deciding_entry": {"entry_type": p["deciding_entry"], "entry_hash": p["deciding_hash"]},
     }
 
 

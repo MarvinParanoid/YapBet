@@ -255,14 +255,14 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_ALREADY_FINAL` | 409 | no | `cancelWithdrawal` on a withdrawal whose transaction already executed (`FINAL`, or execution ingested before the cancel); nothing changes. | 1 |
 | `EDIT_WINDOW_CLOSED` | 409 | no | Comment edit window (10 min) is over. | 1 |
 | `EXPORT_NOT_READY` | 409 | yes | The export is still being produced. | 1 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 73 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 74 |
 | `INVITATION_UNAVAILABLE` | 410 | no | Invitation expired, revoked, used up or its community closed; `reason` included. | 2 |
 | `CONTENT_REMOVED` | 410 | no | The content was removed by moderation or its author. | 2 |
 | `EXPORT_EXPIRED` | 410 | no | The export file was deleted after its retention. | 1 |
 | `VERSION_CONFLICT` | 412 | no | `If-Match` does not match the community's current version; `current_version` included. | 6 |
 | `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 96 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 96 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 73 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 74 |
 | `OTHER_SIDE` | 422 | no | The caller already holds a position on the other side of this market. | 1 |
 | `BELOW_MIN_STAKE` | 422 | no | Stake below the market's `min_stake`; `limits` included. | 1 |
 | `OVER_STAKE_CAP` | 422 | no | Own position + stake would exceed `stake_cap` (or `a`/`c` above the cap); `limits` included. | 2 |
@@ -286,7 +286,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 168 |
 | `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 168 |
 | `SETTLEMENT_FROZEN` | 503 | yes | Settlement is frozen after a failed invariant check (REQ-N1); actions that would settle are refused and nothing was committed. Reads continue. | 11 |
-| `RESERVE_FROZEN` | 503 | yes | New economic exposure is frozen (`exposure_frozen`, after a reserve `SHORTFALL` or an escalated reconciliation, or a staff `EXPOSURE` freeze): new stakes, challenge creation and acceptance, and grant claims are refused, nothing committed; deposits are still credited, reads and zero-stake forecasts continue ([accounting §9.5](accounting-invariants.md#95-mismatch-freezes-and-insolvency)). Joining still works; the grant is then `REFUSED` with `PAUSED`. | 4 |
+| `RESERVE_FROZEN` | 503 | yes | New economic exposure is frozen (`exposure_frozen`, after a reserve `SHORTFALL` or an escalated reconciliation, or a staff `EXPOSURE` freeze): new stakes, challenge creation and acceptance, and grant claims are refused, nothing committed; deposits are still credited, reads and zero-stake forecasts continue ([accounting §9.5](accounting-invariants.md#95-mismatch-freezes-and-insolvency)). Joining still works; the grant is then `REFUSED` with `PAUSED`. | 5 |
 | `WITHDRAWALS_PAUSED` | 503 | yes | Withdrawals are frozen (failed reconciliation, staff freeze or a halted gateway sender, REQ-W6, WD-5); nothing was committed; `params.reason`: `RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`. A stalled chain or a hot-reserve refill does **not** produce this code: such requests are accepted and wait. | 3 |
 | `CHAIN_UNAVAILABLE` | 503 | yes | YapBet's own YapChain node is unreachable, so the fee (address existence) cannot be determined; nothing was committed. | 2 |
 
@@ -481,6 +481,14 @@ unaffected (same operation and codes), and `actions` never contains `CANCEL` on 
 - Identity reveal is an operator-only staff operation, audited, and the user is told (`staffRevealIdentity`,
   PRV-M2).
 - Invitation previews contain no market content (REQ-C3) and are not cached (`Cache-Control: no-store`).
+- Challenges (M1.7): probabilities are private to their author (`my_probability`; never in another response, the log, the
+  feed, a list or another party's receipt); the dispute reason, its evidence texts and the decision reason are shown to
+  the two parties and the named arbiter only (everyone else gets `""`/`[]` and still sees that a dispute exists and who
+  decides); a held challenge exists only for its submitter; the activity feed names a challenge's parties and ids only
+  (`CHALLENGE_OFFERED`, `RESOLUTION_PROPOSED`, `DISPUTE_OPENED`, `CHALLENGE_ACCEPTED`, `CHALLENGE_ENDED`,
+  `CHALLENGE_SETTLED`; never a reason, outcome, probability or claim text); `getChallengeSettlement` carries the logged
+  `decided_by`/`decision`, the deciding entry and both commitments of a settled challenge
+  ([contracts §7.2–§7.4, §14](m1.7-integration-contracts.md)).
 - Evidence images are served only through `getEvidenceContent` to members, with the headers of
   [SEC-EV6](auth-and-security.md#101-uploads); there are no public or pre-signed URLs.
 

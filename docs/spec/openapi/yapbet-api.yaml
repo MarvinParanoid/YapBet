@@ -3047,10 +3047,14 @@ paths:
           $ref: '#/components/responses/CsrfSuspendedOrDeletionPending'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyInProgress'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -6901,6 +6905,10 @@ paths:
       operationId: getChallengeSettlement
       tags: [settlement]
       summary: Settlement of a challenge
+      description: 'The result of a settled challenge with both lines (`scored` is always `false`) and what a verifier needs
+        to recompute it: `decided_by` and `decision` as logged in `CHALLENGE_SETTLED`, the deciding entry and both
+        settlement commitments (M1.7 integration contracts §7.4, §14). `NOT_SETTLED` while the challenge is not settled;
+        a mutually cancelled challenge has no settlement.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -8318,7 +8326,8 @@ paths:
         submitter sees only the author-facing `approval_failure` class); a decided or expired request → `INVALID_STATE`
         (`ALREADY_DECIDED`). A rejection stores its author-facing `rejection_category` and/or `author_message` (owner
         decision 5). Approval never bypasses subject consent (a market with a subject is created `PENDING_CONSENT`).
-        Every decision is audit-only (`STAFF_REVIEW_REQUEST_APPROVED` / `_REJECTED` / `_APPROVAL_FAILED` with the
+        An approval of a held challenge is refused like a creation while `exposure_frozen` is set (`503 RESERVE_FROZEN`; nothing is
+        decided, the request stays pending). Every decision is audit-only (`STAFF_REVIEW_REQUEST_APPROVED` / `_REJECTED` / `_APPROVAL_FAILED` with the
         `staff_note` as the audit reason and the internal failure detail in the audit details); no community-log entry,
         feed item or counter.'
       x-priority: P0
@@ -8410,7 +8419,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/UnavailableOrReserveFrozen'
   /staff/markets/{market_id}/removal:
     post:
       operationId: staffRemoveMarket
@@ -15587,7 +15596,7 @@ components:
       - $ref: '#/components/schemas/NamesHiddenMarketSettlement'
     ChallengeSettlement:
       type: object
-      required: [state, summary, lines, log_index]
+      required: [state, summary, lines, log_index, decided_by, decision, input_commitment, output_commitment, deciding_entry]
       additionalProperties: false
       properties:
         state:
@@ -15603,6 +15612,35 @@ components:
         log_index:
           type: integer
           minimum: 0
+        decided_by:
+          type: string
+          enum: [PARTIES, ARBITER, NONE]
+          description: Who decided, as logged in `CHALLENGE_SETTLED` (the payload the output commitment covers). `PARTIES` = confirmation or the
+            silence of the window, `ARBITER` = the named arbiter (H14), `NONE` = a void without a decision (H9, H15).
+        decision:
+          oneOf:
+          - $ref: '#/components/schemas/DisputeDecision'
+          - type: 'null'
+          description: The arbiter's decision; `null` unless `decided_by` is `ARBITER`.
+        input_commitment:
+          allOf:
+          - $ref: '#/components/schemas/Sha256Hex'
+          description: Settlement input commitment (canonical formats §5.8a) over the terms hash and the deciding entry.
+        output_commitment:
+          allOf:
+          - $ref: '#/components/schemas/Sha256Hex'
+          description: Settlement output commitment, the payload hash of the logged `CHALLENGE_SETTLED` entry.
+        deciding_entry:
+          type: object
+          description: The log entry the input commitment binds (proposal, `CHALLENGE_CLOSED` or the dispute).
+          required: [entry_type, entry_hash]
+          additionalProperties: false
+          properties:
+            entry_type:
+              type: string
+              enum: [CHALLENGE_OUTCOME_PROPOSED, CHALLENGE_CLOSED, CHALLENGE_DISPUTED]
+            entry_hash:
+              $ref: '#/components/schemas/Sha256Hex'
     ChallengeSettlementResult:
       oneOf:
       - $ref: '#/components/schemas/SettlementNotYet'
