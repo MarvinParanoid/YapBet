@@ -1497,31 +1497,35 @@ SELECT pg_temp.expect_error('a withheld batch with a community probability (revi
 -- (e) screening version: well-formed and immutable
 SELECT pg_temp.expect_error('a malformed screening version (revision 0009)', $q$
   INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility, ambiguity_rule,
-                      status, close_at, resolve_by, opened_at, last_event_at, created_at, screening_version)
+                      status, close_at, resolve_by, opened_at, last_event_at, created_at, next_due_at, screening_version)
   VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000003',
           '00000000-0000-7000-8000-000000000003', 'OPEN', 'INVALID', 'OPEN', now() + interval '1 day',
-          now() + interval '2 days', now(), now(), now(), 'v 1') $q$, '23514');
+          now() + interval '2 days', now(), now(), now(), now() + interval '1 day', 'v 1') $q$, '23514');
 SELECT pg_temp.expect_error('screening version is immutable (revision 0009)', $q$
   UPDATE market SET screening_version = 'screening-2026.12-1' WHERE id = '00000000-0000-7000-8000-0000000000a2' $q$, '23000');
 -- (g) consent drafts: deadline = min(created + 72 h, close - 15 min); decisions bound to the latest draft by hash
 SELECT pg_temp.expect_error('a consent deadline other than min(created + 72 h, close - 15 min) (revision 0009)', $q$
   INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
-                      ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at)
+                      ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, next_due_at)
   VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000003',
           '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002', 'OPEN', 'INVALID', 'PENDING_CONSENT',
-          now() + interval '10 days', now() + interval '11 days', now() + interval '96 hours', now(), now()) $q$, '23514');
+          now() + interval '10 days', now() + interval '11 days', now() + interval '96 hours', now(), now(),
+          now() + interval '96 hours') $q$, '23514');
 SELECT pg_temp.expect_error('an impossible consent deadline (close in 10 minutes, revision 0009)', $q$
   INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
-                      ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at)
+                      ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, next_due_at)
   VALUES (gen_random_uuid(), '00000000-0000-7000-8000-0000000000c1', 1, '00000000-0000-7000-8000-000000000003',
           '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002', 'OPEN', 'INVALID', 'PENDING_CONSENT',
-          now() + interval '10 minutes', now() + interval '1 day', now() - interval '5 minutes', now(), now()) $q$, '23514');
+          now() + interval '10 minutes', now() + interval '1 day', now() - interval '5 minutes', now(), now(),
+          now() - interval '5 minutes') $q$, '23514');
 INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, subject_user_id, visibility,
-                    ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, screening_version)
+                    ambiguity_rule, status, close_at, resolve_by, consent_deadline, last_event_at, created_at, next_due_at,
+                    screening_version)
   VALUES ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-0000000000c1', 1,
           '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000002',
           'OPEN', 'INVALID', 'PENDING_CONSENT', now() + interval '1 day', now() + interval '2 days',
-          now() + interval '1 day' - interval '15 minutes', now(), now(), 'screening-2026.12-1');
+          now() + interval '1 day' - interval '15 minutes', now(), now(), now() + interval '1 day' - interval '15 minutes',
+          'screening-2026.12-1');
 INSERT INTO market_draft (market_id, version, community_id, question, yes_means, source_text, draft_hash, author_user_id, created_at)
   VALUES ('00000000-0000-7000-8000-0000000000a3', 1, '00000000-0000-7000-8000-0000000000c1', 'Will Bob ship it?', 'Shipped',
           'Release notes', pg_temp.h('draft v1'), '00000000-0000-7000-8000-000000000003', now());
@@ -1722,6 +1726,35 @@ UPDATE review_request SET status = 'APPROVED', decided_at = now(), decided_by_us
        challenge_id = '00000000-0000-7000-8000-0000000000b2'
  WHERE id = '00000000-0000-7000-8000-000000000911';
 DO $$ BEGIN RAISE NOTICE 'ok   revision 0010 challenge screening version, challenge approval, due-time check'; END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------------------------------
+-- 13f. Revision 0011 (M1.8 foundation): no non-terminal market without a time exit (D114), the salt of a dispute vote
+-- ---------------------------------------------------------------------------------------------------
+BEGIN;
+INSERT INTO market (id, community_id, policy_version, created_by_user_id, resolver_user_id, visibility, ambiguity_rule,
+                    status, close_at, resolve_by, opened_at, last_event_at, created_at, next_due_at) VALUES
+  ('00000000-0000-7000-8000-0000000000a9', '00000000-0000-7000-8000-0000000000c1', 1,
+   '00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000003', 'OPEN', 'INVALID',
+   'OPEN', now() + interval '1 day', now() + interval '2 days', now(), now(), now(), now() + interval '1 day');
+SELECT pg_temp.expect_error('an open market without a due time (revision 0011, D114)', $q$
+  UPDATE market SET next_due_at = NULL WHERE id = '00000000-0000-7000-8000-0000000000a9' $q$, '23514');
+SELECT pg_temp.expect_error('a closed market without a due time (revision 0011, D114)', $q$
+  UPDATE market SET status = 'CLOSED', next_due_at = NULL WHERE id = '00000000-0000-7000-8000-0000000000a9' $q$, '23514');
+-- a closed market waits for the M10 deadline: resolve_by + 144 hours
+UPDATE market SET status = 'CLOSED', next_due_at = resolve_by + interval '144 hours'
+ WHERE id = '00000000-0000-7000-8000-0000000000a9';
+SELECT pg_temp.expect_error('a closed market cannot lose its due time (revision 0011, D114)', $q$
+  UPDATE market SET next_due_at = NULL WHERE id = '00000000-0000-7000-8000-0000000000a9' $q$, '23514');
+SELECT pg_temp.expect_error('a vote without its salt (revision 0011)', $q$
+  INSERT INTO dispute_vote (dispute_id, community_id, user_id, vote, t)
+    VALUES ('00000000-0000-7000-8000-0000000000d9', '00000000-0000-7000-8000-0000000000c1',
+            '00000000-0000-7000-8000-000000000002', 'YES', now()) $q$, '23502');
+SELECT pg_temp.expect_error('a vote salt of the wrong length (revision 0011)', $q$
+  INSERT INTO dispute_vote (dispute_id, community_id, user_id, vote, t, salt)
+    VALUES ('00000000-0000-7000-8000-0000000000d9', '00000000-0000-7000-8000-0000000000c1',
+            '00000000-0000-7000-8000-000000000002', 'YES', now(), '\x0102') $q$, '23514');
+DO $$ BEGIN RAISE NOTICE 'ok   revision 0011 market due-time check, vote salt'; END $$;
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------------------------------

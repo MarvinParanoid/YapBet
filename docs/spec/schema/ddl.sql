@@ -443,6 +443,10 @@ CREATE TABLE market (
   CHECK ((status IN ('PENDING_CONSENT','REJECTED')) = (opened_at IS NULL)),
   CHECK ((status IN ('SETTLED','REJECTED')) = (ended_at IS NOT NULL)),
   CHECK (status NOT IN ('SETTLED','REJECTED') OR next_due_at IS NULL),
+  -- 0011 a (D114): no stranded escrow — every non-terminal market has a time exit (PENDING_CONSENT consent_deadline,
+  -- OPEN close_at, CLOSED resolve_by + 144 h (M10), PROPOSED window_ends_at, DISPUTED decider/vote deadline); together
+  -- with the check above: next_due_at IS NULL exactly when the market ended
+  CONSTRAINT market_next_due_check CHECK (status IN ('SETTLED','REJECTED') OR next_due_at IS NOT NULL),
   -- 0009 g (D69): consent deadline = min(creation + 72 h, close - 15 min), strictly after creation (an impossible
   -- deadline is refused instead of being shortened to nothing)
   CONSTRAINT market_consent_deadline_check CHECK (consent_deadline IS NULL OR (consent_deadline > created_at
@@ -941,6 +945,7 @@ CREATE TABLE dispute_vote (                        -- fact (§6.2 step 3)
   user_id        uuid NOT NULL,
   vote           outcome NOT NULL CHECK (vote IN ('YES','NO','INVALID')),
   t              timestamptz NOT NULL,
+  salt           bytea NOT NULL CHECK (octet_length(salt) = 32),  -- 0011 b: salt of the yapbet.vote/1 record (CF §5.9, §8.1)
   PRIMARY KEY (dispute_id, user_id),
   FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
 );

@@ -395,3 +395,88 @@ def test_mig_0010_gives_stranded_closed_challenges_their_h9_deadline(
         assert conn.execute("SELECT count(*) FROM yapbet.challenge WHERE next_due_at IS NOT NULL").fetchone() == (
             1,
         )  # the backfilled due time stays; only the constraint is gone
+
+
+_M18_STRANDED = (
+    _M17_STRANDED.split("-- the published M1.3 code")[0]
+    + """
+-- published M1.3/M1.6 code cleared next_due_at at closure and at the opening of a dispute: stranded escrow
+INSERT INTO yapbet.market (id, community_id, policy_version, created_by_user_id, resolver_user_id, reviewer_user_id,
+                           visibility, ambiguity_rule, status, close_at, resolve_by, opened_at, last_event_at, created_at,
+                           next_due_at) VALUES
+  ('00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000c1', 1,
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002',
+   'OPEN', 'INVALID', 'CLOSED', now() - interval '9 days', now() - interval '8 days', now() - interval '10 days',
+   now() - interval '9 days', now() - interval '10 days', NULL),
+  ('00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000c1', 1,
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002',
+   'NAMES_HIDDEN', 'INVALID', 'DISPUTED', now() - interval '9 days', now() - interval '8 days', now() - interval '10 days',
+   now() - interval '5 days', now() - interval '10 days', NULL),
+  ('00000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-0000000000c1', 1,
+   '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000001', NULL,
+   'OPEN', 'INVALID', 'OPEN', now() + interval '1 day', now() + interval '2 days', now(),
+   now(), now(), now() + interval '1 day');
+INSERT INTO yapbet.resolution (id, community_id, market_id, proposer_user_id, outcome, t, window_ends_at) VALUES
+  ('00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000c1',
+   '00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-000000000001', 'YES',
+   now() - interval '6 days', now() - interval '5 days');
+INSERT INTO yapbet.dispute (id, community_id, resolution_id, market_id, status, opened_at, decider_step, decider_user_id,
+                            decider_deadline) VALUES
+  ('00000000-0000-7000-8000-0000000000d1', '00000000-0000-7000-8000-0000000000c1',
+   '00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000a2', 'OPEN', now() - interval '5 days',
+   'NAMED_REVIEWER', '00000000-0000-7000-8000-000000000002', now() - interval '2 days');
+"""
+)
+
+
+def test_mig_0011_repairs_due_times_only_and_enforces_the_market_time_exit(
+    cluster: Cluster, empty_db: TestDatabase, reference: Any
+) -> None:
+    """Revision 0011 with data (M1.8 contracts §6, D114): a CLOSED market without a due time gets resolve_by + 144 h, a
+    DISPUTED one its dispute's decider deadline, a healthy market is untouched; the repair writes no posting, settlement,
+    log entry or state (nothing financial is manufactured); the check then refuses a non-terminal market without a due
+    time, dispute_vote has its salt, and the downgrade restores the 0010 schema (the repaired due times stay)."""
+    cluster.bootstrap(empty_db.name)
+    cluster.migrate(empty_db.name, "0010")
+    with empty_db.owner() as conn:
+        conn.execute(_M18_STRANDED)  # type: ignore[arg-type]
+    counts = (
+        "SELECT (SELECT count(*) FROM yapbet.posting), (SELECT count(*) FROM yapbet.entry),"
+        " (SELECT count(*) FROM yapbet.settlement), (SELECT count(*) FROM yapbet.log_entry),"
+        " (SELECT count(*) FROM yapbet.receipt), (SELECT count(*) FROM yapbet.ledger_account),"
+        " (SELECT string_agg(id::text || status::text || last_event_at::text, ',' ORDER BY id) FROM yapbet.market),"
+        " (SELECT string_agg(id::text || status::text, ',' ORDER BY id) FROM yapbet.dispute)"
+    )
+    with empty_db.admin() as conn:
+        before = conn.execute(counts).fetchone()  # type: ignore[arg-type]
+    cluster.migrate(empty_db.name)
+    with empty_db.admin() as conn:
+        after = conn.execute(counts).fetchone()  # type: ignore[arg-type]
+        assert after == before, "the repair changed more than due times"
+        due = dict(
+            conn.execute(
+                "SELECT right(id::text, 2), next_due_at FROM yapbet.market"  # type: ignore[arg-type]
+            ).fetchall()
+        )
+        closed_resolve_by = conn.execute(
+            "SELECT resolve_by FROM yapbet.market WHERE id = '00000000-0000-7000-8000-0000000000a1'"  # type: ignore[arg-type]
+        ).fetchone()
+        decider_deadline = conn.execute(
+            "SELECT decider_deadline FROM yapbet.dispute"  # type: ignore[arg-type]
+        ).fetchone()
+        assert closed_resolve_by is not None and decider_deadline is not None
+        assert due["a1"] == closed_resolve_by[0] + timedelta(hours=144)  # M10 deadline
+        assert due["a2"] == decider_deadline[0]  # the reviewer's deadline (already past: the engine takes it from here)
+        assert due["a3"] is not None  # healthy row unchanged
+        assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
+        for market_id in ("a1", "a2", "a3"):
+            with pytest.raises(psycopg.errors.CheckViolation, match="market_next_due_check"):
+                conn.execute(
+                    f"UPDATE yapbet.market SET next_due_at = NULL WHERE right(id::text, 2) = '{market_id}'"  # type: ignore[arg-type]
+                )
+        conn.execute("SELECT salt FROM yapbet.dispute_vote")  # type: ignore[arg-type]
+    migrate.downgrade(cluster.target("migrate", "yapbet_migrator", empty_db.name), "0010")
+    with empty_db.admin() as conn:
+        assert conn.execute("SELECT count(*) FROM yapbet.market WHERE next_due_at IS NOT NULL").fetchone() == (3,)
+        with pytest.raises(psycopg.errors.UndefinedColumn):
+            conn.execute("SELECT salt FROM yapbet.dispute_vote")  # type: ignore[arg-type]
