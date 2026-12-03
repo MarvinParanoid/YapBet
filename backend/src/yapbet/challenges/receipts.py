@@ -32,6 +32,7 @@ from yapbet.resolution.common import Ctx, cmid, fmt
 DECLINE = "decline"
 WITHDRAW = "withdraw"
 RELEASED = "released"  # the proposer's ``a`` back: decline, withdraw is its own action receipt, expiry
+ACCEPT_RELEASED = "accept-released"  # the proposer's ``a − A`` back at an acceptance (H2, coordinator decision O1)
 CANCEL_CONSENT = "cancel-consent"
 SETTLED = "settled"  # both parties: the payout or refund of a settlement or of a completed mutual cancel
 CONFIRM = "confirm"
@@ -124,6 +125,15 @@ def issue_withdrawn(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: Entry, t: dateti
 def issue_expired(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: Entry, t: datetime) -> None:
     """H5 (time): the proposer's release receipt (``CHALLENGE_EXPIRED``)."""
     issue_action(tx, ctx, ch, ch.proposer_id, RELEASED, entry, t)
+
+
+def issue_accept_released(  # noqa: PLR0917
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, release: int, entry: Entry, t: datetime
+) -> None:
+    """H2: the proposer's receipt for the unaccepted portion ``a − A`` released in the acceptance transaction
+    (``CHALLENGE_ACCEPTED``); none when nothing is released (``A = a``: the proposer's YAP did not move)."""
+    if release > 0:
+        issue_action(tx, ctx, ch, ch.proposer_id, ACCEPT_RELEASED, entry, t)
 
 
 def issue_consent(  # noqa: PLR0917
