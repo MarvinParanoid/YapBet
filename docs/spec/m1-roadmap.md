@@ -54,7 +54,7 @@ YapChain commit). **Acceptance-blocked** — can be built now, but acceptance ne
 | **M1.3** | End-to-end slice on localnet ("E2E-L") | P0 | **Unblocked** | — (localnet faucet stand-in, CLI wallets, CLI/RPC as explorer) |
 | **M1.4** | First end-to-end testnet slice ("E2E-T") | P0 | **Blocked** | a reachable YapChain testnet (YapChain M5 or an owner-approved interim network); M2.8.4e acceptance (pin); the M2.8.5 integration contract **or** owner acceptance of the pinned internal interface; a faucet path (M2.11 or a manual procedure) |
 | **M1.5** | Accounts, communities, invitations, grants and wallet API | P1 | **Accepted** ([report](../research/m1.5-accounts-communities-report.md)) | — |
-| **M1.6** | Markets, predictions and forecasts | P1 | **Accepted — PASS WITH MINOR FINDINGS** (2026-12-03; D80–D87; [report](../research/m1.6-markets-predictions-report.md)) | — |
+| **M1.6** | Markets, predictions and forecasts | P1 | **Accepted — PASS WITH MINOR FINDINGS**, published `b20c7dd` (2026-12-03; D80–D87; CI 47065591931 10/10; [report](../research/m1.6-markets-predictions-report.md)) | — |
 | **M1.7** | Challenges | P1 | **Unblocked** | — |
 | **M1.8** | Resolution, disputes and settlement | P1 | **Unblocked** | — |
 | **M1.9** | Reputation, verification, exports, anchors and reserve reports | P1 | **Unblocked** | — (anchors on localnet; on the testnet in M1.11) |

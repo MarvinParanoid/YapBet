@@ -13,6 +13,10 @@ M1.6 at `05bd288` accepted in principle as **PASS WITH MINOR FINDINGS**, subject
 successful remote CI ([report](../research/m1.6-markets-predictions-report.md)). The four-times-size randomized run is
 **inconclusive** (timeout); no further long run is mandatory without a concrete reason.
 
+**Publication (2026-12-03):** after the corrections and the acceptance regression (report §17), M1.6 was published as a
+fast-forward `fcb9e4b..b20c7dd` to `origin/main`; remote CI run **47065591931** on `b20c7dd`: **10/10 jobs passed**,
+including the real-localnet job with the M1.6 acceptance.
+
 | # | Decision |
 |---|---|
 | D80 | **Member-name screening.** Normalized full-display-name matching with token boundaries replaces matching of individual display-name words; no broad global stop-word list as the primary solution; short or ambiguous single-token names need additional contextual evidence before a name-based hold; a name match alone never rejects; reporting and manual moderation stay for what screening cannot identify. New screening version; regression coverage for ordinary-word names ("Dev Team"), short/ambiguous, multiword, Unicode normalization, mixed language, substrings, display-name changes and deliberate hold flooding. |
