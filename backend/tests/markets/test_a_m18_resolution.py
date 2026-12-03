@@ -162,9 +162,7 @@ def test_event_time_input_is_validated_before_anything_is_written(world: World) 
     field(c.alice.post(url, {**base, "outcome": "INVALID", "event_time": iso(m.close_at - timedelta(minutes=5))}),
           "/event_time", "NOT_ALLOWED")  # fmt: skip
     field(c.alice.post(url, {**base, "event_time": iso(m.close_at)}), "/event_time", "TOO_LATE")  # bound exclusive
-    field(
-        c.alice.post(url, {**base, "event_time": iso(m.close_at + timedelta(hours=1))}), "/event_time", "TOO_LATE"
-    )
+    field(c.alice.post(url, {**base, "event_time": iso(m.close_at + timedelta(hours=1))}), "/event_time", "TOO_LATE")
     for bad in ("yesterday", "2026-12-03 10:00:00", "2026-12-03T10:00:00+01:00", 12):
         assert c.alice.post(url, {**base, "event_time": bad}).status_code == 400, bad
     field(c.alice.post(url, {**base, "note": "free text"}), "/note", "NOT_ALLOWED")  # no resolution note is stored

@@ -647,7 +647,8 @@ def dispute_view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
 def evidence_item_view(db: Executor, ctx: Ctx, evidence_id: UUID, me: UUID) -> dict[str, Any]:
     """``Evidence`` of one item attached to a market proposal or dispute claim, through the same visibility guard as
     the market (``member_access``: the byte-identical ``404`` for everyone else, and for items of challenges, which
-    are shown inside their own views). Names-hidden markets attribute by pseudonym only. An item hidden by moderation
+    are shown inside their own views). Claim evidence of a names-hidden market is attributed by pseudonym only; the
+    proposal's author (resolver or fallback admin) is a public role. An item hidden by moderation
     or erased by retention is ``REMOVED`` without its URL or text; its hash stays. The URL is plain data: nothing
     here fetches it and the client renders it as text."""
     row = db.execute(
@@ -680,9 +681,9 @@ def evidence_item_view(db: Executor, ctx: Ctx, evidence_id: UUID, me: UUID) -> d
         _, payload = entry(db, m.community_id, "RESOLUTION_PROPOSED", res.id)
         logged = list(payload["evidence_hashes"])
     authors = {r["user_id"] for r in rows}
-    if m.names_hidden:
+    if m.names_hidden and kind == "DISPUTE_CLAIM":  # claimants hold positions: pseudonym only (D63)
         shown = proposals.evidence_view(rows, {}, kind, logged, pseudonyms=pseudonyms.labels_of(db, m.id, authors))
-    else:
+    else:  # a proposal's author is the resolver or a fallback admin: a public role in both visibilities
         refs = member_refs(db, ctx.k_member, m.community_id, authors, me)
         shown = proposals.evidence_view(rows, refs, kind, logged)
     item = next(i for r, i in zip(rows, shown, strict=True) if r["id"] == evidence_id)
