@@ -235,14 +235,14 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 91 |
 | `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 119 |
 | `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 9 |
-| `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). | 12 |
+| `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). For challenge creation (M1.7): one byte-identical response for a block, "accept challenges" switched off, the repeat-challenge cooldown and the pair cap (SEC-CH3/CH4/CH5); never returned by `acceptChallenge`. | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
 | `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 135 |
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
 | `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 56 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
-| `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at`; the proposal may have been settled by this very request. | 3 |
+| `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at` (confirm, disagree) or `t ≥ decider_deadline` (a challenge decision); the proposal may have been settled, or the dispute voided, by this very request, or that step may wait for a `settlement_frozen` lift (deadlines are exclusive even while the settling step waits). | 3 |
 | `TERMS_CHANGED` | 409 | no | Echoed terms (challenge terms version and `A`, or house-rules version) differ from the current ones; `current_terms` included. | 2 |
 | `ALREADY_MEMBER` | 409 | no | The caller is already an active member. | 1 |
 | `ALREADY_CLAIMANT` | 409 | no | The caller already joined this dispute. | 1 |

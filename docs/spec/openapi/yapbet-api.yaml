@@ -2996,7 +2996,7 @@ paths:
       operationId: updateChallengePreferences
       tags: [members]
       summary: Replace the caller's challenge settings (accept/block)
-      description: SEC-CH3. Unknown member ids → `VALIDATION_FAILED` (`NOT_A_MEMBER`).
+      description: 'SEC-CH3, D93. The settings are global per user (the block list is per user pair and "accept challenges" is one switch); the path is community-scoped because member ids are: `blocked_member_ids` lists only the blocked users who are members of this community, and the `PUT` replaces `accepting_challenges` and the blocked set of this community''s members (blocks of users who are not members of this community are untouched). Ids that are not active members of this community, and the caller''s own id, give `VALIDATION_FAILED` (`NOT_A_MEMBER` / `MUST_DIFFER`), uniformly. A block only prevents new challenges from the blocked member; it never affects an existing obligation (D93).'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -4717,10 +4717,7 @@ paths:
       operationId: createChallenge
       tags: [challenges]
       summary: Challenge a member
-      description: 'H1; locks `a`. `202`: held for review (SEC-MO6, SEC-CH1). `NOT_ELIGIBLE`: the opponent is not accepting
-        challenges from the caller — one response for block, switched-off and cooldown (SEC-CH3/CH4). Opponent or arbiter
-        problems (self, not active, arbiter ∈ parties) and dates → `VALIDATION_FAILED`. While `exposure_frozen` is set →
-        `503 RESERVE_FROZEN`, nothing committed.'
+      description: 'H1; locks `a`. `202`: held for review (SEC-MO6, SEC-CH1). `NOT_ELIGIBLE`: the opponent is not accepting challenges from the caller — one byte-identical response for block, switched-off, cooldown and the pair cap (SEC-CH3/CH4/CH5); this operation only, never `acceptChallenge` (D93). Opponent or arbiter problems (self, not active, arbiter ∈ parties) and dates → `VALIDATION_FAILED`; `accept_deadline` must be at least 15 minutes after the server time (`TOO_EARLY`, D98; exactly 15 minutes is valid; a held request is re-validated at approval). While `exposure_frozen` is set → `503 RESERVE_FROZEN`, nothing committed.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -5072,8 +5069,7 @@ paths:
       operationId: acceptChallenge
       tags: [challenges]
       summary: Accept a challenge (opponent)
-      description: H2. Echo `terms` from `quoteChallengeAcceptance` (state machines §9.3). The proposer → `FORBIDDEN`; a non-party
-        → `NOT_PARTICIPANT`. While `exposure_frozen` is set → `503 RESERVE_FROZEN`, nothing committed.
+      description: 'H2. Echo `terms` from `quoteChallengeAcceptance` (state machines §9.3). The proposer → `FORBIDDEN`; a non-party (the arbiter included) → `NOT_PARTICIPANT`. `accept_arbiter` is required iff an arbiter is named; `false` continues the challenge without an arbiter and is not a terms change (`terms_version` stays 1). A block never applies here. While `exposure_frozen` is set → `503 RESERVE_FROZEN`, nothing committed.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -5368,7 +5364,7 @@ paths:
       operationId: consentToCancelChallenge
       tags: [challenges]
       summary: Consent to cancel an accepted challenge
-      description: H6. When both parties consented before `close_at` → `CANCELLED_MUTUAL` with full refunds.
+      description: 'H6. When both parties consented before `close_at` → `CANCELLED_MUTUAL` with full refunds (no settlement row). Refused with `503 SETTLEMENT_FROZEN` while `settlement_frozen` is set, nothing recorded (D92); a consent at or after `close_at` → `INVALID_STATE`.'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -5459,7 +5455,7 @@ paths:
       operationId: proposeChallengeOutcome
       tags: [challenges]
       summary: Propose the outcome (either party)
-      description: H8. Before `close_at` → `INVALID_STATE`. Images are uploaded first (`createEvidenceUpload`).
+      description: 'H8. Before `close_at`, or at or after `close_at + 14 days` (the no-proposal void, H9) → `INVALID_STATE`. Images are uploaded first (`createEvidenceUpload`).'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -5662,7 +5658,7 @@ paths:
       operationId: disputeChallengeOutcome
       tags: [challenges]
       summary: Disagree with the proposed outcome (other party)
-      description: H12.
+      description: 'H12. Only the party who did not propose, while the server time is before `window_ends_at` (`DISPUTE_WINDOW_CLOSED` after). The reason and evidence are visible only to the parties and the arbiter (D99). With an accepted arbiter the arbiter decides within 72 hours; without one the challenge ends as an event void 48 hours later (`CHALLENGE_NO_AGREEMENT`; H13 joint nomination is M1.8).'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -5872,7 +5868,7 @@ paths:
       operationId: decideChallenge
       tags: [challenges]
       summary: Decide a disputed challenge
-      description: H14. Only the accepted arbiter or the jointly nominated member, before `decider_deadline`.
+      description: 'H14. Only the accepted arbiter (the jointly nominated member is M1.8), while the server time is before `decider_deadline` (`DISPUTE_WINDOW_CLOSED` after, also while `settlement_frozen` delays the void). Refused with `503 SETTLEMENT_FROZEN` while `settlement_frozen` is set, nothing committed.'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -15657,7 +15653,9 @@ components:
           - $ref: '#/components/schemas/StakeAmount'
           description: '`c`, the most the opponent may put in; `≤ stake_cap`.'
         accept_deadline:
-          $ref: '#/components/schemas/Timestamp'
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
+          description: At least 15 minutes after the server time when the challenge is created (D98).
         close_at:
           allOf:
           - $ref: '#/components/schemas/Timestamp'
@@ -15671,7 +15669,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/NullableProbability'
           default: null
-          description: Proposer's probability of YES; recorded on the receipt, not scored (REQ-H6).
+          description: Proposer's probability of YES; private (D94), returned only to the proposer (`my_probability`) and on the proposer's own receipt; never logged, scored or shown to anyone else (REQ-H6).
         prohibited_categories_confirmed:
           type: boolean
           const: true
@@ -15709,9 +15707,11 @@ components:
         reason:
           type: string
           maxLength: 2000
+          description: The disagreement's reason. Visible only to the two parties and the arbiter (D99); everyone else receives the empty string and an empty `evidence` list (they see that a dispute exists, who decides and the deadlines).
         evidence:
           type: array
           maxItems: 10
+          description: The disagreement's evidence; same visibility as `reason` (D99).
           items:
             $ref: '#/components/schemas/Evidence'
         decider_source:
@@ -15748,6 +15748,7 @@ components:
           - type: 'null'
     ChallengeAction:
       type: string
+      description: What the caller can do now (own data only). In M1.7 `NOMINATE_DECIDER` and `REPORT` are never returned (M1.8); `CONSENT_TO_CANCEL`, `CONFIRM` and `DECIDE` are omitted while `settlement_frozen`, `ACCEPT` while `exposure_frozen`.
       enum: [ACCEPT, DECLINE, WITHDRAW, CONSENT_TO_CANCEL, PROPOSE_OUTCOME, CONFIRM, DISAGREE, NOMINATE_DECIDER, DECIDE, REPORT]
     Challenge:
       type: object
@@ -15821,6 +15822,10 @@ components:
           $ref: '#/components/schemas/Timestamp'
         close_at:
           $ref: '#/components/schemas/Timestamp'
+        no_proposal_deadline:
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
+          description: Only while `CLOSED`, `close_at + 14 days` (H9). A proposal is accepted iff the server time is before it; from it on the challenge ends as an event void `RESOLVER_UNAVAILABLE` (the void may wait for a `settlement_frozen` lift).
         ended_at:
           allOf:
           - $ref: '#/components/schemas/Timestamp'

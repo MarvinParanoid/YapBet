@@ -180,6 +180,18 @@ all locked YAP in the same transaction, so a challenge never remains holding YAP
 Challenge settlement: winner receives `A + F`; event void refunds `A` to the proposer and `F` to the opponent
 (M0.2 `TwoPersonChallenge`).
 
+**Exact deadline semantics (M1.7, [integration contracts §3.3–§3.4](m1.7-integration-contracts.md#33-deadlines-origin-comparison-clock-boundary)).**
+Each deadline is an absolute time fixed when its origin fact is recorded: `accept_deadline` and `close_at` by the creator
+(`accept_deadline ≥ now + 15 min` at creation, D98), `close_at + 14 d` for H9 (from the scheduled `close_at`, not from the
+moment H7 was applied), `window_ends_at = t(proposal) + dispute_window`, `agreement_deadline = t(disagreement) + 48 h` and
+`decider_deadline = t(disagreement) + 72 h`. The action a deadline ends is accepted iff `t < deadline`; its time transition applies
+iff `now ≥ deadline` — at the instant itself the transition wins. A settling transition (H9, H11, H15) that cannot run
+because `settlement_frozen` is active stays due and runs, unchanged, after the lift; the action it would have ended is still
+refused for `t ≥ deadline`. `next_due_at` is set for every non-terminal challenge (`OPEN` `accept_deadline`, `ACCEPTED` `close_at`,
+`CLOSED` `close_at + 14 d`, `PROPOSED` `window_ends_at`, `DISPUTED` the dispute's one deadline); `advance` applies all due
+transitions in order, so a worker outage replays `ACCEPTED → CLOSED → H9` in one pass. Mutual cancellation (H6) is refused while
+`settlement_frozen` (D92). The challenge row is locked `FOR NO KEY UPDATE` (§8.1 step 2 for challenges, as for markets).
+
 ## 6. Resolution roles and disputes (pool markets)
 
 ### 6.1 Eligibility (evaluated at the time of the action, under the market lock)
