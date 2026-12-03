@@ -115,6 +115,7 @@ def _timeline(member: Member) -> KeyTimeline:
 def verified(w: World, member: Member, receipt_id: Any, cid: UUID, chid: str | UUID) -> dict[str, Any]:
     """``getReceipt`` of the member's own receipt verified with ``libs/canonical`` only (signature, key, context,
     recipient); returns the verified record."""
+    member = w.second_client(member)  # a fresh session: tests move the clock by days (sessions expire)
     got = member.get(f"/api/v1/receipts/{receipt_id}")
     assert got.status_code == 200, got.text
     data = got.json()["data"]
