@@ -111,8 +111,7 @@ def consent_to_cancel(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) ->
         (ch.id, user_id, ch.community_id, t),
     )
     if other not in given:
-        receipts.issue_consent(tx, ctx, ch, user_id, None, t)  # no log entry for the first consent
-        return ch
+        return ch  # no log entry, and no receipt: a challenge receipt needs a log entry (receipts module docstring)
     return _cancel(tx, ctx, ch, user_id, t)
 
 

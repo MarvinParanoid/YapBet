@@ -3,8 +3,10 @@
 
 A receipt goes to each party whose YAP moved or who acted: the action's own receipt and, for a time-driven or
 completing effect, the release or settlement receipt of each party. The record format is unchanged
-(``receipts.issue``): ``leaf`` and ``leaf_hash`` are ``null``, ``log_entry`` is the position of the action's log
-entry (``null`` for an action without one, the first mutual-cancel consent; ``head`` is then the log's current head),
+(``receipts.issue``): ``leaf`` and ``leaf_hash`` are ``null``, ``log_entry`` = ``head`` is the position of the
+action's log entry — canonical formats §5.3 *requires* a non-null ``log_entry`` on a challenge receipt
+(``E_BAD_VALUE``), so an action without a log entry (the **first** mutual-cancel consent) gets **no receipt**: contracts
+§7.2 asks for ``log_entry = null`` there, which only a format change could express (reported, not worked around);
 ``party_probability`` is set only by the creation and acceptance receipts of stream A with the recipient's *own* value
 (D94; no other receipt carries it, none carries a text, a reason or another party's datum).
 
@@ -24,7 +26,6 @@ from typing import Any, Protocol
 from uuid import UUID, uuid5, uuid7
 
 from yapbet.db.tx import Tx
-from yapbet.errors import InternalError
 from yapbet.evidence import log, receipts
 from yapbet.resolution.common import Ctx, cmid, fmt
 
@@ -53,13 +54,6 @@ def source(challenge_id: UUID, action: str) -> UUID:
     return uuid5(challenge_id, action)
 
 
-def _head(tx: Tx, community_id: UUID) -> dict[str, str]:
-    row = tx.execute("SELECT next_idx, head_hash FROM log_head WHERE community_id = %s", (community_id,)).fetchone()
-    if row is None or row[1] is None:
-        raise InternalError(f"community {community_id} has an empty log")
-    return {"index": str(int(row[0]) - 1), "entry_hash": bytes(row[1]).hex()}
-
-
 def issue(
     tx: Tx,
     ctx: Ctx,
@@ -67,21 +61,19 @@ def issue(
     user_id: UUID,
     *,
     source_id: UUID,
-    entry: log.LogAppend | None,
+    entry: log.LogAppend,
     t: datetime,
     party_probability: dict[str, int] | None = None,
 ) -> dict[str, Any] | None:
     """One ``CHALLENGE`` receipt for ``user_id`` with the given ``source_id``; ``None`` if it exists already.
-
-    ``entry`` is the log entry of the action (``log_entry`` = ``head`` = its position) or ``None`` for an action without
-    one (``log_entry`` ``null``, ``head`` = the log's current head)."""
+    ``entry`` is the log entry of the action (``log_entry`` = ``head`` = its position)."""
     exists = tx.execute(
         "SELECT 1 FROM receipt WHERE user_id = %s AND receipt_type = 'CHALLENGE' AND source_id = %s",
         (user_id, source_id),
     ).fetchone()
     if exists is not None:
         return None
-    position = entry.position if entry is not None else None
+    position = entry.position
     return receipts.issue(
         tx,
         ctx.signer,
@@ -100,14 +92,14 @@ def issue(
             "leaf": None,
             "leaf_hash": None,
             "log_entry": position,
-            "head": position if position is not None else _head(tx, ch.community_id),
+            "head": position,
             "party_probability": party_probability,
         },
     )
 
 
 def issue_action(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, action: str, entry: log.LogAppend | None, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, action: str, entry: log.LogAppend, t: datetime
 ) -> dict[str, Any] | None:
     """The receipt of a named action of one party (``source_id = uuid5(challenge_id, action)``)."""
     return issue(tx, ctx, ch, user_id, source_id=source(ch.id, action), entry=entry, t=t)
@@ -133,10 +125,10 @@ def issue_expired(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend, t: 
 
 
 def issue_consent(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend | None, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend, t: datetime
 ) -> None:
-    """H6: the consenting party's receipt; ``entry`` is ``None`` for the first consent, ``CHALLENGE_CANCELLED`` for the
-    completing one."""
+    """H6: the consenting party's receipt — only for the completing consent (``CHALLENGE_CANCELLED``); the first consent
+    has no log entry and so no receipt (module docstring)."""
     issue_action(tx, ctx, ch, user_id, CANCEL_CONSENT, entry, t)
 
 
