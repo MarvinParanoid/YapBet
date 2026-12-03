@@ -46,12 +46,18 @@ from yapbet_canonical import challenge_settlement_input_commitment, parse_canoni
 from yapbet import failpoints
 from yapbet.challenges import receipts
 from yapbet.db.tx import LockLevel, Tx
-from yapbet.errors import InternalError, NotFound, SettlementFrozen
+from yapbet.errors import InternalError, InvalidState, NotFound, SettlementFrozen
 from yapbet.evidence import log
 from yapbet.ledger import escrow
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
-from yapbet.ledger.settlement import ChallengeTerms, challenge_payouts, refuse_if_frozen, settle_challenge
+from yapbet.ledger.settlement import (
+    ChallengeTerms,
+    challenge_payouts,
+    refuse_if_frozen,
+    settle_challenge,
+    void_open_challenge,
+)
 from yapbet.resolution import proposals
 from yapbet.resolution.common import Ctx, Executor, lock_community, lock_members
 
@@ -260,6 +266,22 @@ class Dispute:
         return d
 
 
+def is_nominee(ch: Challenge, d: Dispute) -> bool:
+    """``True`` if the dispute's decider is the member both parties nominated (H13), ``False`` for the arbiter named at
+    creation and accepted at H2 (H12) or when no decider is assigned (M1.8, D115)."""
+    if d.decider_user_id is None:
+        return False
+    return not (ch.arbiter_accepted and d.decider_user_id == ch.arbiter_id)
+
+
+def deciding_entry_of_dispute(ch: Challenge, d: Dispute) -> tuple[str, UUID]:
+    """The deciding entry of a decision or an H15 void of a disputed challenge (canonical formats §5.8a): the
+    ``CHALLENGE_DECIDER_ASSIGNED`` entry after a joint nomination (H13), else the ``CHALLENGE_DISPUTED`` entry."""
+    if is_nominee(ch, d):
+        return "CHALLENGE_DECIDER_ASSIGNED", d.id
+    return "CHALLENGE_DISPUTED", d.id
+
+
 def dispute_of(db: Executor, challenge_id: UUID) -> Dispute | None:
     row = db.execute(
         """SELECT id, resolution_id, status, opened_at, decider_user_id, decider_deadline, agreement_deadline
@@ -309,10 +331,17 @@ def advance(tx: Tx, ctx: Ctx, ch: Challenge, *, frozen: Frozen) -> Challenge:
         ch = step
 
 
-def _step(tx: Tx, ctx: Ctx, ch: Challenge, *, frozen: Frozen) -> Challenge | None:
+def _step(tx: Tx, ctx: Ctx, ch: Challenge, *, frozen: Frozen) -> Challenge | None:  # noqa: PLR0911
     """One due transition, or ``None`` if nothing is due; the unchanged ``ch`` if a due settling step is frozen."""
+    if ch.terminal:
+        return None
     now: datetime = tx.now()
     t = max(now, ch.last_event_at)
+    if community_closed(tx, ch.community_id) and closed_entry_exists(tx, ch.community_id):
+        # CC (D110): wins over every other due transition; closure never locks items, the cascade is this branch
+        return _settling(tx, frozen, ch) or void_active(
+            tx, ctx, ch, void_cause="COMMUNITY_CLOSED", deciding=("COMMUNITY_CLOSED", ch.community_id), t=t
+        )
     if ch.status == "OPEN" and now >= ch.accept_deadline:
         return _expire(tx, ctx, ch, t)
     if ch.status == "ACCEPTED" and now >= ch.close_at:
@@ -355,18 +384,35 @@ def _void_no_proposal(tx: Tx, ctx: Ctx, ch: Challenge, t: datetime) -> Challenge
 
 def _void_no_agreement(tx: Tx, ctx: Ctx, ch: Challenge, d: Dispute, t: datetime) -> Challenge:
     """H15: no decider by ``agreement_deadline`` or no decision by ``decider_deadline`` (deciding entry
-    ``CHALLENGE_DISPUTED``)."""
+    ``CHALLENGE_DISPUTED``, or ``CHALLENGE_DECIDER_ASSIGNED`` when a nominee was assigned and stayed silent)."""
     return settle_void(
         tx,
         ctx,
         ch,
         void_cause="CHALLENGE_NO_AGREEMENT",
-        deciding=("CHALLENGE_DISPUTED", d.id),
+        deciding=deciding_entry_of_dispute(ch, d),
         resolution_id=d.resolution_id,
         dispute_id=d.id,
         t=t,
         dispute=d,
     )
+
+
+def community_closed(db: Executor, community_id: UUID) -> bool:
+    """CC: the community is closed (``community.closed_at``; read under the community lock the callers hold)."""
+    row = db.execute("SELECT closed_at IS NOT NULL FROM community WHERE id = %s", (community_id,)).fetchone()
+    return bool(row is not None and row[0])
+
+
+def closed_entry_exists(db: Executor, community_id: UUID) -> bool:
+    """The ``COMMUNITY_CLOSED`` entry (source id = the community) is the deciding entry of a closure void (D108). A
+    closed community without it (not produced by any operation: the closing transaction appends it with ``closed_at``)
+    leaves its challenges to their ordinary time exits."""
+    row = db.execute(
+        "SELECT 1 FROM log_entry WHERE community_id = %s AND entry_type = 'COMMUNITY_CLOSED' AND source_id = %s",
+        (community_id, community_id),
+    ).fetchone()
+    return row is not None
 
 
 def _frozen_stop(tx: Tx, frozen: Frozen) -> bool:
@@ -537,6 +583,80 @@ def settle_void(
     if dispute is not None:
         tx.execute("UPDATE dispute SET status = 'DECIDED', decided_at = %s WHERE id = %s", (t, dispute.id))
     return settled
+
+
+def settle_void_open(
+    tx: Tx, ctx: Ctx, ch: Challenge, *, void_cause: str, deciding: tuple[str, UUID], t: datetime
+) -> Challenge:
+    """Moderation removal or closure of an ``OPEN`` challenge (contracts §3.9, vector ``CH-E12``): ``a`` goes back to
+    the proposer through the one settlement engine (one ``REFUND`` posting, a ``settlement`` row
+    ``EVENT_VOID``/``CANCELLED`` with the proposer's line only), status ``SETTLED``, ``CHALLENGE_SETTLED`` and both
+    parties' receipts. The commitments have the shape of §5.8a with the deciding entry of the path
+    (``MODERATION_ACTION`` or ``COMMUNITY_CLOSED``)."""
+    if ch.status != "OPEN":
+        raise InternalError(f"challenge {ch.id} is not OPEN")
+    payload = {
+        "challenge_id": str(ch.id),
+        "outcome": "CANCELLED",
+        "decided_by": "NONE",
+        "decision": None,
+        "void_cause": void_cause,
+        "payout_proposer": str(ch.a),
+        "payout_opponent": "0",
+    }
+    _, deciding_hash, _ = entry(tx, ch.community_id, deciding[0], deciding[1])
+    input_commitment = challenge_settlement_input_commitment(
+        bytes.fromhex(created_terms_hash(tx, ch)), bytes.fromhex(deciding_hash)
+    )
+    void_open_challenge(
+        tx,
+        challenge_id=ch.id,
+        community_id=ch.community_id,
+        proposer_id=ch.proposer_id,
+        proposer_side=ch.proposer_side,
+        amount=ch.a,
+        void_cause=void_cause,
+        input_commitment=input_commitment,
+        output_commitment=payload_hash(payload),
+        t=t,
+    )
+    failpoints.hit("challenge.settle.after_settlement")  # crash test: posting and settlement row, no status/log entry
+    tx.execute(
+        "UPDATE challenge SET status = 'SETTLED', ended_at = %s, last_event_at = %s, next_due_at = NULL WHERE id = %s",
+        (t, t, ch.id),
+    )
+    logged = append(tx, ctx, ch, "CHALLENGE_SETTLED", ch.id, payload)
+    receipts.issue_both_settled(tx, ctx, ch, logged, t)
+    return replace(ch, status="SETTLED", ended_at=t, last_event_at=t, next_due_at=None)
+
+
+def void_active(
+    tx: Tx, ctx: Ctx, ch: Challenge, *, void_cause: str, deciding: tuple[str, UUID], t: datetime
+) -> Challenge:
+    """The void of any non-terminal challenge by moderation removal or community closure (D108, D115): the accounts
+    are locked before the log head, then ``OPEN`` releases ``a`` (:func:`settle_void_open`) and every later state
+    refunds ``A`` to the proposer and ``F`` to the opponent (:func:`settle_void`), closing a dispute without a verdict.
+    **Never a winner**: the only outcome these paths can produce is ``CANCELLED`` (there is no outcome argument).
+    ``deciding`` names the already-appended deciding entry; the caller refused or waited under
+    ``settlement_frozen``."""
+    if ch.terminal:
+        raise InvalidState("The challenge has ended.")
+    lock_settlement_accounts(tx, ch)
+    if ch.status == "OPEN":
+        return settle_void_open(tx, ctx, ch, void_cause=void_cause, deciding=deciding, t=t)
+    res = proposals.resolution_of(tx, challenge_id=ch.id)
+    d = dispute_of(tx, ch.id) if ch.status == "DISPUTED" else None
+    return settle_void(
+        tx,
+        ctx,
+        ch,
+        void_cause=void_cause,
+        deciding=deciding,
+        resolution_id=None if res is None else res.id,
+        dispute_id=None if d is None else d.id,
+        t=t,
+        dispute=d,
+    )
 
 
 def advance_by_id(tx: Tx, ctx: Ctx, challenge_id: UUID, *, frozen: Frozen) -> Challenge | None:
