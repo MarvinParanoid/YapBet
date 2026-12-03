@@ -29,6 +29,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 from yapbet_canonical import (
     KeyTimeline,
     build_record,
@@ -137,14 +139,30 @@ def _names_hidden_proofs(inp: dict[str, Any], types: dict[str, list[dict[str, An
     return out
 
 
+def deciding_entry_type(payload: dict[str, Any]) -> str:
+    """The deciding entry of a settled challenge by contracts §7.4 (D90), from the logged ``CHALLENGE_SETTLED`` payload:
+    H9 -> ``CHALLENGE_CLOSED``; H14 and H15 -> ``CHALLENGE_DISPUTED``; H10/H11 -> ``CHALLENGE_OUTCOME_PROPOSED``."""
+    if payload["void_cause"] == "RESOLVER_UNAVAILABLE":
+        return "CHALLENGE_CLOSED"
+    if payload["decided_by"] == "ARBITER" or payload["void_cause"] == "CHALLENGE_NO_AGREEMENT":
+        return "CHALLENGE_DISPUTED"
+    assert payload["decided_by"] == "PARTIES", payload
+    return "CHALLENGE_OUTCOME_PROPOSED"
+
+
 def _challenges(inp: dict[str, Any], items: list[dict[str, Any]], hashes: dict[int, str]) -> list[dict[str, Any]]:
     out = []
     types = _by_type(items)
+    expected_paths: dict[str, str] = inp.get("challenge_paths", {})
     for settled in types.get("CHALLENGE_SETTLED", []):
         chid = settled["payload"]["challenge_id"]
         created = next(it for it in types["CHALLENGE_CREATED"] if it["payload"]["challenge_id"] == chid)
-        proposed = [it for it in types["CHALLENGE_OUTCOME_PROPOSED"] if it["payload"]["challenge_id"] == chid][-1]
-        entry_hash = hashes[int(proposed["entry"]["index"])]
+        deciding_type = deciding_entry_type(settled["payload"])
+        if expected_paths:
+            assert expected_paths.get(chid) == deciding_type, (chid, deciding_type, expected_paths.get(chid))
+        deciding = [it for it in types[deciding_type] if it["payload"]["challenge_id"] == chid]
+        assert len(deciding) == 1, (chid, deciding_type, len(deciding))
+        entry_hash = hashes[int(deciding[0]["entry"]["index"])]
         expected_in = challenge_settlement_input_commitment(
             bytes.fromhex(created["payload"]["terms_hash"]), bytes.fromhex(entry_hash)
         ).hex()
@@ -153,9 +171,29 @@ def _challenges(inp: dict[str, Any], items: list[dict[str, Any]], hashes: dict[i
         assert row["input_commitment"] == expected_in, f"input commitment of {chid}"
         assert row["output_commitment"] == expected_out, f"output commitment of {chid}"
         out.append({"challenge_id": chid, "terms_hash": created["payload"]["terms_hash"],
-                    "outcome_entry_hash": entry_hash, "input_commitment": expected_in,
-                    "output_commitment": expected_out, "payload": settled["payload"]})  # fmt: skip
+                    "deciding_entry_type": deciding_type, "deciding_entry_hash": entry_hash,
+                    "input_commitment": expected_in, "output_commitment": expected_out,
+                    "payload": settled["payload"]})  # fmt: skip
     return out
+
+
+def _validate_schemas(items: list[dict[str, Any]], receipts: list[dict[str, Any]]) -> dict[str, int]:
+    """Every log item against ``log-entry.schema.json`` and every receipt envelope against ``receipt.schema.json``
+    (the specification's JSON Schemas, canonical formats §6/§5.3)."""
+    base = "https://spec.yapbet.invalid/schemas/"
+    docs = {p.name: json.loads(p.read_text(encoding="utf-8"))
+            for p in (Path(__file__).resolve().parents[3] / "docs" / "spec" / "schemas").glob("*.schema.json")}  # fmt: skip
+    reg = Registry().with_resources((base + n, Resource.from_contents(d)) for n, d in docs.items())
+
+    def check(name: str, value: Any) -> None:
+        errors = list(Draft202012Validator({"$ref": base + name}, registry=reg).iter_errors(value))
+        assert not errors, f"{name}: {errors[0].message[:300]}"
+
+    for it in items:
+        check("log-entry.schema.json", it)
+    for r in receipts:
+        check("receipt.schema.json", r["envelope"])
+    return {"log_entries": len(items), "receipts": len(receipts)}
 
 
 def verify(inp: dict[str, Any]) -> dict[str, Any]:
@@ -172,9 +210,14 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
                              "entry_hash": None, "names_hidden": True})  # fmt: skip
             continue
         idx = int(checked.record["log_entry"]["index"])
-        assert items[idx]["payload"]["leaf"] == checked.record["leaf"], f"receipt leaf at {idx}"
+        if checked.record["leaf"] is None:  # M1.7: a challenge receipt points at the CHALLENGE_* entry of its action
+            assert items[idx]["entry"]["type"].startswith("CHALLENGE_"), items[idx]["entry"]["type"]
+            assert items[idx]["payload"]["challenge_id"] == r["item_id"], f"receipt at {idx}"
+        else:
+            assert items[idx]["payload"]["leaf"] == checked.record["leaf"], f"receipt leaf at {idx}"
         receipts.append({"kind": checked.record["kind"], "item_id": r["item_id"], "index": idx,
                          "entry_hash": checked.record["log_entry"]["entry_hash"]})  # fmt: skip
+    schemas = _validate_schemas(items, inp["receipts"])
     log = verify_log(items, inp["heads"], tl, community_id=cid, operator_id=op)
     assert log.verified_to == len(items) - 1, (log.verified_to, len(items))
     for r in receipts:
@@ -188,6 +231,7 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
             "heads_checked": len(inp["heads"]),
             "last_entry_hash": log.last_entry_hash,
         },
+        "schema_validated": schemas,
         "receipts": receipts,
         "markets": _markets(inp, _by_type(items)),
         "challenges": _challenges(inp, items, log.entry_hashes),
