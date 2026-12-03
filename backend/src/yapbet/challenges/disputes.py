@@ -208,7 +208,7 @@ def decide(
             raise _field_error("/outcome", "NOT_ALLOWED", "outcome is given only with CHANGE")
         if decision == "CONFIRM" and res.outcome == "INVALID":
             # a verdict row pairs INVALID with the decision INVALID only (DDL dispute_verdict check)
-            raise _field_error("/decision", "USE_INVALID", "the proposed outcome is INVALID: decide INVALID")
+            raise _field_error("/decision", "NOT_ALLOWED", "the proposed outcome is INVALID: decide INVALID")
         final = res.outcome if decision == "CONFIRM" else "INVALID"
     refuse_if_frozen(tx)  # SETTLEMENT_FROZEN before anything is written
     core.lock_settlement_accounts(tx, ch)  # step 4 before CHALLENGE_SETTLED (step 5)
