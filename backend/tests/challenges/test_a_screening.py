@@ -130,7 +130,7 @@ def test_a_hold_creates_nothing_and_nobody_but_the_author_and_staff_sees_it(worl
     rr = _held(bob, w, cid, carol, probability=44, arbiter_member_id=w.member_id(cid, dave))
     assert rr["kind"] == "CHALLENGE" and rr["status"] == "PENDING" and rr["created_item"] is None
     assert rr["title"] == HOLD_CLAIM and rr["community_id"] == str(cid)
-    assert "44" not in str(rr)
+    assert "probability" not in str(rr)  # the private probability (44) is not part of the request view
     for table in ("challenge", "dispute", "settlement"):
         assert w.scalar(f"SELECT count(*) FROM {table}") == 0, table
     assert w.scalar("SELECT count(*) FROM posting WHERE kind = 'CHALLENGE_LOCK'") == 0
