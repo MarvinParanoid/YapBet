@@ -23,6 +23,7 @@ import re
 import statistics
 import time
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -35,6 +36,7 @@ from tests.privacy import scenario as s
 from tests.support import leak_crawler as lc
 from tests.test_m13_foundation import _openapi_operations
 from tests.test_m16_foundation import M16_OPERATIONS
+from yapbet.identity.sessions import MEMBER_RECENT_AUTH
 
 pytestmark = pytest.mark.db
 
@@ -216,6 +218,13 @@ def test_hidden_actions_change_nothing_any_other_member_sees_until_the_next_batc
     c = s.cast(world)
     mid, _ = s.names_hidden_market(world, c.creator, c.cid, resolver=c.resolver, reviewer=c.reviewer)
     _hidden_activity(world, c, mid)
+    # Session responses carry clock-relative fields: ``last_seen_at``/``expires_at`` move on the first request that finds
+    # the session idle for 5 minutes, ``step_up_until`` turns ``null`` 10 minutes after the login. A member session
+    # whose thresholds fall inside the crawl would differ between two snapshots seconds apart (a few percent of runs,
+    # depending on the wall-clock position of the next boundary and on load). Age the member sessions past both
+    # thresholds first: the first request of the first snapshot then settles them, and the next threshold is five
+    # minutes after it, far beyond any crawl (the clock only moves by this test). Staff sessions are created below.
+    world.advance_clock((MEMBER_RECENT_AUTH + timedelta(seconds=1)).total_seconds())
     s.to_next_boundary(world, extra=5)
     s.run_aggregates(world)
     t = leak.target(world, c, mid)
