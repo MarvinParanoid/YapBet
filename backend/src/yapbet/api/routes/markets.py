@@ -1,8 +1,8 @@
 """Router: market lifecycle and moderation entry (stream A of M1.6, contracts §2.3) — ``createMarket`` (both
 visibilities, subject, screening with the ``202`` held path, the creator's influence declaration), ``consentToMarket``,
-``declineMarketConsent``, ``withdrawMarket``, ``addClarification``, ``cancelMarket`` (creator; admin cancel answers
-``NOT_IN_THIS_VERSION``, D66), ``listMyReviewRequests`` and the caller's own influence declaration
-(``getMyInfluenceDeclaration``, ``setMyInfluenceDeclaration``, D76). Shared request helpers:
+``declineMarketConsent``, ``withdrawMarket``, ``addClarification``, ``cancelMarket`` (the creator, or from M1.8 an
+owner/admin who is not a participant: an audited event void, M7), ``listMyReviewRequests`` and the caller's own
+influence declaration (``getMyInfluenceDeclaration``, ``setMyInfluenceDeclaration``, D76). Shared request helpers:
 :mod:`yapbet.api.routes.item_common` (frozen).
 
 Precedence (api.md §3.2): session/CSRF → existence and membership (``404``, before the body) → body (``400``) → the

@@ -9,9 +9,9 @@
   (audited ``STAFF_VIEWED``, SEC-ST6, with a snapshot of the reported content), :func:`staff_decide`:
   ``DISMISS`` (reason required) or ``MARK_ACTIONED`` — which hides a comment or an evidence item here, or removes a
   market
-  or a challenge through the removal functions of stream B (:func:`set_item_remover`; until they are wired, actioning
-  such
-  a report is refused with ``INVALID_STATE`` ``NOT_IN_THIS_VERSION`` and nothing is written) — and tells the author with
+  or a challenge through the removal functions of stream B (registered by :mod:`yapbet.moderation.wiring` through
+  :func:`set_item_remover` when the application is created; without a registration, actioning such a report is refused
+  with ``INVALID_STATE`` ``NOT_IN_THIS_VERSION`` and nothing is written) — and tells the author with
   the **category only** (``CONTENT_REMOVED``). There is no ``IN_REVIEW`` state, no community-admin routing and no
   ``listCommunityReports``.
 * :func:`remove_comment`, :func:`remove_evidence` — ``staffRemoveComment`` / ``staffRemoveEvidence`` (hide only, no
