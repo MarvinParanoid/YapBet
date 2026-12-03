@@ -7,7 +7,10 @@ Outcomes (D68):
   personal-data patterns of X15/SEC-MO3 (phone numbers, e-mail addresses, Russian passport and SNILS numbers), which
   are not keywords. No keyword rule rejects: a keyword is a review signal (D68);
 * ``HOLD`` — any keyword rule matched (the submission goes to a review request), or a community member's display
-  name appears while no subject is set (SEC-MO3 soft match, category ``MEMBER_NAMED``);
+  name appears while no subject is set (SEC-MO3 soft match, category ``MEMBER_NAMED``; never a rejection). Up to
+  ``screening-2026.12-2`` any word of at least three letters of a display name was enough; from
+  ``screening-2026.12-3`` (owner Decision 1, the ``[member_names]`` section of ``config.toml``) only the full display
+  name matches, and a short or ambiguous name needs contextual evidence (:class:`MemberRule`, :func:`_member_uses`);
 * ``PASS`` — nothing matched.
 
 For comments (``Context.COMMENT``, SEC-MO4) only ``REJECT`` rules apply: a comment is never held.
@@ -31,9 +34,10 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from yapbet.markets.screening.normalize import Token, clean, norm_word, streams
+from yapbet.markets.screening.normalize import Token, clean, norm_word, streams, surface, translit
 
-CURRENT_VERSION = "screening-2026.12-2"  # D77: reliable personal-data patterns (2026.12-1 kept, immutable)
+# Decision 1: full-display-name matching (2026.12-1 and 2026.12-2 kept, immutable, with their recorded behaviour)
+CURRENT_VERSION = "screening-2026.12-3"
 GAP = "..."  # written "..." in the data files (NFKC turns "…" into "...")
 MAX_GAP = 3
 TRANSLIT_MIN = 5  # a Russian term token is matched against transliterated Latin words only from this length
@@ -148,6 +152,17 @@ class Result:
     version: str
 
 
+@dataclass(frozen=True, slots=True)
+class MemberRule:
+    """The member-name rule of ``screening-2026.12-3`` on (``[member_names]`` of ``config.toml``, owner Decision 1)."""
+
+    short_max: int  # a single-word name of at most this many letters is short (always needs evidence)
+    identifier_min: int  # a word with a digit and at least this many characters makes a name distinctive
+    translit_min: int  # a name word of at least this many letters also matches its Latin/Cyrillic transliteration
+    cue_gap: int  # at most this many words between a cue word and the name
+    cues: tuple[Term, ...]  # role, kinship and form-of-address words
+
+
 @dataclass(frozen=True)
 class Config:
     version: str
@@ -157,6 +172,7 @@ class Config:
     context: Mapping[str, tuple[Term, ...]]
     names: frozenset[str]
     stats: Mapping[str, int] = field(default_factory=dict)
+    member_rule: MemberRule | None = None  # None: the word-by-word rule of 2026.12-1/-2
 
 
 # --- names: case forms of common first names (Russian declension, generated) -----------------------------------------
@@ -241,6 +257,7 @@ def load(version: str = CURRENT_VERSION) -> Config:
     context = {str(k): tuple(compile_term(str(t), translit_min=1) for t in v) for k, v in ctx["context"].items()}
     names = frozenset(f for n in [*ctx["names"]["ru"], *ctx["names"]["en"]] for f in name_forms(str(n)))
     allow = tuple(compile_term(str(t)) for t in _read(version, "allow.toml")["allow"])
+    member_rule = _member_rule(version, meta.get("member_names"))
     stats = {
         "rules": len(rules),
         "terms": sum(len(r.terms) for r in rules),
@@ -248,7 +265,21 @@ def load(version: str = CURRENT_VERSION) -> Config:
         "allow": len(allow),
         "names": len(names),
     }
-    return Config(version, categories, tuple(rules), allow, context, names, stats)
+    return Config(version, categories, tuple(rules), allow, context, names, stats, member_rule)
+
+
+def _member_rule(version: str, raw: Mapping[str, Any] | None) -> MemberRule | None:
+    if raw is None:
+        return None
+    if raw.get("rule") != "full-name":
+        raise ValueError(f"screening data {version}: unknown member-name rule")
+    return MemberRule(
+        short_max=int(raw["short_max"]),
+        identifier_min=int(raw["identifier_min"]),
+        translit_min=int(raw["translit_min"]),
+        cue_gap=int(raw["cue_gap"]),
+        cues=tuple(compile_term(str(t), translit_min=1) for t in raw["cues"]),
+    )
 
 
 # --- screening -------------------------------------------------------------------------------------------------------
@@ -279,13 +310,13 @@ def screen(
     member_names: Iterable[str] = (),
     config: Config | None = None,
 ) -> Result:
-    """Screen the submitted text fields (``{"question": …, "yes_criteria": …}``). ``member_names``: the display names
-    of the community's active members, passed only when no subject is set (SEC-MO3)."""
+    """Screen the submitted text fields (``{"question": …, "yes_criteria": …}``). ``member_names``: the current display
+    names of the community's active members, passed only when no subject is set (SEC-MO3)."""
     cfg = config or load()
-    member_forms = frozenset(f for n in member_names for w in n.split() if len(w) >= 3 for f in name_forms(w))
-    names = cfg.names | member_forms
     per_field = {name: _gate_translit(streams(text)) for name, text in fields.items()}
     everything = [s for ss in per_field.values() for s in ss]
+    names, named = _members(cfg, tuple(member_names), fields, per_field)
+    member_person = cfg.member_rule is not None and bool(named)  # 2026.12-3: a held member name is a person reference
     needs_cache: dict[str, bool] = {}
     matches: list[Match] = []
     for name, field_streams in per_field.items():
@@ -302,15 +333,12 @@ def screen(
                 continue
             if rule.needs is not None:
                 if rule.needs not in needs_cache:
-                    needs_cache[rule.needs] = _has(cfg, rule.needs, everything, names)
+                    by_member = member_person and rule.needs in ("person", "animate")
+                    needs_cache[rule.needs] = by_member or _has(cfg, rule.needs, everything, names)
                 if not needs_cache[rule.needs]:
                     continue
             matches.append(Match(rule.id, rule.category, rule.action, name, hit))
-        if (
-            context is Context.MARKET
-            and member_forms
-            and any(t.alternatives & member_forms for s in field_streams for t in s)
-        ):
+        if context is Context.MARKET and name in named:
             matches.append(Match("member-named", "MEMBER_NAMED", Outcome.HOLD, name, "<member name>"))
     if any(m.action is Outcome.REJECT for m in matches):
         outcome = Outcome.REJECT
@@ -321,6 +349,115 @@ def screen(
     else:
         outcome, cats = Outcome.PASS, set()
     return Result(outcome, tuple(sorted(cats, key=_category_key)), tuple(matches), cfg.version)
+
+
+def _members(
+    cfg: Config,
+    member_names: Sequence[str],
+    fields: Mapping[str, str],
+    per_field: Mapping[str, Sequence[Sequence[Token]]],
+) -> tuple[frozenset[str], set[str]]:
+    """The person-reference words and the fields that name a member. Up to 2026.12-2: every word of three or more
+    letters of a display name, anywhere. From 2026.12-3: the configured first names only; the full display names of
+    :func:`_member_uses` name a member (and then make the submission refer to a person, see :func:`screen`)."""
+    if cfg.member_rule is None:
+        forms = frozenset(f for n in member_names for w in n.split() if len(w) >= 3 for f in name_forms(w))
+        named = {n for n, ss in per_field.items() if forms and any(t.alternatives & forms for s in ss for t in s)}
+        return cfg.names | forms, named
+    named = _member_uses(cfg, cfg.member_rule, member_names, fields, per_field) if member_names else set()
+    return cfg.names, named
+
+
+# --- member names (2026.12-3, owner Decision 1) -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class MemberName:
+    """A display name compiled for matching: its word sequences (split at punctuation, and joined) with the accepted
+    readings of each word, and whether a full match holds without contextual evidence."""
+
+    display: str
+    sequences: tuple[tuple[frozenset[str], ...], ...]
+    distinctive: bool
+
+
+def _word_readings(word: str, rule: MemberRule) -> frozenset[str]:
+    readings = set(name_forms(word))
+    latin = translit(word)  # a Latin word read in Cyrillic (Lena → лена → лены, лене …)
+    if latin is not None and len(word) >= rule.translit_min:
+        readings |= name_forms(latin)
+    return frozenset(readings)
+
+
+def compile_member_name(display: str, cfg: Config, rule: MemberRule) -> MemberName | None:
+    """``None`` for a display name without a word."""
+    a, b, _ = streams(display)
+    words = [t.text for t in a]
+    if not words:
+        return None
+    sequences = {tuple(_word_readings(t.text, rule) for t in s) for s in (a, b) if s}
+
+    def known_name(w: str) -> bool:
+        return len(w) > rule.short_max and (w in cfg.names or translit(w) in cfg.names)
+
+    def identifier(w: str) -> bool:
+        return len(w) >= rule.identifier_min and any(ch.isdigit() for ch in w)
+
+    distinctive = any(known_name(w) or identifier(w) for w in words)
+    return MemberName(display, tuple(sorted(sequences, key=len)), distinctive)
+
+
+def _reads_as(tok: Token, readings: frozenset[str], rule: MemberRule) -> bool:
+    if tok.alternatives & readings:
+        return True
+    latin = translit(tok.text)  # a Latin word of the text read in Cyrillic (ungated: names cross scripts)
+    return latin is not None and len(tok.text) >= rule.translit_min and latin in readings
+
+
+def name_spans(member: MemberName, stream: Sequence[Token], rule: MemberRule) -> list[tuple[int, int]]:
+    """Every (start, end) span of the stream where the full display name stands, word for word."""
+    out = []
+    for seq in member.sequences:
+        for start in range(len(stream) - len(seq) + 1):
+            if all(_reads_as(stream[start + k], seq[k], rule) for k in range(len(seq))):
+                out.append((start, start + len(seq)))
+    return out
+
+
+def _cued(rule: MemberRule, stream: Sequence[Token], written: Sequence[str], span: tuple[int, int]) -> bool:
+    """Contextual evidence for an ambiguous name at ``span`` of stream A: a cue word ends at most ``cue_gap`` words
+    before it, and the name is written with a capital letter («коллега Ян», "teammate Max"; not «коллега до»)."""
+    start, _ = span
+    if not written[start][:1].isupper():
+        return False
+    return any(0 <= start - c_end <= rule.cue_gap for cue in rule.cues for _, c_end in cue.spans(stream))
+
+
+def _member_uses(
+    cfg: Config,
+    rule: MemberRule,
+    member_names: Sequence[str],
+    fields: Mapping[str, str],
+    per_field: Mapping[str, Sequence[Sequence[Token]]],
+) -> set[str]:
+    """The fields where a member's full display name stands and holds: a distinctive name always; an ambiguous one
+    only with a cue word right before it, written with a capital letter (:func:`_cued`). A topic term elsewhere in
+    the field is no evidence: a member named «ли» or "will" would otherwise turn every person-dependent term into an
+    unconditional one."""
+    members = [m for m in (compile_member_name(n, cfg, rule) for n in dict.fromkeys(member_names)) if m is not None]
+    out: set[str] = set()
+    for name, field_streams in per_field.items():
+        written = surface(fields[name])
+        stream_a = field_streams[0]
+        for member in members:
+            if member.distinctive:
+                found = any(name_spans(member, s, rule) for s in field_streams)
+            else:
+                found = any(_cued(rule, stream_a, written, sp) for sp in name_spans(member, stream_a, rule))
+            if found:
+                out.add(name)
+                break
+    return out
 
 
 def _gate_translit(field_streams: list[list[Token]]) -> list[list[Token]]:

@@ -313,7 +313,7 @@ def test_screening_holds_create_nothing_and_technical_identifiers_are_never_reje
     assert after == before  # no market, no YAP, no log entry
     assert bob.get("/api/v1/users/me/review-requests").json()["data"] == []  # invisible to others
     assert w.scalar("SELECT screening_version FROM review_request WHERE id = %s",
-                    UUID(rr["review_request_id"])) == "screening-2026.12-2"  # fmt: skip
+                    UUID(rr["review_request_id"])) == "screening-2026.12-3"  # fmt: skip
     for _ in range(2):
         held(alice, w, cid)
     problem(
@@ -337,7 +337,7 @@ def test_screening_holds_create_nothing_and_technical_identifiers_are_never_reje
         mid = r.json()["data"]["market_id"]
         k = bob.post(f"/api/v1/markets/{mid}/comments", {"text": f"Ref {text} sha 4f1e0c9d8b7a6"})
         assert k.status_code == 201, k.text
-        assert w.scalar("SELECT screening_version FROM market WHERE id = %s", UUID(mid)) == "screening-2026.12-2"
+        assert w.scalar("SELECT screening_version FROM market WHERE id = %s", UUID(mid)) == "screening-2026.12-3"
     # a real personal-data pattern is rejected, in a market and in a comment
     problem(bob.post(f"/api/v1/communities/{cid}/markets",
                      market_body(w, cid, question="Will Ivan answer at +7 916 123-45-67 today?")),

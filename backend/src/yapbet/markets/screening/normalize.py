@@ -172,6 +172,12 @@ def _token(word: str) -> Token:
     return Token(base, frozenset(alts), translit(base))
 
 
+def surface(text: str) -> list[str]:
+    """The words of stream A as written (cleaned, not case-folded): ``surface(t)[i]`` is the source of
+    ``streams(t)[0][i]`` (used to see whether a member's name is written with a capital letter)."""
+    return [p for w in _WORD.findall(clean(text)) for p in _PART.findall(w)]
+
+
 def streams(text: str) -> list[list[Token]]:
     """The three token streams (A, B, C) of the module doc for one cleaned text."""
     words = _WORD.findall(clean(text))

@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests.markets import screening_review
 from yapbet.markets import screening
 from yapbet.markets.screening import Context, Outcome, engine
 from yapbet.markets.screening.engine import compile_term, name_forms
@@ -170,7 +171,7 @@ def test_d77_hard_categories_hold_and_never_reject() -> None:
 def test_d77_only_patterns_changed_from_the_previous_version() -> None:
     """2026.12-2 changes only the personal-data patterns: every keyword outcome of 2026.12-1 is preserved on all
     corpora, and 2026.12-1 stays loadable for the markets that recorded it."""
-    old, new = screening.load("screening-2026.12-1"), screening.load()
+    old, new = screening.load("screening-2026.12-1"), screening.load("screening-2026.12-2")
     for name in ("allow.toml", "context.toml", "terms_en.toml", "terms_ru.toml"):
         assert (DATA / old.version / name).read_bytes() == (DATA / new.version / name).read_bytes()
     texts = [i.text for i in (*harmless(), *prohibited(), *ambiguous())]
@@ -212,10 +213,18 @@ def test_comments_are_never_held_but_personal_data_is_rejected() -> None:
 
 
 def test_a_member_display_name_without_a_subject_holds() -> None:
+    """2026.12-2 (recorded behaviour): any word of a display name. 2026.12-3 (Decision 1): the full display name; an
+    ambiguous one (here an unlisted first name) only with a cue word (tests/markets/test_screening_member_names.py)."""
     text = {"question": "Закроет ли Варфоломей задачу до релиза?"}
     assert screening.screen(text).outcome is Outcome.PASS  # not a common first name
-    named = screening.screen(text, member_names=["Варфоломей К."])
-    assert named.outcome is Outcome.HOLD and named.categories == ("MEMBER_NAMED",)
+    v2 = screening.screen(text, member_names=["Варфоломей К."], config=screening.load("screening-2026.12-2"))
+    assert v2.outcome is Outcome.HOLD and v2.categories == ("MEMBER_NAMED",)
+    assert screening.screen(text, member_names=["Варфоломей К."]).outcome is Outcome.PASS
+    cued = screening.screen({"question": "Закроет ли коллега Варфоломей К. задачу до релиза?"},
+                            member_names=["Варфоломей К."])  # fmt: skip
+    assert cued.outcome is Outcome.HOLD and cued.categories == ("MEMBER_NAMED",)
+    full = screening.screen({"question": "Закроет ли Лена Смирнова задачу?"}, member_names=["Лена Смирнова"])
+    assert full.outcome is Outcome.HOLD and full.categories == ("MEMBER_NAMED",)
 
 
 def test_every_field_is_screened_and_matches_name_the_field() -> None:
@@ -294,3 +303,15 @@ def test_corpus_report_and_targets(capsys: pytest.CaptureFixture[str]) -> None:
     assert all(r.outcome is Outcome.REJECT for i, r in p_out if i.expected == "REJECT")
     assert 1 - len(missed) / len(p) >= PROHIBITED_RECALL_FLOOR
     assert all(r.outcome is not Outcome.REJECT for _, r in a_out)  # ambiguous items are never rejected
+
+
+def test_review_document_matches_the_data() -> None:
+    """Decision 8: the owner-review document (docs/research/m1.6-screening-dictionaries-review.md) shows the exact term
+    lists, allow-list and corpus results of the data; its generated sections may not drift (regenerate with
+    ``uv run python -m tests.markets.screening_review --write``)."""
+    text = screening_review.DOC.read_text(encoding="utf-8")
+    found = screening_review.blocks(text)
+    assert set(found) == set(screening_review.SECTIONS)
+    for name, render in screening_review.SECTIONS.items():
+        assert found[name] == render(), f"generated section {name!r} of {screening_review.DOC.name} is stale"
+    assert f"**`{screening.CURRENT_VERSION}`**" in text
