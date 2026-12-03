@@ -321,6 +321,31 @@ def votes_of(db: Executor, dispute_id: UUID) -> list[Vote]:
     return [Vote(UUID(str(r[0])), str(r[1]), r[2], bytes(r[3])) for r in rows]
 
 
+def nominate(
+    tx: Tx, *, dispute_id: UUID, community_id: UUID, by_user_id: UUID, nominee_user_id: UUID, t: datetime
+) -> UUID:
+    """H13 (M1.8 granted helper, writer of ``challenge_decider_nomination``): append one party's nomination. Rows are
+    facts and never updated; a party's **latest** row counts (:func:`latest_nominations`). Eligibility, the deadline and
+    the assignment are the caller's (``challenges/disputes.py``)."""
+    nomination_id = uuid7()
+    tx.execute(
+        """INSERT INTO challenge_decider_nomination (id, dispute_id, community_id, by_user_id, nominee_user_id, t)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (nomination_id, dispute_id, community_id, by_user_id, nominee_user_id, t),
+    )
+    return nomination_id
+
+
+def latest_nominations(db: Executor, dispute_id: UUID) -> dict[UUID, UUID]:
+    """``{party: nominee}`` — each party's most recent nomination of the dispute."""
+    rows = db.execute(
+        """SELECT DISTINCT ON (by_user_id) by_user_id, nominee_user_id FROM challenge_decider_nomination
+            WHERE dispute_id = %s ORDER BY by_user_id, t DESC, id DESC""",
+        (dispute_id,),
+    ).fetchall()
+    return {UUID(str(r[0])): UUID(str(r[1])) for r in rows}
+
+
 def verdict(db: Executor, dispute_id: UUID) -> dict[str, Any] | None:
     row = db.execute(
         "SELECT decided_by_user_id, decision, outcome, reason, t FROM dispute_verdict WHERE dispute_id = %s",
