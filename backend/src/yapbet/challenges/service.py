@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid7
 
 from yapbet_canonical import build_record, record_hash
 
-from yapbet.challenges import core
+from yapbet.challenges import core, disputes
 from yapbet.challenges.core import MAX_AHEAD, Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InsufficientBalance, InternalError, InvalidState, NotFound
@@ -42,7 +42,6 @@ from yapbet.resolution.common import (
 )
 from yapbet.resolution.errors import (
     ChallengeExpired,
-    DisputeWindowClosed,
     NotParticipant,
     OverStakeCap,
     PolicyDisallows,
@@ -308,87 +307,6 @@ def accept(
     return replace(ch, status="ACCEPTED", f=f, a_matched=a_m, accepted_at=t, last_event_at=t, next_due_at=ch.close_at)
 
 
-# --- H8: propose, H10: confirm ---------------------------------------------------------------------------------------
-
-
-def propose(
-    tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID, outcome: str, evidence: list[proposals.EvidenceIn]
-) -> Challenge:
-    """H8 by either party after close: the resolution, its evidence and ``CHALLENGE_OUTCOME_PROPOSED``."""
-    ch, _ = core.begin(tx, challenge_id, user_id)
-    ch = core.advance(tx, ctx, ch, frozen=Frozen.SKIP)
-    if user_id not in (ch.proposer_id, ch.opponent_id):
-        raise NotParticipant("Only a party can propose the outcome.")
-    if ch.status != "CLOSED":
-        raise InvalidState("The challenge is not closed or already has a proposal.")
-    t = core.action_time(tx, ch)
-    if t >= ch.no_proposal_deadline:  # H9 is due but waits (settlement_frozen): a proposal is accepted iff t < deadline
-        raise InvalidState("The no-proposal deadline has passed; the challenge ends as an event void.")
-    pol = policy(tx, ch.community_id, ch.policy_version)
-    window_ends_at = t + timedelta(seconds=pol.dispute_window_s)
-    resolution_id = proposals.insert_resolution(
-        tx,
-        community_id=ch.community_id,
-        proposer_id=user_id,
-        outcome=outcome,
-        t=t,
-        window_ends_at=window_ends_at,
-        challenge_id=ch.id,
-    )
-    me = cmid(ctx, ch.community_id, user_id)
-    hashes = proposals.add_evidence(
-        tx,
-        evidence,
-        community_id=ch.community_id,
-        item_type="CHALLENGE",
-        item_id=ch.id,
-        user_id=user_id,
-        added_by=me,
-        t=t,
-        resolution_id=resolution_id,
-    )
-    tx.execute(
-        "UPDATE challenge SET status = 'PROPOSED', last_event_at = %s, next_due_at = %s WHERE id = %s",
-        (t, window_ends_at, ch.id),
-    )
-    core.append(
-        tx,
-        ctx,
-        ch,
-        "CHALLENGE_OUTCOME_PROPOSED",
-        resolution_id,
-        {
-            "challenge_id": str(ch.id),
-            "proposer": me,
-            "outcome": outcome,
-            "event_time": None,
-            "evidence_hashes": hashes,
-            "window_ends_at": fmt(window_ends_at),
-        },
-    )
-    return replace(ch, status="PROPOSED", last_event_at=t, next_due_at=window_ends_at)
-
-
-def confirm(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge:
-    """H10 by the other party, ``t < window_ends_at``: settle with the proposed outcome."""
-    ch, _ = core.begin(tx, challenge_id, user_id)
-    res_before = proposals.resolution_of(tx, challenge_id=ch.id)
-    ch = core.advance(tx, ctx, ch, frozen=Frozen.RAISE)
-    if user_id not in (ch.proposer_id, ch.opponent_id):
-        raise NotParticipant("Only a party can confirm the outcome.")
-    res = proposals.resolution_of(tx, challenge_id=ch.id)
-    if res is not None and res.proposer_id == user_id:
-        raise Forbidden("The party who proposed the outcome cannot confirm it.")
-    if ch.status == "SETTLED" and res_before is not None:
-        raise DisputeWindowClosed("The confirmation window has closed; the proposal settled.")
-    if ch.status != "PROPOSED" or res is None:
-        raise InvalidState("The challenge has no proposal to confirm.")
-    t = core.action_time(tx, ch)
-    if t >= res.window_ends_at:
-        raise DisputeWindowClosed("The confirmation window has closed.")
-    return core.settle_proposal(tx, ctx, ch, res, t)
-
-
 # --- views -----------------------------------------------------------------------------------------------------------
 
 
@@ -437,7 +355,7 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
         "close_at": fmt(ch.close_at),
         "cancel_consents": [],
         "proposal": None,
-        "dispute": None,
+        "dispute": disputes.dispute_view(db, ctx, ch, me),
         "settlement_summary": None if settlement is None else _summary(settlement),
         "actions": [],
     }
@@ -454,7 +372,9 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
         refs |= member_refs(db, ctx.k_member, ch.community_id, {r["user_id"] for r in rows}, me)
         _, _, payload = core.entry(db, ch.community_id, "CHALLENGE_OUTCOME_PROPOSED", res.id)
         response = "PENDING"
-        if settlement is not None:
+        if core.dispute_of(db, ch.id) is not None:
+            response = "DISAGREED"
+        elif settlement is not None:
             response = "CONFIRMED" if settlement[6] < res.window_ends_at else "CONFIRMED_BY_SILENCE"
         out["proposal"] = {
             "proposed_by": refs[res.proposer_id],
@@ -467,10 +387,7 @@ def view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
     actions: list[str] = []
     if ch.status == "OPEN" and me == ch.opponent_id:
         actions.append("ACCEPT")
-    if ch.status == "CLOSED" and me in (ch.proposer_id, ch.opponent_id):
-        actions.append("PROPOSE_OUTCOME")
-    if ch.status == "PROPOSED" and res is not None and me in (ch.proposer_id, ch.opponent_id) and me != res.proposer_id:
-        actions.append("CONFIRM")
+    actions += disputes.actions(db, ch, me)  # PROPOSE_OUTCOME, CONFIRM, DISAGREE, DECIDE (stream C, §8.4)
     out["actions"] = actions
     return out
 

@@ -23,6 +23,7 @@ from tests.challenges.support import Pair, disagree_stand_in
 from tests.markets.world import DAY, World
 from tests.support import factories as f
 from yapbet.challenges import core, exits
+from yapbet.challenges import outcome as challenge_outcome
 from yapbet.challenges import service as challenges
 from yapbet.markets import lifecycle, predictions, resolution_slice
 from yapbet.resolution.errors import TooSmall
@@ -254,15 +255,15 @@ def _accept(w: World, ch: Any, users: dict[str, UUID], step: dict[str, Any], res
 
 def _propose_and_confirm(w: World, chid: UUID, users: dict[str, UUID], outcome: str) -> None:
     with w.tx() as tx:
-        challenges.propose(tx, w.ctx, challenge_id=chid, user_id=users["p"], outcome=outcome, evidence=EVIDENCE)
+        challenge_outcome.propose(tx, w.ctx, challenge_id=chid, user_id=users["p"], outcome=outcome, evidence=EVIDENCE)
     with w.tx() as tx:
-        challenges.confirm(tx, w.ctx, challenge_id=chid, user_id=users["o"])
+        challenge_outcome.confirm(tx, w.ctx, challenge_id=chid, user_id=users["o"])
 
 
 def _disagree(w: World, cid: UUID, chid: UUID, users: dict[str, UUID]) -> None:
     """A proposal the opponent disputes and nobody resolves (stream C's H12 stand-in of ``tests.challenges.support``)."""
     with w.tx() as tx:
-        challenges.propose(tx, w.ctx, challenge_id=chid, user_id=users["p"], outcome="YES", evidence=EVIDENCE)
+        challenge_outcome.propose(tx, w.ctx, challenge_id=chid, user_id=users["p"], outcome="YES", evidence=EVIDENCE)
     pair_ = Pair(w, cid, _member(users["p"]), _member(users["p"]), _member(users["o"]), _member(users["o"]))
     disagree_stand_in(pair_, str(chid), disputer=_member(users["o"]), decider=None)
 

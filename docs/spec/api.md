@@ -234,7 +234,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `CREATION_RESTRICTED` | 403 | no | Market and challenge creation is paused for the caller after repeated rejected submissions (SEC-MA1). | 2 |
 | `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 91 |
 | `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 119 |
-| `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 9 |
+| `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 10 |
 | `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). For challenge creation (M1.7): one byte-identical response for a block, "accept challenges" switched off, the repeat-challenge cooldown and the pair cap (SEC-CH3/CH4/CH5); never returned by `acceptChallenge`. | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
@@ -242,7 +242,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
 | `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 56 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
-| `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at` (confirm, disagree) or `t ≥ decider_deadline` (a challenge decision); the proposal may have been settled, or the dispute voided, by this very request, or that step may wait for a `settlement_frozen` lift (deadlines are exclusive even while the settling step waits). | 3 |
+| `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at` (confirm, disagree) or `t ≥ decider_deadline` (a challenge decision); the proposal may have been settled, or the dispute voided, by this very request, or that step may wait for a `settlement_frozen` lift (deadlines are exclusive even while the settling step waits). | 4 |
 | `TERMS_CHANGED` | 409 | no | Echoed terms (challenge terms version and `A`, or house-rules version) differ from the current ones; `current_terms` included. | 2 |
 | `ALREADY_MEMBER` | 409 | no | The caller is already an active member. | 1 |
 | `ALREADY_CLAIMANT` | 409 | no | The caller already joined this dispute. | 1 |
@@ -268,7 +268,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `OVER_STAKE_CAP` | 422 | no | Own position + stake would exceed `stake_cap` (or `a`/`c` above the cap); `limits` included. | 2 |
 | `INSUFFICIENT_BALANCE` | 422 | no | Stake exceeds the caller's available balance; `limits` included. | 5 |
 | `TOO_SMALL` | 422 | no | Challenge acceptance with `A = floor(a·F/c) < 1`. | 2 |
-| `PROHIBITED_TOPIC` | 422 | no | Text matches the prohibited-topic screening (REQ-S1). | 7 |
+| `PROHIBITED_TOPIC` | 422 | no | Text matches the prohibited-topic screening (REQ-S1). | 9 |
 | `INFLUENCE_DECLARATION_REQUIRED` | 422 | no | The action needs the caller's outcome-influence declaration (`YES`, `NO` or `UNSURE`) and none is on record: the creator at `createMarket`, a member at their first prediction or forecast in the market (D76, SEC-MA2/MA3). Depends only on the caller's own facts. | 3 |
 | `INFLUENCE_DECLARATION_CONFLICT` | 422 | no | The market's creator supplied, with a prediction or forecast, an influence declaration that differs from the creator declaration on record (`params.reason = USE_DECLARATION_ENDPOINT`): the shown creator declaration changes only through `setMyInfluenceDeclaration`, never as a side effect of a prediction or forecast (D76, M1.6 integration CR-C2). Same in both visibilities; depends only on the caller's own facts. The body is the plain problem with `params = {reason: USE_DECLARATION_ENDPOINT}` only: it never carries another participant's declaration, identity, prediction or participation status, and it is identical whether other members participated or not (owner decision 3 of the M1.6 acceptance). | 2 |
 | `NAMES_HIDDEN_NEEDS_4_MEMBERS` | 422 | no | `NAMES_HIDDEN` requires ≥ 4 active members. | 1 |

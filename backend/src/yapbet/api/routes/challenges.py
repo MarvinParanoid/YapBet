@@ -32,7 +32,7 @@ from yapbet.api.routes.item_common import (
     require_absent,
     run_tx,
 )
-from yapbet.challenges import core, service
+from yapbet.challenges import core, outcome, service
 from yapbet.challenges.core import Frozen
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
@@ -198,7 +198,7 @@ async def propose_challenge_outcome(
     principal: Principal = Depends(member_writer),  # noqa: B008
 ) -> Response:
     def run(tx: Tx, ctx: Ctx, chid: UUID, body: Any, evidence: Any) -> tuple[int, Any]:
-        ch = service.propose(
+        ch = outcome.propose(
             tx, ctx, challenge_id=chid, user_id=principal.user_id, outcome=body.outcome, evidence=evidence
         )
         return 200, service.view(tx, ctx, ch, principal.user_id)
@@ -223,7 +223,7 @@ async def confirm_challenge_outcome(
     principal: Principal = Depends(member_writer),  # noqa: B008
 ) -> Response:
     def run(tx: Tx, ctx: Ctx, chid: UUID, _body: Any, _extra: Any) -> tuple[int, Any]:
-        ch = service.confirm(tx, ctx, challenge_id=chid, user_id=principal.user_id)
+        ch = outcome.confirm(tx, ctx, challenge_id=chid, user_id=principal.user_id)
         return 200, service.view(tx, ctx, ch, principal.user_id)
 
     return await item_write(
