@@ -1635,7 +1635,8 @@
             "COMMENT",
             "EVIDENCE",
             "MEMBER",
-            "INVITATION"
+            "INVITATION",
+            "COMMUNITY"
           ]
         },
         "target_id": {

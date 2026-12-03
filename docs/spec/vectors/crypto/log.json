@@ -11856,6 +11856,92 @@
    "expected": {
     "result": "E_BAD_VALUE"
    }
+  },
+  {
+   "id": "LOG-07",
+   "name": "staff community closure: MODERATION_ACTION with target_type COMMUNITY, appended to community X after its signed head",
+   "op": "verify_log",
+   "input": {
+    "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+    "start": {
+     "index": "13",
+     "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9"
+    },
+    "entries": [
+     {
+      "entry": {
+       "schema": "yapbet.log-entry/1",
+       "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "index": "13",
+       "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9",
+       "type": "MODERATION_ACTION",
+       "logged_at": "2027-01-09T12:00:00.000000Z",
+       "payload_hash": "35cd99fc5ea2d8c5bd862bcac559ab1c10577b254486f20f670ff0f5e0ff54f3"
+      },
+      "payload": {
+       "case_id": "01942f6e-8a00-7000-8000-00000000ab03",
+       "target_type": "COMMUNITY",
+       "target_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "action": "REMOVE",
+       "reason_code": "STAFF_CLOSURE"
+      }
+     }
+    ],
+    "heads": [
+     {
+      "record": {
+       "schema": "yapbet.head/1",
+       "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "index": "13",
+       "entry_hash": "ed14e01481230cbedb307626a151b8f29ac128b1fd43b6cb3e9eb61980e4c512",
+       "signed_at": "2027-01-09T12:00:00.500000Z"
+      },
+      "key_id": "698e26361398534cb7c3c17d7294b3bb50f092322731aa6fe715f728a2b31d79",
+      "signature": "d4c2292c942801bb7ab2ea5b6ae830c9b1ba95564aed5efe693dff80a52e77dce5e0d0a7e102a648ce2fb64c4d20c6fb2377d30a1685f95af30c8944f71d1f0d"
+     }
+    ]
+   },
+   "expected": {
+    "result": "OK",
+    "verified_to": "13",
+    "last_entry_hash": "ed14e01481230cbedb307626a151b8f29ac128b1fd43b6cb3e9eb61980e4c512"
+   }
+  },
+  {
+   "id": "LOG-N18",
+   "name": "MODERATION_ACTION target_type COMMUNITY in lower case (re-hashed, so only the value is wrong)",
+   "op": "verify_log",
+   "input": {
+    "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+    "start": {
+     "index": "13",
+     "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9"
+    },
+    "entries": [
+     {
+      "entry": {
+       "schema": "yapbet.log-entry/1",
+       "community_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "index": "13",
+       "prev_hash": "7249f26cba489f0d7f3a6357d6d6639aaa0b05bf5a76a4528e1f43cb91c59bc9",
+       "type": "MODERATION_ACTION",
+       "logged_at": "2027-01-09T12:00:00.000000Z",
+       "payload_hash": "f2ff850ca9e52e38167e263932707859660d7c7ad252ce3e5b932d1198cc02ac"
+      },
+      "payload": {
+       "case_id": "01942f6e-8a00-7000-8000-00000000ab03",
+       "target_type": "community",
+       "target_id": "01942f6e-8a00-7000-8000-0000c0000002",
+       "action": "REMOVE",
+       "reason_code": "STAFF_CLOSURE"
+      }
+     }
+    ],
+    "heads": []
+   },
+   "expected": {
+    "result": "E_BAD_VALUE"
+   }
   }
  ]
 }

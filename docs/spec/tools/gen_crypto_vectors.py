@@ -303,7 +303,7 @@ ENUMS = {
     "tree": "PREDICTION_SET,PAYOUT_LINES,VOTES", "proposer_role": "RESOLVER,ADMIN",
     "dstep": "REVIEWER,ADMIN,VOTE", "decided_by": "REVIEWER,ADMIN,VOTE",
     "hdecided_by": "PARTIES,ARBITER,DECIDER,NONE",
-    "modtarget": "MARKET,CHALLENGE,COMMENT,EVIDENCE,MEMBER,INVITATION", "modaction": "HIDE,REMOVE,RESTORE,APPROVE,REJECT",
+    "modtarget": "MARKET,CHALLENGE,COMMENT,EVIDENCE,MEMBER,INVITATION,COMMUNITY", "modaction": "HIDE,REMOVE,RESTORE,APPROVE,REJECT",
     "notice": "RESTORE_FROM_BACKUP,KEY_COMPROMISE,SETTLEMENT_FROZEN,SETTLEMENT_UNFROZEN,RESERVE_MISMATCH",
     "attribution": "DEPOSIT_CODE,VERIFIED_ADDRESS,STAFF", "grantkind": "WELCOME",
     "wstage": "REQUESTED,FINAL,REJECTED", "rrole": "HOT,COLD", "txtype": "TRANSFER,BURN", "arole": "HOT,COLD,ANCHOR",
@@ -2518,6 +2518,25 @@ def gen_log(w):
     c.append(case("LOG-N17", "MODERATION_ACTION target_type outside the enum (re-hashed, so only the value is "
                              "wrong)", "verify_log",
                   {"community_id": COMMUNITY_X, "start": seg, "entries": bad_ext.items[n:], "heads": []},
+                  "E_BAD_VALUE"))
+    # M1.8 (D117): a staff community closure is a MODERATION_ACTION with target COMMUNITY (target_id = the community
+    # id, action REMOVE, reason_code STAFF_CLOSURE); the same continuation of community X, nothing existing changes
+    ext2 = Log(COMMUNITY_X)
+    ext2.items, ext2.hashes = copy.deepcopy(cx.items), list(cx.hashes)
+    ext2.append("MODERATION_ACTION", {"case_id": U("ab03"), "target_type": "COMMUNITY", "target_id": COMMUNITY_X,
+                                      "action": "REMOVE", "reason_code": "STAFF_CLOSURE"}, T("2027-01-09 12:00:00"))
+    c.append(case("LOG-07", "staff community closure: MODERATION_ACTION with target_type COMMUNITY, appended to "
+                            "community X after its signed head", "verify_log",
+                  {"community_id": COMMUNITY_X, "start": seg, "entries": ext2.items[n:],
+                   "heads": [ext2.head(KA, n, T("2027-01-09 12:00:00.500000"))]},
+                  verified_to=str(n), last_entry_hash=ext2.hashes[-1]))
+    bad2 = Log(COMMUNITY_X)
+    bad2.items, bad2.hashes = copy.deepcopy(cx.items), list(cx.hashes)
+    bad2.append("MODERATION_ACTION", {"case_id": U("ab03"), "target_type": "community", "target_id": COMMUNITY_X,
+                                      "action": "REMOVE", "reason_code": "STAFF_CLOSURE"}, T("2027-01-09 12:00:00"))
+    c.append(case("LOG-N18", "MODERATION_ACTION target_type COMMUNITY in lower case (re-hashed, so only the value "
+                             "is wrong)", "verify_log",
+                  {"community_id": COMMUNITY_X, "start": seg, "entries": bad2.items[n:], "heads": []},
                   "E_BAD_VALUE"))
     return vfile("log", "Community log with signed heads (C6), a key rotation and negative cases.", c,
                  {"trust": trust, "community_id": COMMUNITY})

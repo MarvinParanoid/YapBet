@@ -539,14 +539,14 @@ A challenge has no C3/C4/C5 records; its `settlement` row commits to the log ins
   | no agreement or no decision in time (H15) | `CHALLENGE_DISPUTED` |
   | joint decider (H13, H14 and H15 after a nomination; M1.8) | `CHALLENGE_DECIDER_ASSIGNED` |
   | moderation removal of an accepted challenge (M1.8; D108) | the `MODERATION_ACTION` entry with `target_type CHALLENGE`, `action REMOVE` and this challenge's id |
-  | community closure void of an accepted challenge (M1.8; D108) | the `COMMUNITY_CLOSED` entry of the challenge's community |
+  | community closure void of a challenge (M1.8; D108 as amended by D117) | the **closure entry** of the challenge's community: the `MODERATION_ACTION` entry with `target_type COMMUNITY`, `action REMOVE` and `target_id` the community id for a staff closure; the `COMMUNITY_CLOSED` entry only for an owner closure (which by D110 never has obligations, so never a deciding entry in practice) |
 
   The settled outcome, `decided_by`, the arbiter's `decision` and the `void_cause` are bound by the
   `output_commitment`. A mutual cancellation (H6) has no settlement row: `CHALLENGE_CANCELLED` carries both refunds.
   The two M1.8 rows (owner decision D108, 2026-12-03) are additive: same tag, same two-hash encoding, same library
   function; no new entry type, field or tag. A challenge removed or closure-voided while still `OPEN` settles with a
   `settlement` row that carries the proposer's line only (the release of `a`); its commitment uses the same §5.8a function
-  with the `MODERATION_ACTION` / `COMMUNITY_CLOSED` entry as the deciding entry.
+  with the `MODERATION_ACTION` (removal; staff closure, `target_type COMMUNITY`) or `COMMUNITY_CLOSED` (owner closure) entry as the deciding entry.
 - `output_commitment = payload_hash` (§6.1, `H("YAPBET/v1/log-payload", JCS(payload))`) of the `CHALLENGE_SETTLED`
   payload (outcome, decided by, payouts), so the row and the signed log entry cannot disagree.
 
@@ -818,7 +818,7 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `MEMBER_LEFT` | `member` | REQ-C6 |
 | `MEMBER_REMOVED` | `member`, `removed_by` cmid | REQ-C6 (staff removals: `MODERATION_ACTION`) |
 | `ROLE_CHANGED` | `member`, `old_role`, `new_role`, `changed_by` | REQ-C5, ownership transfer |
-| `COMMUNITY_CLOSED` | `closed_by` cmid | REQ-C8 |
+| `COMMUNITY_CLOSED` | `closed_by` cmid | REQ-C8; an **owner** closure only (a staff account holds no membership: a staff closure is a `MODERATION_ACTION` with `target_type COMMUNITY`, see below) |
 | `KEY_ROTATED` | `rotation` (statement), `old_key_signature`, `new_key_signature` | §3.5 |
 | `OPERATOR_NOTICE` | `notice_id`, `kind` (`RESTORE_FROM_BACKUP`, `KEY_COMPROMISE`, `SETTLEMENT_FROZEN`, `SETTLEMENT_UNFROZEN`, `RESERVE_MISMATCH`), `valid_through` `{index, entry_hash}`?, `reference_hash`?, `detail_hash`? | §6.8 |
 | `MARKET_OPENED` | `market_id`, `rules_hash`, `visibility`, `creator`, `resolver`, `close_at` | M1, M3 |
@@ -832,7 +832,7 @@ requirements. *N.H.* = rule for `NAMES_HIDDEN` markets.
 | `DISPUTE_DECIDER_ASSIGNED` | `market_id`, `dispute_id`, `step` (`REVIEWER`, `ADMIN`, `VOTE`), `decider` cmid? (null for `VOTE`), `deadline` | §6.2 steps 1–3 (an admin's claim is logged here) |
 | `DISPUTE_DECIDED` | `market_id`, `dispute_id`, `decided_by` (`REVIEWER`, `ADMIN`, `VOTE`), `decider`?, `decision`, `outcome` (`YES`, `NO`, `INVALID`), `event_time`?, `votes` [`{voter, vote}`], `tally` `{yes, no, invalid}`?, `votes_root`?, `reason_hash`? | M14, M15; *N.H.:* `votes` = `[]`, only `tally` and `votes_root` |
 | `MARKET_SETTLED` | `resolution` (C4), `settlement` (C5), `checkpoint` (C3? — only if no `MARKET_CLOSED`), `lines` (payout lines; `[]` for N.H.) | M6–M8, M10, M12, M14–M16 |
-| `MODERATION_ACTION` | `case_id`, `target_type` (`MARKET`, `CHALLENGE`, `COMMENT`, `EVIDENCE`, `MEMBER`, `INVITATION`), `target_id` (uuid or cmid as text), `action` (`HIDE`, `REMOVE`, `RESTORE`, `APPROVE`, `REJECT`), `reason_code` (category code, [auth](auth-and-security.md)) | M8, SEC-ST5; never the reporter and never the staff account. `INVITATION` (M1.5 publication corrections): a staff revocation, `target_id` = the invitation id, `action` = `REMOVE`, `reason_code` = `STAFF_REVOCATION`, `case_id` = a new moderation case uuid; for the invitation's state it is equivalent to `INVITATION_REVOKED` (the invitation is revoked from this entry on). Staff member removals use target `MEMBER` (by `cmid`), `REMOVE`, `STAFF_REMOVAL` |
+| `MODERATION_ACTION` | `case_id`, `target_type` (`MARKET`, `CHALLENGE`, `COMMENT`, `EVIDENCE`, `MEMBER`, `INVITATION`, `COMMUNITY`), `target_id` (uuid or cmid as text), `action` (`HIDE`, `REMOVE`, `RESTORE`, `APPROVE`, `REJECT`), `reason_code` (category code, [auth](auth-and-security.md)) | M8, SEC-ST5; never the reporter and never the staff account. `INVITATION` (M1.5 publication corrections): a staff revocation, `target_id` = the invitation id, `action` = `REMOVE`, `reason_code` = `STAFF_REVOCATION`, `case_id` = a new moderation case uuid; for the invitation's state it is equivalent to `INVITATION_REVOKED` (the invitation is revoked from this entry on). Staff member removals use target `MEMBER` (by `cmid`), `REMOVE`, `STAFF_REMOVAL`. `COMMUNITY` (M1.8, D117): a staff community closure, `target_id` = the community id, `action` = `REMOVE`, `reason_code` = `STAFF_CLOSURE`, `case_id` = a uuid derived deterministically from the community id; it is the closure entry (the community is closed from it, and it is the deciding entry of the closure voids, §5.8a); an owner closure keeps `COMMUNITY_CLOSED` |
 | `BALANCE_CORRECTED` | `correction_id`, `member` cmid, `amount` (yip credited from operator equity; never a debit, never issuance), `reason_hash`, `ref` `{index, entry_hash}`? (the entry being corrected) | REQ-R8, [accounting §8](accounting-invariants.md) |
 | `CHALLENGE_CREATED` | `challenge_id`, `terms_hash`, `proposer`, `opponent`, `arbiter`?, `proposer_side`, `a`, `c`, `accept_deadline`, `close_at` | H1 |
 | `CHALLENGE_ACCEPTED` | `challenge_id`, `accepted` (F), `matched` (A), `released` (a − A) | H2 |
@@ -1331,7 +1331,7 @@ What receipts, logs, proofs, exports, anchors, reserve reports and account recei
 | Artefact | Path |
 |---|---|
 | JSON Schemas (draft 2020-12), one per record type + `common.schema.json` | [`schemas/`](schemas/) (32 files; `$id` base `https://spec.yapbet.invalid/schemas/`) |
-| Test vectors (132 positive, 186 negative, 14 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
+| Test vectors (133 positive, 187 negative, 14 files) | [`vectors/crypto/`](vectors/crypto/) and its [README](vectors/crypto/README.md) |
 | Generator + Python reference verifier | [`tools/gen_crypto_vectors.py`](tools/gen_crypto_vectors.py) |
 | Independent verifier (Node.js built-ins only) | [`tools/verify_crypto_vectors.mjs`](tools/verify_crypto_vectors.mjs) |
 | Schema validation of all vectors | [`tools/validate_schemas.py`](tools/validate_schemas.py) |
@@ -1427,6 +1427,12 @@ transaction) with placeholder TEST-ONLY `tx_id`s; the verifiers compare fields a
 | Before | After | Compatibility |
 |---|---|---|
 | a staff invitation revocation logged as `INVITATION_REVOKED` with the staff account's own `cmid` (indistinguishable from an unknown member) | logged as `MODERATION_ACTION` with the new `target_type` value `INVITATION` (`target_id` = invitation id, `action` = `REMOVE`, `reason_code` = `STAFF_REVOCATION`); member revocations unchanged | additive enum value only: no framing, tag, hash, field or schema-version change; every existing entry, head and vector verifies unchanged (vectors `LOG-06`, `LOG-N17` added, no existing case changed). A verifier older than this change rejects a new `INVITATION` entry with `E_BAD_VALUE` (fails closed) until updated; earlier `INVITATION_REVOKED` entries naming a staff `cmid` stay valid |
+
+### 15.5 Changes in M1.8 (D117)
+
+| Before | After | Compatibility |
+|---|---|---|
+| no log representation of a staff community closure (`COMMUNITY_CLOSED.closed_by` is a member `cmid`) | `MODERATION_ACTION` with the new `target_type` value `COMMUNITY` (`target_id` = community id, `action` = `REMOVE`, `reason_code` = `STAFF_CLOSURE`, `case_id` deterministic); owner closures unchanged; the §5.8a closure row names this entry | additive enum value only (the M1.5 precedent): no framing, tag, hash, field or schema-version change; every existing entry, head and vector verifies unchanged (vectors `LOG-07`, `LOG-N18` added, no existing case changed; 133 positive, 187 negative). A verifier older than this change rejects the new entry with `E_BAD_VALUE` (fails closed) until updated |
 
 ## 16. References
 
