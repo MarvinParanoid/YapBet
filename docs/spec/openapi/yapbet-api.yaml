@@ -15792,7 +15792,8 @@ components:
         nominations:
           type: array
           maxItems: 2
-          description: The current nomination of each party.
+          description: The caller's own current nomination (H13). Only a party sees it, and only while no decider is assigned;
+            the other party's nominee is never shown (`other_party_nominated` says whether they have nominated).
           items:
             type: object
             required: [by, nominee]
@@ -15802,6 +15803,10 @@ components:
                 $ref: '#/components/schemas/MemberRef'
               nominee:
                 $ref: '#/components/schemas/MemberRef'
+        other_party_nominated:
+          type: boolean
+          description: M1.8 (change request of stream B, additive). Present for a party while no decider is assigned and the
+            dispute is open; whether the other party has a current nomination (never the nominee).
         decision:
           oneOf:
           - $ref: '#/components/schemas/DisputeDecisionView'
