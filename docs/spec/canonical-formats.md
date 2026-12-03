@@ -528,9 +528,20 @@ notes cannot be guessed (PRV-DL7).
 A challenge has no C3/C4/C5 records; its `settlement` row commits to the log instead:
 
 - `input_commitment = H("YAPBET/v1/challenge-settlement-input", terms_hash ‖ entry_hash)` — `terms_hash` of
-  `CHALLENGE_CREATED` (§5.8) and the `entry_hash` (§6.1) of the log entry that fixed the settled outcome: in M1.3
-  `CHALLENGE_OUTCOME_PROPOSED` (settlement by confirmation, H10, or by silence, H11). Later decision paths (deciders,
-  disagreement, mutual cancel; M1.8) name their deciding entry here when they are specified.
+  `CHALLENGE_CREATED` (§5.8) and the `entry_hash` (§6.1) of the **deciding entry**: the last log entry of the
+  challenge that determined how the settlement could be reached.
+
+  | Settlement path | Deciding entry |
+  |---|---|
+  | confirmation (H10) or silence (H11) | `CHALLENGE_OUTCOME_PROPOSED` (unchanged since M1.3) |
+  | no proposal within 14 days of close (H9) | `CHALLENGE_CLOSED` |
+  | arbiter decision (H14) | `CHALLENGE_DISPUTED` that names the arbiter as `decider` |
+  | no agreement or no decision in time (H15) | `CHALLENGE_DISPUTED` |
+  | joint decider (H13, H14 and H15 after a nomination; M1.8) | `CHALLENGE_DECIDER_ASSIGNED` |
+
+  The settled outcome, `decided_by`, the arbiter's `decision` and the `void_cause` are bound by the
+  `output_commitment`. A mutual cancellation (H6) has no settlement row: `CHALLENGE_CANCELLED` carries both refunds.
+  Moderation removal (M1.8) is specified with M1.8.
 - `output_commitment = payload_hash` (§6.1, `H("YAPBET/v1/log-payload", JCS(payload))`) of the `CHALLENGE_SETTLED`
   payload (outcome, decided by, payouts), so the row and the signed log entry cannot disagree.
 
@@ -538,7 +549,9 @@ A challenge has no C3/C4/C5 records; its `settlement` row commits to the log ins
 `entry_hash`), no separator, under a dedicated tag distinct from `YAPBET/v1/settlement-input` and from every record
 tag, so the message has one parse and the commitment cannot be confused with a market's or with any record hash.
 Malformed inputs are `E_BAD_VALUE`, a commitment that differs from the recomputation `E_HASH_MISMATCH`; when the
-source records are supplied, a deciding entry of another type or challenge is `E_CONTEXT_MISMATCH`.
+source records are supplied, a deciding entry of a type that the table above does not allow for the path, or of another
+challenge, is `E_CONTEXT_MISMATCH` (the M1.3 vectors exercise the confirmation/silence row; the library function takes any
+32-byte entry hash and is unchanged by M1.7).
 
 A member verifies by locating the three entries in the log, recomputing both values and comparing them with the
 settlement view. Vectors: `HSH-07` (`encoding.json`) and `settlement-commitments.json`: positives `SCM-03` (terms =
