@@ -15348,8 +15348,8 @@ components:
           $ref: '#/components/schemas/Timestamp'
         decided_by_kind:
           type: string
-          description: '`ARBITER` is the named arbiter of a challenge (H14, M1.7 coordinator decision O4); `REVIEWER` the named reviewer of a market.'
-          enum: [REVIEWER, VOTE, NO_DECIDER, ARBITER]
+          description: '`ARBITER` is the named arbiter of a challenge (H14, M1.7 coordinator decision O4); `DECIDER` the jointly selected nominee of a challenge (H13, M1.8 D115); `REVIEWER` the named reviewer of a market.'
+          enum: [REVIEWER, VOTE, NO_DECIDER, ARBITER, DECIDER]
         decided_by:
           oneOf:
           - $ref: '#/components/schemas/MemberRef'

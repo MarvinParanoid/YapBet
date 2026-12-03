@@ -201,6 +201,9 @@ def test_an_arbiter_who_was_not_accepted_is_an_eligible_nominee(b8world: World) 
     assert decide(p.third, s.chid, "CONFIRM").status_code == 200
     payload = verify_challenge_commitments(w, p.cid, s.chid, "CHALLENGE_DECIDER_ASSIGNED", dispute)
     assert payload["decided_by"] == "DECIDER" and payload["decision"] == "CONFIRM"
+    # the read model labels the nominee's decision DECIDER (not ARBITER) and still names the joint nomination
+    view = p.proposer.get(f"/api/v1/challenges/{s.chid}").json()["data"]["dispute"]
+    assert view["decision"]["decided_by_kind"] == "DECIDER" and view["decider_source"] == "JOINT_NOMINATION"
     # proposer_side YES? the challenge default proposer_side is the helper's: the payout follows the confirmed NO
     pay = (int(payload["payout_proposer"]), int(payload["payout_opponent"]))
     assert sorted(pay) == [0, A_M + F]

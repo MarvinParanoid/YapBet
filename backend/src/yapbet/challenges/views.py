@@ -18,7 +18,8 @@
 * the dispute reason and the dispute's evidence texts (D99) are shown to the two parties and to the arbiter once the
   dispute names them decider; everyone else gets the empty string and ``[]`` (they still see that a dispute exists,
   who decides and the deadlines). The arbiter's decision is reported as ``ARBITER`` (coordinator decision O4, added
-  to the enum) and follows the reason's visibility; after the H15 void ``decision`` is ``null``.
+  to the enum; a jointly selected nominee's is ``DECIDER``, D115) and follows the reason's visibility; after the H15
+  void ``decision`` is ``null``.
 
 Lists (``ACTIVE`` by next deadline, ``ENDED`` newest first, ``MINE`` = party or arbiter; ``listMyChallenges`` across
 communities) are keyset-paged: the position is ``[sort key, id]``.
@@ -323,7 +324,7 @@ def _dispute(  # noqa: PLR0917
             "decision": verdict["decision"],
             "outcome": verdict["outcome"],
             "decided_at": fmt(verdict["t"]),
-            "decided_by_kind": "ARBITER",
+            "decided_by_kind": "DECIDER" if joint else "ARBITER",  # a jointly selected nominee is a DECIDER (D115)
             "decided_by": refs[verdict["decider"]],
         }
         decision["reason"] = (verdict["reason"] or "") if sees_reason else ""  # follows the dispute reason (D99, §7.1)
