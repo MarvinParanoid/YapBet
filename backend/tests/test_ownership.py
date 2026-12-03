@@ -77,7 +77,9 @@ OWNERS: dict[str, tuple[str, ...]] = {
     # M1.7 (contracts §2.2): H15 closes a dispute without a verdict in challenges/core.py; stream C writes the
     # challenge disputes, claims and verdicts (H12, H14) in challenges/disputes.py
     "dispute": ("resolution/", "challenges/core.py", "challenges/disputes.py"),
-    "dispute_claim": ("resolution/", "challenges/disputes.py"),
+    # M1.8 stream A (contracts §2.4): M13 (joining a market dispute) appends the further claim in
+    # markets/resolution_slice.py; the frozen proposals.py has only the first-claim primitive
+    "dispute_claim": ("resolution/", "challenges/disputes.py", "markets/resolution_slice.py"),
     "dispute_reviewer_claim": ("resolution/",),
     "challenge_decider_nomination": ("resolution/",),
     "dispute_vote": ("resolution/",),

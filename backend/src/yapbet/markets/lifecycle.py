@@ -16,8 +16,10 @@
   ``RULES_CLARIFIED``; personal-data screening only (a clarification cannot be held).
 * **Creator cancel** (M6, :func:`cancel`): Open markets before the first prediction, names-hidden markets before the
   first batch boundary after ``opened_at`` whatever the predictions (the answer never depends on hidden facts), then
-  stream B's ``commitments.void_settlement``; audited ``MARKET_CANCELLED``. An eligible admin gets ``409
-  INVALID_STATE`` ``NOT_IN_THIS_VERSION`` (D66): admin cancel is M1.8.
+  stream B's ``commitments.void_settlement``; audited ``MARKET_CANCELLED``. **Admin cancel** (M7, M1.8 stream A):
+  an active OWNER/ADMIN without a position who is not the subject voids an ``OPEN`` or ``CLOSED`` market
+  (``ADMIN_CANCELLED``, exact refunds, same function, same audit action with the reason), refused under
+  ``settlement_frozen``.
 * **Influence-declaration corrections** (D76, :func:`correct_declaration`): through :mod:`.declarations`; a creator's
   correction while consent is pending is a new draft version (the declaration is a term of the draft hash).
 
@@ -717,7 +719,7 @@ def clarifications(db: Executor, market_id: UUID) -> list[tuple[int, str, UUID, 
     return [(int(r[0]), str(r[1]), UUID(str(r[2])), r[3]) for r in rows]
 
 
-# --- M6: creator cancel; M7 not in this version (D66) ---------------------------------------------------------------
+# --- M6: creator cancel; M7: admin cancel -----------------------------------------------------------------------------
 
 
 def first_batch_boundary(opened_at: datetime) -> datetime:
@@ -751,15 +753,11 @@ def cancel(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, reason: str) -> 
     yet; for a names-hidden market ``t`` before the first batch boundary after ``opened_at`` whatever the predictions
     (afterwards the same ``409 AFTER_FIRST_BATCH`` with or without predictions, T-PRV-28); then the event void through
     stream B's ``commitments.void_settlement`` and an audited ``MARKET_CANCELLED``. An owner/admin who is not the
-    creator: ``403 NOT_ELIGIBLE`` with an own position or as the subject (c8, own facts only, PE-3), else ``409
-    INVALID_STATE`` ``NOT_IN_THIS_VERSION`` (D66; nothing written). Anyone else: ``403 FORBIDDEN``."""
+    creator (M7, :func:`_admin_cancel`): ``403 NOT_ELIGIBLE`` with an own position or as the subject (own facts only,
+    PE-3, PRV-R6), else the void in ``OPEN`` and ``CLOSED``. Anyone else: ``403 FORBIDDEN``."""
     m, t = _locked(tx, ctx, market_id, user_id, Frozen.RAISE)
     if user_id != m.creator_id:
-        if _role(tx, m.community_id, user_id) not in ("OWNER", "ADMIN"):
-            raise Forbidden("Only the creator may cancel this market.")
-        if user_id == m.subject_id or _predicted(tx, m.id, user_id):
-            raise NotEligible("You are not eligible to cancel this market.")
-        raise _state("Cancellation by an admin is not available in this version.", "NOT_IN_THIS_VERSION")
+        return _admin_cancel(tx, ctx, m, user_id, reason)
     if m.status != "OPEN" or t >= m.close_at:
         raise _state("The market can no longer be cancelled by its creator.")
     if m.names_hidden:
@@ -769,9 +767,13 @@ def cancel(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, reason: str) -> 
     elif _predicted(tx, m.id):
         raise _state("The market already has predictions.")
     refuse_if_frozen(tx)
+    return _void(tx, ctx, m, user_id=user_id, t=t, reason=reason, void_cause="CREATOR_CANCELLED")
+
+
+def _void(tx: Tx, ctx: Ctx, m: Market, *, user_id: UUID, t: datetime, reason: str, void_cause: str) -> Market:
     from yapbet.markets import commitments  # noqa: PLC0415 - B's frozen hook (contracts §5.1), resolved at the call
 
-    done = commitments.void_settlement(tx, ctx, m, void_cause="CREATOR_CANCELLED", t=t)
+    done = commitments.void_settlement(tx, ctx, m, void_cause=void_cause, t=t)
     audit.append(
         tx,
         actor_kind="USER",
@@ -781,9 +783,23 @@ def cancel(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, reason: str) -> 
         target_id=m.id,
         community_id=m.community_id,
         reason=reason,
-        details={"void_cause": "CREATOR_CANCELLED"},
+        details={"void_cause": void_cause},
     )
     return done
+
+
+def _admin_cancel(tx: Tx, ctx: Ctx, m: Market, user_id: UUID, reason: str) -> Market:
+    """M7: an active OWNER/ADMIN who is not the subject and holds no position (own facts, PRV-R6) stops an ``OPEN`` or
+    ``CLOSED`` market (state machines §3.3: after a proposal only moderation may void it). Refused while
+    ``settlement_frozen``; no YAP moves except the refund of every stake to its owner (SEC-ST8)."""
+    if _role(tx, m.community_id, user_id) not in ("OWNER", "ADMIN"):
+        raise Forbidden("Only the creator may cancel this market.")
+    if user_id == m.subject_id or _predicted(tx, m.id, user_id):
+        raise NotEligible("You are not eligible to cancel this market.")
+    if m.status not in ("OPEN", "CLOSED"):
+        raise _state("The market can no longer be cancelled by an admin.")
+    refuse_if_frozen(tx)
+    return _void(tx, ctx, m, user_id=user_id, t=action_time(tx, m), reason=reason, void_cause="ADMIN_CANCELLED")
 
 
 # --- D76: corrections of the caller's own declaration -----------------------------------------------------------------

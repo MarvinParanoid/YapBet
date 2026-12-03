@@ -239,7 +239,11 @@ def test_propose_resolution_rules(world: World) -> None:
         ({"outcome": "YES", "evidence": [{"kind": "LINK", "url": "ftp://x.org"}]}, "/evidence/0/url"),
         ({"outcome": "YES", "evidence": [{"kind": "LINK", "url": "https://u:p@x.org"}]}, "/evidence/0/url"),
         (
-            {"outcome": "YES", "evidence": [{"kind": "NOTE", "text": "ok"}], "event_time": "2026-01-01T00:00:00Z"},
+            {
+                "outcome": "YES",
+                "evidence": [{"kind": "NOTE", "text": "ok"}],
+                "event_time": "2099-01-01T00:00:00Z",
+            },  # M1.8: accepted, but not after close_at
             "/event_time",
         ),
         ({"outcome": "YES", "evidence": [{"kind": "NOTE", "text": "ok"}], "note": "hi"}, "/note"),

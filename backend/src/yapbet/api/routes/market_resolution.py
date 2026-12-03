@@ -1,7 +1,8 @@
-"""Router: the M1.3 resolution slice of markets — ``proposeResolution``, ``openDispute``, ``decideDispute``
-(unchanged by the split; made names-hidden-safe by stream B, D63). Owner: **stream B** of M1.6 (M1.6 integration
-contracts §2.3). Responses are rendered by stream C's views (``markets.views``). Shared request helpers:
-:mod:`yapbet.api.routes.item_common` (frozen).
+"""Router: market resolution — ``proposeResolution`` (the resolver, or the fallback admin; optional ``event_time``),
+``openDispute`` (opens the dispute or joins it), ``decideDispute`` and the read-only ``getEvidence``. Made
+names-hidden-safe by stream B of M1.6 (D63); completed by stream A of M1.8 (M1.8 contracts §2.1, §8.1). Responses are
+rendered by ``markets.views``. Shared request helpers: :mod:`yapbet.api.routes.item_common` (frozen).
+``castDisputeVote`` is :mod:`yapbet.api.routes.market_votes`.
 """
 
 from __future__ import annotations
@@ -13,14 +14,18 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from starlette.responses import Response
 
-from yapbet.api.auth import member_writer
+from yapbet.api.auth import member_reader, member_writer
+from yapbet.api.common import read, reject_unknown_query
 from yapbet.api.routes.item_common import (
     Body,
     Text,
+    Timestamp,
+    ctx_of,
     item_write,
     market_advance,
     market_visible,
     parse_evidence,
+    path_id,
 )
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
@@ -33,7 +38,7 @@ router = APIRouter(prefix="/api/v1")
 class ProposeIn(Body):
     outcome: Literal["YES", "NO", "INVALID"]
     evidence: Annotated[list[Any], Field(min_length=1, max_length=10)]
-    event_time: Any = None
+    event_time: Timestamp | None = None
     note: Any = None
 
 
@@ -57,7 +62,13 @@ async def propose_resolution(
 ) -> Response:
     def run(tx: Tx, ctx: Ctx, mid: UUID, body: Any, evidence: Any) -> tuple[int, Any]:
         m = resolution_slice.propose(
-            tx, ctx, market_id=mid, user_id=principal.user_id, outcome=body.outcome, evidence=evidence
+            tx,
+            ctx,
+            market_id=mid,
+            user_id=principal.user_id,
+            outcome=body.outcome,
+            evidence=evidence,
+            event_time=body.event_time,
         )
         return 201, views.view(tx, ctx, m, principal.user_id)
 
@@ -69,7 +80,7 @@ async def propose_resolution(
         advance=market_advance(core.Frozen.SKIP),
         body_model=ProposeIn,
         run=run,
-        absent=("event_time", "note"),
+        absent=("note",),
         prepare=lambda body, _raw: parse_evidence(body.evidence),
     )
 
@@ -117,3 +128,15 @@ async def decide_dispute(request: Request, market_id: str, principal: Principal 
         body_model=DecisionIn,
         run=run,
     )
+
+
+@router.get("/evidence/{evidence_id}")
+async def get_evidence(request: Request, evidence_id: str, principal: Principal = Depends(member_reader)) -> Response:  # noqa: B008
+    eid = path_id(evidence_id)
+    ctx = ctx_of(request)
+
+    def handler(tx: Tx) -> Any:
+        reject_unknown_query(request)
+        return views.evidence_item_view(tx, ctx, eid, principal.user_id)
+
+    return await read(request, handler)

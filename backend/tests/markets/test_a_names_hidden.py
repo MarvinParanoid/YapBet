@@ -96,12 +96,11 @@ def test_t_sec_57_permission_matrix_rows_14_to_20(world: World) -> None:
     for m, ok in ((creator, True), (resolver, True), (owner, False), (admin, False), (member, False)):
         r = m.post(f"/api/v1/markets/{mid}/clarifications", {"text": f"clarified by {m.name}"})
         assert r.status_code == (201 if ok else 403), (m.name, r.text)
-    # rows 19/20 cancel: Cr before the first prediction; OW/AD (c8) → not in this version; ME → FORBIDDEN;
-    # an admin with a position (Pa) or who is the subject (Su) → NOT_ELIGIBLE
+    # rows 19/20 cancel: Cr before the first prediction; OW/AD (c8, M7 since M1.8) void another member's market;
+    # ME → FORBIDDEN; an admin with a position (Pa) or who is the subject (Su) → NOT_ELIGIBLE
     for m in (owner, admin):
-        problem(
-            m.post(f"/api/v1/markets/{mid}/cancellation", {"reason": "r"}), 409, "INVALID_STATE", "NOT_IN_THIS_VERSION"
-        )
+        voided = create(creator, w, cid).json()["data"]["market_id"]
+        assert m.post(f"/api/v1/markets/{voided}/cancellation", {"reason": "r"}).status_code == 200, m.name
     problem(member.post(f"/api/v1/markets/{mid}/cancellation", {"reason": "r"}), 403, "FORBIDDEN")
     about_admin = subject_market(w, cid, creator, admin)["market_id"]
     assert consent(admin, about_admin, draft_hash(w, about_admin)).status_code == 200
