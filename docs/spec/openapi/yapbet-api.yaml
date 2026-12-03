@@ -16664,9 +16664,18 @@ components:
               description: A future date.
     IdentityRevealResult:
       type: object
-      required: [user_id, display_name, email, audit_event_id, user_notified]
+      description: |
+        The first response carries the identity of the one revealed account. The generic idempotency record never stores
+        it: an idempotent replay (`Idempotent-Replayed: true`) returns the reference only (`reveal_id`, `report_id`,
+        `audit_event_id`, `user_notified`) without `user_id`, `display_name` and `email`; a new reveal needs a new key and
+        is a new audited event.
+      required: [reveal_id, report_id, audit_event_id, user_notified]
       additionalProperties: false
       properties:
+        reveal_id:
+          $ref: '#/components/schemas/Uuid'
+        report_id:
+          $ref: '#/components/schemas/Uuid'
         user_id:
           $ref: '#/components/schemas/Uuid'
         display_name:
@@ -16675,7 +16684,7 @@ components:
         email:
           type: string
           maxLength: 254
-          description: One account's e-mail address (D116 minimal data); never logged, never audited.
+          description: One account's e-mail address (D116 minimal data); never logged, never audited, never stored for replay.
         audit_event_id:
           $ref: '#/components/schemas/Uuid'
         user_notified:

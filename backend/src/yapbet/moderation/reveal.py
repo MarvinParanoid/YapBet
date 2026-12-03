@@ -128,6 +128,12 @@ def reveal(
     row = tx.execute("SELECT entry_hash FROM audit_event WHERE seq = %s", (seq,)).fetchone()
     assert row is not None
     return {
-        "user_id": str(user_id), "display_name": str(ident[0]), "email": str(ident[1]),
-        "audit_event_id": str(audit_event_id(bytes(row[0]))), "user_notified": notified,
+        "reveal_id": str(reveal_id), "report_id": str(case_id), "audit_event_id": str(audit_event_id(bytes(row[0]))),
+        "user_notified": notified, "user_id": str(user_id), "display_name": str(ident[0]), "email": str(ident[1]),
     }  # fmt: skip
+
+
+def reference(result: dict[str, Any]) -> dict[str, Any]:
+    """What the idempotency record keeps of a reveal: the reference only (case, reveal, audit event, notification flag),
+    never the identity fields (M1.8 contracts §7.7). A replay returns exactly this."""
+    return {k: result[k] for k in ("reveal_id", "report_id", "audit_event_id", "user_notified")}

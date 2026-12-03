@@ -74,4 +74,4 @@ async def staff_reveal_identity(
         )  # fmt: skip
         return 201, out
 
-    return await idempotent(request, principal, handler, body=raw)
+    return await idempotent(request, principal, handler, body=raw, retain=reveal.reference)

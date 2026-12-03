@@ -49,7 +49,7 @@ from yapbet.evidence.log_signing import LogSigner
 from yapbet.identity.sessions import Principal
 from yapbet.platform import limits
 from yapbet.platform.errors import ProblemError, validation_failed
-from yapbet.platform.idempotency import fingerprint, parse_key, run_idempotent
+from yapbet.platform.idempotency import Retained, fingerprint, parse_key, run_idempotent
 
 
 async def read_json(request: Request) -> Any:
@@ -130,8 +130,11 @@ async def idempotent(
     *,
     body: Any = None,
     headers: dict[str, str] | None = None,
+    retain: Callable[[Any], Any] | None = None,
 ) -> Response:
-    """Run ``handler`` once per ``(user, Idempotency-Key)``; see the module docstring."""
+    """Run ``handler`` once per ``(user, Idempotency-Key)``; see the module docstring. ``retain`` maps the handler's
+    data to what the idempotency record stores and a replay returns (data that must not be duplicated into the
+    generic table; the first response still carries everything)."""
     key = parse_key(request.headers.get("idempotency-key"))
     route = request.scope["route"].path
     fp = fingerprint(
@@ -145,7 +148,10 @@ async def idempotent(
 
     def wrapped(tx: Tx) -> tuple[int, dict[str, Any]]:
         status, data = handler(tx)
-        return status, envelope(data, tx.now())
+        now = tx.now()
+        if retain is None:
+            return status, envelope(data, now)
+        return status, Retained(envelope(data, now), envelope(retain(data), now))
 
     def run() -> Any:
         with translate_db_errors():

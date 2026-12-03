@@ -47,6 +47,18 @@ ANONYMOUS_PRINCIPAL = UUID(int=0)
 Handler = Callable[[Tx], tuple[int, dict[str, Any]]]
 
 
+class Retained(dict[str, Any]):
+    """A response body whose **stored** form differs from what is sent the first time: ``retain`` is what the generic
+    ``idempotency_record`` keeps and a replay returns. For a response that carries data which must not be duplicated
+    into a generic table (the identity of an operator reveal, M1.8 contracts §7.7); the caller gets the dict."""
+
+    retain: dict[str, Any]
+
+    def __init__(self, body: dict[str, Any], retain: dict[str, Any]) -> None:
+        super().__init__(body)
+        self.retain = retain
+
+
 @dataclass(frozen=True)
 class IdempotentResult:
     status: int
@@ -174,7 +186,15 @@ def _attempt(
                   (user_id, key, method, route, fingerprint, response_status, response_body, created_at, expires_at)
                 SELECT %s, %s, %s, %s, %s, %s, %s, n, n + interval '24 hours' FROM (SELECT yb_now() AS n) AS now
                 """,
-                (principal, key, method.upper(), route, fp, status, Jsonb(body)),
+                (
+                    principal,
+                    key,
+                    method.upper(),
+                    route,
+                    fp,
+                    status,
+                    Jsonb(body.retain if isinstance(body, Retained) else body),
+                ),
             )
             return IdempotentResult(status=status, body=body, replayed=False)
     assert deferred is not None

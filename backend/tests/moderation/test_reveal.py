@@ -250,7 +250,17 @@ def test_repeat_is_a_new_audited_event_and_a_replay_is_not(world: World) -> None
     first = s.reveal(key=key)
     replay = s.reveal(key=key)
     assert first.status_code == replay.status_code == 201 and replay.headers["Idempotent-Replayed"] == "true"
-    assert replay.json() == first.json()
+    # the replay is the reference of the reveal: the identity was never stored for it (contracts §7.7)
+    shown, again_shown = first.json()["data"], replay.json()["data"]
+    assert {"user_id", "display_name", "email"} <= set(shown)
+    assert not {"user_id", "display_name", "email"} & set(again_shown)
+    assert again_shown == {k: shown[k] for k in ("reveal_id", "report_id", "audit_event_id", "user_notified")}
+    name, email = s.identity(s.c.bob)
+    assert (shown["display_name"], shown["email"]) == (name, email)
+    stored = w.rows("SELECT response_body::text FROM idempotency_record WHERE route = %s", PATH)
+    assert len(stored) == 1 and name not in stored[0][0] and email not in stored[0][0]
+    assert str(s.c.bob.user_id) not in stored[0][0]
+    assert w.scalar("SELECT count(*) FROM idempotency_record WHERE response_body::text LIKE %s", f"%{email}%") == 0
     assert w.scalar("SELECT count(*) FROM audit_event WHERE action = 'IDENTITY_REVEALED'") == 1
     again = s.reveal()  # a new request for the same subject in the same case
     assert again.status_code == 201 and again.json()["data"]["audit_event_id"] != first.json()["data"]["audit_event_id"]
