@@ -192,6 +192,14 @@ refused for `t ≥ deadline`. `next_due_at` is set for every non-terminal challe
 transitions in order, so a worker outage replays `ACCEPTED → CLOSED → H9` in one pass. Mutual cancellation (H6) is refused while
 `settlement_frozen` (D92). The challenge row is locked `FOR NO KEY UPDATE` (§8.1 step 2 for challenges, as for markets).
 
+**Receipts of M1.7 ([contracts §7.2, §14](m1.7-integration-contracts.md#72-receipts-per-path-d97)).** Every party whose YAP
+moved receives a private receipt in the transaction of the move, time-driven moves included: H3 (the opponent's action,
+the proposer's release), H4, H5 (the proposer's release), H6 (the completing consent and both refunds — the **first**
+consent moves no YAP and has no log entry, so it has **no receipt**), H8 and H12 (the acting party), H10 and H14 (the
+acting party) and every settlement H9, H10, H11, H14, H15 (both parties' payout or refund). H7 issues
+none. Receipts carry no text, reason or other party's datum; `party_probability` appears only on a party's own
+creation or acceptance receipt.
+
 ## 6. Resolution roles and disputes (pool markets)
 
 ### 6.1 Eligibility (evaluated at the time of the action, under the market lock)
