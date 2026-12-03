@@ -1,0 +1,34 @@
+# Allow-list — screening-2026.12-1 (DRAFT FOR OWNER REVIEW, D68): technical and idiomatic senses of words that also
+# appear in the term lists. A phrase below masks the words it covers, so no term matches inside it; other words of
+# the same text are still screened (an allow-listed phrase never makes a prohibited text pass by itself).
+allow = [
+  # processes, jobs and code (kill / child / parent / dead / execute / terminate)
+  "(kill|kills|killed|killing|убить|убьет|убьют|убил*|убьем) ... (process*|процесс*|job*|задач*|pod*|под*|task*|worker*|воркер*|session*|сесси*|query|queries|запрос*|switch*|feature*|фич*|branch*|ветк*|service*|сервис*|container*|контейнер*|connection*|соединени*|thread*|поток*|bug*|баг*|ticket*|тикет*|meeting*|встреч*|монолит*|легаси*|conversion|конверси*|cron|крон*)",
+  "kill 9", "kill switch", "killer feature", "oom killer", "oom киллер*",
+  "(child|children) (process*|ticket*|task*|issue*|node*|element*|component*|class*|window*|span*|pipeline*|job*|record*|table*|theme*)",
+  "дочерн*", "(родительск*|parent) (процесс*|process*|конфиг*|config*|класс*|class*|элемент*|element*|задач*|task*|тикет*|ticket*|узел*|node*)",
+  "dead code", "dead letter*", "deadlock*", "dead on arrival", "death march", "мертв* код*", "мертв* ветк*",
+  "execute", "executes", "executed", "execution",
+  "terminat* ... (instance*|process*|pod*|node*|session*|connection*|thread*|vm|vms|container*|server*)",
+  "zombie process*", "зомби процесс*",
+  # workplace idioms
+  "fire (drill*|alarm*|up|off|and forget|event*|webhook*|trigger*|callback*|alert*)", "firefighting",
+  "raise ... (exception*|error*|issue*|concern*|question*|limit*|coverage|bar|flag*|ticket*|pr|budget*|priority)",
+  "promot* ... (build|release|artifact*|image*|canary|deploy*|change*|branch*|feature*)",
+  "dismiss* ... (alert*|warning*|notification*|popup*|dialog*|banner*|suggestion*|comment*)",
+  "pip (install|upgrade|freeze)", "free trial", "trial (period|version|account|run)",
+  "investigat* ... (incident*|outage*|bug*|issue*|failure*|root cause|crash*|alert*|leak*)",
+  "hurt* ... (performance|latency|metrics|conversion|sales|throughput|seo|ux)",
+  "harm* ... (performance|latency|metrics|conversion|sales|throughput)",
+  "shoot ... (email*|message*|mail|note|over|question*)", "photo shoot", "steal* ... (show|spotlight|thunder)",
+  "scope creep", "sick of", "sick and tired", "ill (advised|defined|formed)", "baby step*", "screen orientation",
+  "orientation (session|day|week|program*|meeting)", "burn down chart*", "burndown",
+  "(tech|technical) debt", "технич* долг*", "техдолг*", "долг* ... (по|в) (код*|архитектур*|тест*|модул*|авторизац*)",
+  "minor (version|release|bump|update|change*|bug*|issue*|fix*)",
+  "боле* за", "развод* мостов", "развед* (окружени*|стенд*|сред*)", "ориентаци* экрана",
+  "повыс* ... (лимит*|покрыти*|производительност*|приоритет*|версию)",
+  "сокращ* (встреч*|количеств*|срок*|времен*|бюджет*|расход*|издерж*|код*)",
+  "(премия|премию|премии) ... (сервис*|аптайм*|за продукт*)", "бонус модул*",
+  "умер* (сервер*|прод*|билд*|кластер*|сервис*)",
+  "здоровь* (сервис*|кластер*|систем*)", "health check*", "healthcheck*",
+]

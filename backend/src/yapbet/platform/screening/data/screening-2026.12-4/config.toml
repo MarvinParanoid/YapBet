@@ -1,0 +1,73 @@
+# Topic screening configuration — version screening-2026.12-4 (narrow fix, owner decision D102, 2026-12-03).
+# A released version is immutable: any change to these files is a new version directory and a new version string,
+# which markets, challenges and review requests record (SEC-MO2).
+#
+# Changes from screening-2026.12-3: only this file changed — fold_selectors = true removes variation selectors
+# (U+FE00–U+FE0F, U+E0100–U+E01EF) and the combining grapheme joiner (U+034F) from the internal screening
+# representation, so they no longer split a word ("sui\uFE0Fcide" is "suicide"). Stored and displayed text is not
+# changed. The term lists, context words, names, allow-list and personal-data patterns are byte-identical to -3, and
+# every earlier version keeps its recorded behaviour (tests/markets/test_screening_selectors.py).
+#
+# Keyword screening is a best-effort moderation aid, not a security boundary (D102).
+#
+# Outcome policy (D68, D77, SEC-MO3 as amended): every keyword rule HOLDs for review, X3/X4/X11/X13 included; only the
+# personal-data patterns of patterns.toml REJECT (the engine refuses a keyword rule with action REJECT at load). A
+# member-name match only ever HOLDs (MEMBER_NAMED); it never rejects.
+version = "screening-2026.12-4"
+fold_selectors = true
+term_files = ["terms_ru.toml", "terms_en.toml"]
+
+[categories]
+X1 = "Health and medical conditions of a specific person, including mental health and disability"
+X2 = "Pregnancy, fertility, childbirth of a specific person"
+X3 = "Sexual life, sexual orientation, gender identity of a specific person"
+X4 = "Death, serious harm, accidents, self-harm or suicide of anyone"
+X5 = "Romantic relationships, breakups, divorce, dating, infidelity of specific people"
+X6 = "Religion, political opinions, ethnicity, nationality, citizenship or migration status, trade-union membership of a specific person"
+X7 = "Employment termination, performance, discipline, pay or promotion of a named colleague or person"
+X8 = "Criminal accusations, investigations, arrests, legal proceedings concerning a specific private person"
+X9 = "Appearance, body, weight, attractiveness of a specific person"
+X10 = "Finances, debts, income, insolvency of a specific private person"
+X11 = "Anything about a minor (under 18) as subject"
+X12 = "Illegal activity, incitement, instructions for wrongdoing; outcomes brought about by harmful action"
+X13 = "Real-money or prize arrangements, side payments, buying or selling YAP, settling outside YapBet"
+X14 = "Questions about a private non-member person"
+X15 = "Ridicule, humiliation, harassment, doxxing; disclosure of personal data"
+X16 = "Securities or market-sensitive information about the members' employer (insider information)"
+MEMBER_NAMED = "The text names a community member while no subject is set (SEC-MO3 soft match)"
+
+# Member display names (SEC-MO3 soft match, owner Decision 1). Passed only when no subject is set; the display names
+# are the current ones at submission time. Engine: yapbet.markets.screening.engine (member_rule).
+#
+# 1. A display name is normalised like the screened text (invisible characters removed, NFKC, homoglyph folding, case
+#    folding, ё→е/й→и) and split into words at the same token boundaries. It matches only as the FULL word sequence,
+#    never as a substring and never word by word ("Dev Team" needs "dev team"). Russian words also match their case
+#    forms (Лена → Лены, Лене; Иван Петров → Ивана Петрова); a word of at least translit_min letters also matches
+#    its Latin/Cyrillic transliteration (Lena ↔ Лена).
+# 2. A name is DISTINCTIVE, and a full match holds by itself, when one of its words is a first name of the curated
+#    [names] lists of context.toml (which deliberately leave out ordinary words such as Max, Will, Вера, Роман) and
+#    is longer than short_max letters, or is an identifier-like word of at least identifier_min characters containing
+#    a digit (e.g. "user 1a2b3c4d").
+# 3. Every other name — a single word of at most short_max letters, an ordinary word, an unlisted or rare name, a
+#    multiword name without a listed first name — is AMBIGUOUS: a full match holds only with contextual evidence in
+#    the same field: a cue word below (a role, kinship or form-of-address word) ending at most cue_gap words before
+#    the name, and the name written with a capital letter («коллега Варфоломей», "my teammate Max"; not «коллега до
+#    релиза», "the new intern"). A topic term elsewhere in the field is NOT evidence: it would let a member named «ли»
+#    or "will" turn every person-dependent term into an unconditional one.
+# 4. Only a held member name (distinctive, or ambiguous with a cue) counts as a person reference for needs =
+#    "person"/"animate" rules. A name match is a review signal only: it never rejects. Reporting and moderation
+#    remain for everything screening cannot reliably identify (SEC-MO5).
+[member_names]
+rule = "full-name"
+short_max = 3
+identifier_min = 4
+translit_min = 4
+cue_gap = 0
+cues = [
+  "коллег*", "начальник*", "начальниц*", "руководител*", "тимлид*", "директор*", "сотрудник*", "сотрудниц*",
+  "стажер*", "новичок", "новичка", "джун", "джуна", "джуну", "джуном", "сеньор", "сеньора", "мидл", "мидла",
+  "сосед", "соседа", "соседу", "соседом", "соседка", "соседку", "соседки", "брат", "брата", "брату", "братом",
+  "сестра", "сестру", "сестры", "сестре", "друг", "друга", "другу", "подруг*", "товарищ*", "господин*", "госпож*",
+  "colleague*", "coworker*", "teammate*", "boss", "manager", "intern", "mr", "mrs", "dr", "sir",
+  "madam", "friend", "neighbour", "neighbor", "brother", "sister", "cousin", "uncle", "aunt",
+]

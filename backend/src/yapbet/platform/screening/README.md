@@ -11,7 +11,8 @@ its term lists identical to the data.
 |---|---|---|
 | `screening-2026.12-1` | M1.6 foundation: RU/EN term lists, context words, allow-list, names, personal-data patterns | markets and review requests created with it (immutable, still loadable) |
 | `screening-2026.12-2` | D77: only `patterns.toml` changed — the personal-data patterns no longer fire inside technical identifiers, issue references, hashes, transaction ids, UUIDs, versions, dates or ordinary numbers and amounts; SNILS numbers must pass their checksum; the engine refuses a keyword rule with action `REJECT` at load | markets and review requests created with it (immutable, still loadable) |
-| `screening-2026.12-3` (current) | Owner Decision 1: only `config.toml` changed (new `[member_names]` section). Member display names match as the full normalised name; short or ambiguous names need a cue word; a name never rejects. Term lists, context, names, allow-list and patterns are byte-identical to `-2` | every market and review request from the M1.6 acceptance correction on |
+| `screening-2026.12-3` | Owner Decision 1: only `config.toml` changed (new `[member_names]` section). Member display names match as the full normalised name; short or ambiguous names need a cue word; a name never rejects. Term lists, context, names, allow-list and patterns are byte-identical to `-2` | every market and review request from the M1.6 acceptance correction on |
+| `screening-2026.12-4` (current) | D102 (narrow fix): only `config.toml` changed (`fold_selectors = true`). Variation selectors (U+FE00–U+FE0F, U+E0100–U+E01EF) and U+034F are removed from the internal screening representation only, so `sui\uFE0Fcide` is the word `suicide`; stored and displayed text is unchanged (SEC-X4). The flag is read by the engine per version, so `-1`…`-3` behave exactly as before. Everything else is byte-identical to `-3` | every market, challenge and review request from D102 on |
 
 A released version directory is immutable (`MANIFEST.sha256`, test-enforced); any change is a new version.
 
@@ -57,7 +58,7 @@ The current display names of the active members are passed only when no subject 
 - `technical_negatives.tsv` — a **tuning set** (D77) used while fixing the 2026.12-2 patterns; it is a regression
   test, not an independent evaluation.
 
-Results of `screening-2026.12-3`, identical to `screening-2026.12-2` (the corpora contain no member names; run
+Results of `screening-2026.12-4`, identical to `-3` and `-2` (the corpora contain no member names; run
 `pytest -s tests/markets/test_screening.py -k report`): harmless 356 items, 0 rejected, 1 held (0.28 %); prohibited
 131 items, 126 caught (96.2 %), 5 missed; ambiguous 31/31 agreement; the six owner examples pass; no technical
 negative is rejected. Member-name regression cases (Decision 1) are in `tests/markets/test_screening_member_names.py`,
@@ -85,3 +86,6 @@ rest, and the absence of an automatic rejection does not make prohibited content
 
 The remaining harmless hold is «Нужно ли будет заводить нового ребёнка-процесса для каждой задачи?» (X11 `ребенка`, a
 literal "child process"), left as a reported false positive rather than allow-listing one corpus phrase.
+
+
+Keyword screening is a best-effort moderation aid, not a security boundary (D102): documented false negatives are accepted, and reports and manual moderation handle deliberate evasion.
