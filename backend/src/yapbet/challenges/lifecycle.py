@@ -29,11 +29,11 @@ from uuid import UUID, uuid7
 
 from yapbet_canonical import build_record, record_hash
 
-from yapbet.challenges import core, eligibility
+from yapbet.challenges import core, eligibility, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import DomainError, Forbidden, InsufficientBalance, InternalError, InvalidState, NotFound
-from yapbet.evidence import log, receipts
+from yapbet.evidence import log
 from yapbet.ledger import escrow
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
@@ -75,31 +75,19 @@ def _field_error(pointer: str, code: str, message: str) -> Exception:
 
 def _receipt(  # noqa: PLR0917
     tx: Tx, ctx: Ctx, ch: Challenge, user_id: UUID, entry: log.LogAppend, t: datetime, probability: int | None
-) -> dict[str, Any]:
-    """A ``CHALLENGE`` receipt for the party's action (``log_entry`` = ``head`` = the action's entry);
-    ``party_probability`` is the recipient's **own** value (D94, contracts §7.2)."""
-    receipt_id = uuid7()
-    return receipts.issue(
+) -> None:
+    """The creation or acceptance receipt of the party (``source_id = challenge_id``, ``log_entry`` = ``head`` = the
+    action's entry), issued by the one receipt module; ``party_probability`` is the recipient's **own** value as the
+    canonical decimal string (D94, contracts §7.2)."""
+    receipts.issue(
         tx,
-        ctx.signer,
-        community_id=ch.community_id,
-        user_id=user_id,
+        ctx,
+        ch,
+        user_id,
         source_id=ch.id,
-        created_at=t,
-        record={
-            "community_id": str(ch.community_id),
-            "receipt_id": str(receipt_id),
-            "kind": "CHALLENGE",
-            "item_type": "CHALLENGE",
-            "item_id": str(ch.id),
-            "recipient": cmid(ctx, ch.community_id, user_id),
-            "issued_at": fmt(t),
-            "leaf": None,
-            "leaf_hash": None,
-            "log_entry": entry.position,
-            "head": entry.position,
-            "party_probability": None if probability is None else str(probability),  # canonical: decimal string
-        },
+        entry=entry,
+        t=t,
+        party_probability=None if probability is None else str(probability),
     )
 
 

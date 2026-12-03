@@ -1,7 +1,7 @@
 """Outcome proposal and confirmation (state machines §5; M1.7 integration contracts §3.2): H8 either party's
 proposal after close and H10 the other party's confirmation, moved unchanged out of
 :mod:`yapbet.challenges.service` (removed at the M1.7 integration; M1.3 behaviour unchanged), plus the receipts of §7.2
-(:mod:`yapbet.challenges.outcome_receipts`).
+(:mod:`yapbet.challenges.receipts`, the one receipt module).
 
 H8 is refused at or after the H9 deadline (``close_at + 14 d``, also while a ``settlement_frozen`` keeps H9 waiting);
 H10 is refused at or after ``window_ends_at`` and, like every settling step, while ``settlement_frozen``. The
@@ -14,7 +14,7 @@ from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
-from yapbet.challenges import core, outcome_receipts
+from yapbet.challenges import core, receipts
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.errors import Forbidden, InvalidState
@@ -78,7 +78,7 @@ def propose(
             "window_ends_at": fmt(window_ends_at),
         },
     )
-    outcome_receipts.issue_once(tx, ctx, ch, user_id, resolution_id, entry.position, t)  # §7.2: source = resolution.id
+    receipts.issue_fact(tx, ctx, ch, user_id, resolution_id, entry, t)  # §7.2: source = resolution.id
     return replace(ch, status="PROPOSED", last_event_at=t, next_due_at=window_ends_at)
 
 
@@ -100,5 +100,5 @@ def confirm(tx: Tx, ctx: Ctx, *, challenge_id: UUID, user_id: UUID) -> Challenge
     if t >= res.window_ends_at:
         raise DisputeWindowClosed("The confirmation window has closed.")
     settled = core.settle_proposal(tx, ctx, ch, res, t)
-    outcome_receipts.settled_action_receipt(tx, ctx, ch, user_id, "confirm", t)
+    receipts.issue_confirmed(tx, ctx, ch, user_id, core.settled_position(tx, ch), t)  # both settlement receipts: core
     return settled

@@ -395,6 +395,12 @@ def _expire(tx: Tx, ctx: Ctx, ch: Challenge, t: datetime) -> Challenge:
     return replace(ch, status="EXPIRED", ended_at=t, last_event_at=t, next_due_at=None)
 
 
+def settled_position(db: Executor, ch: Challenge) -> dict[str, str]:
+    """``{index, entry_hash}`` of the ``CHALLENGE_SETTLED`` entry (position of a settling action's receipts)."""
+    index, entry_hash, _ = entry(db, ch.community_id, "CHALLENGE_SETTLED", ch.id)
+    return {"index": str(index), "entry_hash": entry_hash}
+
+
 def lock_settlement_accounts(tx: Tx, ch: Challenge) -> None:
     """The escrow and both parties' accounts in one ``lock_accounts`` call (lock order step 4); ``settle_escrow`` later
     re-reads a subset without a new acquisition. Taken *before* the log head whenever a settlement may follow a

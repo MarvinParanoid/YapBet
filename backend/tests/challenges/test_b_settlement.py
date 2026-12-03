@@ -24,7 +24,7 @@ from tests.challenges.b_support import (
 )
 from tests.challenges.support import (
     create,
-    disagree_stand_in,
+    open_dispute,
     pair,
     propose,
     settled_row,
@@ -67,10 +67,10 @@ def test_h9_h11_h15_settle_with_both_parties_receipts_and_recomputable_commitmen
     # H11 — a proposal nobody answers: deciding entry CHALLENGE_OUTCOME_PROPOSED
     h11 = closed(p, a=A, c=C, f=F)
     assert propose(p.proposer, h11.chid, "NO").status_code == 200
-    # H15 — a disagreement nobody resolves (stand-in for stream C's H12): deciding entry CHALLENGE_DISPUTED
-    h15 = closed(p, a=A, c=C, f=F)
+    # H15 — a disagreement the arbiter does not decide: deciding entry CHALLENGE_DISPUTED
+    h15 = closed(p, a=A, c=C, f=F, arbiter=p.third)
     assert propose(p.proposer, h15.chid, "YES").status_code == 200
-    dispute = disagree_stand_in(p, h15.chid, disputer=p.opponent, decider=p.third)
+    dispute = open_dispute(p, h15.chid, disputer=p.opponent)
     w.advance_clock(14 * DAY + 3 * DAY)
     assert w.run_worker() == 3
     assert w.run_worker() == 0  # a duplicate run changes nothing
@@ -202,7 +202,7 @@ def test_receipt_issuers_for_the_other_streams_are_idempotent_and_verify(bw: Wor
             source_id=UUID(s.chid),
             entry=entry,
             t=t,
-            party_probability={"num": 3, "den": 10},
+            party_probability="30",
         )
     rs = _by_source(w, s.chid)
     assert rs[(p.opponent.user_id, receipt_source(s.chid, "confirm"))]["record"]["party_probability"] is None

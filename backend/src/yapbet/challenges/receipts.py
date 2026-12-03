@@ -37,6 +37,8 @@ SETTLED = "settled"  # both parties: the payout or refund of a settlement or of 
 CONFIRM = "confirm"
 DECIDE = "decide"
 
+Entry = log.LogAppend | dict[str, str]  # the action's log entry, or its ``{index, entry_hash}`` position
+
 
 class ChallengeLike(Protocol):
     @property
@@ -61,9 +63,9 @@ def issue(
     user_id: UUID,
     *,
     source_id: UUID,
-    entry: log.LogAppend,
+    entry: Entry,
     t: datetime,
-    party_probability: dict[str, int] | None = None,
+    party_probability: str | None = None,
 ) -> dict[str, Any] | None:
     """One ``CHALLENGE`` receipt for ``user_id`` with the given ``source_id``; ``None`` if it exists already.
     ``entry`` is the log entry of the action (``log_entry`` = ``head`` = its position)."""
@@ -73,7 +75,7 @@ def issue(
     ).fetchone()
     if exists is not None:
         return None
-    position = entry.position
+    position = entry if isinstance(entry, dict) else entry.position
     return receipts.issue(
         tx,
         ctx.signer,
@@ -99,7 +101,7 @@ def issue(
 
 
 def issue_action(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, action: str, entry: log.LogAppend, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, action: str, entry: Entry, t: datetime
 ) -> dict[str, Any] | None:
     """The receipt of a named action of one party (``source_id = uuid5(challenge_id, action)``)."""
     return issue(tx, ctx, ch, user_id, source_id=source(ch.id, action), entry=entry, t=t)
@@ -108,31 +110,31 @@ def issue_action(  # noqa: PLR0917
 # --- exits (stream B) ------------------------------------------------------------------------------------------------
 
 
-def issue_declined(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend, t: datetime) -> None:
+def issue_declined(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: Entry, t: datetime) -> None:
     """H3: the opponent's action receipt and the proposer's release receipt (``CHALLENGE_DECLINED``)."""
     issue_action(tx, ctx, ch, ch.opponent_id, DECLINE, entry, t)
     issue_action(tx, ctx, ch, ch.proposer_id, RELEASED, entry, t)
 
 
-def issue_withdrawn(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend, t: datetime) -> None:
+def issue_withdrawn(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: Entry, t: datetime) -> None:
     """H4: the proposer's receipt (``CHALLENGE_WITHDRAWN``); it covers the release of ``a``."""
     issue_action(tx, ctx, ch, ch.proposer_id, WITHDRAW, entry, t)
 
 
-def issue_expired(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend, t: datetime) -> None:
+def issue_expired(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: Entry, t: datetime) -> None:
     """H5 (time): the proposer's release receipt (``CHALLENGE_EXPIRED``)."""
     issue_action(tx, ctx, ch, ch.proposer_id, RELEASED, entry, t)
 
 
 def issue_consent(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: Entry, t: datetime
 ) -> None:
     """H6: the consenting party's receipt — only for the completing consent (``CHALLENGE_CANCELLED``); the first consent
     has no log entry and so no receipt (module docstring)."""
     issue_action(tx, ctx, ch, user_id, CANCEL_CONSENT, entry, t)
 
 
-def issue_both_settled(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend, t: datetime) -> None:
+def issue_both_settled(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: Entry, t: datetime) -> None:
     """Both parties' payout or refund receipt (``uuid5(c, "settled")``): every settlement (``CHALLENGE_SETTLED``, called
     by ``core.settle``) and a completed mutual cancel (``CHALLENGE_CANCELLED``)."""
     for user_id in (ch.proposer_id, ch.opponent_id):
@@ -143,21 +145,21 @@ def issue_both_settled(tx: Tx, ctx: Ctx, ch: ChallengeLike, entry: log.LogAppend
 
 
 def issue_confirmed(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: log.LogAppend, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, entry: Entry, t: datetime
 ) -> None:
     """H10: the confirming party's receipt (``CHALLENGE_SETTLED``)."""
     issue_action(tx, ctx, ch, user_id, CONFIRM, entry, t)
 
 
 def issue_decided(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, arbiter_id: UUID, entry: log.LogAppend, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, arbiter_id: UUID, entry: Entry, t: datetime
 ) -> None:
     """H14: the arbiter's receipt (``CHALLENGE_SETTLED``)."""
     issue_action(tx, ctx, ch, arbiter_id, DECIDE, entry, t)
 
 
 def issue_fact(  # noqa: PLR0917
-    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, fact_id: UUID, entry: log.LogAppend, t: datetime
+    tx: Tx, ctx: Ctx, ch: ChallengeLike, user_id: UUID, fact_id: UUID, entry: Entry, t: datetime
 ) -> None:
     """H8 (``resolution.id``) and H12 (``dispute.id``): the acting party's receipt (``source_id`` = the fact id)."""
     issue(tx, ctx, ch, user_id, source_id=fact_id, entry=entry, t=t)
