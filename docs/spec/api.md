@@ -2,7 +2,7 @@
 
 Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Conventions of the YapBet HTTP API for the
 MVP on native YapChain testnet YAP ([YapChain-first architecture](../architecture/yapchain-first.md), Model A). The
-machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (166 operations, each with an
+machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (168 operations, each with an
 `x-priority`, §1.5); this document is normative for everything the
 OpenAPI document cannot express (idempotency, concurrency, privacy, precedence of errors). Where the two disagree,
 this document wins and the OpenAPI document has a bug. Names of enums and units follow the
@@ -34,14 +34,14 @@ Operations per tag:
 | `communities` | 5 | `reserve` (new; 3 public) | 6 |
 | `invitations` | 5 | `receipts` | 2 |
 | `members` | 9 | `verification` | 6 |
-| `markets` | 8 | `activity` | 1 |
+| `markets` | 10 | `activity` | 1 |
 | `predictions` | 5 | `tasks` | 1 |
 | `comments` | 5 | `notifications` | 4 |
 | `challenges` | 14 | `reports` | 4 |
 | `resolution` | 1 | `staff` (19 + 10 wallet) | 29 |
 | `evidence` | 4 | `export` | 4 |
 | `disputes` | 5 | `account` | 4 |
-| `settlement` | 2 | **Total** | **166** |
+| `settlement` | 2 | **Total** | **168** |
 
 The `points` tag and its only operation (`listPointsHistory`, per community) are removed: YAP is one balance per
 user, so the history moved to `listYapHistory`. Scope review and priorities: §1.5.
@@ -95,7 +95,7 @@ Every operation carries `x-priority` in the OpenAPI document (checked by the val
 | Priority | Meaning | Operations |
 |---|---|---|
 | **P0** | First end-to-end slice on the YapChain testnet, run by the owner and team only: login, community, invitation, market, prediction, challenge, resolution, settlement, deposit, welcome grant, withdrawal, reconciliation visibility, and the staff controls these need (review-request decisions, withdrawal review, freeze, suspension) | 66 |
-| **P1** | Required before the **first external member** of the closed alpha. Every security and privacy control that is not already P0 is P1 (sessions and passkey management, email change, export, deletion, reports, moderation, disputes, identity-reveal audit, public reserve transparency) | 94 |
+| **P1** | Required before the **first external member** of the closed alpha. Every security and privacy control that is not already P0 is P1 (sessions and passkey management, email change, export, deletion, reports, moderation, disputes, identity-reveal audit, public reserve transparency) | 97 |
 | **P2** | Conveniences that may follow the alpha start; none of them is a security or privacy control | 5 |
 
 Rules: a P0 deployment is never opened to external members; the P0 slice runs without disputes, comments, evidence
@@ -110,7 +110,7 @@ changes the contract of another operation (the schemas already contain every fie
 | `communities` | `createCommunity`, `listMyCommunities`, `getCommunity` | `updateCommunity`, `closeCommunity` | — |
 | `invitations` | `createInvitation`, `getInvitationPreview`, `acceptInvitation` | `listInvitations`, `revokeInvitation` | — |
 | `members` | `listMembers` | `getMemberProfile`, `changeMemberRole`, `removeMember`, `leaveCommunity`, `transferOwnership`, `getChallengePreferences`, `updateChallengePreferences` | `liftMemberRemoval` |
-| `markets` | `createMarket`, `listMarkets`, `getMarket`, `consentToMarket`, `declineMarketConsent` | `addClarification`, `cancelMarket`, `withdrawMarket` | — |
+| `markets` | `createMarket`, `listMarkets`, `getMarket`, `consentToMarket`, `declineMarketConsent` | `addClarification`, `cancelMarket`, `withdrawMarket`, `getMyInfluenceDeclaration`, `setMyInfluenceDeclaration` (M1.6, D76) | — |
 | `predictions` | `quotePrediction`, `placePrediction`, `listMarketPredictions` | `reviseForecast`, `listMyPredictions` | — |
 | `comments` | — | `listComments`, `postComment`, `deleteComment`, `hideComment` | `editComment` |
 | `challenges` | `createChallenge`, `listChallenges`, `getChallenge`, `quoteChallengeAcceptance`, `acceptChallenge`, `proposeChallengeOutcome`, `confirmChallengeOutcome` | `listMyChallenges`, `declineChallenge`, `withdrawChallenge`, `consentToCancelChallenge`, `disputeChallengeOutcome`, `nominateChallengeDecider`, `decideChallenge` | — |
@@ -131,7 +131,7 @@ changes the contract of another operation (the schemas already contain every fie
 | `export` | — | `requestDataExport`, `listExports`, `getExport`, `downloadExport` | — |
 | `account` | — | `requestAccountDeletion`, `getAccountDeletion`, `updateAccountDeletion`, `cancelAccountDeletion` | — |
 
-Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166):
+Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166; M1.6 stream A adds `getMyInfluenceDeclaration` and `setMyInfluenceDeclaration` (D76) → 168):
 
 | Change | Operations | Justification |
 |---|---|---|
@@ -220,27 +220,27 @@ anything. "Operations" = number of operations whose contract lists the code.
 
 | Code | HTTP | Retryable | Meaning | Operations |
 |---|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 158 |
+| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 160 |
 | `INVALID_CURSOR` | 400 | no | Cursor is malformed, expired or belongs to another query or user. | 33 |
-| `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 72 |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 73 |
 | `TOKEN_INVALID` | 400 | no | One-time token, code or signup ticket is unknown, expired or already used. | 6 |
 | `PASSKEY_VERIFICATION_FAILED` | 400 | no | WebAuthn ceremony failed verification or expired. | 2 |
-| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 155 |
+| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 157 |
 | `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 28 |
-| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 90 |
+| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 96 |
 | `STEP_UP_REQUIRED` | 403 | no | The action needs recent authentication (SEC-UP1–UP3); run a step-up and retry with the same `Idempotency-Key`. | 40 |
 | `STAFF_ENROLMENT_CODE_INVALID` | 403 | no | Staff passkey registration without a valid operator-issued enrolment code (`X-Staff-Enrolment-Code` missing, wrong, expired, used, revoked or superseded; M1.5 DEC-4). | 1 |
 | `REMOVED_FROM_COMMUNITY` | 403 | no | The caller was removed from this community and the removal has not been lifted (SEC-I6). | 1 |
 | `CREATION_RESTRICTED` | 403 | no | Market and challenge creation is paused for the caller after repeated rejected submissions (SEC-MA1). | 2 |
-| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 90 |
-| `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 117 |
+| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 91 |
+| `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 119 |
 | `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 9 |
 | `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
-| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 117 |
+| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 135 |
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
-| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 55 |
+| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 56 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
 | `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at`; the proposal may have been settled by this very request. | 3 |
 | `TERMS_CHANGED` | 409 | no | Echoed terms (challenge terms version and `A`, or house-rules version) differ from the current ones; `current_terms` included. | 2 |
@@ -255,20 +255,22 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_ALREADY_FINAL` | 409 | no | `cancelWithdrawal` on a withdrawal whose transaction already executed (`FINAL`, or execution ingested before the cancel); nothing changes. | 1 |
 | `EDIT_WINDOW_CLOSED` | 409 | no | Comment edit window (10 min) is over. | 1 |
 | `EXPORT_NOT_READY` | 409 | yes | The export is still being produced. | 1 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 72 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 73 |
 | `INVITATION_UNAVAILABLE` | 410 | no | Invitation expired, revoked, used up or its community closed; `reason` included. | 2 |
 | `CONTENT_REMOVED` | 410 | no | The content was removed by moderation or its author. | 2 |
 | `EXPORT_EXPIRED` | 410 | no | The export file was deleted after its retention. | 1 |
 | `VERSION_CONFLICT` | 412 | no | `If-Match` does not match the community's current version; `current_version` included. | 6 |
-| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 95 |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 95 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 72 |
+| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 96 |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 96 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 73 |
 | `OTHER_SIDE` | 422 | no | The caller already holds a position on the other side of this market. | 1 |
 | `BELOW_MIN_STAKE` | 422 | no | Stake below the market's `min_stake`; `limits` included. | 1 |
 | `OVER_STAKE_CAP` | 422 | no | Own position + stake would exceed `stake_cap` (or `a`/`c` above the cap); `limits` included. | 2 |
 | `INSUFFICIENT_BALANCE` | 422 | no | Stake exceeds the caller's available balance; `limits` included. | 5 |
 | `TOO_SMALL` | 422 | no | Challenge acceptance with `A = floor(a·F/c) < 1`. | 2 |
 | `PROHIBITED_TOPIC` | 422 | no | Text matches the prohibited-topic screening (REQ-S1). | 7 |
+| `INFLUENCE_DECLARATION_REQUIRED` | 422 | no | The action needs the caller's outcome-influence declaration (`YES`, `NO` or `UNSURE`) and none is on record: the creator at `createMarket`, a member at their first prediction or forecast in the market (D76, SEC-MA2/MA3). Depends only on the caller's own facts. | 3 |
+| `INFLUENCE_DECLARATION_CONFLICT` | 422 | no | The market's creator supplied, with a prediction or forecast, an influence declaration that differs from the creator declaration on record (`params.reason = USE_DECLARATION_ENDPOINT`): the shown creator declaration changes only through `setMyInfluenceDeclaration`, never as a side effect of a prediction or forecast (D76, M1.6 integration CR-C2). Same in both visibilities; depends only on the caller's own facts. | 2 |
 | `NAMES_HIDDEN_NEEDS_4_MEMBERS` | 422 | no | `NAMES_HIDDEN` requires ≥ 4 active members. | 1 |
 | `COMMUNITY_TOO_SMALL` | 422 | no | Markets need ≥ 2 active members. | 1 |
 | `POLICY_DISALLOWS` | 422 | no | Community policy disables this (challenges, markets about members, member invitations). | 3 |
@@ -279,10 +281,10 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_BELOW_FEE` | 422 | no | `amount − fee < 1` yip; `params.fee` included. | 3 |
 | `WITHDRAWAL_LIMIT_EXCEEDED` | 422 | no | The withdrawal would exceed the caller's rolling 24 h limit (default 1 000 YAP, SEC-W6); `params.daily_limit`, `remaining`. A business limit, not `429`. | 2 |
 | `PRECONDITION_REQUIRED` | 428 | no | `If-Match` header missing. | 6 |
-| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 166 |
-| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 166 |
-| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 166 |
-| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 166 |
+| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 168 |
+| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 168 |
+| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 168 |
+| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 168 |
 | `SETTLEMENT_FROZEN` | 503 | yes | Settlement is frozen after a failed invariant check (REQ-N1); actions that would settle are refused and nothing was committed. Reads continue. | 10 |
 | `RESERVE_FROZEN` | 503 | yes | New economic exposure is frozen (`exposure_frozen`, after a reserve `SHORTFALL` or an escalated reconciliation, or a staff `EXPOSURE` freeze): new stakes, challenge creation and acceptance, and grant claims are refused, nothing committed; deposits are still credited, reads and zero-stake forecasts continue ([accounting §9.5](accounting-invariants.md#95-mismatch-freezes-and-insolvency)). Joining still works; the grant is then `REFUSED` with `PAUSED`. | 4 |
 | `WITHDRAWALS_PAUSED` | 503 | yes | Withdrawals are frozen (failed reconciliation, staff freeze or a halted gateway sender, REQ-W6, WD-5); nothing was committed; `params.reason`: `RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`. A stalled chain or a hot-reserve refill does **not** produce this code: such requests are accepted and wait. | 3 |
@@ -390,6 +392,7 @@ represent it.
 |---|---|
 | Any community-scoped id (community, market, challenge, comment, evidence, member, invitation, report, log) when the caller is not an `ACTIVE` member of that community — including members who left or were removed | `404 NOT_FOUND` |
 | A `PENDING_CONSENT` or `REJECTED` market, for anyone but its creator and subject | `404 NOT_FOUND` |
+| A `PENDING_CONSENT` market for its creator and subject | `200`: the view shows the latest consent draft (D69) — no rules record exists before opening, so `rules.rules_hash` carries the **draft hash** (`market_draft.draft_hash`, the value `consentToMarket` must echo), not a `yapbet.rules/1` hash; rules v1 and its hash appear at opening (M1.6 integration, CR-C4) |
 | Another user's session, passkey, receipt, export, notification or review request | `404 NOT_FOUND` |
 | Any `/staff/…` operation called by a non-staff account | `404 NOT_FOUND` |
 | A member-only operation (creating or listing own communities, own predictions, challenges, receipts, tasks and review requests, every `/users/me/wallet/…` operation) called with a staff session — staff are never members and hold no YAP (SEC-ST2) | `404 NOT_FOUND`, as for an unknown route |
@@ -442,15 +445,16 @@ schema**.
 | PE-6 | Response size and latency of names-hidden views do not vary with hidden facts beyond the published aggregates (the shape is fixed by the schema; aggregates are read from the stored batch, never computed on read). Residual: database latency under load is not normalised. |
 | PE-7 | Rate-limit responses never say which key (email, IP, user) triggered them ([SEC-RL1](auth-and-security.md#61-where-limits-are-enforced)). |
 
-### 8.5 Open issue: creator cancellation of a names-hidden market
+### 8.5 Creator cancellation of a names-hidden market
 
 Transition M6 lets the creator cancel "before the first prediction". In a names-hidden market the success or
-failure of that request tells the creator whether anyone has predicted, with per-request timing — a hidden-fact
-signal that bypasses batching and the ≥ 3 threshold (PRV-T). **Proposed rule (owner decision; not yet in the state
-machines):** for `NAMES_HIDDEN` markets the creator may cancel only until the first aggregate batch boundary after
-`opened_at`, regardless of predictions (any stakes are refunded by the event void); afterwards only an admin
-without a position may cancel (M7). The contract is unaffected (same operation and codes); only the guard changes,
-and `actions` never contains `CANCEL` on the basis of hidden facts.
+failure of that request would tell the creator whether anyone has predicted, with per-request timing — a hidden-fact
+signal that bypasses batching and the ≥ 3 threshold (PRV-T). **Rule (implemented in M1.6; D65 provisional
+acceptance, D66):** for `NAMES_HIDDEN` markets the creator may cancel only until the first aggregate batch boundary
+after `opened_at`, regardless of predictions (any stakes are refunded by the event void); afterwards the answer is
+the same `409 INVALID_STATE` (`params.reason = AFTER_FIRST_BATCH`) whether or not anyone predicted (T-PRV-28). Admin
+cancellation is not in this version (`409 INVALID_STATE`, `NOT_IN_THIS_VERSION`; M1.8, D66). The contract is
+unaffected (same operation and codes), and `actions` never contains `CANCEL` on the basis of hidden facts.
 
 ### 8.6 Wallet, reserve and chain outputs
 

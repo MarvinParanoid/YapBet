@@ -3064,7 +3064,12 @@ paths:
       summary: Create a market
       description: 'REQ-M1/M2. `201`: created — `PENDING_CONSENT` with a subject (M2), otherwise `OPEN` with rules v1 committed
         (M1). `202`: held for review after a soft screening match (SEC-MO6); nothing is created yet. Hard match → `PROHIBITED_TOPIC`.
-        Field failures (dates, resolver/reviewer/subject not active members, reviewer = resolver, subject = creator) → `VALIDATION_FAILED`.'
+        Field failures (dates, resolver/reviewer/subject not active members, reviewer = resolver, subject = creator) → `VALIDATION_FAILED`.
+        M1.6 (stream A): `202` for every keyword or member-name match (D68/D77: keywords never reject); `PROHIBITED_TOPIC` only
+        for personal-data patterns (`params.categories`); a fourth pending review request → `VALIDATION_FAILED` (`TOO_MANY`,
+        RL-4); `influence_declaration` is required in substance (D76, SEC-MA2): missing → `INFLUENCE_DECLARATION_REQUIRED`;
+        a subject whose consent deadline `min(now + 72 h, close_at − 15 min)` would not lie after creation → `VALIDATION_FAILED`
+        (`/close_at`, `TOO_EARLY`). Held submissions count toward the creation rate limits.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -3172,7 +3177,7 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: 'Unprocessable Content: `IDEMPOTENCY_KEY_REUSED`, `COMMUNITY_TOO_SMALL`, `NAMES_HIDDEN_NEEDS_4_MEMBERS`,
-            `PROHIBITED_TOPIC`, `POLICY_DISALLOWS` (api.md §3).'
+            `PROHIBITED_TOPIC`, `POLICY_DISALLOWS`, `INFLUENCE_DECLARATION_REQUIRED` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -3188,7 +3193,7 @@ paths:
                     code:
                       type: string
                       enum: [IDEMPOTENCY_KEY_REUSED, COMMUNITY_TOO_SMALL, NAMES_HIDDEN_NEEDS_4_MEMBERS, PROHIBITED_TOPIC,
-                        POLICY_DISALLOWS]
+                        POLICY_DISALLOWS, INFLUENCE_DECLARATION_REQUIRED]
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -3422,7 +3427,10 @@ paths:
       tags: [markets]
       summary: Cancel a market (event void)
       description: 'M6 (creator, before the first prediction) and M7 (OWNER/ADMIN without a position, not the subject). Names-hidden
-        markets: see api.md §8.5 (creator-cancel guard).'
+        markets: see api.md §8.5 (creator-cancel guard). M1.6: names-hidden creator cancel only before the first batch boundary
+        after `opened_at`, whatever the predictions, afterwards `INVALID_STATE` (`AFTER_FIRST_BATCH`); **admin cancel (M7) is not
+        available in this version** (D66, M1.8): an eligible owner/admin gets `INVALID_STATE` with `params.reason =
+        NOT_IN_THIS_VERSION` and nothing is written; an owner/admin with a position or who is the subject gets `NOT_ELIGIBLE`.'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -3514,12 +3522,138 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/UnavailableOrSettlementFrozen'
+  /markets/{market_id}/my-influence-declaration:
+    get:
+      operationId: getMyInfluenceDeclaration
+      tags: [markets]
+      summary: The caller's own outcome-influence declaration in a market
+      description: 'D76 (SEC-MA2/MA3): the caller''s current declaration and its history (own data, any visibility). `current`
+        is `null` when the caller never declared (markets and predictions from before M1.6 have none).'
+      x-priority: P1
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/MarketId'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MyInfluenceDeclaration'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: setMyInfluenceDeclaration
+      tags: [markets]
+      summary: Correct the caller's own outcome-influence declaration
+      description: 'D76: the creator, or a participant who already declared, records a correction while the market is not
+        terminal; every earlier value keeps its time in the history (restricted to the member and staff). The same value
+        again changes nothing. A creator''s correction while consent is pending is a new draft version (the subject reads
+        it again). No declaration to correct (the first one comes with the first prediction or forecast) or a terminal
+        market → `INVALID_STATE`.'
+      x-priority: P1
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      parameters:
+      - $ref: '#/components/parameters/MarketId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InfluenceDeclarationRequest'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MyInfluenceDeclaration'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfSuspendedOrDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /markets/{market_id}/consent:
     post:
       operationId: consentToMarket
       tags: [markets]
       summary: Subject consents to a market about them
-      description: 'M3. Only the subject (others: 404). At or after `consent_deadline` → `INVALID_STATE` (the market is `REJECTED`).'
+      description: 'M3. Only the subject (others: 404). At or after `consent_deadline` → `INVALID_STATE` (`params.reason =
+        CONSENT_EXPIRED`; the market is `REJECTED`). The request echoes the `draft_hash` of the draft the subject read
+        (`Market.consent_draft`, D69); a different hash → `INVALID_STATE` (`DRAFT_CHANGED`); a decided market →
+        `INVALID_STATE` (`ALREADY_DECIDED`). Opening writes rules v1 with `subject_consented_at` and `MARKET_OPENED`.'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -3527,6 +3661,12 @@ paths:
       parameters:
       - $ref: '#/components/parameters/MarketId'
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentRequest'
       responses:
         '200':
           description: OK
@@ -3594,7 +3734,8 @@ paths:
       operationId: declineMarketConsent
       tags: [markets]
       summary: Subject declines a market about them
-      description: M4.
+      description: 'M4 (the subject; others: 404). `REJECTED`, nothing logged. After the deadline → `INVALID_STATE` (`CONSENT_EXPIRED`);
+        a decided market → `INVALID_STATE` (`ALREADY_DECIDED`).'
       x-priority: P0
       security:
       - sessionCookie: []
@@ -3669,7 +3810,8 @@ paths:
       operationId: withdrawMarket
       tags: [markets]
       summary: Creator withdraws a pending market
-      description: M4.
+      description: 'M4 (the creator; the subject: `FORBIDDEN`). `REJECTED`, nothing logged. After the deadline → `INVALID_STATE`
+        (`CONSENT_EXPIRED`); a decided market → `INVALID_STATE` (`ALREADY_DECIDED`).'
       x-priority: P1
       security:
       - sessionCookie: []
@@ -3908,7 +4050,7 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: 'Unprocessable Content: `IDEMPOTENCY_KEY_REUSED`, `OTHER_SIDE`, `BELOW_MIN_STAKE`, `OVER_STAKE_CAP`,
-            `INSUFFICIENT_BALANCE` (api.md §3).'
+            `INSUFFICIENT_BALANCE`, `INFLUENCE_DECLARATION_REQUIRED`, `INFLUENCE_DECLARATION_CONFLICT` (api.md §3).'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -3923,7 +4065,8 @@ paths:
                       const: 422
                     code:
                       type: string
-                      enum: [IDEMPOTENCY_KEY_REUSED, OTHER_SIDE, BELOW_MIN_STAKE, OVER_STAKE_CAP, INSUFFICIENT_BALANCE]
+                      enum: [IDEMPOTENCY_KEY_REUSED, OTHER_SIDE, BELOW_MIN_STAKE, OVER_STAKE_CAP, INSUFFICIENT_BALANCE,
+                        INFLUENCE_DECLARATION_REQUIRED, INFLUENCE_DECLARATION_CONFLICT]
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4068,7 +4211,23 @@ paths:
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
-          $ref: '#/components/responses/IdempotencyKeyReused'
+          description: 'Unprocessable Content: `IDEMPOTENCY_KEY_REUSED`, `INFLUENCE_DECLARATION_REQUIRED`,
+            `INFLUENCE_DECLARATION_CONFLICT` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 422
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_KEY_REUSED, INFLUENCE_DECLARATION_REQUIRED, INFLUENCE_DECLARATION_CONFLICT]
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -8143,7 +8302,12 @@ paths:
       tags: [staff]
       summary: Approve or reject a held submission
       description: 'SEC-MO7: approval runs the normal creation transition with validation re-run; if it fails the request
-        becomes `APPROVAL_FAILED` and the creator is told.'
+        becomes `APPROVAL_FAILED` and the creator is told. M1.6 (D67, D79; stored since the integration, CR-A6): a failed
+        re-validation answers `200` with the request decided `APPROVAL_FAILED` (nothing of the creation is kept; the failed
+        rule is the `decision_reason` the submitter sees); a decided or expired request → `INVALID_STATE`
+        (`ALREADY_DECIDED`). A rejection stores its `rejection_category`. Approval never bypasses subject consent (a market
+        with a subject is created `PENDING_CONSENT`). Every decision is audit-only (`STAFF_REVIEW_REQUEST_APPROVED` /
+        `_REJECTED` / `_APPROVAL_FAILED` with the staff reason); no community-log entry.'
       x-priority: P0
       security:
       - staffSession: [OPERATOR, MODERATOR]
@@ -14082,6 +14246,11 @@ components:
           type: boolean
           const: true
           description: The creator confirmed the market is not in a prohibited category (REQ-S1).
+        influence_declaration:
+          allOf:
+          - $ref: '#/components/schemas/InfluenceDeclaration'
+          description: 'The creator''s declaration whether they can directly influence the outcome (D76, SEC-MA2); no default:
+            missing → `INFLUENCE_DECLARATION_REQUIRED`.'
     Clarification:
       type: object
       required: [version, text, added_by, added_at]
@@ -14313,6 +14482,77 @@ components:
           oneOf:
           - $ref: '#/components/schemas/MyZeroStakeForecast'
           - type: 'null'
+        creator_influence_declaration:
+          oneOf:
+          - $ref: '#/components/schemas/InfluenceDeclaration'
+          - type: 'null'
+          description: 'The creator''s current declaration (D76, SEC-MA2), shown in both visibilities; `null` for markets created
+            before M1.6. No participant declaration is ever part of a names-hidden view.'
+        consent_draft:
+          oneOf:
+          - $ref: '#/components/schemas/ConsentDraft'
+          - type: 'null'
+          description: While `PENDING_CONSENT`, to the creator and the subject only (D69); `null` otherwise.
+    ConsentDraft:
+      type: object
+      description: The draft a subject consents to (D69). `consentToMarket` echoes `draft_hash`; a new version invalidates it.
+      required: [version, draft_hash, created_at]
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        draft_hash:
+          $ref: '#/components/schemas/Sha256Hex'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    ConsentRequest:
+      type: object
+      required: [draft_hash]
+      additionalProperties: false
+      properties:
+        draft_hash:
+          allOf:
+          - $ref: '#/components/schemas/Sha256Hex'
+          description: The `consent_draft.draft_hash` the subject read (D69, M1.6 contracts §5.7).
+    InfluenceDeclaration:
+      type: string
+      enum: ['YES', 'NO', UNSURE]
+      description: 'Whether the declaring member can directly influence the outcome (D76, SEC-MA2/MA3): a transparency signal,
+        never a restriction; not part of the rules hash.'
+    InfluenceDeclarationRequest:
+      type: object
+      required: [influence_declaration]
+      additionalProperties: false
+      properties:
+        influence_declaration:
+          $ref: '#/components/schemas/InfluenceDeclaration'
+    MyInfluenceDeclaration:
+      type: object
+      description: The caller's own declaration in one market (D76); the history is restricted to the member and staff.
+      required: [market_id, role, current, history]
+      additionalProperties: false
+      properties:
+        market_id:
+          $ref: '#/components/schemas/Uuid'
+        role:
+          type: string
+          enum: [CREATOR, PARTICIPANT]
+        current:
+          oneOf:
+          - $ref: '#/components/schemas/InfluenceDeclaration'
+          - type: 'null'
+        history:
+          type: array
+          items:
+            type: object
+            required: [value, declared_at]
+            additionalProperties: false
+            properties:
+              value:
+                $ref: '#/components/schemas/InfluenceDeclaration'
+              declared_at:
+                $ref: '#/components/schemas/Timestamp'
     OpenPool:
       type: object
       description: Exact live pool of an `OPEN`-visibility market.
@@ -14484,6 +14724,12 @@ components:
           description: The member's current forecast in this market.
         accepted_at:
           $ref: '#/components/schemas/Timestamp'
+        influence_declaration:
+          oneOf:
+          - $ref: '#/components/schemas/InfluenceDeclaration'
+          - type: 'null'
+          description: The member's current influence declaration (D76; Open markets only, next to the visible member; `null`
+            for predictions from before M1.6).
     PredictionQuoteResult:
       oneOf:
       - type: object
@@ -14577,6 +14823,14 @@ components:
           - $ref: '#/components/schemas/NullableProbability'
           default: null
           description: Optional forecast (D29). When given, recorded as a forecast revision with the same `seq`.
+        influence_declaration:
+          allOf:
+          - $ref: '#/components/schemas/InfluenceDeclaration'
+          description: 'D76 (SEC-MA3): required with the member''s first prediction or forecast in the market (missing →
+            `INFLUENCE_DECLARATION_REQUIRED`); later a different value of a participant is recorded as a correction (own
+            data only). The market''s creator cannot change the shown creator declaration here: a different value →
+            `INFLUENCE_DECLARATION_CONFLICT` (`params.reason = USE_DECLARATION_ENDPOINT`; use `setMyInfluenceDeclaration`),
+            an equal one is ignored — in both visibilities (M1.6 integration, CR-C2). `YES` and `UNSURE` never block.'
     ReceiptSummary:
       type: object
       required: [receipt_id, kind, issued_at]
@@ -14624,6 +14878,10 @@ components:
           description: |
             `null` withdraws the forecast (nothing is scored unless a later revision sets one). A first zero-stake forecast
             must not be `null` (`VALIDATION_FAILED`, `REQUIRED`).
+        influence_declaration:
+          allOf:
+          - $ref: '#/components/schemas/InfluenceDeclaration'
+          description: 'D76: as in `PlacePredictionRequest` (required with a first zero-stake forecast).'
     ForecastRevised:
       type: object
       required: [market_id, probability, accepted_at, receipt, zero_stake]
@@ -15717,7 +15975,7 @@ components:
         type:
           type: string
           enum: [COMMUNITY, MARKET, CHALLENGE, COMMENT, EVIDENCE, CORRECTION, REPORT, DEPOSIT, WITHDRAWAL, WITHDRAWAL_ADDRESS,
-            WELCOME_GRANT, GRANT_BUDGET, WALLET_FREEZE, USER, SESSION, PASSKEY, INVITATION, MEMBERSHIP]
+            WELCOME_GRANT, GRANT_BUDGET, WALLET_FREEZE, USER, SESSION, PASSKEY, INVITATION, MEMBERSHIP, REVIEW_REQUEST]
           description: '`SESSION`, `PASSKEY`, `INVITATION` and `MEMBERSHIP` (M1.5) name audit targets in
             `staffListAuditEvents` (sessions, passkeys, invitations and memberships have no other item view).'
         id:
@@ -16530,7 +16788,8 @@ components:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
             ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW,
-            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, NO_DECIDER_IN_SLICE]
+            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, NO_DECIDER_IN_SLICE, CONSENT_EXPIRED, DRAFT_CHANGED,
+            AFTER_FIRST_BATCH, ALREADY_DECIDED, NOT_IN_THIS_VERSION, APPROVAL_FAILED, USE_DECLARATION_ENDPOINT]
           description: |
             With `INVITATION_UNAVAILABLE` (`EXPIRED`, `REVOKED`, `USED_UP`, `COMMUNITY_CLOSED`); with `ADDRESS_INVALID`
             (`MALFORMED`, `BAD_CHECKSUM`, `WRONG_NETWORK`, `RESERVE_ADDRESS`); with `GRANT_UNAVAILABLE` (`NOT_ELIGIBLE`,
@@ -16538,7 +16797,10 @@ components:
             eligibility of D57: `NOT_YET_ELIGIBLE`, `COMMUNITY_TOO_NEW`, see `WelcomeGrant.refusal_reason`); with
             `WITHDRAWALS_PAUSED` (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`); with `INVALID_STATE` on
             `openDispute` (`NO_DECIDER_IN_SLICE`: the M1.3 slice implements only the named-reviewer decider and the market
-            has no eligible named reviewer; nothing is written).
+            has no eligible named reviewer; nothing is written); with `INVALID_STATE` (M1.6): `CONSENT_EXPIRED`,
+            `DRAFT_CHANGED`, `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
+            cancel), `NOT_IN_THIS_VERSION` (admin cancel, D66), `APPROVAL_FAILED` (approval re-validation failed); with
+            `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`.
         flag:
           type: string
           enum: [settlement_frozen, withdrawals_frozen, exposure_frozen]
@@ -16597,7 +16859,7 @@ components:
           description: 256-bit link token from the URL fragment `#t=…` (SEC-L4, SEC-L9).
     LoginLinkPreview:
       type: object
-      required: [email_masked, purpose, expires_at]
+      required: [email_masked, purpose, expires_at, this_device]
       additionalProperties: false
       properties:
         email_masked:
@@ -16609,6 +16871,11 @@ components:
           enum: [LOGIN, SIGNUP]
         expires_at:
           $ref: '#/components/schemas/Timestamp'
+        this_device:
+          type: boolean
+          description: '`true` when this browser presented the `__Host-yb_login` handle of the login request the link
+            belongs to (the HttpOnly cookie is compared server-side and never echoed); `false` otherwise — consuming the
+            link here is then a cross-device sign-in (SEC-L10; M1.5 carry-over 6).'
     OneTimeCodeRequest:
       type: object
       required: [code]
@@ -16772,6 +17039,18 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ProhibitedCategory'
           - type: 'null'
+        decided_at:
+          oneOf:
+          - $ref: '#/components/schemas/Timestamp'
+          - type: 'null'
+          description: When the request was approved, rejected or expired.
+        decision_reason:
+          oneOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          description: The staff reason of the decision — the submitter's private decision status (D79); for
+            `APPROVAL_FAILED` the creation rule that failed on re-validation; `null` while pending or after expiry.
     StaffReviewDecisionRequest:
       type: object
       required: [decision, reason]
@@ -16801,7 +17080,17 @@ components:
         matched_categories:
           type: array
           items:
-            $ref: '#/components/schemas/ProhibitedCategory'
+            oneOf:
+            - $ref: '#/components/schemas/ProhibitedCategory'
+            - type: string
+              const: MEMBER_NAMED
+              description: The text names a community member while no subject is set (SEC-MO3).
+        screening_version:
+          oneOf:
+          - type: string
+            pattern: ^[a-z0-9][a-z0-9.-]{0,31}$
+          - type: 'null'
+          description: The screening configuration that held the submission (SEC-MO2).
     ChallengePreferences:
       type: object
       description: |

@@ -273,6 +273,7 @@ stated otherwise; backups keep deleted data until they expire (PRV-D6).
 | 41 | Consent drafts and decisions (M1.6, 0009 g) | draft text and hash per version, the subject's decision and time | subject consent bound to the exact text (D69) | [legal] | 30 days after the market opened (rules v1 then holds the text) or was rejected | row delete (maintenance role) |
 | 42 | Provisional grant e-mail identifiers (M1.6, 0009 f) | `k_member`-keyed HMAC of an address an account used before its grant was credited; no address | one grant per address (SEC-GR1, D75) | [legal] | with the account's welcome-grant record (row 35); inert after a final refusal; promoted to the GRANTED list (row 35 retention, kept as a hash after deletion) at a credit | row delete (maintenance role) |
 | 43 | Names-hidden commitment secrets (M1.6, 0009 b) | pad salt and totals salt per market tree | padded commitments and member proofs (D46, PRV-H6) | [legal] | life of the community record | deleted with the community; never exported, logged or served |
+| 44 | Outcome-influence declarations (M1.6, 0009 i; D76) | per market and member: `YES`/`NO`/`UNSURE`, role (creator or participant), time; corrections as new rows (restricted history) | transparency signal (SEC-MA2/MA3); a dispute ground when influence was not declared | [legal] | life of the community record | deleted with the community; the member sees their own; Open markets show the current value next to an already visible identity; names-hidden markets show only the creator's (never a participant's value, count or distribution); staff read the history only with an audit event (`STAFF_INFLUENCE_DECLARATIONS_READ`) |
 
 | ID | Rule |
 |---|---|
@@ -355,6 +356,12 @@ Documented for the privacy notice and the in-product explanation of names-hidden
 | Deposit/withdrawal timing around a names-hidden market can correlate with its close and settlement | PRV-Y8 (guidance only) |
 | The padded-set bucket of a closed names-hidden market is visible even when aggregates were withheld | PRV-H1 residual (§2.11) |
 | Reserve report totals change day by day: the number of welcome grants per period, operator corrections and releases are visible as shifts between `members` and operator-owned amounts; deposits and withdrawals are public on chain anyway; crossing a cohort minimum is visible as reports appearing or pausing | PRV-Y13a (merged totals and cohort minimums limit it to these) |
+| **Names-hidden batches (M1.6, stream C; recorded at the integration, not solved):** differencing two successive shown batches reveals the rounded net change of the YES share and pool total in that 30-minute window — when exactly one member predicted in the window, members who know who was active then learn that member's side and a rounded stake | batching and rounding lower the resolution, they do not remove the signal (PRV-A3/A4) |
+| Crossing the 3-predictor threshold (withheld → shown) tells every member that the third distinct staker arrived in that window; the range boundaries 3–4 / 5–9 / 10+ do the same at 5 and 10 | thresholds are published state (PRV-A2, PRV-A5) |
+| In a small community k − 1 colluding members learn the k-th member's side and rounded stake from the shown figures; resolver/subject disclosure names one position by policy | PRV-API3, privacy model §3.1 |
+| A single large stake can move the rounded share or pool total by itself | rounding hides small changes only (PRV-A4) |
+| Server-side timing outside the application (database latency under load, network timing) is not normalised; the T-PRV-06 report measures `getMarket` latency with and without a hidden position but asserts nothing | PE-6 |
+| A creator's own participation in a names-hidden market cannot change the shown creator declaration (refused, CR-C2), but a creator who corrects the declaration through `setMyInfluenceDeclaration` right after predicting may let members correlate the two in time | D76; corrections are the creator's own public act |
 
 ## 10. Decisions needing approval or review
 
