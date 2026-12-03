@@ -42,21 +42,72 @@ _AMOUNT = re.compile(r"^[1-9][0-9]{0,19}$")
 U64_MAX = 2**64 - 1
 
 
-# SEC-X4: the bidi embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069), as for display names
+# SEC-X4 (owner decision 4 of the M1.6 acceptance): item texts are normalised, never refused for these characters.
+# Exact classes, in order (auth-and-security.md SEC-X4):
+#  1. line breaks: CR LF, a lone CR, NEL (U+0085), LINE SEPARATOR (U+2028) and PARAGRAPH SEPARATOR (U+2029) → LF;
+#  2. removed: control characters (Cc) except LF and TAB;
+#  3. removed: the bidi embeddings and overrides U+202A–U+202E and the isolates U+2066–U+2069;
+#  4. removed: invisible characters with no legitimate use in these fields — U+00AD SOFT HYPHEN, U+180E MONGOLIAN
+#     VOWEL SEPARATOR, U+200B ZERO WIDTH SPACE, U+2060 WORD JOINER, U+2061–U+2064 invisible operators, U+206A–U+206F
+#     deprecated format characters, U+FEFF ZERO WIDTH NO-BREAK SPACE (BOM), U+FFF9–U+FFFB interlinear annotation
+#     controls, U+E0001 LANGUAGE TAG, and the blank fillers U+3164 HANGUL FILLER and U+FFA0 HALFWIDTH HANGUL FILLER;
+#  5. removed: tag characters U+E0020–U+E007F outside an emoji tag sequence (U+1F3F4, 2–7 tag digits or lower-case
+#     tag letters, U+E007F CANCEL TAG: the subdivision flags) — orphan tags can carry hidden text;
+#  6. removed: a variation selector (U+FE00–U+FE0F, U+E0100–U+E01EF) that directly follows another one (a base
+#     character takes at most one; longer runs can carry hidden data);
+#  7. NFC.
+# Kept (legitimate formatting, scripts and emoji): TAB and LF, U+200C ZWNJ and U+200D ZWJ (Persian, Indic scripts,
+# emoji ZWJ sequences), U+200E LRM, U+200F RLM and U+061C ALM (marks in right-to-left text; they override nothing),
+# a single variation selector (text/emoji presentation, ideographic variants), emoji modifiers U+1F3FB–U+1F3FF,
+# valid emoji tag sequences, every other format character (Arabic number signs U+0600–U+0605, U+06DD, U+070F,
+# U+0890–U+0891, U+08E2, Kaithi U+110BD/U+110CD, Egyptian hieroglyph, shorthand and musical format controls),
+# combining marks and every space character (Zs).
+# Display names and community texts keep the strict M1.5 rule (``auth.clean_text``: Cc or U+202A–U+202E, U+2066–U+2069
+# → refused), unchanged.
+_LINE_BREAKS = re.compile("\r\n|[\r\u0085\u2028\u2029]")
 _BIDI = frozenset(chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A)))
+_INVISIBLE = frozenset(
+    chr(c)
+    for c in (0x00AD, 0x180E, 0x200B, *range(0x2060, 0x2065), *range(0x206A, 0x2070), 0xFEFF, 0xFFF9, 0xFFFA,
+              0xFFFB, 0xE0001, 0x3164, 0xFFA0)
+)  # fmt: skip
 _KEPT_CONTROLS = frozenset("\n\t")  # line breaks and tabs are text layout in multi-line fields, not hidden controls
+_EMOJI_TAG_SEQUENCE = re.compile("\U0001f3f4[\U000e0030-\U000e0039\U000e0061-\U000e007a]{2,7}\U000e007f")
+_TAGS = re.compile("[\U000e0020-\U000e007f]")
+_VS_RUN = re.compile("([\ufe00-\ufe0f\U000e0100-\U000e01ef])[\ufe00-\ufe0f\U000e0100-\U000e01ef]+")
+
+
+def _strip_orphan_tags(text: str) -> str:
+    out, at = [], 0
+    for m in _EMOJI_TAG_SEQUENCE.finditer(text):
+        out.append(_TAGS.sub("", text[at : m.start()]))
+        out.append(m.group())
+        at = m.end()
+    out.append(_TAGS.sub("", text[at:]))
+    return "".join(out)
+
+
+def normalize_item_text(text: str) -> str:
+    """SEC-X4 for item texts (the classes above). Idempotent; the result is what is screened, hashed into consent
+    drafts and rules commitments, stored and returned."""
+    text = _LINE_BREAKS.sub("\n", unicodedata.normalize("NFC", text))
+    text = "".join(
+        ch
+        for ch in text
+        if ch not in _BIDI and ch not in _INVISIBLE and (ch in _KEPT_CONTROLS or unicodedata.category(ch) != "Cc")
+    )
+    text = _VS_RUN.sub(r"\1", _strip_orphan_tags(text))
+    return unicodedata.normalize("NFC", text)
 
 
 def _nfc(value: Any) -> Any:
     """SEC-X4 for every member text of the item routes (market question, criteria and source, clarifications,
-    comments, reasons, challenge texts): NFC-normalised and **stripped** of control characters (``Cc``, except line
-    breaks and tabs; ``\\r\\n`` becomes ``\\n``) and of the bidi overrides and isolates — before the length limits
-    apply and before anything is stored, screened or committed (M1.6 integration CR-A8; the SEC-X4 wording says
-    "stripped", so nothing is refused for them)."""
+    comments, reasons, evidence notes, challenge texts): :func:`normalize_item_text` — before the length limits
+    apply and before anything is screened, hashed (consent draft, rules commitment), stored or returned (M1.6
+    integration CR-A8, owner decision 4; nothing is refused for these characters)."""
     if not isinstance(value, str):
         return value
-    text = unicodedata.normalize("NFC", value).replace("\r\n", "\n")
-    return "".join(ch for ch in text if ch not in _BIDI and (ch in _KEPT_CONTROLS or unicodedata.category(ch) != "Cc"))
+    return normalize_item_text(value)
 
 
 def _timestamp(value: Any) -> Any:
