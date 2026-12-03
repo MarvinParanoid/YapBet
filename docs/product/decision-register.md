@@ -4,8 +4,28 @@ Canonical list of YapBet product decisions (M0.1 D-series; M0.2 working decision
 P-1…P-5 are cross-referenced in §M0.2). Statuses: **APPROVED** (owner, with date) · **OPEN** (recommendation
 given, awaiting decision) · **DEFERRED** (decided in a named later milestone) · **REJECTED** (option excluded).
 
-Last updated: 2026-12-03 (**M1.7 decisions D88–D101, legal F1–F4, D38, D39, D42 principle, deployment context**; **M1.6 final acceptance decisions D80–D87**; earlier 2026-12-02: **M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
+Last updated: 2026-12-03 (**M1.7 acceptance, D103–D106**; **M1.7 decisions D88–D101, legal F1–F4, D38, D39, D42 principle, deployment context**; **M1.6 final acceptance decisions D80–D87**; earlier 2026-12-02: **M0.5.1 YapChain-first realignment**: owner decision recorded below; supersedes D2 (MVP), D4, D27 and the points model; new D3′, D25′, D26′, D46–D55 proposed in [MVP decisions](../spec/decisions.md). Earlier: M0.5 specification: recommended MVP defaults for D5, D6 detail, D7, D8, D9, D15, D22, D23 formats, D24 and new D35–D46 in [MVP decisions](../spec/decisions.md), awaiting the owner; M0.4 and M0.4.1 accepted at `b09b8c5`, D28–D34 accepted as working defaults; earlier: M0.4 prototype complete, D28–D34 added; M0.3 accepted at `a903e49` with targeted
 clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`, M0.2 accepted at `609031f`).
+
+## M1.7 acceptance (owner, 2026-12-03)
+
+M1.7 Challenges at `87fea1a` is **accepted as PASS WITH MINOR FINDINGS**, subject to successful remote acceptance
+([report](../research/m1.7-challenges-report.md)): all 16 acceptance criteria; 1 604 backend tests; real localnet 49
+passed with the one documented F5 skip; 36 challenges with zero remaining challenge escrow; reconciliation `PASS`
+(945 000 000 yip); 13 settlement commitments recomputed independently; 132 receipts and 123 log entries verified; 956
+privacy-crawl requests without a finding. All documented limitations are preserved; M1.7 is not reopened without
+evidence of a material defect.
+
+| # | Decision |
+|---|---|
+| D103 (O3) | **Approved.** If an arbitration deadline expires during a financial freeze, the existing freeze protections stay; the exact refund (event void) is executed when settlement becomes permissible. No decided-but-not-settled state. The behaviour is stated in the participant-facing rules ([frontend integration §4.9](../spec/frontend-integration.md#49-challenge-rules-shown-to-participants)). |
+| D104 | **Minor deviations accepted:** no receipt for the first mutual-cancel consent (no funds move); the pair-cap refusal uses the block-like `NOT_ELIGIBLE`; cosmetic error-code differences (D1); additive API changes without canonical-format changes. |
+| D105 | **`screening-2026.12-4` and D102 accepted.** Automated keyword screening stays a best-effort moderation aid; no further adversarial screening research or dictionary expansion. |
+| D106 | **Product Feedback #001** recorded ([product feedback](product-feedback-2026-12-03.md)); the backend and frontend changes it implies are scheduled no later than M1.10 and are not implemented in M1.8 unless its accepted scope already requires them. Product positioning: YapBet is a social gaming economy for small communities, not merely a prediction-market platform. |
+
+The exact D22 wording ([blocking decisions §1.2](../research/m1.7-blocking-decisions.md#12-formulation-proposed-for-approval-no-new-rule-the-existing-text-made-complete))
+and the written D42 policy draft ([draft](d42-identity-disclosure-policy.md)) are submitted for separate owner review;
+neither is approved by this acceptance.
 
 ## M1.7 decisions (owner, 2026-12-03)
 

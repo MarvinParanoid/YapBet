@@ -257,6 +257,29 @@ The staff console (`staffDecideReviewRequest`) separates the internal **staff no
 the author-facing **category** and **message to the author** (a rejection needs at least one), and labels the
 message field "Shown to the author".
 
+### 4.9 Challenge rules shown to participants
+
+Shown on the challenge creation and acceptance confirmation and behind "How challenges work" on every challenge page
+(RU/EN; plain words, no internal codes). The rules follow the M1.7 lifecycle (D88, D89, D92, D103).
+
+1. **Stakes.** The proposer locks their stake when creating the challenge. If the opponent accepts less than the full
+   amount asked, the proposer's stake shrinks in proportion and the rest is returned at once.
+2. **Before acceptance** the opponent can decline and the proposer can withdraw; an unanswered challenge expires at its
+   deadline. Every one of these returns the proposer's stake in full.
+3. **Cancelling together.** Before the close both sides can agree to cancel; everyone gets their stake back. While
+   YapBet has paused settlements for a reserve check, cancelling is not possible; try again after the pause.
+4. **After the close** either side proposes the outcome with evidence. The other side confirms or disagrees within the
+   dispute window; silence counts as confirmation.
+5. **No proposal.** If nobody proposes an outcome within 14 days after the close, the challenge is void and everyone
+   gets their stake back.
+6. **Disagreement.** If an arbiter was agreed when the challenge was accepted, the arbiter decides within 72 hours.
+   Without an arbiter, or if the arbiter does not decide in time, the challenge is void and everyone gets their stake
+   back. (Choosing a decider together after a disagreement comes later.)
+7. **Pauses.** If YapBet pauses settlements for a reserve check, deadlines keep running, but no money moves until the
+   pause ends. If the arbiter's 72 hours run out during a pause, the arbiter can no longer decide; when the pause ends,
+   the challenge is settled as void and everyone gets back exactly their stake. Nothing is lost through a pause.
+8. **Fees.** YapBet takes nothing: the winner receives both stakes; a void returns each stake.
+
 ## 5. Errors
 
 Errors are RFC 9457 problem objects (`application/problem+json`) with the members `type`, `title`, `status`,
