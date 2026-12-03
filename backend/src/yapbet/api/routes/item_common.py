@@ -42,8 +42,21 @@ _AMOUNT = re.compile(r"^[1-9][0-9]{0,19}$")
 U64_MAX = 2**64 - 1
 
 
+# SEC-X4: the bidi embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069), as for display names
+_BIDI = frozenset(chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A)))
+_KEPT_CONTROLS = frozenset("\n\t")  # line breaks and tabs are text layout in multi-line fields, not hidden controls
+
+
 def _nfc(value: Any) -> Any:
-    return unicodedata.normalize("NFC", value) if isinstance(value, str) else value
+    """SEC-X4 for every member text of the item routes (market question, criteria and source, clarifications,
+    comments, reasons, challenge texts): NFC-normalised and **stripped** of control characters (``Cc``, except line
+    breaks and tabs; ``\\r\\n`` becomes ``\\n``) and of the bidi overrides and isolates — before the length limits
+    apply and before anything is stored, screened or committed (M1.6 integration CR-A8; the SEC-X4 wording says
+    "stripped", so nothing is refused for them)."""
+    if not isinstance(value, str):
+        return value
+    text = unicodedata.normalize("NFC", value).replace("\r\n", "\n")
+    return "".join(ch for ch in text if ch not in _BIDI and (ch in _KEPT_CONTROLS or unicodedata.category(ch) != "Cc"))
 
 
 def _timestamp(value: Any) -> Any:

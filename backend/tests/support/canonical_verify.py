@@ -15,7 +15,10 @@ Checks: (1) the key set against its root (trust on first use); (2) every receipt
 equal to the logged leaf at its index, its head; (3) the whole log against every head (chain, payload hashes,
 signatures); (4) per settled market: the rules record hashes to the logged ``rules_hash`` (C1), every leaf names
 it, every leaf's inclusion in the checkpoint C3 (RFC 9162 path), the C5 recomputation (``verify_settlement``), and
-the settlement row's commitments (§5.6a); (5) per settled challenge: the settlement row's commitments (§5.8a).
+the settlement row's commitments (§5.6a); (5) per settled challenge: the settlement row's commitments (§5.8a);
+(6) M1.6: names-hidden receipts (no log entry, the head that existed) and the member's own inclusion proofs
+(``proofs``: ``[{market_id, record, leaf}]``) against the padded C3 of the log; Open C3s over every leaf, forecast
+revisions included (CR-B3).
 Every check that fails raises; the output lists what was verified.
 """
 
@@ -58,16 +61,25 @@ def _markets(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> lis
     for settled in types.get("MARKET_SETTLED", []):
         p = settled["payload"]
         mid = p["settlement"]["market_id"]
-        leaves = [
-            it["payload"]["leaf"]
-            for it in types.get("PREDICTION_ACCEPTED", [])
-            if it["payload"]["leaf"]["market_id"] == mid
-        ]
+        if p["settlement"]["visibility"] != "OPEN":
+            continue  # names-hidden markets: members verify their own leaves and lines only (canonical formats §10.3)
+        # every C2 leaf of the market — predictions and forecast revisions (M1.6 integration CR-B3) — in seq order
+        leaves = sorted(
+            (
+                it["payload"]["leaf"]
+                for kind in ("PREDICTION_ACCEPTED", "FORECAST_REVISED")
+                for it in types.get(kind, [])
+                if it["payload"]["leaf"]["market_id"] == mid
+            ),
+            key=lambda lf: int(lf["seq"]),
+        )
         closed = [
             it["payload"]["checkpoint"]
-            for it in types["MARKET_CLOSED"]
+            for it in types.get("MARKET_CLOSED", [])
             if it["payload"]["checkpoint"]["market_id"] == mid
         ]
+        if p.get("checkpoint") is not None:  # settled without a close (a cancellation in OPEN): C3 travels here
+            closed.append(p["checkpoint"])
         assert len(closed) == 1, mid
         checkpoint = closed[0]
         opened = [it["payload"] for it in types["MARKET_OPENED"] if it["payload"]["market_id"] == mid]
@@ -102,6 +114,29 @@ def _markets(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> lis
     return out
 
 
+def _names_hidden_proofs(inp: dict[str, Any], types: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """M1.6: a member's own inclusion proofs of a names-hidden market (``listMyInclusionProofs``) against the padded
+    C3 root and size the log carries (``MARKET_CLOSED`` or ``MARKET_SETTLED.checkpoint``), procedure (c): the proven
+    item must be the leaf of one of the member's verified receipts."""
+    cid = inp["community_id"]
+    out = []
+    for p in inp.get("proofs", []):
+        mid = p["market_id"]
+        found = [it["payload"]["checkpoint"] for it in types.get("MARKET_CLOSED", [])
+                 if it["payload"]["checkpoint"]["market_id"] == mid]  # fmt: skip
+        found += [it["payload"]["checkpoint"] for it in types.get("MARKET_SETTLED", [])
+                  if it["payload"]["settlement"]["market_id"] == mid and it["payload"].get("checkpoint")]  # fmt: skip
+        assert len(found) == 1, f"one C3 for {mid}"
+        cp = found[0]
+        assert cp["visibility"] == "NAMES_HIDDEN" and cp["leaf_count"] is None and cp["totals_commitment"], mid
+        ctx = InclusionContext("PREDICTION_SET", cid, mid, tree_size=int(cp["tree_size"]), visibility="NAMES_HIDDEN")
+        checked = verify_inclusion(p["record"], cp["root"], ctx)
+        assert checked.item == p["leaf"], f"the proven item of {mid} is not the receipt's leaf"
+        out.append({"market_id": mid, "tree_size": cp["tree_size"], "root": cp["root"],
+                    "item_hash": checked.item_hash})  # fmt: skip
+    return out
+
+
 def _challenges(inp: dict[str, Any], items: list[dict[str, Any]], hashes: dict[int, str]) -> list[dict[str, Any]]:
     out = []
     types = _by_type(items)
@@ -132,6 +167,10 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
     receipts = []
     for r in inp["receipts"]:
         checked = verify_receipt(r["envelope"], tl, community_id=cid, item_id=r["item_id"], recipient=r["recipient"])
+        if checked.record["log_entry"] is None:  # a names-hidden receipt: no log entry, the head that existed (§5.3)
+            receipts.append({"kind": checked.record["kind"], "item_id": r["item_id"], "index": None,
+                             "entry_hash": None, "names_hidden": True})  # fmt: skip
+            continue
         idx = int(checked.record["log_entry"]["index"])
         assert items[idx]["payload"]["leaf"] == checked.record["leaf"], f"receipt leaf at {idx}"
         receipts.append({"kind": checked.record["kind"], "item_id": r["item_id"], "index": idx,
@@ -139,7 +178,8 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
     log = verify_log(items, inp["heads"], tl, community_id=cid, operator_id=op)
     assert log.verified_to == len(items) - 1, (log.verified_to, len(items))
     for r in receipts:
-        assert log.entry_hashes[r["index"]] == r["entry_hash"], f"receipt position {r['index']}"
+        if r["index"] is not None:
+            assert log.entry_hashes[r["index"]] == r["entry_hash"], f"receipt position {r['index']}"
     return {
         "key_id": root["key_id"],
         "log": {
@@ -151,6 +191,7 @@ def verify(inp: dict[str, Any]) -> dict[str, Any]:
         "receipts": receipts,
         "markets": _markets(inp, _by_type(items)),
         "challenges": _challenges(inp, items, log.entry_hashes),
+        "names_hidden_proofs": _names_hidden_proofs(inp, _by_type(items)),
     }
 
 

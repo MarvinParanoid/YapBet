@@ -487,7 +487,7 @@ def test_t_sec_12_every_mounted_state_changing_operation_refuses_cross_site_requ
                 path = route.path.replace("{code}", "ABCD-EFGH-JKLM")  # type: ignore[attr-defined]
                 for name in ("community_id", "market_id", "challenge_id", "invitation_id", "member_id", "user_id",
                              "deposit_id", "withdrawal_id", "address_id", "session_id", "passkey_id", "evidence_id",
-                             "dispute_id", "receipt_id"):  # fmt: skip
+                             "dispute_id", "receipt_id", "comment_id", "review_request_id"):  # fmt: skip
                     path = path.replace("{" + name + "}", str(uuid4()))
                 assert "{" not in path, path
                 who = operator if path.startswith("/api/v1/staff/") else member
@@ -503,6 +503,9 @@ def test_t_sec_12_every_mounted_state_changing_operation_refuses_cross_site_requ
                 checked.append(op)
     assert len(checked) == len(set(checked)) >= 50  # 54 at M1.5: every mounted write of the M1.5 subset
     assert "cancelEmailChange" in checked and "claimWelcomeGrant" in checked and "staffReturnDeposit" in checked
+    # M1.6 (CR-C3): the market, comment, declaration and review writes of streams A, B and C are generated too
+    assert {"createMarket", "placePrediction", "reviseForecast", "postComment", "deleteComment", "hideComment",
+            "cancelMarket", "setMyInfluenceDeclaration", "staffDecideReviewRequest"} <= set(checked)  # fmt: skip
     assert world.scalar("SELECT count(*) FROM idempotency_record") == 0  # nothing was applied
 
 
@@ -596,5 +599,6 @@ def test_staff_get_user_is_operator_only_and_records_the_case(world: World) -> N
     revoked = [e for e in events if e["action"] == "SESSION_REVOKED"]
     assert revoked and revoked[0]["actor"]["kind"] == "MEMBER" and revoked[0]["target"]["type"] == "SESSION"
     moderation = {"USER_SUSPENDED", "USER_REINSTATED", "MODERATION_ACTION", "STAFF_MEMBER_REMOVED",
-                  "STAFF_INVITATION_REVOKED", "STAFF_WALLET_FROZEN"}  # fmt: skip
+                  "STAFF_INVITATION_REVOKED", "STAFF_WALLET_FROZEN", "STAFF_REVIEW_REQUEST_APPROVED",
+                  "STAFF_REVIEW_REQUEST_REJECTED", "STAFF_REVIEW_REQUEST_APPROVAL_FAILED"}  # fmt: skip
     assert {e["action"] for e in mod.get("/api/v1/staff/audit-events", limit=100).json()["data"]} <= moderation

@@ -57,6 +57,7 @@ from yapbet.resolution.errors import (
     TermsChanged,
     TooSmall,
 )
+from yapbet.resolution.restrictions import CreationRestricted, creation_restricted
 
 MAX_AHEAD = timedelta(days=365)
 TERMINAL = ("SETTLED", "DECLINED", "WITHDRAWN", "EXPIRED", "CANCELLED_MUTUAL")
@@ -253,6 +254,8 @@ def create(
     """H1: the challenge, its escrow, ``CHALLENGE_LOCK`` of ``a``, ``CHALLENGE_CREATED`` and the proposer's receipt."""
     community = lock_community(tx, community_id, open_required=True)
     now: datetime = tx.now()
+    if creation_restricted(tx, user_id, now):  # SEC-MA1 covers challenges too (M1.6 integration CR-A10)
+        raise CreationRestricted("Challenge creation is paused for your account after rejected submissions.")
     opponent = user_for_member_id(tx, ctx.k_member, community_id, opponent_member_id)
     if opponent is None:
         raise _field_error("/opponent_member_id", "NOT_A_MEMBER", "not an active member of this community")

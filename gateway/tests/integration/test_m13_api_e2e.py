@@ -825,6 +825,7 @@ def test_m13_api_scenario_on_the_real_localnet(m13: M13) -> None:
             "resolve_by": (close + timedelta(days=2)).astimezone(UTC).isoformat().replace("+00:00", "Z"),
             "ambiguity_rule": "INVALID",
             "prohibited_categories_confirmed": True,
+            "influence_declaration": "NO",  # D76 (M1.6): the creator's outcome-influence declaration is required
             **extra,
         }
         mid = str(ok(creator.post(f"/api/v1/communities/{cid}/markets", body), 201)["market_id"])
@@ -832,7 +833,8 @@ def test_m13_api_scenario_on_the_real_localnet(m13: M13) -> None:
         return mid
 
     def predict(b: Browser, mid: str, side: str, stake: int, **kw: Any) -> Resp:
-        r = b.post(f"/api/v1/markets/{mid}/predictions", {"side": side, "stake": str(stake)}, **kw)
+        body = {"side": side, "stake": str(stake), "influence_declaration": "NO"}  # D76 (M1.6): first prediction
+        r = b.post(f"/api/v1/markets/{mid}/predictions", body, **kw)
         if r.status == 201:
             receipts.append({"who": b.name, "market_id": mid, "receipt_id": r.data["receipt"]["receipt_id"]})
         return r
@@ -1008,8 +1010,14 @@ def test_m13_api_scenario_on_the_real_localnet(m13: M13) -> None:
     # idempotency: a replay is byte-identical, another body with the same key is refused
     k = str(uuid.uuid4())
     first = predict(erin, m3, "YES", 1 * YAP, key=k)
-    again = erin.post(f"/api/v1/markets/{m3}/predictions", {"side": "YES", "stake": str(YAP)}, key=k)
-    other = erin.post(f"/api/v1/markets/{m3}/predictions", {"side": "YES", "stake": str(2 * YAP)}, key=k)
+    again = erin.post(
+        f"/api/v1/markets/{m3}/predictions", {"side": "YES", "stake": str(YAP), "influence_declaration": "NO"}, key=k
+    )
+    other = erin.post(
+        f"/api/v1/markets/{m3}/predictions",
+        {"side": "YES", "stake": str(2 * YAP), "influence_declaration": "NO"},
+        key=k,
+    )
     assert first.status == again.status == 201 and again.headers.get("idempotent-replayed") == "true"
     assert json.loads(first.raw)["data"] == json.loads(again.raw)["data"]
     problem(other, 422, "IDEMPOTENCY_KEY_REUSED")

@@ -35,11 +35,17 @@ TARGET_TYPES: dict[str, str] = {
     "passkey_credential": "PASSKEY",
     "invitation": "INVITATION",
     "membership": "MEMBERSHIP",
+    # M1.6 integration (CR-A1): review-request decisions (D67, D79: audit-only, never in the community log)
+    "review_request": "REVIEW_REQUEST",
+    # M1.5 carry-over 3: a staff wallet freeze or unfreeze is one audited action with its own id (the ItemRef type
+    # WALLET_FREEZE already exists): the operator, and for a freeze also a moderator, find it in the staff audit view
+    "wallet_freeze": "WALLET_FREEZE",
 }
 # audit_event.actor_kind -> OpenAPI AuditEvent.actor.kind
 ACTOR_KINDS: dict[str, str] = {"USER": "MEMBER", "STAFF": "STAFF", "SYSTEM": "SYSTEM"}
 # SEC-AL6: what a MODERATOR may read — suspensions (A), staff community moderation (B: member removal, invitation
-# revocation) and the protective wallet freeze a moderator may raise (C, SEC-W10). The OPERATOR-only financial staff
+# revocation), the protective wallet freeze a moderator may raise (C, SEC-W10) and review-request decisions (M1.6).
+# The OPERATOR-only financial staff
 # actions (deposit attribution/return, withdrawal approval/rejection, unfreeze) are not moderation entries.
 MODERATION_ACTIONS = (
     "USER_SUSPENDED",
@@ -48,6 +54,10 @@ MODERATION_ACTIONS = (
     "STAFF_MEMBER_REMOVED",
     "STAFF_INVITATION_REVOKED",
     "STAFF_WALLET_FROZEN",
+    # M1.6 (D79, SEC-ST5/MO6 as aligned): approving or rejecting a held submission is a moderation decision (c22)
+    "STAFF_REVIEW_REQUEST_APPROVED",
+    "STAFF_REVIEW_REQUEST_REJECTED",
+    "STAFF_REVIEW_REQUEST_APPROVAL_FAILED",
 )
 
 

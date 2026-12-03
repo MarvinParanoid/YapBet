@@ -25,6 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from yapbet.api.common import rate_limit_headers
 from yapbet.api.responses import json_response, problem_body, problem_response
 from yapbet.api.routes import ROUTERS
 from yapbet.api.routes.auth import context as request_context
@@ -114,6 +115,7 @@ class RequestContextMiddleware:
         # SEC-AL1/K3 (M1.5 CR-C5): every audit event of this request carries its request id, hashed client IP and
         # device label (``audit.context``), also those appended by the communities and wallet code paths
         audit_token = audit_context.bind(request_context(Request(scope)))
+        usage_token = limits.track()  # RL-2: the user-keyed limits this request counts (M1.6 integration CR-C5)
         started = time.perf_counter()
         outcome: dict[str, Any] = {"status": 500, "bytes": 0, "started": False}
 
@@ -125,6 +127,10 @@ class RequestContextMiddleware:
                 out["X-Request-Id"] = request_id
                 if "cache-control" not in out:
                     out["Cache-Control"] = "no-store"
+                status = message["status"]
+                if (200 <= status < 300 or status == 429) and "ratelimit" not in out:  # RL-2 (api.common)
+                    for name, value in rate_limit_headers(refused=status == 429).items():
+                        out[name] = value
             elif message["type"] == "http.response.body":
                 outcome["bytes"] += len(message.get("body", b""))
             await send(message)
@@ -156,6 +162,7 @@ class RequestContextMiddleware:
                 response_bytes=outcome["bytes"],
             )
             audit_context.reset(audit_token)
+            limits.untrack(usage_token)
             request_id_var.reset(token)
 
 

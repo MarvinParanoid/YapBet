@@ -26,7 +26,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 from collections.abc import Mapping
-from dataclasses import dataclass
+from contextvars import ContextVar, Token
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -60,6 +61,47 @@ class Limit:
     key: str
     window: timedelta
     limit: int
+    name: str | None = field(default=None, compare=False)  # the catalog rule (RL-2 advertises user-keyed ones only)
+
+
+# --- RL-2: RateLimit / RateLimit-Policy (M1.6 integration CR-C5) ------------------------------------------------------
+# Only **user-keyed** limits are advertised (api.md RL-2): the rule's scope names a user, a staff member or the
+# user's session. Limits keyed by an address, an IP, a community or globally are never described (SEC-L12: no
+# enumeration, and a community's join count is no business of the caller).
+_ADVERTISED_SCOPES = ("user", "staff", "session")
+
+
+def advertised(name: str | None) -> bool:
+    if name is None or "." not in name:
+        return False
+    return name.split(".", 1)[1].split("_", 1)[0] in _ADVERTISED_SCOPES
+
+
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """One advertised limit as consumed by the current request: ``count`` includes this request's attempt."""
+
+    policy: str
+    quota: int
+    window_seconds: int
+    count: int
+    reset_seconds: int
+
+
+_usage: ContextVar[dict[str, Usage] | None] = ContextVar("yapbet_rate_limit_usage", default=None)
+
+
+def track() -> Token[dict[str, Usage] | None]:
+    """Start collecting the advertised limits that :func:`consume` counts in this request (the API middleware)."""
+    return _usage.set({})
+
+
+def tracked() -> dict[str, Usage]:
+    return dict(_usage.get() or {})
+
+
+def untrack(token: Token[dict[str, Usage] | None]) -> None:
+    _usage.reset(token)
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +168,7 @@ class RateLimits:
     def limit(self, name: str, key: str) -> Limit:
         """A :class:`Limit` of the named rule on ``key`` (``action:scope:<id or keyed hash>``; never an address)."""
         rule = self.rules[name]
-        return Limit(key, rule.window, rule.count)
+        return Limit(key, rule.window, rule.count, name)
 
 
 DEFAULTS = RateLimits(dict(CATALOG))
@@ -171,6 +213,11 @@ def consume(tx: Tx, limits: list[Limit]) -> None:
             key=lim.key,
         ).fetchone()
         assert row is not None
+        usage = _usage.get()
+        if usage is not None and advertised(lim.name):
+            assert lim.name is not None
+            usage[lim.name] = Usage(lim.name, lim.limit, int(lim.window.total_seconds()), int(row[0]),
+                                    _retry_after(now, start, lim.window))  # fmt: skip
         if int(row[0]) > lim.limit:
             after = _retry_after(now, start, lim.window)
             worst = after if worst is None else max(worst, after)

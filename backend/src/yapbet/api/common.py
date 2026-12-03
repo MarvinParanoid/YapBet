@@ -47,6 +47,7 @@ from yapbet.db.tx import Tx, transaction
 from yapbet.errors import DomainError, InternalError, YapbetError
 from yapbet.evidence.log_signing import LogSigner
 from yapbet.identity.sessions import Principal
+from yapbet.platform import limits
 from yapbet.platform.errors import ProblemError, validation_failed
 from yapbet.platform.idempotency import fingerprint, parse_key, run_idempotent
 
@@ -79,14 +80,30 @@ def _strict(request: Request) -> bool:
     return not request.app.state.settings.is_production
 
 
+def rate_limit_headers(*, refused: bool) -> dict[str, str]:
+    """RL-2 (api.md; draft-ietf-httpapi-ratelimit-headers, structured fields): ``RateLimit-Policy`` and ``RateLimit``
+    for the **user-keyed** limits this request counted (``platform.limits.track``); nothing when it counted none.
+    ``r`` is what is left in the window after this request — for a refused request (rolled back, not counted) the
+    exhausted limits show ``0`` and the others what they had; ``t`` is the seconds until the window resets."""
+    usage = sorted(limits.tracked().values(), key=lambda u: u.policy)
+    if not usage:
+        return {}
+    left = [max(u.quota - u.count + (1 if refused else 0), 0) if u.count <= u.quota else 0 for u in usage]
+    return {
+        "RateLimit-Policy": ", ".join(f'"{u.policy}";q={u.quota};w={u.window_seconds}' for u in usage),
+        "RateLimit": ", ".join(f'"{u.policy}";r={r};t={u.reset_seconds}' for u, r in zip(usage, left, strict=True)),
+    }
+
+
 def _rate_limited(exc: YapbetError) -> ProblemError | None:
-    """SEC-RL1: ``429`` with ``Retry-After``; the body never names the key that triggered it."""
+    """SEC-RL1: ``429`` with ``Retry-After``; the body never names the key that triggered it. RL-2 (M1.6 integration
+    CR-C5): the ``RateLimit-Policy``/``RateLimit`` fields of the user-keyed limits involved (advisory)."""
     retry_after = getattr(exc, "retry_after", None)
     if exc.code != "RATE_LIMITED" or not isinstance(retry_after, int):
         return None
     return ProblemError(
         429, "RATE_LIMITED", "Too many requests.", params={"retry_after_seconds": retry_after},
-        headers={"Retry-After": str(retry_after)},
+        headers={"Retry-After": str(retry_after), **rate_limit_headers(refused=True)},
     )  # fmt: skip
 
 

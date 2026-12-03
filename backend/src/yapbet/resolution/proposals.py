@@ -24,6 +24,7 @@ from uuid import UUID, uuid7
 from yapbet_canonical import build_record, record_hash
 
 from yapbet.db.tx import Tx
+from yapbet.errors import InternalError
 from yapbet.resolution.common import Executor, fmt
 
 DECIDER_HOURS = 72
@@ -287,17 +288,33 @@ def evidence_rows(
 
 
 def evidence_view(
-    rows: list[dict[str, Any]], refs: dict[UUID, dict[str, Any]], attached_to: str, logged: list[str] | None
+    rows: list[dict[str, Any]],
+    refs: dict[UUID, dict[str, Any]],
+    attached_to: str,
+    logged: list[str] | None,
+    *,
+    pseudonyms: dict[UUID, int] | None = None,
 ) -> list[dict[str, Any]]:
     """``Evidence`` objects; ``content_hash`` is the descriptor hash committed in the log where the log lists the
-    items (``logged``, same order), else the SHA-256 of the content."""
+    items (``logged``, same order), else the SHA-256 of the content.
+
+    ``pseudonyms`` (names-hidden markets, M1.6 integration CR-B5): every item is attributed by its author's market
+    pseudonym (``{"author_kind": "PSEUDONYM", "pseudonym": n}``) and ``refs`` is not consulted — an author without a
+    label is an ``InternalError`` rather than a member reference (no identity leaves a names-hidden market)."""
     out = []
     for i, r in enumerate(rows):
+        if pseudonyms is not None:
+            label = pseudonyms.get(r["user_id"])
+            if label is None:
+                raise InternalError("names-hidden evidence author without a pseudonym")
+            added_by: dict[str, Any] = {"author_kind": "PSEUDONYM", "pseudonym": label}
+        else:
+            added_by = {"author_kind": "MEMBER", "member": refs[r["user_id"]]}
         item: dict[str, Any] = {
             "evidence_id": str(r["id"]),
             "kind": r["kind"],
             "state": "VISIBLE",
-            "added_by": {"author_kind": "MEMBER", "member": refs[r["user_id"]]},
+            "added_by": added_by,
             "added_at": fmt(r["t"]),
             "attached_to": attached_to,
             "content_hash": logged[i] if logged is not None and i < len(logged) else r["content_hash"],

@@ -62,6 +62,9 @@ M16_NEW: dict[str, str] = {
             "staffListReviewRequests",
             "staffDecideReviewRequest",
             "listMyReviewRequests",
+            # D76 (owner follow-up, 2026-12-02): the member's own outcome-influence declaration
+            "getMyInfluenceDeclaration",
+            "setMyInfluenceDeclaration",
         ],
         "A6",
     ),
@@ -91,9 +94,10 @@ ROUTER_OWNERS: dict[str, frozenset[str]] = {
 }
 
 
-def test_the_m16_operation_list_is_the_m15_list_plus_18_operations_of_the_openapi_document() -> None:
+def test_the_m16_operation_list_is_the_m15_list_plus_20_operations_of_the_openapi_document() -> None:
     ops = _openapi_operations()
-    assert len(M16_NEW) == 18 and len(M16_OPERATIONS) == 109  # gap analysis §2: 91 + 15 + 3 (DEC-5 / D67)
+    # gap analysis §2: 91 + 15 + 3 (DEC-5 / D67) + 2 (D76: get/setMyInfluenceDeclaration, M1.6 integration CR-A2)
+    assert len(M16_NEW) == 20 and len(M16_OPERATIONS) == 111
     assert not set(M16_NEW) & set(M15_OPERATIONS)
     assert sorted(set(M16_OPERATIONS) - set(ops)) == []
     assert "F" not in {M16_OPERATIONS[op] for op in _M13_MARKETS_REOWNED}
@@ -212,7 +216,12 @@ def test_labels_are_independent_across_markets_and_a_prediction_gets_one(world: 
         resp = people[0].post(f"/api/v1/communities/{cid}/markets", market_body(world, cid))
         mid = resp.json()["data"]["market_id"]
         assert (
-            people[1].post(f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": "1000000"}).status_code == 201
+            people[1]
+            .post(
+                f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": "1000000", "influence_declaration": "NO"}
+            )
+            .status_code
+            == 201
         )
         labels.add(
             world.scalar(
@@ -494,12 +503,12 @@ def test_draft_hash_binds_every_term() -> None:
         community_id=UUID(int=1), market_id=UUID(int=2), version=1, question="Will Bob ship it?", yes_means="Shipped",
         source_text="Release notes", close_at=T0, resolve_by=T0 + timedelta(days=1), ambiguity_rule="INVALID",
         visibility="OPEN", creator_id=UUID(int=3), resolver_id=UUID(int=3), reviewer_id=None, subject_id=UUID(int=4),
-        policy_version=1, creator_can_influence=False,
+        policy_version=1, creator_influence="NO",
     )  # fmt: skip
     h = drafts.draft_hash(base)
     assert len(h) == 32 and drafts.draft_hash(base) == h
     changes = {"version": 2, "question": "Will Bob ship it?!", "close_at": T0 + timedelta(seconds=1),
-               "subject_id": UUID(int=5), "creator_can_influence": True, "reviewer_id": UUID(int=6)}  # fmt: skip
+               "subject_id": UUID(int=5), "creator_influence": "YES", "reviewer_id": UUID(int=6)}  # fmt: skip
     for name, value in changes.items():
         assert drafts.draft_hash(_with(base, name, value)) != h, name
 
@@ -562,7 +571,12 @@ def test_the_crawler_drives_every_mounted_get_route_and_detects_identities(world
     market's routes are declared protected) — and no global marker (user id, e-mail) of X reaches any route."""
     cid, mid, people = _market(world, 3)
     x, viewer = people[1], people[2]
-    assert x.post(f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": "1000000"}).status_code == 201
+    assert (
+        x.post(
+            f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": "1000000", "influence_declaration": "NO"}
+        ).status_code
+        == 201
+    )
     email, name = world.rows("SELECT email, display_name FROM app_user WHERE id = %s", x.user_id)[0]
     markers = leak_crawler.Markers.member(
         user_id=x.user_id, email=email, display_name=name, cmid=world.cmid(cid, x), member_id=world.member_id(cid, x)

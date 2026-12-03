@@ -3,7 +3,7 @@ M1.3 ``markets/service.py`` without a behaviour change: the market row, its read
 :func:`advance` and the visibility dispatch of closure and settlement.
 
 Every state change is one transaction that takes the locks in the order of state machines §8.1 — community
-``FOR SHARE``, the market ``FOR UPDATE``, the membership rows needed for eligibility ``FOR SHARE``, the ledger
+``FOR SHARE``, the market ``FOR NO KEY UPDATE``, the membership rows needed for eligibility ``FOR SHARE``, the ledger
 accounts (one call), the community-log head — then calls :func:`advance` before validating anything. Membership
 rows are locked before ``advance`` so that a transition applied by ``advance`` (which may lock ledger accounts and
 the log head) never forces a lock out of order; whenever ``advance`` moves YAP the request is refused afterwards.
@@ -119,13 +119,18 @@ def get(db: Executor, market_id: UUID) -> Market | None:
 
 
 def lock_market(tx: Tx, market_id: UUID) -> Market:
-    """Lock order step 2: the market row ``FOR UPDATE`` (``NotFound`` for an unknown id)."""
+    """Lock order step 2: the market row ``FOR NO KEY UPDATE`` (``NotFound`` for an unknown id).
+
+    ``NO KEY UPDATE`` (M1.6 integration CR-C1, finding F-1): it conflicts with itself and with every ``UPDATE market``,
+    so every market writer still serialises on the row, but not with the ``FOR KEY SHARE`` that the foreign-key checks
+    of ``market_comment``/``market_pseudonym`` inserts take — a comment never waits behind a names-hidden prediction
+    (R6, T-PRV-29). The market's key columns never change (``market_immutable``)."""
     row = tx.lock(
         LockLevel.ITEM,
         """SELECT id, community_id, policy_version, created_by_user_id, resolver_user_id, reviewer_user_id,
                   visibility, ambiguity_rule, status, close_at, resolve_by, opened_at, ended_at, last_event_at,
                   last_seq, next_due_at, created_at, subject_user_id, consent_deadline
-             FROM market WHERE id = %s FOR UPDATE""",
+             FROM market WHERE id = %s FOR NO KEY UPDATE""",
         (market_id,),
         key=f"market:{market_id}",
     ).fetchone()
@@ -135,7 +140,7 @@ def lock_market(tx: Tx, market_id: UUID) -> Market:
 
 
 def begin(tx: Tx, market_id: UUID, *, members: set[UUID] | None = None) -> tuple[Market, set[UUID]]:
-    """Lock order steps 1–3 for an existing market: community ``FOR SHARE``, market ``FOR UPDATE`` and the
+    """Lock order steps 1–3 for an existing market: community ``FOR SHARE``, market ``FOR NO KEY UPDATE`` and the
     membership rows of ``members`` plus the market's roles. Returns the market and the active members among them."""
     m = get(tx, market_id)
     if m is None:
@@ -184,25 +189,32 @@ def rules_hash(db: Executor, market_id: UUID) -> str:
 
 
 def leaves(db: Executor, m: Market) -> list[tuple[dict[str, Any], UUID]]:
-    """The C2 leaves of an **Open** market in ``seq`` order, read from their ``PREDICTION_ACCEPTED`` entries (the
-    salts live only there and in the receipts), each with the user it belongs to."""
+    """The C2 leaves of an **Open** market in ``seq`` order — predictions (``PREDICTION_ACCEPTED``) **and** forecast
+    revisions given without a prediction (``FORECAST_REVISED``), as canonical formats §5.4/§10.4 require (C3 over every
+    leaf, contiguous ``seq``, ``leaf_index = seq − 1``) — read from their log entries (the salts live only there and in
+    the receipts), each with the user it belongs to. The count must equal ``m.last_seq`` (every leaf is logged).
+
+    M1.6 integration CR-B1: before, only predictions were read, so an Open C3 with revisions did not verify."""
     if m.names_hidden:
         raise InternalError(f"market {m.id}: Open leaves requested for a names-hidden market")
     rows = db.execute(
-        """SELECT p.user_id, l.payload FROM prediction p
-             JOIN log_entry l ON l.community_id = p.community_id AND l.entry_type = 'PREDICTION_ACCEPTED'
-                             AND l.source_id = p.id
-            WHERE p.market_id = %s ORDER BY p.seq""",
-        (m.id,),
+        """SELECT x.user_id, l.payload FROM (
+               SELECT p.user_id, p.seq, p.id AS source_id, 'PREDICTION_ACCEPTED' AS entry_type
+                 FROM prediction p WHERE p.market_id = %s
+               UNION ALL
+               SELECT r.user_id, r.seq, r.id, 'FORECAST_REVISED'
+                 FROM forecast_revision r WHERE r.market_id = %s AND r.prediction_id IS NULL) x
+             JOIN log_entry l ON l.community_id = %s AND l.entry_type = x.entry_type AND l.source_id = x.source_id
+            ORDER BY x.seq""",
+        (m.id, m.id, m.community_id),
     ).fetchall()
     out: list[tuple[dict[str, Any], UUID]] = []
     for user, payload in rows:
         body = parse_canonical_value(bytes(payload))
         assert isinstance(body, dict) and isinstance(body["leaf"], dict)
         out.append((body["leaf"], UUID(str(user))))
-    count = db.execute("SELECT count(*) FROM prediction WHERE market_id = %s", (m.id,)).fetchone()
-    if count is None or int(count[0]) != len(out):
-        raise InternalError(f"market {m.id}: a prediction has no PREDICTION_ACCEPTED entry")
+    if len(out) != m.last_seq:
+        raise InternalError(f"market {m.id}: {len(out)} logged leaves for last_seq {m.last_seq}")
     return out
 
 
@@ -271,8 +283,8 @@ def close(tx: Tx, ctx: Ctx, m: Market, t: datetime) -> Market:
         aggregates.publish_batch(tx, closed, as_of=m.close_at, final=True)
         return closed
     items = [leaf for leaf, _ in leaves(tx, m)]
-    yes = sum(int(x["stake"]) for x in items if x["side"] == "YES")
-    no = sum(int(x["stake"]) for x in items if x["side"] == "NO")
+    yes = sum(int(x["stake"]) for x in items if x["kind"] == "PREDICTION" and x["side"] == "YES")
+    no = sum(int(x["stake"]) for x in items if x["kind"] == "PREDICTION" and x["side"] == "NO")
     checkpoint = build_record(
         "yapbet.prediction-set/1",
         community_id=str(m.community_id),

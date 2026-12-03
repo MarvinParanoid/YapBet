@@ -128,8 +128,10 @@ def test_update_versions_the_policy_and_house_rules_under_if_match(world: World)
     payload = changed[0]["payload"]
     assert payload["changed_by"] == w.cmid(cid, bob) and payload["policy"]["policy_version"] == "2"
     assert _audit(w, cid)[-1] == "COMMUNITY_UPDATED"
-    # a market created now records the version in force (REQ-C7)
-    market = _market(w, alice, cid)
+    # a market created now records the version in force (REQ-C7); the new policy defaults to NAMES_HIDDEN, which needs
+    # four active members (422 NAMES_HIDDEN_NEEDS_4_MEMBERS), so this small community asks for OPEN explicitly
+    problem(alice.post(f"/api/v1/communities/{cid}/markets", market_body(w, cid)), 422, "NAMES_HIDDEN_NEEDS_4_MEMBERS")
+    market = _market(w, alice, cid, visibility="OPEN")
     assert w.scalar("SELECT policy_version FROM market WHERE id = %s", market["market_id"]) == 2
     assert _verify(w, cid) == len(_types(w, cid)) - 1
 
@@ -221,8 +223,18 @@ def test_leave_and_removal_keep_positions_and_they_settle(world: World) -> None:
     dave = w.member("Dave")
     cid = w.community(alice, [bob, carol, dave])
     mid = _market(w, alice, cid)["market_id"]
-    assert bob.post(f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": str(30 * YAP)}).status_code == 201
-    assert carol.post(f"/api/v1/markets/{mid}/predictions", {"side": "NO", "stake": str(20 * YAP)}).status_code == 201
+    assert (
+        bob.post(
+            f"/api/v1/markets/{mid}/predictions", {"side": "YES", "stake": str(30 * YAP), "influence_declaration": "NO"}
+        ).status_code
+        == 201
+    )
+    assert (
+        carol.post(
+            f"/api/v1/markets/{mid}/predictions", {"side": "NO", "stake": str(20 * YAP), "influence_declaration": "NO"}
+        ).status_code
+        == 201
+    )
     before = w.rows("SELECT id, balance FROM ledger_account ORDER BY id")
     assert bob.post(f"/api/v1/communities/{cid}/leave").status_code == 200
     r = send(

@@ -46,9 +46,10 @@ OWNERS: dict[str, tuple[str, ...]] = {
     # every other market table by exactly the module of its stream
     "market": ("markets/", "cli/e2e_driver.py"),
     "market_rules": ("markets/lifecycle.py",),  # A: rules v1 at opening, clarifications
-    "market_draft": ("markets/lifecycle.py",),  # A (0009 g)
-    "market_consent": ("markets/lifecycle.py",),  # A (0009 g)
-    "review_request": ("markets/review_requests.py",),  # A (D67)
+    "market_draft": ("markets/lifecycle.py", "markets/retention.py"),  # A (0009 g); retention deletes (I)
+    "market_consent": ("markets/lifecycle.py", "markets/retention.py"),  # A (0009 g); retention deletes (I)
+    "review_request": ("markets/review_requests.py", "markets/retention.py"),  # A (D67); retention deletes (I)
+    "market_influence_declaration": ("markets/declarations.py",),  # A (D76, 0009 i)
     "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # S0 primitive (0009 a)
     "market_position": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
     "prediction": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
