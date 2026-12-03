@@ -40,7 +40,7 @@ from tests.markets.world import (
 from tests.support import factories as f
 from tests.support.auth import login
 from tests.support.testdb import TestDatabase
-from yapbet.challenges import service as challenges
+from yapbet.challenges import lifecycle as challenges
 from yapbet.communities import governance, service
 from yapbet.evidence import heads_job, ids, log
 from yapbet.markets import lifecycle as markets

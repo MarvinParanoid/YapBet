@@ -65,6 +65,7 @@ class ReviewRequest:
     rejection_category: str | None
     author_message: str | None
     approval_failure: str | None
+    challenge_id: UUID | None = None  # M1.7: the challenge created by approving a held CHALLENGE request
 
     def status_at(self, now: datetime) -> str:
         """The status as the submitter and staff see it: an untouched request past its expiry is ``EXPIRED`` even
@@ -76,7 +77,7 @@ def _row(r: tuple[Any, ...]) -> ReviewRequest:
     return ReviewRequest(
         UUID(str(r[0])), UUID(str(r[1])), UUID(str(r[2])), str(r[3]), dict(r[4]), tuple(r[5]), str(r[6]), r[7], r[8],
         r[9], None if r[10] is None else UUID(str(r[10])), r[11], None if r[12] is None else UUID(str(r[12])),
-        None if r[13] is None else str(r[13]), r[14], r[15],
+        None if r[13] is None else str(r[13]), r[14], r[15], None if r[16] is None else UUID(str(r[16])),
     )  # fmt: skip
 
 
@@ -84,7 +85,7 @@ def get(db: Executor, request_id: UUID) -> ReviewRequest | None:
     row = db.execute(
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
                   expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
-                  author_message, approval_failure
+                  author_message, approval_failure, challenge_id
              FROM review_request WHERE id = %s""",
         (request_id,),
     ).fetchone()
@@ -96,7 +97,7 @@ def _lock(tx: Tx, request_id: UUID) -> ReviewRequest:
         LockLevel.ITEM,
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
                   expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
-                  author_message, approval_failure
+                  author_message, approval_failure, challenge_id
              FROM review_request WHERE id = %s FOR UPDATE""",
         (request_id,),
         key=f"review_request:{request_id}",
@@ -284,6 +285,14 @@ def decide(
 # --- views and lists --------------------------------------------------------------------------------------------------
 
 
+def _created_item(rr: ReviewRequest) -> dict[str, str] | None:
+    if rr.market_id is not None:
+        return {"type": "MARKET", "id": str(rr.market_id)}
+    if rr.challenge_id is not None:
+        return {"type": "CHALLENGE", "id": str(rr.challenge_id)}
+    return None
+
+
 def view(rr: ReviewRequest, now: datetime) -> dict[str, Any]:
     """``ReviewRequest`` (OpenAPI) — the submitter's private decision status (D79) with author-facing reasons only
     (owner decision 5): ``rejection_category`` and ``author_message`` of a rejection, ``approval_failure`` of a failed
@@ -295,11 +304,11 @@ def view(rr: ReviewRequest, now: datetime) -> dict[str, Any]:
         "community_id": str(rr.community_id),
         "kind": rr.item_type,
         "status": status,
-        "title": str(rr.payload.get("question", ""))[:200],
+        "title": str(rr.payload.get("claim" if rr.item_type == "CHALLENGE" else "question", ""))[:200],
         "created_at": fmt(rr.created_at),
         "expires_at": fmt(rr.expires_at),
         "decided_at": None if rr.decided_at is None else fmt(rr.decided_at),
-        "created_item": None if rr.market_id is None else {"type": "MARKET", "id": str(rr.market_id)},
+        "created_item": _created_item(rr),
         "rejection_category": rr.rejection_category,
         "author_message": rr.author_message,
         "approval_failure": rr.approval_failure,
@@ -311,7 +320,8 @@ def staff_view(rr: ReviewRequest, now: datetime) -> dict[str, Any]:
     return {
         "review_request": view(rr, now),
         "submitter_user_id": str(rr.submitter_id),
-        "payload": rr.payload,
+        # a held challenge's private probability (D94) is kept for the approval but never shown to staff
+        "payload": {k: v for k, v in rr.payload.items() if k != "probability"},
         "matched_categories": list(rr.categories),
         "screening_version": rr.screening_version,
     }
@@ -329,7 +339,7 @@ def list_for_staff(
     rows = db.execute(
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
                   expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
-                  author_message, approval_failure
+                  author_message, approval_failure, challenge_id
              FROM review_request
             WHERE status = 'PENDING' AND expires_at > %(now)s
               AND (%(t)s::timestamptz IS NULL OR (created_at, id) > (%(t)s::timestamptz, %(id)s::uuid))
@@ -349,7 +359,7 @@ def list_for_user(
     rows = db.execute(
         """SELECT id, community_id, submitter_user_id, item_type, payload, matched_categories, status, created_at,
                   expires_at, decided_at, decided_by_user_id, screening_version, market_id, rejection_category,
-                  author_message, approval_failure
+                  author_message, approval_failure, challenge_id
              FROM review_request
             WHERE submitter_user_id = %(u)s AND (%(c)s::uuid IS NULL OR community_id = %(c)s::uuid)
               AND (%(t)s::timestamptz IS NULL OR (created_at, id) < (%(t)s::timestamptz, %(id)s::uuid))

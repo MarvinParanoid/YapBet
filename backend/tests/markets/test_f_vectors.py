@@ -24,7 +24,7 @@ from tests.markets.world import DAY, World
 from tests.support import factories as f
 from yapbet.challenges import core, exits
 from yapbet.challenges import outcome as challenge_outcome
-from yapbet.challenges import service as challenges
+from yapbet.challenges import lifecycle as challenges
 from yapbet.markets import lifecycle, predictions, resolution_slice
 from yapbet.resolution.errors import TooSmall
 from yapbet.resolution.proposals import EvidenceIn

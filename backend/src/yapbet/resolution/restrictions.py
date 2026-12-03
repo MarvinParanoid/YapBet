@@ -1,5 +1,5 @@
 """SEC-MA1 creation restriction, shared by market creation (``markets.lifecycle``) and challenge creation
-(``challenges.service``) — moved here at the M1.6 integration (CR-A10) because the two item packages may not import
+(``challenges.lifecycle``) — moved here at the M1.6 integration (CR-A10) because the two item packages may not import
 each other (layers contract): a rejection that completed 3 rejected submissions within 30 days pauses the
 submitter's market **and challenge** creation for 7 days from that rejection (platform-wide; actioned reports join in
 M1.8). Failed approvals (``APPROVAL_FAILED``) and expiries do not count."""

@@ -74,6 +74,9 @@ M16_NEW: dict[str, str] = {
     **dict.fromkeys(["listComments", "postComment", "deleteComment", "hideComment", "listCommunityActivity"], "C6"),
 }
 M16_OPERATIONS: dict[str, str] = {op: _M13_MARKETS_REOWNED.get(op, o) for op, o in M15_OPERATIONS.items()} | M16_NEW
+# M1.7 stream A: the two list operations mounted in the challenges router (stream D generalises this test to the full
+# M1.7 operation set, contracts §2.3)
+M17_A_OPERATIONS: dict[str, str] = {"listChallenges": "F", "listMyChallenges": "F"}
 ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "auth": frozenset({"A"}),
     "users": frozenset({"A"}),
@@ -118,7 +121,7 @@ def test_every_mounted_route_is_an_operation_of_its_router_owner() -> None:
         for route in router.routes:
             for method in getattr(route, "methods", set()) - {"HEAD"}:
                 op = by_route.get((method, route.path))  # type: ignore[attr-defined]
-                if op is None or M16_OPERATIONS.get(op) not in ROUTER_OWNERS[area]:
+                if op is None or (M16_OPERATIONS | M17_A_OPERATIONS).get(op) not in ROUTER_OWNERS[area]:
                     problems.append(f"{area}: {method} {route.path} -> {op}")  # type: ignore[attr-defined]
     assert problems == []
 

@@ -17,7 +17,7 @@ from starlette.responses import Response
 
 from yapbet.api.auth import member_writer
 from yapbet.api.routes.item_common import Body, Text, item_write, parse_evidence
-from yapbet.challenges import core, disputes, outcome, service
+from yapbet.challenges import core, disputes, outcome, views
 from yapbet.challenges.core import Frozen
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
@@ -61,7 +61,7 @@ async def propose_challenge_outcome(
         ch = outcome.propose(
             tx, ctx, challenge_id=chid, user_id=principal.user_id, outcome=body.outcome, evidence=evidence
         )
-        return 200, service.view(tx, ctx, ch, principal.user_id)
+        return 200, views.view(tx, ctx, ch, principal.user_id)
 
     return await item_write(
         request,
@@ -84,7 +84,7 @@ async def confirm_challenge_outcome(
 ) -> Response:
     def run(tx: Tx, ctx: Ctx, chid: UUID, _body: Any, _extra: Any) -> tuple[int, Any]:
         ch = outcome.confirm(tx, ctx, challenge_id=chid, user_id=principal.user_id)
-        return 200, service.view(tx, ctx, ch, principal.user_id)
+        return 200, views.view(tx, ctx, ch, principal.user_id)
 
     return await item_write(
         request, principal, challenge_id, visible=_visible, advance=_advance(Frozen.RAISE), body_model=None, run=run
@@ -101,7 +101,7 @@ async def dispute_challenge_outcome(
         ch = disputes.disagree(
             tx, ctx, challenge_id=chid, user_id=principal.user_id, reason=body.reason, evidence=evidence
         )
-        return 200, service.view(tx, ctx, ch, principal.user_id)
+        return 200, views.view(tx, ctx, ch, principal.user_id)
 
     def prepare(body: Any, _raw: Any) -> Any:
         evidence = parse_evidence(body.evidence)
@@ -136,7 +136,7 @@ async def decide_challenge(
             outcome=body.outcome,
             reason=body.reason,
         )
-        return 200, service.view(tx, ctx, ch, principal.user_id)
+        return 200, views.view(tx, ctx, ch, principal.user_id)
 
     return await item_write(
         request,

@@ -123,15 +123,19 @@ def lock_community(tx: Tx, community_id: UUID, *, open_required: bool = False) -
     return community
 
 
-def lock_members(tx: Tx, community_id: UUID, user_ids: set[UUID]) -> set[UUID]:
-    """Step 3: the ``membership`` rows needed for eligibility, ``FOR SHARE``, in ascending ``user_id``, in one
-    acquisition. Returns the users among them that are active members."""
+def lock_members(tx: Tx, community_id: UUID, user_ids: set[UUID], *, exclusive: bool = False) -> set[UUID]:
+    """Step 3: the ``membership`` rows needed for eligibility, ``FOR SHARE`` (``FOR NO KEY UPDATE`` if ``exclusive``:
+    challenge creation serialises the pair cap and cooldown on them, M1.7 contracts §5.1), in ascending ``user_id``,
+    in one acquisition. Returns the users among them that are active members."""
     wanted = sorted(user_ids, key=str)
     if not wanted:
         return set()
     rows = tx.lock(
         LockLevel.MEMBERSHIP,
         """SELECT user_id, status FROM membership WHERE community_id = %s AND user_id = ANY(%s)
+            ORDER BY user_id FOR NO KEY UPDATE"""
+        if exclusive
+        else """SELECT user_id, status FROM membership WHERE community_id = %s AND user_id = ANY(%s)
             ORDER BY user_id FOR SHARE""",
         (community_id, wanted),
         key=",".join(str(u) for u in wanted),

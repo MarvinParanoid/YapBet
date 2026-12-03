@@ -19,7 +19,7 @@ from starlette.responses import Response
 
 from yapbet.api.auth import member_writer
 from yapbet.api.routes.item_common import item_write
-from yapbet.challenges import core, exits, service
+from yapbet.challenges import core, exits, views
 from yapbet.challenges.core import Challenge, Frozen
 from yapbet.db.tx import Tx
 from yapbet.identity.sessions import Principal
@@ -41,7 +41,7 @@ def _advance(tx: Tx, ctx: Ctx, cid: UUID) -> Any:
 async def _exit(request: Request, principal: Principal, challenge_id: str, action: Action) -> Response:
     def run(tx: Tx, ctx: Ctx, chid: UUID, _body: Any, _extra: Any) -> tuple[int, Any]:
         ch = action(tx, ctx, challenge_id=chid, user_id=principal.user_id)
-        return 200, service.view(tx, ctx, ch, principal.user_id)
+        return 200, views.view(tx, ctx, ch, principal.user_id)
 
     return await item_write(
         request, principal, challenge_id, visible=_visible, advance=_advance, body_model=None, run=run

@@ -1,6 +1,6 @@
 """Outcome proposal and confirmation (state machines §5; M1.7 integration contracts §3.2): H8 either party's
 proposal after close and H10 the other party's confirmation, moved unchanged out of
-:mod:`yapbet.challenges.service` (M1.3 behaviour and tests unchanged), plus the receipts of §7.2
+:mod:`yapbet.challenges.service` (removed at the M1.7 integration; M1.3 behaviour unchanged), plus the receipts of §7.2
 (:mod:`yapbet.challenges.outcome_receipts`).
 
 H8 is refused at or after the H9 deadline (``close_at + 14 d``, also while a ``settlement_frozen`` keeps H9 waiting);
