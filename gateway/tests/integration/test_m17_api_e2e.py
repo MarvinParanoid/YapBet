@@ -1190,7 +1190,7 @@ def test_m17_acceptance_over_http_on_the_real_localnet(m17: M17) -> None:
         problem(who.post(f"/api/v1/challenges/{ch['C1']}/confirmation"), 403, "NOT_PARTICIPANT")
         problem(who.post(f"/api/v1/challenges/{ch['C1']}/disagreement", {"reason": "x"}), 403, "NOT_PARTICIPANT")
     d1 = disagree("C1", "Carol", decider="Dave")
-    assert view(dave, "C1")["actions"] == ["DECIDE"] and view(carol, "C1")["actions"] == []
+    assert view(dave, "C1")["actions"] == ["DECIDE", "DECLINE_ARBITRATION"] and view(carol, "C1")["actions"] == []
     # D99: the dispute reason and evidence are for the parties and the arbiter only
     for outsider in (erin, owner, frank):
         dv = view(outsider, "C1")["dispute"]
@@ -1376,7 +1376,7 @@ def test_m17_acceptance_over_http_on_the_real_localnet(m17: M17) -> None:
     refused(dave.post(f"/api/v1/challenges/{ch['C7']}/cancel-consent"), 503, "SETTLEMENT_FROZEN")
     assert view(bob, "C7")["cancel_consents"] == [] and "CONSENT_TO_CANCEL" not in view(bob, "C7")["actions"]
     refused(decide("C13", "CONFIRM", None), 503, "SETTLEMENT_FROZEN")
-    assert view(dave, "C13")["actions"] == [] and status("C13") == "DISPUTED" and escrow("C13") == 6 * YAP
+    assert view(dave, "C13")["actions"] == ["DECLINE_ARBITRATION"] and status("C13") == "DISPUTED" and escrow("C13") == 6 * YAP
     frozen_amounts = {tag: escrow(tag) for tag in ("C10", "C12", "C13", "C6", "C20", "C21")}
     # jump past: H15 of C10 (48 h), C12/C13 (72 h) and H9 of C6, C20, C21 (close_at + 14 d): all due, none settles
     w.advance_to(

@@ -282,7 +282,7 @@ jobs:
         run: uv run pytest -q -m "not localnet"
 
   localnet:
-    name: Real YapChain localnet (C2) — T-CHAIN-CONF, service, watcher/reconcile, supervisor, M1.2/M1.3 scenarios, M1.5, M1.6 and M1.7 acceptance
+    name: Real YapChain localnet (C2) — T-CHAIN-CONF, service, watcher/reconcile, supervisor, M1.2/M1.3 scenarios, M1.5, M1.6, M1.7 and M1.8 acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
@@ -343,14 +343,14 @@ jobs:
           python3 -I localnet/yapchain_localnet.py start --dir "$LN_DIR"
       - name: Gateway start-up check against the real network (identity, pinned binaries)
         run: uv run yapbet-gateway check --config "$LN_DIR/yapbet-gateway.toml"
-      - name: Every real-chain test (C2) — conformance, service, watcher/reconcile, supervisor, M1.2 acceptance, M1.3 API scenario, M1.5, M1.6 and M1.7 acceptance
+      - name: Every real-chain test (C2) — conformance, service, watcher/reconcile, supervisor, M1.2 acceptance, M1.3 API scenario, M1.5, M1.6, M1.7 and M1.8 acceptance
         run: |
           YAPBET_LOCALNET=1 YAPBET_LOCALNET_CONFIG="$LN_DIR/yapbet-localnet.json" \
           YAPBET_E2E_EVIDENCE="$RUNNER_TEMP/m12-evidence.json" YAPBET_M13_EVIDENCE="$RUNNER_TEMP/m13-evidence.json" \
           YAPBET_M15_EVIDENCE="$RUNNER_TEMP/m15-evidence.json" YAPBET_M16_EVIDENCE="$RUNNER_TEMP/m16-evidence.json" \
-          YAPBET_M17_EVIDENCE="$RUNNER_TEMP/m17-evidence.json" \
+          YAPBET_M17_EVIDENCE="$RUNNER_TEMP/m17-evidence.json" YAPBET_M18_EVIDENCE="$RUNNER_TEMP/m18-evidence.json" \
           uv run pytest -q -rs -m localnet
-      - name: Keep the real-chain evidence (M1.2 acceptance, M1.3 API scenario, M1.5, M1.6 and M1.7 acceptance)
+      - name: Keep the real-chain evidence (M1.2 acceptance, M1.3 API scenario, M1.5, M1.6, M1.7 and M1.8 acceptance)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -361,6 +361,7 @@ jobs:
             ${{ runner.temp }}/m15-evidence.json
             ${{ runner.temp }}/m16-evidence.json
             ${{ runner.temp }}/m17-evidence.json
+            ${{ runner.temp }}/m18-evidence.json
           if-no-files-found: warn
           retention-days: 30
       - name: Tear down
