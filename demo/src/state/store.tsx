@@ -23,7 +23,8 @@ interface Ctx {
   run: (a: Action, success?: string) => Promise<ErrorCode | null>;
   pending: boolean;
   set: (a: Action) => void;
-  reset: (kind: 'established' | 'fresh') => void;
+  /** visitor: first-visit state (welcome screen, default experiments), keeping only language and theme */
+  reset: (kind: 'established' | 'fresh' | 'visitor') => void;
   toasts: Toast[];
   toast: (kind: Toast['kind'], text: string) => void;
   dismiss: (id: number) => void;
@@ -100,7 +101,12 @@ export function AppProvider({ children, initial }: { children: ReactNode; initia
     [t, toast],
   );
 
-  const reset = useCallback((kind: 'established' | 'fresh') => {
+  const reset = useCallback((kind: 'established' | 'fresh' | 'visitor') => {
+    if (kind === 'visitor') {
+      setS((cur) => initialState({ ...DEFAULT_PROTO, lang: cur.proto.lang, theme: cur.proto.theme }));
+      window.location.hash = '#/welcome';
+      return;
+    }
     setS((cur) => {
       const proto = { ...cur.proto, failNext: false };
       const next = kind === 'fresh' ? freshUserState(proto) : initialState(proto);

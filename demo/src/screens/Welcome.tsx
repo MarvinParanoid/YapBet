@@ -27,7 +27,6 @@ export function Welcome() {
         <Seg<Lang> label={t.welcome.langLabel} value={s.proto.lang} onChange={(v) => set({ type: 'PROTO', patch: { lang: v } })}
           options={[{ value: 'en', label: 'EN' }, { value: 'ru', label: 'RU' }]} />
       </div>
-      <span className="badge-proto">{t.app.badge}</span>
       <h1>
         {t.welcome.title.split(' ').map((w, i, a) => (i === a.length - 1 ? <mark key={i}>{w}</mark> : `${w} `))}
       </h1>

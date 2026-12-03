@@ -2002,3 +2002,67 @@ dialog.drawer {
     padding: 3px 7px;
   }
 }
+
+/* Public demo notice (GitHub Pages build). Phones: in normal flow above the sticky top bar, scrolls away.
+   Wider screens: one sticky line; the sticky navigation column and rail sit below it. */
+:root {
+  --demo-strip-h: 28px;
+}
+
+.demo-strip {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 5px 16px;
+  border-bottom: 1px dashed var(--rule-strong);
+  background: var(--card);
+  color: var(--muted);
+  font: 500 0.75rem var(--font-mono);
+  text-align: center;
+}
+
+.demo-strip-btn {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.demo-about ul {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 6px;
+}
+
+@media (min-width: 761px) {
+  .demo-strip {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    height: var(--demo-strip-h);
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    padding-block: 0;
+  }
+
+  .shell {
+    min-height: calc(100vh - var(--demo-strip-h));
+  }
+
+  .side {
+    top: var(--demo-strip-h);
+    height: calc(100vh - var(--demo-strip-h));
+  }
+
+  .rail {
+    top: calc(24px + var(--demo-strip-h));
+  }
+}

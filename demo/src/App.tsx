@@ -5,6 +5,7 @@ import { fmtYap } from './ui/format';
 import { tasksFor } from './state/selectors';
 import { useApp } from './state/store';
 import { Avatar, CommunityBadge, displayName, Logo, Skeleton, Toasts, Yap, YapCoin } from './ui/components';
+import { DemoNotice } from './ui/DemoNotice';
 import { ProtoPanel } from './ui/ProtoPanel';
 import { Link, useRoute, type Route } from './ui/router';
 import { Activity } from './screens/Activity';
@@ -52,7 +53,6 @@ function SideNav({ route }: { route: Route }) {
         <Logo />
         YapBet
       </Link>
-      <span className="badge-proto">{t.app.badge}</span>
       <Link to="/wallet" className="side-wallet" aria-current={route.name === 'wallet' ? 'page' : undefined}>
         <span className="kicker">{t.wallet.yourYap}</span>
         <span className="side-wallet-amt"><YapCoin size={22} /><span className="num">{fmtYap(balance(s, s.actingAs), lang)}</span><span className="unit">YAP</span></span>
@@ -114,7 +114,6 @@ function TopBar({ onProto }: { onProto: () => void }) {
         <Avatar id={s.actingAs} />
         <span className="sr-only">{displayName(s.members[s.actingAs], lang)}</span>
       </span>
-      <span className="sr-only">{t.app.badge}</span>
     </header>
   );
 }
@@ -227,6 +226,7 @@ export function App() {
       >
         {t.app.skip}
       </a>
+      <DemoNotice />
       {needsWelcome ? (
         <Welcome />
       ) : (

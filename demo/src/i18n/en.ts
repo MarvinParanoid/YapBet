@@ -6,8 +6,27 @@ export const en = {
   app: {
     name: 'YapBet',
     skip: 'Skip to content',
-    badge: 'Prototype · demo data · simulated YAP',
+    badge: 'Interactive demo · Simulated YAP',
     tagline: 'Friendly predictions for your own people.',
+  },
+  /** Public demo notice (GitHub Pages build): indicator strip and "About this demo" dialog. */
+  demo: {
+    region: 'Demo notice',
+    about: 'About this demo',
+    title: 'About this demo',
+    lead: 'An interactive demonstration of YapBet with fictional communities, members and markets. Try predictions, stakes, forecasts, the wallet and receipts.',
+    points: [
+      'No real blockchain transactions occur. Deposits, withdrawals, transaction ids, hashes and block heights are mock values; nothing is sent to YapChain.',
+      'No real wallet is required, and none can be connected.',
+      'No registration. The name you enter is only a display name and stays in this browser.',
+      'Balances and transactions are simulated. YAP in this demo has no value.',
+      'This is not the upcoming YapBet closed beta. The real application is still in development.',
+      'Your progress is saved only in this browser’s local storage. No server, no accounts, no analytics.',
+    ],
+    secrets: 'YapBet never asks for a private key, seed phrase or wallet password. Never enter them here or anywhere else you did not expect.',
+    resetTitle: 'Start over',
+    resetText: 'Clears your progress in this browser and restores the original demo.',
+    reset: 'Reset demo',
   },
   /** n in yip → "12.5 YAP" */
   yap: (n: number): string => `${fmtYapNumber(n, 'en-GB')} YAP`,
@@ -97,7 +116,7 @@ export const en = {
     step3: 'The resolver settles it with evidence. Anyone who took part can dispute.',
     playMoney: 'YAP here is YAP on the YapChain test network: it has no money value and cannot be bought or sold through YapBet. No prizes. This prototype only simulates it.',
     nameLabel: 'Your name in communities',
-    nameHint: 'Shown to members of communities you join.',
+    nameHint: 'Shown to members of communities you join. In this demo it is only a display name and stays in your browser; any name works.',
     langLabel: 'Language',
     adult: 'I am an adult (18+).',
     adultHint: 'YapBet is for adults only.',
