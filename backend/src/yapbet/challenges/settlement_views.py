@@ -45,6 +45,12 @@ def _line_outcome(kind: str, amount: int) -> str:
     return "WON" if amount > 0 else "LOST"
 
 
+def _staked(line: tuple[Any, ...]) -> int:
+    """What the member had locked: the matched stake; the line of an ``OPEN`` challenge voided by moderation or closure
+    carries ``stake_total = 0`` (vector ``CH-E12``) and its refund is the whole locked ``a``."""
+    return int(line[2]) or int(line[3])
+
+
 def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str, Any]:
     """``ChallengeSettlementResult``: ``NOT_SETTLED`` or the settlement with both lines (proposer first)."""
     row = settlement_row(db, ch)
@@ -65,10 +71,10 @@ def settlement_view(db: Executor, ctx: Ctx, ch: Challenge, me: UUID) -> dict[str
             {
                 "member": refs[UUID(str(r[0]))],
                 "side": r[1],
-                "staked": str(r[2]),
+                "staked": str(_staked(r)),
                 "payout": str(r[3]),
                 "late_refund": "0",
-                "net": str(int(r[3]) - int(r[2])),
+                "net": str(int(r[3]) - _staked(r)),
                 "outcome": _line_outcome(str(row[1]), int(r[3])),
                 "scored": False,
             }

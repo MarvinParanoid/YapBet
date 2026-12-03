@@ -6,82 +6,33 @@ party holds exactly what they held before the challenge existed."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from uuid import UUID
 
 import pytest
 from yapbet_canonical import parse_canonical_value
 
 from tests.challenges.b8_support import (
+    A_M,
+    STATES,
+    A,
+    C,
+    F,
     b8world,  # noqa: F401 - the fixture
+    build_accepted,
+    build_open,
     disputed_no_arbiter,
-    nominate,
     remove_challenge,
     staff_member,
     verify_challenge_commitments,
 )
 from tests.challenges.b_support import ledger, problem, receipt_source, receipts_of
 from tests.challenges.c_support import decide, disputed
-from tests.challenges.support import Pair, accepted, closed, create, freeze_settlement, lift_settlement, pair, propose
+from tests.challenges.support import closed, freeze_settlement, lift_settlement, pair, propose
 from tests.markets.world import YAP, World
 
 pytestmark = pytest.mark.db
 
-A, C, F = 1_000_000, 600_000, 250_000
-A_M = (A * F) // C  # independent: floor(a·F/c)
 assert A_M == 416_666
-
-
-def _open(w: World, p: Pair) -> str:
-    return str(create(w, p.proposer, p.cid, p.opponent, a=A, c=C)["challenge_id"])
-
-
-def _accepted(w: World, p: Pair) -> str:
-    return accepted(p, a=A, c=C, f=F).chid
-
-
-def _closed(w: World, p: Pair) -> str:
-    return closed(p, a=A, c=C, f=F).chid
-
-
-def _proposed(w: World, p: Pair) -> str:
-    chid = closed(p, a=A, c=C, f=F).chid
-    assert propose(p.proposer, chid, "YES").status_code == 200
-    return chid
-
-
-def _disputed_arbiter(w: World, p: Pair) -> str:
-    chid = closed(p, a=A, c=C, f=F, arbiter=p.third).chid
-    assert propose(p.proposer, chid, "YES").status_code == 200
-    assert p.opponent.post(f"/api/v1/challenges/{chid}/disagreement", {"reason": "No."}).status_code == 200
-    return chid
-
-
-def _disputed_open(w: World, p: Pair) -> str:
-    chid = closed(p, a=A, c=C, f=F).chid
-    assert propose(p.proposer, chid, "YES").status_code == 200
-    assert p.opponent.post(f"/api/v1/challenges/{chid}/disagreement", {"reason": "No."}).status_code == 200
-    return chid
-
-
-def _disputed_nominee(w: World, p: Pair) -> str:
-    chid = _disputed_open(w, p)
-    target = w.member_id(p.cid, p.third)
-    assert nominate(p.proposer, chid, target).status_code == 200
-    assert nominate(p.opponent, chid, target).status_code == 200
-    return chid
-
-
-# state → (builder, escrow total, expected lines (proposer, opponent))
-STATES: dict[str, tuple[Callable[[World, Pair], str], int, tuple[int, int]]] = {
-    "OPEN": (_open, A, (A, 0)),
-    "ACCEPTED": (_accepted, A_M + F, (A_M, F)),
-    "CLOSED": (_closed, A_M + F, (A_M, F)),
-    "PROPOSED": (_proposed, A_M + F, (A_M, F)),
-    "DISPUTED_ARBITER": (_disputed_arbiter, A_M + F, (A_M, F)),
-    "DISPUTED_NO_DECIDER": (_disputed_open, A_M + F, (A_M, F)),
-    "DISPUTED_NOMINEE": (_disputed_nominee, A_M + F, (A_M, F)),
-}
 
 
 @pytest.mark.parametrize("state", list(STATES))
@@ -174,7 +125,7 @@ def test_an_ended_challenge_is_only_hidden(b8world: World, how: str) -> None:
     w = b8world
     p = pair(w)
     if how == "EXPIRED":
-        chid = _open(w, p)
+        chid = build_open(w, p)
         w.advance_clock(3600 + 1)
         assert w.run_worker() == 1
         escrow_rows = 0
@@ -200,7 +151,7 @@ def test_a_pending_time_transition_runs_before_the_removal_and_the_removal_then_
     removal's own transaction, so the removal finds it ended and hides it without a second release."""
     w = b8world
     p = pair(w)
-    chid = _open(w, p)
+    chid = build_open(w, p)
     w.advance_clock(3600 + 1)  # accept_deadline passed; the worker has not run
     resp = remove_challenge(staff_member(w), chid)
     assert resp.status_code == 200
@@ -212,7 +163,7 @@ def test_a_pending_time_transition_runs_before_the_removal_and_the_removal_then_
 def test_removal_is_refused_under_settlement_frozen_and_runs_after_the_lift(b8world: World) -> None:
     w = b8world
     p = pair(w)
-    chid = _accepted(w, p)
+    chid = build_accepted(w, p)
     staff = staff_member(w)
     freeze_settlement(w)
     problem(remove_challenge(staff, chid), 503, "SETTLEMENT_FROZEN")
@@ -228,7 +179,7 @@ def test_removal_is_refused_under_settlement_frozen_and_runs_after_the_lift(b8wo
 def test_an_open_challenge_removal_under_freeze_is_also_refused(b8world: World) -> None:
     w = b8world
     p = pair(w)
-    chid = _open(w, p)
+    chid = build_open(w, p)
     freeze_settlement(w)
     problem(remove_challenge(staff_member(w), chid), 503, "SETTLEMENT_FROZEN")
     assert w.scalar("SELECT status FROM challenge WHERE id = %s", chid) == "OPEN"
@@ -237,7 +188,7 @@ def test_an_open_challenge_removal_under_freeze_is_also_refused(b8world: World) 
 def test_staff_rules_404_for_members_step_up_and_unknown_ids(b8world: World) -> None:
     w = b8world
     p = pair(w)
-    chid = _accepted(w, p)
+    chid = build_accepted(w, p)
     for m in (p.proposer, p.owner):
         assert remove_challenge(m, chid).status_code == 404  # route hiding: members never see the staff route
     staff = staff_member(w)
@@ -253,14 +204,10 @@ def test_staff_rules_404_for_members_step_up_and_unknown_ids(b8world: World) -> 
 def test_idempotent_replay_returns_the_same_answer_and_settles_once(b8world: World) -> None:
     w = b8world
     p = pair(w)
-    chid = _accepted(w, p)
+    chid = build_accepted(w, p)
     staff = staff_member(w)
     key = "3f0a1d1c-8f0e-4a55-9a41-52f4a3b0a200"
-    first = (
-        remove_challenge(staff, chid, key=key)
-        if False
-        else staff.post(f"/api/v1/staff/challenges/{chid}/removal", {"reason": "Rules."}, key=key)
-    )
+    first = staff.post(f"/api/v1/staff/challenges/{chid}/removal", {"reason": "Rules."}, key=key)
     again = staff.post(f"/api/v1/staff/challenges/{chid}/removal", {"reason": "Rules."}, key=key)
     assert first.status_code == again.status_code == 200
     assert again.headers.get("Idempotent-Replayed") == "true" and again.json() == first.json()
@@ -272,7 +219,7 @@ def test_idempotent_replay_returns_the_same_answer_and_settles_once(b8world: Wor
 def test_a_report_id_must_name_a_report_of_this_challenge(b8world: World) -> None:
     w = b8world
     p = pair(w)
-    chid = _accepted(w, p)
+    chid = build_accepted(w, p)
     resp = remove_challenge(staff_member(w), chid, report_id="00000000-0000-7000-8000-0000000000aa")
     assert resp.status_code == 400 and resp.json()["errors"][0]["pointer"] == "/report_id"
     assert w.scalar("SELECT status FROM challenge WHERE id = %s", chid) == "ACCEPTED"

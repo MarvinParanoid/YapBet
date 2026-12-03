@@ -7,27 +7,31 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 from uuid import UUID
 
 import pytest
 from psycopg_pool import ConnectionPool
 from yapbet_canonical import (
+    build_payload,
     challenge_settlement_input_commitment,
     parse_canonical_value,
     payload_hash,
 )
 
 from tests.challenges.c_support import staff_member
-from tests.challenges.support import Pair, Scenario, closed, pair, propose
+from tests.challenges.support import Pair, Scenario, accepted, closed, create, pair, propose
 from tests.markets.world import YAP, Member, World, make_world
 from tests.support.testdb import TestDatabase
 from yapbet.api.routes import challenge_decider, staff_removals
+from yapbet.evidence import log
 
 __all__ = [
+    "STATES",
     "YAP",
     "b8world",
+    "close_community",
     "disputed_no_arbiter",
     "entry_of",
     "nominate",
@@ -112,5 +116,75 @@ def verify_challenge_commitments(
     return settled
 
 
-def ids(chid: str) -> UUID:
-    return UUID(chid)
+def close_community(w: World, cid: UUID, by: Member, *, entry: bool = True) -> None:
+    """The closure of a community as the staff operation will do it (that operation is on hold, owner question Q-B1):
+    ``closed_at`` set and the ``COMMUNITY_CLOSED`` entry appended in one transaction. The entry is named by a member
+    ``cmid`` (``closed_by``); the challenge cascade needs only that the entry exists (D108). Touches no item."""
+    with w.tx() as tx:
+        now = tx.now()
+        tx.execute("UPDATE community SET closed_at = %s, version = version + 1 WHERE id = %s", (now, cid))
+        if entry:
+            log.append(
+                tx,
+                w.ctx.signer,
+                community_id=cid,
+                entry_type="COMMUNITY_CLOSED",
+                source_id=cid,
+                payload=build_payload("COMMUNITY_CLOSED", closed_by=w.cmid(cid, by)),
+            )
+
+
+A, C, F = 1_000_000, 600_000, 250_000
+A_M = (A * F) // C  # independent: floor(a·F/c) = 416 666
+
+
+def build_open(w: World, p: Pair) -> str:
+    return str(create(w, p.proposer, p.cid, p.opponent, a=A, c=C)["challenge_id"])
+
+
+def build_accepted(w: World, p: Pair) -> str:
+    return accepted(p, a=A, c=C, f=F).chid
+
+
+def build_closed(w: World, p: Pair) -> str:
+    return closed(p, a=A, c=C, f=F).chid
+
+
+def build_proposed(w: World, p: Pair) -> str:
+    chid = closed(p, a=A, c=C, f=F).chid
+    assert propose(p.proposer, chid, "YES").status_code == 200
+    return chid
+
+
+def build_disputed_arbiter(w: World, p: Pair) -> str:
+    chid = closed(p, a=A, c=C, f=F, arbiter=p.third).chid
+    assert propose(p.proposer, chid, "YES").status_code == 200
+    assert p.opponent.post(f"/api/v1/challenges/{chid}/disagreement", {"reason": "No."}).status_code == 200
+    return chid
+
+
+def build_disputed_open(w: World, p: Pair) -> str:
+    chid = closed(p, a=A, c=C, f=F).chid
+    assert propose(p.proposer, chid, "YES").status_code == 200
+    assert p.opponent.post(f"/api/v1/challenges/{chid}/disagreement", {"reason": "No."}).status_code == 200
+    return chid
+
+
+def build_disputed_nominee(w: World, p: Pair) -> str:
+    chid = build_disputed_open(w, p)
+    target = w.member_id(p.cid, p.third)
+    assert nominate(p.proposer, chid, target).status_code == 200
+    assert nominate(p.opponent, chid, target).status_code == 200
+    return chid
+
+
+# state → (builder, escrow total, expected lines (proposer, opponent))
+STATES: dict[str, tuple[Callable[[World, Pair], str], int, tuple[int, int]]] = {
+    "OPEN": (build_open, A, (A, 0)),
+    "ACCEPTED": (build_accepted, A_M + F, (A_M, F)),
+    "CLOSED": (build_closed, A_M + F, (A_M, F)),
+    "PROPOSED": (build_proposed, A_M + F, (A_M, F)),
+    "DISPUTED_ARBITER": (build_disputed_arbiter, A_M + F, (A_M, F)),
+    "DISPUTED_NO_DECIDER": (build_disputed_open, A_M + F, (A_M, F)),
+    "DISPUTED_NOMINEE": (build_disputed_nominee, A_M + F, (A_M, F)),
+}

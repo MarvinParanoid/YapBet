@@ -246,7 +246,9 @@ def view(  # noqa: PLR0912, PLR0915 - one block per part of the read model
         if nominations and me in parties:
             wanted_nominees = set(nominations.values())
             refs |= member_refs(db, ctx.k_member, ch.community_id, wanted_nominees - set(refs), me)
-        out["dispute"] = _dispute(ch, dispute, claim, claim_rows, verdict, refs, sees_reason, nominations, me)
+        out["dispute"] = _dispute(
+            ch, dispute, claim, claim_rows, verdict, refs, sees_reason, nominations, me, core.is_nominee(ch, dispute)
+        )
     out["actions"] = actions(
         ch,
         me,
@@ -264,10 +266,10 @@ def view(  # noqa: PLR0912, PLR0915 - one block per part of the read model
     return out
 
 
-def _decider_source(ch: Challenge, d: core.Dispute) -> str:
+def _decider_source(d: core.Dispute, joint: bool) -> str:
     if d.decider_user_id is None:
         return "NONE_YET"
-    return "JOINT_NOMINATION" if core.is_nominee(ch, d) else "ARBITER"
+    return "JOINT_NOMINATION" if joint else "ARBITER"
 
 
 def _mask(view_: dict[str, Any]) -> None:
@@ -292,8 +294,9 @@ def _dispute(  # noqa: PLR0917
     verdict: dict[str, Any] | None,
     refs: dict[UUID, dict[str, Any]],
     sees_reason: bool,
-    nominations: dict[UUID, UUID],
-    me: UUID,
+    nominations: dict[UUID, UUID] | None = None,
+    me: UUID | None = None,
+    joint: bool = False,
 ) -> dict[str, Any]:
     """``ChallengeDisputeView``; ``reason`` and ``evidence`` only for ``sees_reason`` (D99). H13: a party sees its own
     current nomination and whether the other party has nominated (``other_party_nominated``), never the other's nominee
@@ -302,17 +305,17 @@ def _dispute(  # noqa: PLR0917
         "disagreed_at": fmt(claim[3] if claim is not None else d.opened_at),
         "reason": (claim[2] or "") if (claim is not None and sees_reason) else "",
         "evidence": proposals.evidence_view(claim_rows, refs, "CHALLENGE_DISAGREEMENT", None) if sees_reason else [],
-        "decider_source": _decider_source(ch, d),
+        "decider_source": _decider_source(d, joint),
         "decider": None if d.decider_user_id is None else refs[d.decider_user_id],
         "agreement_deadline": None if d.agreement_deadline is None else fmt(d.agreement_deadline),
         "decider_deadline": None if d.decider_deadline is None else fmt(d.decider_deadline),
         "decision": None,
     }
-    parties = (ch.proposer_id, ch.opponent_id)
-    if me in parties and d.decider_user_id is None and d.status == "OPEN":
+    if me is not None and me in (ch.proposer_id, ch.opponent_id) and d.decider_user_id is None and d.status == "OPEN":
+        given = nominations or {}
         other = ch.opponent_id if me == ch.proposer_id else ch.proposer_id
-        out["nominations"] = [{"by": refs[me], "nominee": refs[nominations[me]]}] if me in nominations else []
-        out["other_party_nominated"] = other in nominations
+        out["nominations"] = [{"by": refs[me], "nominee": refs[given[me]]}] if me in given else []
+        out["other_party_nominated"] = other in given
     if verdict is not None:
         if verdict["decider"] is None:
             raise InternalError(f"challenge {ch.id}: verdict without a decider")

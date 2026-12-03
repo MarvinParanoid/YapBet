@@ -67,8 +67,9 @@ OWNERS: dict[str, tuple[str, ...]] = {
         "markets/comments.py",
         "markets/review_requests.py",
         "challenges/review.py",
+        "moderation/removals.py",  # M1.8 B: staffRemoveMarket / staffRemoveChallenge (contracts §2.2, §2.4)
     ),  # C hideComment, A review decisions
-    "hidden_content": ("markets/comments.py",),  # C hideComment
+    "hidden_content": ("markets/comments.py", "moderation/removals.py"),  # C hideComment; M1.8 B removals
     "challenge": ("challenges/", "cli/e2e_driver.py"),
     "challenge_cancel_consent": ("challenges/",),
     # resolution (M1.3, stream F): proposals, evidence, disputes for markets and challenges

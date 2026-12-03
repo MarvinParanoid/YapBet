@@ -20,15 +20,13 @@ from tests.challenges.b8_support import (
 from tests.challenges.b_support import at, ledger, problem, receipts_of
 from tests.challenges.c_support import decide, held_challenge, outsider, start, wait_for_waiters
 from tests.challenges.support import advance_to, closed, due, freeze_settlement, lift_settlement, pair, propose, status
-from tests.markets.world import DAY, YAP, World
-from yapbet.db.tx import Tx
+from tests.markets.world import YAP, World
 
 pytestmark = pytest.mark.db
 
 A, C, F = 1_000_000, 600_000, 250_000
 A_M = (A * F) // C  # independent: floor(a·F/c)
 assert A_M == 416_666
-HOUR = timedelta(hours=72 // 72)
 
 
 def _dispute_row(w: World, dispute: UUID) -> tuple[Any, ...]:
@@ -422,6 +420,3 @@ def test_challenges_unchanged_when_h13_is_not_mounted_in_the_standard_app(world:
         f"/api/v1/challenges/{s.chid}/decider-nomination", {"nominee_member_id": world.member_id(p.cid, p.third)}
     )
     assert resp.status_code in (404, 405)
-
-
-_ = (DAY, Tx)
