@@ -1068,7 +1068,7 @@ def test_m13_api_scenario_on_the_real_localnet(m13: M13) -> None:
         "TERMS_CHANGED",
     )
     ok(carol.post(f"/api/v1/challenges/{c1}/acceptance", {"amount": str(f_amt), "terms": quote["terms"]}))
-    c2 = challenge(carol, bob, 5 * YAP, 5 * YAP, 600, 1200)
+    c2 = challenge(carol, bob, 5 * YAP, 5 * YAP, 1200, 2400)  # D98 (M1.7): at least 15 minutes to accept
     aliases[c2] = "C2"
     w.snapshot("6a C1 accepted (release a − A), C2 open")
     w.advance(7201, "C1 close_at and C2 accept_deadline passed")
