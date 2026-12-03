@@ -9,8 +9,9 @@ retention.
   ``yapbet:job:retention`` so only one worker runs it; each part in its own transaction and guarded on its own:
   idempotency records past ``expires_at``; the authentication tables (M1.5 stream A ``identity.retention``: login
   requests, sessions, WebAuthn challenges, destroyed monthly IP-hash keys); ended invitations with the D57 exception
-  (stream B ``communities.retention``, DEC-7); rate counters (``platform.limits.purge_expired``) and finished outbox
-  messages after 30 days (``notifications.outbox.purge_finished``);
+  (stream B ``communities.retention``, DEC-7); rate counters (``platform.limits.purge_expired``), finished outbox
+  messages after 30 days (``notifications.outbox.purge_finished``) and the M1.6 parts (``markets.retention``: consent
+  drafts and decisions, decided review requests, promoted provisional grant identifiers);
 * account lifecycle (M1.5 stream A, application role, every ``worker_poll_seconds``): confirmed operator email
   reassignments whose 72-hour delay has passed (``identity.reassignment.apply_due``, SEC-R3) and suspensions whose
   ``suspended_until`` has passed (``identity.suspension.reinstate_due``);
@@ -26,7 +27,9 @@ retention.
   receipts (deposit ``CREDITED``; withdrawal ``FINAL``/``REJECTED``) with the application log-signing key;
 * ``advance_due`` (M1.3, stream F's ``markets.jobs.run_once`` then ``challenges.jobs.run_once``): time transitions
   of markets and challenges whose ``next_due_at ≤ yb_now()`` (closure, window end and settlement, challenge expiry,
-  closure and settlement on silence), at start and every ``worker_poll_seconds``. They write signed community-log
+  closure and settlement on silence; M1.6: consent expiry through ``core.advance``, review-request expiry and the
+  names-hidden ``hidden_aggregates`` batch at every ``:00``/``:30`` boundary), at start and every
+  ``worker_poll_seconds``. They write signed community-log
   entries, so the worker loads the **application** log-signing key (``YAPBET_LOG_SIGNING_KEY_FILE``; never a YapChain
   key) and ``k_member`` (``YAPBET_MEMBER_ID_KEY_FILE``); without them (development only — production refuses to start,
   ``require_app_secrets``) the step is skipped with a warning;
@@ -66,7 +69,9 @@ from yapbet.identity import reassignment, suspension
 from yapbet.identity import retention as identity_retention
 from yapbet.ledger import invariants
 from yapbet.logging import log_event
+from yapbet.markets import aggregates
 from yapbet.markets import jobs as market_jobs
+from yapbet.markets import retention as markets_retention
 from yapbet.notifications import outbox
 from yapbet.notifications.sinks import make_sink
 from yapbet.platform import heartbeat, idempotency, jobs, limits
@@ -164,6 +169,8 @@ class Worker:
                     ("retention.invitations", self._invitation_retention),
                     ("retention.rate_counters", lambda c: limits.purge_expired(c, self.rate_limits)),
                     ("retention.outbox", outbox.purge_finished),
+                    ("retention.markets", lambda c: markets_retention.run(c).total),
+                    ("retention.grant_identifiers", identity_retention.purge_promoted_grant_identifiers),
                 ]
                 for event, part in parts:
                     self._guard(event, functools.partial(self._retain, conn, event, part))
@@ -235,15 +242,22 @@ class Worker:
         )
 
     def run_advance_due(self) -> int:
-        """Markets, then challenges (independent items; each in its own transactions)."""
+        """Markets (incl. consent expiry, ``lifecycle.expire_consent`` through ``core.advance``), then challenges, then
+        the M1.6 steps: review-request expiry (D67) and the names-hidden ``hidden_aggregates`` batch of the latest
+        ``:00``/``:30`` boundary (``aggregates.run_once``: it writes only markets that miss that boundary's batch, so
+        calling it every pass publishes each boundary once, right after it, by the database clock)."""
         if self.ctx is None:
             return 0
         strict = not self.settings.is_production
         changed = market_jobs.run_once(self.pool, self.ctx, strict_lock_order=strict)
         changed += challenge_jobs.run_once(self.pool, self.ctx, strict_lock_order=strict)
+        changed += market_jobs.expire_review_requests(self.pool, strict_lock_order=strict)
+        batches = aggregates.run_once(self.pool, self.ctx, strict_lock_order=strict)
+        if batches:
+            log_event(logger, logging.INFO, "hidden_aggregates.pass", count=batches)
         if changed:
             log_event(logger, logging.INFO, "advance_due.pass", count=changed)
-        return changed
+        return changed + batches
 
     def run_invariant_check(self) -> invariants.RunReport | None:
         """One ``invariant_check`` run unless another worker holds the session advisory lock (it runs it then)."""

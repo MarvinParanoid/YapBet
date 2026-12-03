@@ -43,3 +43,20 @@ def run(conn: Connection[Any]) -> Report:
     ).rowcount
     wc = conn.execute("DELETE FROM webauthn_challenge WHERE expires_at < yb_now() - interval '24 hours'").rowcount
     return Report(lr, us, wc, ip_hashing.destroy_expired(conn))
+
+
+def purge_promoted_grant_identifiers(conn: Any) -> int:
+    """Privacy §5 row 42 (D75, M1.6 integration): the PROVISIONAL grant e-mail identifiers of an account whose grant was
+    credited are redundant once the credit promoted each of them to a GRANTED identifier of the same account
+    (``communities.service.record_credited_identifiers``); they are deleted. An account without a credit keeps its
+    provisional rows (inert after a final refusal; a later credit promotes them). Maintenance role; returns the
+    count."""
+    return int(
+        conn.execute(
+            """DELETE FROM grant_email_provisional p
+                USING welcome_grant g
+                WHERE g.user_id = p.user_id AND g.status = 'CREDITED'
+                  AND EXISTS (SELECT 1 FROM grant_email_exclusion x WHERE x.email_hash = p.email_hash
+                                                                     AND x.user_id = p.user_id)"""
+        ).rowcount
+    )
