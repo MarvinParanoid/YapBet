@@ -124,9 +124,10 @@ def escrow_demo(pool: ConnectionPool, member: UUID, opponent: UUID, *, stake: in
         tx.execute(
             """INSERT INTO challenge (id, community_id, policy_version, proposer_user_id, opponent_user_id, claim,
                                       yes_means, source_text, proposer_side, a, c, accept_deadline, close_at,
-                                      last_event_at, created_at)
+                                      last_event_at, created_at, next_due_at)
                VALUES (%s, %s, 1, %s, %s, 'e2e claim', 'yes means yes', 'source', 'YES', %s, %s,
-                       yb_now() + interval '1 day', yb_now() + interval '2 days', yb_now(), yb_now())""",
+                       yb_now() + interval '1 day', yb_now() + interval '2 days', yb_now(), yb_now(),
+                       yb_now() + interval '1 day')""",
             (chid, cid, member, opponent, lock, lock),
         )
         escrow.open_challenge_escrow(tx, chid, cid)

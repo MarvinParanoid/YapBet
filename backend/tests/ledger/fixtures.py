@@ -145,9 +145,10 @@ def challenge(
     chid = uuid7()
     app.execute(
         """INSERT INTO challenge (id, community_id, policy_version, proposer_user_id, opponent_user_id, claim, yes_means,
-                                  source_text, proposer_side, a, c, accept_deadline, close_at, last_event_at, created_at)
+                                  source_text, proposer_side, a, c, accept_deadline, close_at, last_event_at, created_at,
+                                  next_due_at)
            VALUES (%s, %s, 1, %s, %s, 'claim', 'yes means yes', 'source', %s, %s, %s, now() + interval '1 day',
-                   now() + interval '2 days', now(), now())""",
+                   now() + interval '2 days', now(), now(), now() + interval '1 day')""",
         (chid, community_id, proposer, opponent, side, a, c),
     )
     open_challenge_escrow(app, chid, community_id)
