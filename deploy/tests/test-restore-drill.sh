@@ -13,31 +13,11 @@ RUN="drill-test-$(date -u +%Y%m%dT%H%M%SZ)"
 W="$EVID/$RUN"; mkdir -p "$W/backups" "$W/state"
 LOG="$W/test.log"; exec > >(tee -a "$LOG") 2>&1
 PROJECT="${TEST_PROJECT:-yapbetalphad}"
-IMAGE="${TEST_IMAGE:-yapbet-alpha-d-app:local}"
+IMAGE="${TEST_IMAGE:-yapbet-alpha-d-app:local}"; SUBNET_OCTET=92; HTTP_PORT_TEST=18091
 echo "== restore-drill test $RUN (project $PROJECT, image $IMAGE) =="
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -f "$D/Dockerfile" -t "$IMAGE" "$REPO"
-cat > "$W/env" <<ENV
-COMPOSE_PROJECT_NAME=$PROJECT
-YAPBET_DEPLOYMENT_MODE=STANDALONE
-SITE_ADDRESS=http://:80
-YAPBET_APP_ORIGIN=https://yapbet.test
-YAPBET_OPERATOR_ID=yapbet-drill
-YAPBET_TERMS_VERSION=alpha-1
-ACME_EMAIL=ops@yapbet.test
-YAPBET_IMAGE=$IMAGE
-APP_UID=$(id -u)
-APP_GID=$(id -g)
-APP_SUBNET=172.30.92.0/24
-APP_IP_RANGE=172.30.92.128/25
-CADDY_APP_IP=172.30.92.2
-HTTP_BIND=127.0.0.1
-HTTP_PORT=18091
-HTTPS_PORT=18444
-BACKUP_DIR=$W/backups
-STATE_DIR=$W/state
-SECRETS_DIR=$W/secrets
-ENV
-export ENV_FILE="$W/env" SECRETS_DIR="$W/secrets"
+source "$D/tests/lib-test-stack.sh"
+make_env
 fails=0
 expect_fail() { # expect_fail <label> <expected-reason-regex> <cmd...>: must fail, and for the stated reason
   local label="$1" reason="$2"; shift 2
@@ -45,26 +25,16 @@ expect_fail() { # expect_fail <label> <expected-reason-regex> <cmd...>: must fai
   elif grep -Eq "ERROR: .*($reason)" "$W/neg.out"; then echo "negative case detected: $label -> $(grep -E 'ERROR: ' "$W/neg.out" | tail -1 | cut -c22-140)"
   else echo "NEGATIVE CASE FAILED FOR THE WRONG REASON: $label"; tail -3 "$W/neg.out"; fails=$((fails+1)); fi
 }
-teardown() { docker compose --env-file "$ENV_FILE" -f "$D/compose.yaml" --profile ops down -v --remove-orphans >/dev/null 2>&1 || true; }
 trap teardown EXIT
-teardown
-
-"$D/scripts/init-secrets.sh" --generate-backup-key "$W/backup.age.identity" >/dev/null
-"$D/scripts/provision.sh" >/dev/null 2>"$W/provision.err" || { cat "$W/provision.err"; exit 1; }
-docker compose --env-file "$ENV_FILE" -f "$D/compose.yaml" up -d --wait >/dev/null
-echo "stack up: $(docker compose --env-file "$ENV_FILE" -f "$D/compose.yaml" ps --format '{{.Service}}={{.Health}}' | tr '\n' ' ')"
-docker compose --env-file "$ENV_FILE" -f "$D/compose.yaml" --profile ops run --rm -T \
-  -v "$REPO/backend/tests:/app/backend/tests:ro" -v "$D/tests/seed_drill_data.py:/seed.py:ro" -e PYTHONPATH=/app/backend \
-  migrate python /seed.py 2>&1 | tail -1
-docker compose --env-file "$ENV_FILE" -f "$D/compose.yaml" --profile ops run --rm -T migrate \
-  yapbet-admin create-staff --email op@drill.invalid --display-name "Drill Operator" --role OPERATOR >/dev/null
+bring_up
+seed
 
 echo "== 1. backup (with off-site dir target) =="
 BACKUP_OFFSITE="dir:$W/offsite" "$D/backup/backup.sh"
 set1="$(ls -d "$W"/backups/daily/yapbet-* | tail -1)"
 test -d "$W/offsite/$(basename "$set1")" || { echo "off-site copy missing"; fails=$((fails+1)); }
 echo "encrypted at rest: $(head -c 22 "$set1"/*.dump.age | head -1)"   # age header, not 'PGDMP'
-if head -c 5 "$set1"/*.dump.age | grep -q PGDMP; then echo "BACKUP IS NOT ENCRYPTED"; fails=$((fails+1)); fi
+if [[ "$(head -c 5 "$set1"/*.dump.age)" == PGDMP ]]; then echo "BACKUP IS NOT ENCRYPTED"; fails=$((fails+1)); fi
 
 echo "== 2. restore drill (must pass) =="
 "$D/backup/restore-drill.sh" --identity "$W/backup.age.identity" || { echo "DRILL FAILED"; fails=$((fails+1)); }
@@ -82,7 +52,7 @@ expect_fail "tampered file with fixed checksums (age authentication)" "pg_restor
 age-keygen -o "$W/wrong.identity" >/dev/null 2>&1
 expect_fail "wrong decryption identity" "restore of globals" "$D/backup/restore-drill.sh" --identity "$W/wrong.identity" --set "$W/pristine"
 # d) data that violates a ledger invariant is backed up faithfully; the drill must flag it
-docker compose --env-file "$ENV_FILE" -f "$D/compose.yaml" exec -T postgres psql -U postgres -d yapbet -X -q -c \
+dc exec -T postgres psql -U postgres -d yapbet -X -q -c \
   "SET session_replication_role = replica; UPDATE yapbet.entry SET amount = amount + 7 WHERE ctid = (SELECT ctid FROM yapbet.entry LIMIT 1);"
 "$D/backup/backup.sh"
 set2="$(ls -d "$W"/backups/daily/yapbet-* | tail -1)"
@@ -92,4 +62,5 @@ cp "$W/state/drill-last.json" "$W/drill-invariant-fail.json"
 echo "== 4. leftovers =="
 left="$(docker ps -a --filter name=yapbet-drill- -q | wc -l)"; echo "drill containers left: $left"; [[ "$left" == 0 ]] || fails=$((fails+1))
 echo "RESULT: $([[ $fails -eq 0 ]] && echo PASS || echo "FAIL ($fails)")  evidence: $W"
+scrub_work
 exit $fails

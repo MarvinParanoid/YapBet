@@ -1,0 +1,110 @@
+# YapBet alpha operations runbook (STANDALONE, single VPS)
+
+Scope: one operator, Docker Compose in `deploy/`, no gateway, no node, no chain keys (D120). Provider and region are
+open (D38 e-mail, D39 hosting): nothing here depends on either. Commands run in `deploy/` as the ops user
+(`yapbet-ops`, member of the `docker` group, which is root-equivalent: operator only). `compose` below means
+`docker compose --env-file .env` (add `--env-file profiles/mem-1024.env` on the 1024 MiB profile).
+
+Honest limits: the backup is a **daily logical dump (RPO up to 24 h)**; there is no point-in-time recovery yet (section 5).
+Everything here was exercised only against disposable containers on a development machine, never on a VPS.
+
+## 1. First deploy (fresh database, D122)
+
+1. Host: Debian stable/Ubuntu LTS, unattended security upgrades, `chrony`, SSH keys only, firewall allowing 22 (your
+   addresses), 80, 443. Docker published ports bypass UFW: if you use UFW also add rules in `DOCKER-USER`. Install
+   `docker`, `age`, `python3`, `openssl`, `curl`; create user `yapbet-ops`, add it to `docker`.
+2. DNS: A/AAAA record of `SITE_ADDRESS` points at the VPS (ACME needs it).
+3. `git clone`, `cd deploy`, `cp env.example .env`, edit (domain, origin, operator id, terms version, ACME contact, `APP_UID`).
+4. `./scripts/init-secrets.sh --generate-backup-key ~/escrow/backup.age.identity` then **move the identity off the VPS**
+   (password manager + a second offline copy). `sudo chown -R $APP_UID: secrets` if `APP_UID` is not your uid.
+5. `mkdir -p $BACKUP_DIR $STATE_DIR` (mode 0700, owner yapbet-ops).
+6. `docker build -f deploy/Dockerfile -t yapbet-app:local ..` (from the repo root; set `YAPBET_SERVICE_VERSION` to the commit).
+   Place the web build in `deploy/web/` (placeholder page until then).
+7. `./scripts/preflight.sh && ./scripts/provision.sh` (roles, schema, log-signing key registration, ledger singletons;
+   **`init-mode STANDALONE` joins when Stream B lands**, until then the mode record is not set).
+8. `compose up -d --wait`; check `compose ps` (all healthy) and `./monitor/monitor.sh` (expect WARN: offsite, drill).
+9. Install timers: copy `systemd/*` to `/etc/systemd/system/`, adjust `/opt/yapbet` paths, `systemctl enable --now
+   yapbet-monitor.timer yapbet-backup.timer yapbet-drill.timer` (or `systemd/crontab.example`).
+10. Run `./backup/backup.sh`, then `./backup/restore-drill.sh --identity <identity>` once by hand. Nothing is "deployed"
+    until a drill has passed.
+11. Create the first operator: `compose run --rm migrate yapbet-admin create-staff --email ... --display-name ... --role OPERATOR`.
+
+## 2. Upgrade with migrations
+
+1. `./backup/backup.sh` (on-demand pre-upgrade set) and note its name. Read the release notes for migration risk.
+2. `git pull`; rebuild: `docker build ... -t yapbet-app:<commit> ..`; set `YAPBET_IMAGE`/`YAPBET_SERVICE_VERSION` in `.env`.
+3. `./scripts/preflight.sh`. `compose stop api worker` (short maintenance window; Caddy keeps answering 502).
+4. `compose run --rm migrate yapbet-migrate upgrade` then `... yapbet-migrate check` (must exit 0).
+5. `compose up -d --wait`; `./monitor/monitor.sh` must show no CRIT; `curl -s https://$SITE/api/v1/users/me` answers 401.
+6. Rollback: migrations are forward-only in production (`downgrade` is refused). Roll back = restore the pre-upgrade backup
+   into a new volume (section 5) and start the previous image. Decide before step 4 if the migration is destructive.
+
+## 3. Backup, retention, off-site
+
+Daily by timer (`backup/backup.sh`): `pg_dump` + roles, age-encrypted to the public key(s) in `secrets/backup.age.recipients`,
+manifest with SHA-256 sums and counts, 35-day retention (never fewer than 7 sets), then the off-site push
+(`BACKUP_OFFSITE=none|dir:PATH|rclone:REMOTE:PATH|cmd:SCRIPT`). Off-site storage is an **owner decision (OPS-D3)**; use a
+bucket in another provider/region, versioned or object-locked, credentials outside the VPS's reach for deletion.
+Until one is set the monitor shows WARN `offsite`. Evidence-file backup is not needed (no uploads in the alpha).
+
+## 4. Restore and the weekly drill
+
+Weekly drill (`backup/restore-drill.sh`): restores the newest set into a fresh scratch PostgreSQL container, then runs
+`yapbet-migrate check`, `yapbet-admin invariant-check --full`, the audit hash-chain verify, a parity comparison with the live
+counts at backup time and an API smoke test; it writes `drill-last.json` (the restore time is the RTO measurement).
+Failure = CRIT `drill_fresh`. The drill needs the age identity: either keep a **dedicated drill identity** on the host (the
+backups are then also encrypted to it: a host compromise can read the backups) or run the drill manually from the escrowed
+identity. Owner decision; default is manual, before admission and after each release candidate, on a **separate machine**
+(copy a set, restore `secrets/` from escrow, create `.env`, build the image, run the drill there).
+
+Real restore after data loss:
+1. `compose down`; keep the damaged volume until the restore is verified (`docker volume ls`).
+2. Run the drill against the chosen set with `--keep` to prove it, or restore into the production volume: remove the
+   `pgdata` volume, `compose up -d postgres`, then load as the drill does (`age -d ... | psql` for globals, `pg_restore
+   --create`), `yapbet-migrate check`, start the stack.
+3. Data written after the backup is lost (RPO); tell affected members; record the incident (section 7).
+4. Run `yapbet-admin invariant-check --full` and the monitor; keep withdrawals/grants off until clean.
+
+## 5. Secrets and key escrow; PITR choice
+
+- Secrets live in `deploy/secrets/` (0400, never in git, preflight checks). Escrow a copy of the whole directory **and** the
+  backup identity offline; without `session.key`/`member_id.key`/`log_signing.key` a restored database cannot be used
+  (`member_id.key` and the log key are not re-creatable).
+- Rotation: DB role passwords: change the file, `ALTER ROLE ... PASSWORD`, restart api/worker. `session.key`: replacing it logs
+  everyone out (acceptable). `deposit_code.key`: append `v2:<hex>`, never delete old versions within 30 days.
+  `member_id.key`, `log_signing.key`: **do not rotate without a design decision** (identity derivation, signed logs).
+  Backup key: add a new recipient line, keep the old identity until old sets age out.
+- **PITR / WAL archiving: not in the alpha.** `wal_level=replica` is set so enabling it later needs no schema change;
+  the roadmap choice is pgBackRest with an encrypted off-site repository once the owner has chosen the storage (D3/D39).
+  Until then data-loss exposure is up to 24 h; run `backup.sh` before risky operations.
+
+## 6. Logs and rotation
+
+Container logs: Docker `local` driver, 10 MiB x 5 files per service. Caddy access log: `/var/log/caddy/access.log` in the
+`caddy_logs` volume, rolled at `ACCESS_LOG_ROLL_MB` (20) keeping 10 files / 30 days. Application logs are JSON lines with
+secrets redacted; they contain no message payloads. View: `compose logs --since 1h api`. Reference volume: about 55 kB of
+access log per 100 requests (benchmark section 9.6). `docker system df` and the `disk_docker` check watch the rest.
+
+## 7. Incident basics
+
+| Alert (monitor check) | First look | Action |
+|---|---|---|
+| `containers`, `api_ready` | `compose ps`, `compose logs --tail 100 <svc>` | `compose up -d`; if migrations check fails: image/DB revision mismatch, section 2 |
+| `worker_heartbeat`, `job_backlog` | worker logs; DB reachable? | restart worker; a poison item shows in `outbox` (quarantined) |
+| `invariant`, `freezes` | `yapbet-admin invariant-check --full` output | **do not lift the freeze** until the cause is understood; escalate to the developer; restore drill proves the last backup state |
+| `backup_fresh`, `offsite` | `$STATE_DIR/backup-last.json`, backup logs | rerun `backup.sh`; fix disk/credentials |
+| `drill_fresh` | `$STATE_DIR/drill-last.json`, which step failed | a failed drill is an emergency: backups may be unusable |
+| `disk_*`, `wal` | `docker system df`, `du` of volumes | prune old images/logs; extend disk; never delete `pgdata` |
+| `oom`, `memory` | `docker stats`; the soak plan thresholds | raise to the 1024 MiB profile if sustained |
+| `cert_expiry` | `compose logs caddy` | ACME renewal blocked (port 80/443, DNS, rate limit) |
+
+Suspected compromise: stop the stack (`compose down`), snapshot the disk, rotate every secret (section 5), restore from a
+clean backup on a new host. Keep a dated incident note (what, when, impact, fix).
+Alert channel is an owner decision (OPS-D4): set `MONITOR_NOTIFIER` (`monitor/notifiers/`), and `HEARTBEAT_URL` for an
+external dead-man's switch; the host cannot report its own death.
+
+## 8. BACKED mode later
+
+BACKED adds `gateway` and `node` services (and their keys, DB role, network) in a separate override file. This stack must not
+be edited in place to add them: preflight refuses chain variables in STANDALONE and the database's mode record (Stream B)
+refuses a mismatching start.

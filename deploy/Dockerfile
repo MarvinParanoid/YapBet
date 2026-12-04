@@ -10,7 +10,8 @@ RUN pip install --no-cache-dir uv==0.13.7
 WORKDIR /app
 COPY backend/ /app/backend/
 COPY libs/ /app/libs/
-RUN cd backend && UV_PYTHON=/usr/local/bin/python3.14 UV_PROJECT_ENVIRONMENT=/app/venv uv sync --locked --no-dev \
+WORKDIR /app/backend
+RUN UV_PYTHON=/usr/local/bin/python3.14 UV_PROJECT_ENVIRONMENT=/app/venv uv sync --locked --no-dev \
  && find /app -name '__pycache__' -prune -exec rm -rf {} + \
  && rm -rf /app/backend/tests
 
