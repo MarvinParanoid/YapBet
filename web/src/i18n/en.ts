@@ -80,7 +80,6 @@ export const en = {
     INVITATION_UNAVAILABLE: 'This invitation is no longer available.',
     MAINTENANCE: 'YapBet is under maintenance. You can read, but changes are paused.',
     MARKET_CLOSED: 'This market has closed for predictions.',
-    DUPLICATE: 'This person is already on the list.',
     MUST_DIFFER: 'These two must be different.',
     NAMES_HIDDEN_NEEDS_4_MEMBERS: 'Names-hidden markets need at least 4 members.',
     NOT_ALLOWED: 'This value is not allowed.',
@@ -517,7 +516,7 @@ export const en = {
     'RESERVE_FROZEN:LEDGER_CHECK_FAILED': 'New predictions and challenges are paused while a ledger check is reviewed.',
   } as Record<string, string>,
   disclosure: {
-    internalWhat: (name: string, symbol: string): string =>
+    internalWhat: (_name: string, symbol: string): string =>
       `${symbol} is the internal game currency of this YapBet deployment. It exists only inside this deployment: there are no deposits and no withdrawals, and it cannot be bought, sold or transferred outside it. It is not native YapChain YAP, and nothing guarantees conversion, redemption or any monetary value. The same name does not mean the same asset. Amounts in the app are written as YAP.`,
     internalKeeper:
       'YapBet’s operator keeps your balance in its own ledger and can issue more of this currency, up to a fixed limit that the operator records. That limit cannot be checked independently. Your history can be checked through signed log heads issued by YapBet. There is no blockchain record. The operator may reset, pause or end the alpha with notice.',
