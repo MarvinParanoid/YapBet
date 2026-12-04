@@ -117,7 +117,8 @@ _PARAM_KEYS = frozenset({"available", "reason", "flag", "cause", "operation", "r
                          "current_fee", "daily_limit", "remaining"})  # fmt: skip
 _REASONS = frozenset({"MALFORMED", "BAD_CHECKSUM", "WRONG_NETWORK", "RESERVE_ADDRESS", "REVOKED", "NOT_ELIGIBLE",
                       "ALREADY_CREDITED", "BUDGET_EXHAUSTED", "DAILY_CAP", "INVITER_CAP", "PAUSED", "NOT_YET_ELIGIBLE",
-                      "COMMUNITY_TOO_NEW", "RECONCILIATION_FAILED", "OPERATOR_PAUSE", "SIGNING_HALTED"})  # fmt: skip
+                      "COMMUNITY_TOO_NEW", "RECONCILIATION_FAILED", "OPERATOR_PAUSE", "SIGNING_HALTED",
+                      "LEDGER_CHECK_FAILED", "ISSUANCE_CAP_EXCEEDED"})  # fmt: skip
 
 
 def documented_params[T](fn: Callable[[Tx], T]) -> Callable[[Tx], T]:

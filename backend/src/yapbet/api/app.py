@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid7
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from psycopg_pool import ConnectionPool
 from starlette.concurrency import run_in_threadpool
@@ -26,6 +26,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from yapbet.api.common import rate_limit_headers
+from yapbet.api.gating import mode_gate
 from yapbet.api.responses import json_response, problem_body, problem_response
 from yapbet.api.routes import ROUTERS
 from yapbet.api.routes.auth import context as request_context
@@ -188,6 +189,7 @@ def create_app(settings: Settings, *, pool: ConnectionPool | None = None) -> Fas
         redoc_url=None,
         openapi_url=None,
         lifespan=lifespan,
+        dependencies=[Depends(mode_gate)],  # NOT_AVAILABLE_IN_MODE for chain-only operations (contract §7)
     )
     app.state.settings = settings
     app.state.pool = pool

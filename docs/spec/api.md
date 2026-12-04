@@ -238,7 +238,7 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). For challenge creation (M1.7): one byte-identical response for a block, "accept challenges" switched off, the repeat-challenge cooldown and the pair cap (SEC-CH3/CH4/CH5); never returned by `acceptChallenge`. | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
-| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 139 |
+| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 140 |
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
 | `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 58 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
@@ -532,7 +532,6 @@ Operation → limit (defaults; values are configuration):
 | `rotateDepositCode` | 3/day per user |
 | `getYapBalance`, `listYapHistory`, `getChainStatus`, reserve reports | 120/min per user |
 | `getPublicReserveStatus`, `listPublicReserveReports`, `getLatestPublicReserveReport` (no session) | 60/min per IP in the application, behind the proxy limits and the shared cache; advertised in `RateLimit` headers (public data, no enumeration concern) |
-| `getCapabilities` (no session) | 60/min per IP, advertised in `RateLimit` headers (public data) |
 | `staffIssueInternalCurrency` | 10/day per operator (Standalone only) |
 | `claimWelcomeGrant` | 5/day per user; grant caps per inviter, community and day are `GRANT_UNAVAILABLE`, not `429` (SEC-GR) |
 | staff wallet writes (`staffAttributeDeposit`, `staffReturnDeposit`, `staffApproveWithdrawal`, `staffRejectWithdrawal`, `staffFreezeWallet`, `staffUnfreezeWallet`) | 50/day per staff user |
