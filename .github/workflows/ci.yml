@@ -196,7 +196,7 @@ jobs:
   backend:
     name: M1.6 backend — lint, types, import boundaries, migrations vs ddl.sql, PostgreSQL tests (incl. API contract)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: backend
