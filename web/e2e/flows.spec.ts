@@ -1,31 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { advance, person, serverNow, type Person } from './helpers';
+import { advance, claimWelcomeAmounts, community, person, serverNow } from './helpers';
 
 test.use({ locale: 'en-GB' });
 
-async function community(owner: Person, name: string): Promise<{ url: string; invite: string }> {
-  const p = owner.page;
-  await p.getByRole('button', { name: 'Got it' }).click();
-  await p.getByRole('button', { name: 'New community' }).first().click();
-  await p.getByLabel('Name', { exact: true }).fill(name);
-  await p.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
-  await expect(p.getByRole('heading', { name })).toBeVisible();
-  const url = p.url();
-  await p.goto(`${url}/settings`);
-  await p.getByRole('button', { name: 'Create an invitation link' }).click();
-  return { url, invite: await p.getByRole('textbox', { name: 'Invite people' }).inputValue() };
-}
-
 test('market dispute -> member vote -> settlement, driven by the test clock', async ({ browser }) => {
   test.setTimeout(180_000);
-  const alice = await person(browser, 'Alice', { yap: 0 });
+  const alice = await person(browser, 'Alice', {});
   const { url, invite } = await community(alice, 'Vote Club');
-  const bob = await person(browser, 'Bob', { invite, yap: 20 });
-  const carol = await person(browser, 'Carol', { invite, yap: 20 });
-  const dave = await person(browser, 'Dave', { invite, yap: 20 });
+  const bob = await person(browser, 'Bob', { invite });
+  const carol = await person(browser, 'Carol', { invite });
+  const dave = await person(browser, 'Dave', { invite });
   // voters must not hold a position (impartial); two members without one
   const erin = await person(browser, 'Erin', { invite });
   const frank = await person(browser, 'Frank', { invite });
+  await claimWelcomeAmounts([bob, carol, dave, erin, frank]); // the welcome amount funds the stakes
 
   // pre-check (COMMUNITY_TOO_SMALL) is not shown with 4 members; Alice creates a market that closes in 20 minutes
   const a = alice.page;
