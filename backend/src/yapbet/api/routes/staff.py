@@ -340,8 +340,9 @@ async def staff_get_economy(request: Request, principal: Principal = Depends(ope
 async def staff_issue_internal_currency(request: Request,
                                         principal: Principal = Depends(operator_writer)) -> Response:  # noqa: B008  # fmt: skip
     """staffIssueInternalCurrency: ``ISSUANCE_FUNDING`` into the grant budget within the immutable cap; OPERATOR,
-    step-up, ``confirm_amount`` echoing ``amount`` (else 400), 10/day (``issuance.staff_day``), audited ``LEDGER_ISSUANCE``; ``INVALID_STATE`` ``ISSUANCE_CAP_EXCEEDED``
-    over the cap, ``SETTLEMENT_FROZEN`` while the ledger fails its own checks."""
+    step-up, ``confirm_amount`` echoing ``amount`` (else 400), 10/day (``issuance.staff_day``),
+    audited ``LEDGER_ISSUANCE``; ``INVALID_STATE`` ``ISSUANCE_CAP_EXCEEDED`` over the cap,
+    ``SETTLEMENT_FROZEN`` while the ledger fails its own checks."""
     reject_unknown_query(request)
     raw = await read_json(request)
     body = validate(StaffIssuanceRequest, raw)

@@ -10,14 +10,14 @@ from uuid import UUID, uuid4, uuid7
 
 import pytest
 
-from tests.markets.a18_support import dispute, propose, vote
-from tests.markets.a18_support import vworld as world  # noqa: F401  (shared world plus the vote router)
+from tests.markets.a18_support import dispute, propose, vote, vworld
 from tests.markets.s0_support import Cast, cast, close_market, make_market, place, refresh
 from tests.markets.test_b_predictions import forecast, predict
 from tests.markets.world import YAP, Member, World
 from yapbet.markets import core, exclusions
 
 pytestmark = pytest.mark.db
+world = vworld  # the shared world plus the vote router, under the fixture name the tests use
 
 REASON = {"reason": "EXCLUDED_BY_CREATOR"}
 

@@ -6,7 +6,8 @@ yapbet-admin init-mode --mode STANDALONE --issuance-cap YIP | --mode YAPCHAIN_BA
                                          stamp a zero ledger with its deployment mode, once (owner role; writes the
                                          singleton accounts of the mode; refused on a database with data or a recorded
                                          mode; the mode is then never changed). Run before every other step
-yapbet-admin issue-internal-currency --operator UUID --amount YIP --confirm-amount YIP --reason TEXT [--issuance-id UUID]
+yapbet-admin issue-internal-currency --operator UUID --amount YIP --confirm-amount YIP --reason TEXT
+                                         [--issuance-id UUID]
                                          STANDALONE only: internal currency into the grant budget within the cap
                                          (``ledger.issuance``; audit ``LEDGER_ISSUANCE``; app role)
 yapbet-admin bootstrap-ledger            the singleton ledger accounts (``accounts.bootstrap_singletons``; app role)
