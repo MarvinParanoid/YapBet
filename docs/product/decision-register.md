@@ -10,7 +10,10 @@ clarifications; see "M0.3 acceptance" below. Earlier: M0.1 accepted at `2d74c42`
 ## M1.8 acceptance and Standalone alpha authorization (owner, 2026-12-04)
 
 **M1.8 accepted** at `4b229cf` (17/17 criteria; [report](../research/m1.8-resolution-disputes-report.md)) and published as
-a fast-forward `13932f8..4b229cf`. Research and experimental branches are not published.
+a fast-forward `13932f8..4b229cf`. Research and experimental branches are not published. Remote CI run 47278805395 on `4b229cf`: 9/10 jobs passed (real localnet 50 passed, F5 skipped by design) and the backend
+job was cancelled at its 40-minute budget (1 977 tests); narrow fix `805967e` (backend budget 75 minutes, no test or check
+changed) published as a fast-forward; **CI run 47284147187 on `805967e`: 10/10 passed** (backend 1 977 passed in 36 min;
+real localnet 50 passed, 1 skipped). M1.8 is remotely accepted.
 
 | # | Decision |
 |---|---|

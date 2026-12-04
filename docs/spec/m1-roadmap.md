@@ -56,7 +56,7 @@ YapChain commit). **Acceptance-blocked** — can be built now, but acceptance ne
 | **M1.5** | Accounts, communities, invitations, grants and wallet API | P1 | **Accepted** ([report](../research/m1.5-accounts-communities-report.md)) | — |
 | **M1.6** | Markets, predictions and forecasts | P1 | **Accepted — PASS WITH MINOR FINDINGS**, published `b20c7dd` (2026-12-03; D80–D87; CI 47065591931 10/10; [report](../research/m1.6-markets-predictions-report.md)) | — |
 | **M1.7** | Challenges | P1 | **Accepted — PASS WITH MINOR FINDINGS**, published `13932f8` (2026-12-03; D103–D106; CI 47122454113 10/10; [report](../research/m1.7-challenges-report.md)) | — |
-| **M1.8** | Resolution, disputes and settlement | P1 | **Accepted** 2026-12-04, published `4b229cf` ([report](../research/m1.8-resolution-disputes-report.md)) | — |
+| **M1.8** | Resolution, disputes and settlement | P1 | **Accepted** 2026-12-04, published `4b229cf` + CI fix `805967e` (CI 47284147187 10/10; [report](../research/m1.8-resolution-disputes-report.md)) | — |
 | **M1.9** | Reputation, verification, exports, anchors and reserve reports | P1 | **Unblocked** | — (anchors on localnet; on the testnet in M1.11) |
 | **M1.10** | Production frontend and wallet screens | P1 | **Unblocked** | — (explorer links fall back to tx ids and CLI commands while YapScan M2.9 does not exist) |
 | **M1.11** | Security, operations and testnet deployment | P1 | **Acceptance-blocked** | the same reachable testnet as M1.4 (deployment, node, rehearsals, measurements on the real network) |
