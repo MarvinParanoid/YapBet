@@ -37,6 +37,7 @@ automated tests.
 | 12 | [Deployment and operations](deployment-and-operations.md) | Closed-alpha profile, TLS, health, logs, monitoring, backups, restore, upgrade, rollback |
 | 13 | [M1 implementation roadmap](m1-roadmap.md) | YapChain-first M1.1–M1.13 with scope, deliverables, dependencies, non-goals, acceptance, tests, stop conditions |
 | 14 | [YapChain interface at the pin](yapchain-pinned-interface.md) | Verified nonce, expiry, non-execution proof, execution lookups, identifiers, fees, CLI output and gaps at YapChain `093927a` |
+| 15 | [Standalone deployment mode](standalone-contract.md) | The mode record, bounded internal issuance, SA-* invariants, `getCapabilities`, `NOT_AVAILABLE_IN_MODE` (Stream B contract freeze CF1; D120–D126) |
 | — | [Decisions](decisions.md) | Decision table for the MVP: recommended defaults, alternatives, consequences, owner approval needed |
 
 Machine-readable artefacts: [`openapi/`](openapi/), [`schemas/`](schemas/), [`schema/ddl.sql`](schema/ddl.sql),
