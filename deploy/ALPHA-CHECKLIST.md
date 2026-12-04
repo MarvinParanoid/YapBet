@@ -51,6 +51,22 @@ Build the image **off the VPS** (a 1 GiB host should not run `uv sync`/`npm ci`)
    **Move the age identity (the decryption key) off the VPS** (password manager + an offline copy) and escrow `secrets/` too:
    without `member_id.key`/`log_signing.key` a restored database is unusable.
 4. `mkdir -p $BACKUP_DIR $STATE_DIR && chmod 700 ...`; `./scripts/preflight.sh` must print `preflight ok`.
+   Preflight requires the audit-head directory to exist and be owned by `APP_UID`: `init-secrets.sh` creates it; after creating
+   files as root run `chown -R $APP_UID:$APP_GID secrets audit-heads`.
+5. The web build must carry the same terms version as the server: build with `VITE_TERMS_VERSION=$YAPBET_TERMS_VERSION`
+   (the source default is `2026-12`; a mismatch makes sign-up acceptance fail).
+
+### Docker installed as a snap (Ubuntu `snap install docker`)
+
+Check with `snap list docker` or `docker info -f '{{.DockerRootDir}}'` (`/var/snap/docker/...`). The snap is confined:
+* The docker snap documents that files the daemon needs should live in the **home directories** (`/root/...` for root,
+  `/home/...`); the daemon has a private `/tmp`. Bind mounts and compose `secrets: file:` are such files. Put the checkout in
+  `/root/yapbet` (or the operator's home), so that `secrets/` and `audit-heads/` live there (other stacks on the alpha host
+  already bind-mount from `/root`; `/opt` was not tested).
+* Directories used only by host processes are not affected: the host proxy's web root (`/srv/yapbet/web`), `BACKUP_DIR`, `STATE_DIR`.
+* The CLI is `/snap/bin/docker`: cron files and systemd units need `/snap/bin` in `PATH`. The service is `snap.docker.dockerd`,
+  not `docker.service`, so use `After=snap.docker.dockerd.service` in the units of section 7.
+* Volumes live under `/var/snap/docker/common/var-lib-docker/volumes/`; a snap refresh restarts the daemon (containers restart by policy).
 
 ## 3. Install, upgrade and rollback commands
 
@@ -106,18 +122,59 @@ location /assets/ { add_header Cache-Control "public, max-age=31536000, immutabl
 location / { try_files $uri /index.html; }
 ```
 
-Caddy (existing Caddyfile):
+Caddy (existing Caddyfile; append the block, then `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy`).
+A `handle` takes at most one inline path, and a block must open on its own line: multiple paths need a named matcher.
 
 ```
 yapbet.example.org {
 	encode zstd gzip
-	handle /api/* /.well-known/yapbet/* { reverse_proxy 127.0.0.1:18000 }
-	handle /healthz /readyz { respond 404 }
-	handle { root * /srv/yapbet/web
-	         try_files {path} /index.html
-	         file_server }
+
+	request_body {
+		max_size 1MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+
+	@internal path /healthz /readyz
+	handle @internal {
+		respond 404
+	}
+
+	@api path /api/* /.well-known/yapbet/*
+	handle @api {
+		reverse_proxy 127.0.0.1:18000 {
+			transport http {
+				read_timeout 35s
+			}
+		}
+	}
+
+	handle {
+		root * /srv/yapbet/web
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/caddy/yapbet.log {
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 336h
+		}
+	}
 }
 ```
+
+Checked with `caddy adapt` (caddy 2.11) and a routing test: SPA fallback, `/api/*` proxied, `/healthz` and `/readyz` 404, headers set.
+The access log keeps at most 14 days (privacy requirement). The web root must be readable by the `caddy` user, so keep it outside `/root`.
 
 The api trusts `X-Forwarded-For` from the Docker bridge subnet (`APP_SUBNET`, default `172.30.77.0/24`), which is where a host proxy's
 connection appears from. If another network on the host uses that range, change `APP_SUBNET`/`APP_IP_RANGE` before the first `up`.
