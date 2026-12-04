@@ -47,6 +47,7 @@ def migrated_template(pg_cluster: PgCluster) -> Iterator[str]:
     try:
         pg_cluster.migrate(name)
         pg_cluster.install_test_clock(name)
+        pg_cluster.init_mode(name)
         yield name
     finally:
         pg_cluster.drop_database(name)
