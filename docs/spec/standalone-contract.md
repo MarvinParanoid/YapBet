@@ -100,7 +100,7 @@ Qualification of the existing statements by mode:
 
 New checks (run in `invariant_check`, the BACKED `QUERIES` text is unchanged):
 
-- **SA-1** (Standalone) no entry on `CHAIN_RESERVE` or `NETWORK_FEES` and no such account; no posting with `yap_tx_id`,
+- **SA-1** (Standalone) no `CHAIN_RESERVE`, `NETWORK_FEES` or `SUSPENSE_DEPOSIT` account (so no entry on one); no posting with `yap_tx_id`,
   `deposit_id`, `withdrawal_id` or `obligation_id`; no row in `chain_network`, `reserve_address`, `chain_tx`, `deposit`,
   `withdrawal`, `chain_obligation`.
 - **SA-2** (Standalone) every entry on `ISSUANCE` belongs to a posting of kind `ISSUANCE_FUNDING` with an operator actor and a
@@ -134,8 +134,8 @@ trying a chain operation.
 
 ## 6. `GET /capabilities` (`getCapabilities`)
 
-Public (no session), under `/api/v1`, `Cache-Control: public, max-age=300`, `x-priority: P0`, rate limit 60 per minute per
-IP, advertised in `RateLimit` headers. Success body (envelope `{data, server_time}`):
+Public (no session), under `/api/v1`, `Cache-Control: public, max-age=300`, `x-priority: P0`. No application rate limit (public,
+cacheable data, like `getVerificationKeys`; the reverse proxy limits apply). Success body (envelope `{data, server_time}`):
 
 ```json
 {"data": {
@@ -249,6 +249,8 @@ Recorded as implemented (more may be added in the implementation commits):
 | 2 | `economy-statement/1` signed record is not part of this stream | it changes the canonical formats (a stop condition of the stream); open question |
 | 3 | `staffGetReconciliation` is gated as `reserve_reconciliation` (Standalone 404); freezes are shown by `staffGetEconomy` | the reconciliation view has no meaning without a reserve |
 | 4 | Currency display name and symbol are constants per mode (`YAP credits` / `YC` in Standalone) | open product naming question (O2); clients read `economy.currency` |
+| 5 | The mode is read from the database by every posting (one primary-key read), not cached in a transaction-local setting | such a setting (`set_config`) is writable by the application role, so a cached mode would be forgeable; the one-row read is cheap |
+| 6 | `getCapabilities` has no application rate limit | public cacheable data, as `getVerificationKeys`; a per-IP database counter would be a write per request on a public route |
 
 ## 12. Open questions
 

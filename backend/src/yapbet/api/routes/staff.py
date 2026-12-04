@@ -40,6 +40,7 @@ from yapbet.db.tx import Tx
 from yapbet.errors import InvalidState, WithdrawalBelowFee
 from yapbet.freeze import flags as freeze
 from yapbet.identity.sessions import Principal
+from yapbet.ledger import issuance
 from yapbet.ledger.contracts import ReviewDecision
 from yapbet.platform import limits
 from yapbet.platform.errors import validation_failed
@@ -306,6 +307,64 @@ async def staff_get_grant_budget(request: Request,
         return staff_wallet.grant_budget(tx) | {"as_of": views.ts(tx.now())}
 
     return await read(request, handler)
+
+
+# --- Standalone economy and issuance (docs/spec/standalone-contract.md §8; the mode gate refuses both in BACKED) ------
+
+
+class StaffIssuanceRequest(Body):
+    amount: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    reason: str = Field(min_length=20, max_length=2000)
+
+
+@router.get("/staff/wallet/economy")
+async def staff_get_economy(request: Request, principal: Principal = Depends(operator_reader)) -> Response:  # noqa: B008
+    """staffGetEconomy: OPERATOR with step-up; the cap, the issued total, the budget, the freezes, the last run."""
+    reject_unknown_query(request)
+
+    def handler(tx: Tx) -> dict[str, Any]:
+        _step_up(request, principal, tx.now())
+        flags = freeze.status(tx)
+        return staff_wallet.economy(tx) | {
+            "withdrawals_freeze": _freeze_view(flags.get(freeze.FreezeFlag.WITHDRAWALS_FROZEN)),
+            "settlement_freeze": _freeze_view(flags.get(freeze.FreezeFlag.SETTLEMENT_FROZEN)),
+            "exposure_freeze": _freeze_view(flags.get(freeze.FreezeFlag.EXPOSURE_FROZEN)),
+            "as_of": views.ts(tx.now()),
+        }
+
+    return await read(request, handler)
+
+
+@router.post("/staff/wallet/grant-budget/issuance")
+async def staff_issue_internal_currency(request: Request,
+                                        principal: Principal = Depends(operator_writer)) -> Response:  # noqa: B008  # fmt: skip
+    """staffIssueInternalCurrency: ``ISSUANCE_FUNDING`` into the grant budget within the immutable cap; OPERATOR,
+    step-up, 10/day (``issuance.staff_day``), audited ``LEDGER_ISSUANCE``; ``INVALID_STATE`` ``ISSUANCE_CAP_EXCEEDED``
+    over the cap, ``SETTLEMENT_FROZEN`` while the ledger fails its own checks."""
+    reject_unknown_query(request)
+    raw = await read_json(request)
+    body = validate(StaffIssuanceRequest, raw)
+    amount = int(body.amount)
+    if amount > withdrawals.BIGINT_MAX:
+        raise validation_failed([{"pointer": "/amount", "code": "OUT_OF_RANGE", "message": "at most 2^63 - 1 yip"}])
+
+    def handler(tx: Tx) -> tuple[int, dict[str, Any]]:
+        _step_up(request, principal, tx.now())
+        rate_limits: limits.RateLimits = request.app.state.rate_limits
+        limits.consume(tx, [rate_limits.limit("issuance.staff_day", f"issuance:staff:{principal.user_id}")])
+        done = issuance.issue_internal_currency(
+            tx, amount=amount, actor_user_id=principal.user_id, reason=body.reason
+        )  # a retry of the same Idempotency-Key replays the stored answer (the ledger key is a fresh id per intent)
+        assert done.audit_seq is not None  # a fresh id always creates the posting and its audit event
+        return 200, {
+            "issued": str(done.issued),
+            "issued_total": str(done.issued_total),
+            "remaining_cap": str(done.remaining_cap),
+            "grant_budget_balance": str(done.grant_budget_balance),
+            "audit_event_id": _event_id(tx, done.audit_seq),
+        }
+
+    return await idempotent(request, principal, documented_params(handler), body=raw)
 
 
 def _scope(body: WalletFreezeRequest) -> list[str]:
