@@ -1,0 +1,10 @@
+[Unit]
+Description=YapBet daily encrypted logical backup
+After=docker.service
+[Service]
+Type=oneshot
+User=yapbet-ops
+Environment=ENV_FILE=/opt/yapbet/deploy/.env
+ExecStart=/opt/yapbet/deploy/backup/backup.sh
+Nice=15
+IOSchedulingClass=idle

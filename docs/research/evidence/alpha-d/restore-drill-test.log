@@ -1,0 +1,85 @@
+== restore-drill test drill-test-20261204T063520Z (project yapbetalphad, image yapbet-alpha-d-app:local) ==
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/postgres.password
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/yapbet_app_login.password
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/yapbet_maintenance_login.password
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/yapbet_migrator.password
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/yapbet_gateway_login.password
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/yapbet_readonly_login.password
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/session.key
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/member_id.key
+2026-12-04T06:35:20Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/deposit_code.key
+2026-12-04T06:35:21Z create ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/secrets/log_signing.key
+2026-12-04T06:35:21Z age identity written to ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/backup.age.identity: MOVE IT OFFLINE (escrow) now; only the public key stays in secrets/
+ Container yapbetalphad-postgres-1 Running 
+ Network yapbetalphad_app Creating 
+ Volume yapbetalphad_caddy_data Creating 
+ Volume yapbetalphad_caddy_logs Creating 
+ Network yapbetalphad_edge Creating 
+ Volume yapbetalphad_caddy_config Creating 
+ Volume yapbetalphad_caddy_logs Created 
+ Volume yapbetalphad_caddy_config Created 
+ Volume yapbetalphad_caddy_data Created 
+ Network yapbetalphad_app Created 
+ Container yapbetalphad-worker-1 Creating 
+ Container yapbetalphad-api-1 Creating 
+ Network yapbetalphad_edge Created 
+ Container yapbetalphad-api-1 Created 
+ Container yapbetalphad-caddy-1 Creating 
+ Container yapbetalphad-worker-1 Created 
+ Container yapbetalphad-caddy-1 Created 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-worker-1 Starting 
+ Container yapbetalphad-api-1 Starting 
+ Container yapbetalphad-worker-1 Started 
+ Container yapbetalphad-api-1 Started 
+ Container yapbetalphad-api-1 Waiting 
+ Container yapbetalphad-api-1 Healthy 
+ Container yapbetalphad-caddy-1 Starting 
+ Container yapbetalphad-caddy-1 Started 
+ Container yapbetalphad-worker-1 Waiting 
+ Container yapbetalphad-caddy-1 Waiting 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-api-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-worker-1 Healthy 
+ Container yapbetalphad-api-1 Healthy 
+ Container yapbetalphad-caddy-1 Healthy 
+stack up: api=healthy caddy=healthy postgres=healthy worker=healthy 
+seeded 8 members with deposits
+ Container yapbetalphad-postgres-1 Running 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-migrate-run-b052e6208e01 Creating 
+ Container yapbetalphad-migrate-run-b052e6208e01 Created 
+== 1. backup (with off-site dir target) ==
+2026-12-04T06:36:13Z backup yapbet-20261204T063613Z: parity before
+2026-12-04T06:36:13Z backup yapbet-20261204T063613Z: pg_dump | age
+2026-12-04T06:36:13Z backup yapbet-20261204T063613Z: globals | age
+2026-12-04T06:36:13Z backup yapbet-20261204T063613Z written: 520994 bytes
+2026-12-04T06:36:13Z offsite: yapbet-20261204T063613Z pushed to dir:~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/offsite
+encrypted at rest: age-encryption.org/v1
+== 2. restore drill (must pass) ==
+2026-12-04T06:36:13Z drill: checksums ok (0s)
+2026-12-04T06:36:18Z drill: fresh_postgres ok (5s)
+2026-12-04T06:36:19Z drill: decrypt_and_restore ok (1s)
+2026-12-04T06:36:21Z drill: migrate_check ok (2s)
+2026-12-04T06:36:21Z drill: invariant_check ok (0s)
+2026-12-04T06:36:22Z drill: audit_chain ok (1s)
+parity ok: alembic=0011, app_user=9, audit_event=1, audit_tip_seq=1, community=0, ledger_account=15, market=0, posting=8, settlement=0
+2026-12-04T06:36:22Z drill: data_parity ok (0s)
+2026-12-04T06:36:24Z drill: api_smoke ok (2s)
+2026-12-04T06:36:24Z DRILL PASSED in 11s (yapbet-20261204T063613Z)
+== 3. negative cases (each must be detected) ==
+negative case detected: bit-flipped dump (checksum) -> ERROR: checksum mismatch in ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z/backups/daily/yapbe
+negative case detected: tampered file with fixed checksums (age authentication) -> ERROR: pg_restore failed
+negative case detected: wrong decryption identity -> ERROR: restore of globals (roles) failed or decryption failed
+2026-12-04T06:36:34Z backup yapbet-20261204T063634Z: parity before
+2026-12-04T06:36:34Z backup yapbet-20261204T063634Z: pg_dump | age
+2026-12-04T06:36:34Z backup yapbet-20261204T063634Z: globals | age
+2026-12-04T06:36:34Z backup yapbet-20261204T063634Z written: 521000 bytes
+2026-12-04T06:36:34Z offsite: none configured (backups exist only on this host!)
+negative case detected: ledger invariant violation in the backed-up data -> ERROR: invariant check reported failures: {"ts":"2026-12-04T06:36:42.538909Z","level":"critical","service":"admin","ver
+== 4. leftovers ==
+drill containers left: 0
+RESULT: PASS  evidence: ~/Projects/YapBet-evidence/alpha-d/drill-test-20261204T063520Z

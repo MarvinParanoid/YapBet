@@ -1,0 +1,62 @@
+# Caddy 2: automatic TLS (ACME), static SPA, reverse proxy, security headers, rotated access log.
+# All site-specific values come from the environment (compose.yaml): SITE_ADDRESS, ACME_EMAIL, ACME_CA,
+# ACCESS_LOG_ROLL_MB.  Local tests use SITE_ADDRESS=http://:80 (plain HTTP, no ACME).
+{
+	email {$ACME_EMAIL}
+	acme_ca {$ACME_CA}
+	servers {
+		# the only hop in front of Caddy is the Docker userland proxy / the host's firewall; do not trust forwarded
+		# headers from the internet.  Caddy sets X-Forwarded-For itself for the API (YAPBET_TRUSTED_PROXIES = this
+		# container's subnet).
+		trusted_proxies static private_ranges
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size {$ACCESS_LOG_ROLL_MB}MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format json
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy same-origin
+		# Baseline CSP; the frontend stream (C) owns the final policy (inline styles/fonts may need loosening).
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	# Public API surface only.  /healthz and /readyz are deliberately NOT proxied: /readyz reports internal detail
+	# (secret file paths, schema revision).  Probes run inside the Docker network (scripts/monitor.sh).
+	@internal path /healthz /readyz
+	handle @internal {
+		respond 404
+	}
+
+	@api path /api/* /.well-known/yapbet/*
+	handle @api {
+		reverse_proxy api:8000 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	}
+}

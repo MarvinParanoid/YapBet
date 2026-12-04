@@ -1,0 +1,5 @@
+# Cron alternative to the systemd timers (as user yapbet-ops).  Edit paths; ENV_FILE is read by every script.
+ENV_FILE=/opt/yapbet/deploy/.env
+*/5 * * * *  /opt/yapbet/deploy/monitor/monitor.sh >/dev/null 2>&1
+10 3 * * *    /opt/yapbet/deploy/backup/backup.sh >>/var/lib/yapbet-ops/backup.log 2>&1
+30 4 * * 0    /opt/yapbet/deploy/backup/restore-drill.sh >>/var/lib/yapbet-ops/drill.log 2>&1

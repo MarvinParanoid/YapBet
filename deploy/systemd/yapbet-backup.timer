@@ -1,0 +1,8 @@
+[Unit]
+Description=YapBet backup daily (03:10 UTC)
+[Timer]
+OnCalendar=*-*-* 03:10:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+[Install]
+WantedBy=timers.target

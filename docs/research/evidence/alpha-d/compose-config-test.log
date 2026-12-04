@@ -1,0 +1,5 @@
+ok   YAPBET_DEPLOYMENT_MODE is required
+ok   memory limits of postgres+api+worker+caddy sum to 768 MiB, no swap
+ok   memory limits of postgres+api+worker+caddy sum to 1024 MiB, no swap
+ok   no chain service/variable; only caddy publishes ports; pinned digests; non-root app; db network internal
+RESULT: PASS
