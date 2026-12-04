@@ -231,5 +231,5 @@ def test_readyz_in_test_mode(client: TestClient) -> None:
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "ready" and body["failed"] == []
-    assert set(body["checks"]) == {"database", "migrations", "clock"}
+    assert set(body["checks"]) == {"database", "migrations", "mode", "clock"}
     assert body["checks"]["clock"]["detail"] == "skipped (environment test)"

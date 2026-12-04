@@ -129,6 +129,8 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "chain_network": ("transfers/chain_setup.py",),
     "reserve_address": ("transfers/chain_setup.py",),
     "system_flag": ("freeze/",),
+    # Stream B (Standalone alpha): the one mode record, written by `yapbet-admin init-mode` (owner role)
+    "deployment_mode_event": ("ledger/mode_init.py",),
 }
 # Written only by the gateway process (role yapbet_gateway): never by the backend.
 GATEWAY_ONLY = frozenset({"chain_tx", "chain_intent", "chain_intent_attempt"})

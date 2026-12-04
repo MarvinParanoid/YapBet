@@ -104,13 +104,19 @@ M18_OWNERS: dict[str, str] = {
     ),
 }  # fmt: skip
 M18_NOT_MOUNTED = frozenset({"claimDispute"})  # deprecated (D107); D117 and D118 are implemented
-M18_OPERATIONS: dict[str, str] = M17_OPERATIONS | M18_OWNERS
+# Standalone alpha (Stream B, docs/spec/standalone-contract.md): the capabilities document and the two staff operations
+STANDALONE_OWNERS: dict[str, str] = {
+    "getCapabilities": "SB",
+    "staffGetEconomy": "SB",
+    "staffIssueInternalCurrency": "SB",
+}
+M18_OPERATIONS: dict[str, str] = M17_OPERATIONS | M18_OWNERS | STANDALONE_OWNERS
 ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "auth": frozenset({"A"}),
     "users": frozenset({"A"}),
     "communities": frozenset({"B"}),
     "wallet": frozenset({"C"}),
-    "staff": frozenset({"C"}),
+    "staff": frozenset({"C", "SB"}),
     "markets": frozenset({"A6"}),
     "challenges": frozenset({"A7", "B7"}),
     "challenge_preferences": frozenset({"A7"}),
@@ -133,6 +139,7 @@ ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "staff_reveal": frozenset({"C8"}),
     "challenge_decider": frozenset({"B8"}),
     "staff_removals": frozenset({"B8"}),
+    "capabilities": frozenset({"SB"}),
 }
 
 

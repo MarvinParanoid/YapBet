@@ -150,7 +150,10 @@ def references(kind: PostingKind, r: Refs, operator: UUID) -> dict[str, Any]:
     }[kind]  # fmt: skip
 
 
-@pytest.mark.parametrize("kind", list(PostingKind), ids=lambda k: k.value)
+# ISSUANCE_FUNDING (revision 0012) exists only in STANDALONE: its shape is tested in tests/standalone/test_issuance.py
+@pytest.mark.parametrize(
+    "kind", [k for k in PostingKind if k is not PostingKind.ISSUANCE_FUNDING], ids=lambda k: k.value
+)
 def test_a_wrong_shape_is_refused_at_commit_for_every_kind(world: World, kind: PostingKind) -> None:
     r = build_refs(world)
     equity, fees = world.accounts[AccountKind.OPERATOR_EQUITY], world.accounts[AccountKind.OPERATOR_FEES]

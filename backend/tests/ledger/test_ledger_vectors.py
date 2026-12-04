@@ -1248,4 +1248,5 @@ def test_ledger_flow_vector(world: World, case_id: str) -> None:
 def test_every_vector_case_is_replayed() -> None:
     assert sorted(CASES) == [f"LED-{n:02d}" for n in range(1, 27)]
     kinds = {p["kind"] for c in CASES.values() for s in c["steps"] for p in s["postings"]}
-    assert kinds == {k.value for k in PostingKind} - {"UNCLAIMED_CLAIM", "OPERATOR_TRANSFER"}
+    # ISSUANCE_FUNDING (revision 0012) exists only in STANDALONE: tests/standalone/test_issuance.py
+    assert kinds == {k.value for k in PostingKind} - {"UNCLAIMED_CLAIM", "OPERATOR_TRANSFER", "ISSUANCE_FUNDING"}
