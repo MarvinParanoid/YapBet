@@ -60,11 +60,23 @@ Everything here was exercised only against disposable containers on a developmen
 ## 3. Backup, retention, off-site
 
 Daily by timer (`backup/backup.sh`): `pg_dump` + roles, age-encrypted to the public key(s) in `secrets/backup.age.recipients`,
-manifest with SHA-256 sums and counts, 35-day retention (never fewer than 7 sets), then the off-site push
+manifest with SHA-256 sums and counts, 35-day local retention (`BACKUP_RETENTION_DAYS`, never fewer than `BACKUP_KEEP_MIN`=7 sets), then the off-site push
 (`BACKUP_OFFSITE=none|dir:PATH|rclone:REMOTE:PATH|cmd:SCRIPT`). Off-site storage is an **owner decision (OPS-D3)**; use a
 bucket in another provider/region, versioned or object-locked, credentials outside the VPS's reach for deletion.
 `BACKUP_OFFSITE_HEADS` pushes the signed audit heads append-only (`rclone copy --immutable`) to a second path of the same bucket; setup,
 least-privilege keys and Object Lock: ALPHA-CHECKLIST 6; proven by `tests/test-offsite-s3.sh`. Until one is set the monitor shows WARN `offsite`. Evidence-file backup is not needed (no uploads in the alpha).
+
+**Retention periods (proposed for owner review, one table).** These are separate clocks; the privacy notice quotes this table.
+
+| Data | Where | Period | Source / note |
+|---|---|---|---|
+| Local encrypted backup sets | `BACKUP_DIR` on the VPS (and copies on the owner's machine in the private deployment) | **35 days** (`BACKUP_RETENTION_DAYS=35`; newest `BACKUP_KEEP_MIN`=7 sets always kept) | spec SEC-B3 / D9; deployed value in the private deployment |
+| Off-site immutable copies | bucket with Object Lock (**deferred**, not yet configured) | **35 days** proposed (same as local, so the off-site copy does not outlive the notice); lifecycle expires older versions | the Object Lock days were open; admission decision DEC-3 |
+| Signed audit heads off-site | `audit-heads/` in the bucket | kept (KB per day, append-only, no lifecycle) | they contain no personal data beyond hashes and signed heads |
+| Proxy access logs (raw IP) | `caddy_logs` volume or the existing proxy | **at most 14 days** | privacy notice. **Mismatch to fix:** `deploy/caddy/Caddyfile` has `roll_keep_for 720h` (30 days); set 336h before admission |
+| Application and audit records | database | hashed IP in audit events; audit events 12 or 24 months (D9, owner chooses); raw IP in application logs at most 14 days | privacy notice section on retention |
+| Deletion journal | database and its own export | 60 days (D9 default) | needed to re-apply erasures after a restore |
+| Erased personal data inside backups | backups above | persists until the sets expire: up to 35 days locally and up to the off-site period | erasures are re-applied after any restore |
 
 ## 4. Restore and the weekly drill
 

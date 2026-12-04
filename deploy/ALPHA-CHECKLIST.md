@@ -30,7 +30,7 @@ PostgreSQL at this size: `shared_buffers=64MB`, `effective_cache_size=160MB`, `w
 | WAL | at most 0.25 GB | `max_wal_size` 192 MB, monitor check `wal` |
 | application data | measured about 50 KB per settled item (37 MB for 720 items incl. logs/receipts/notifications); plan 0.5 GB per 10 000 items | alpha scale (10-20 people) stays far below 1 GB for months |
 | container logs | at most 0.1 GB | json-file, 10 MiB x 3 files per service, compressed |
-| local backups | about 7 x set size (set = a few MB) | `BACKUP_RETENTION_DAYS=7`, `BACKUP_KEEP_MIN=3`; off-host copy is the real retention |
+| local backups | about 35 x set size (set = a few MB, so well under 0.5 GB) | `BACKUP_RETENTION_DAYS=35`, `BACKUP_KEEP_MIN=7` (the proposed alpha value; periods reconciled in [RUNBOOK 3](RUNBOOK.md#3-backup-retention-off-site)) |
 | audit heads | KB | one signed file per day |
 | **Ours, total** | **about 2-3 GB** | leaves the rest of the 15 GB to the OS and neighbours |
 
@@ -138,7 +138,7 @@ identity) is never on the VPS and never in the bucket**; the VPS only has the pu
 
 Owner setup, once, at an S3-compatible provider **independent of the VPS host** (Backblaze B2, Wasabi, Cloudflare R2, Hetzner, AWS ...):
 1. Create ONE bucket **with Object Lock enabled** (this must be chosen at creation; it also enables versioning) in another provider
-   or region than the VPS. Set a **default retention** (COMPLIANCE or GOVERNANCE, e.g. 30 days; objects cannot be deleted or
+   or region than the VPS. Set a **default retention** (COMPLIANCE or GOVERNANCE; proposed 35 days, the same as the local period, see RUNBOOK 3; objects cannot be deleted or
    overwritten-in-place until it expires). Add a lifecycle rule expiring noncurrent versions after the retention period, so storage stays bounded.
 2. Create two access keys: an **admin key that stays with you** (password manager, never on the VPS), and a **VPS key** limited to
    `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:ListBucket`, `s3:GetBucketLocation` on this bucket. **No** delete,

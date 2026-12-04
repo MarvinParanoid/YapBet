@@ -1,6 +1,6 @@
 # YapBet alpha: participation rules (DRAFT, version alpha-1)
 
-Status: **DRAFT for owner approval.** Not legal advice; not reviewed by counsel. Places that need an owner decision are marked **[OWNER]**.
+Status: **DRAFT for owner review; proposed values are the owner's proposals, not final admission approval.** Not legal advice; not reviewed by counsel. Places that need an owner decision carry ids from the [decision sheet](alpha-admission-decisions.md).
 A Russian draft (needs a native Russian read): [alpha-participant-rules.ru.md](alpha-participant-rules.ru.md).
 Sources: [decision register](decision-register.md) (D6, D86, D115, D120-D122), `docs/spec/frontend-integration.md` 4.9 and 4.10, the in-app rules and disclosure texts.
 
@@ -8,12 +8,11 @@ Sources: [decision register](decision-register.md) (D6, D86, D115, D120-D122), `
 
 YapBet is a small, invitation-only, **noncommercial experiment**: a game where members of a community make predictions about
 things that will become clear, and challenge each other. It is an alpha: it can have bugs, change, pause or stop.
-The operator is **[OWNER: name or handle and contact]**.
+The operator is **[E1]** (contact: **[M1]**).
 
 ## 2. Who may join
 
-Only **adults you were invited by** (18 or the age of majority where you live, if higher **[OWNER: confirm wording]**).
-At sign-up you confirm your age and accept these rules. Do not share invitation links with people the inviter does not personally know.
+Only **adults you were invited by**. At sign-up you confirm that **you are at least 18 years old** (or older, if the age of majority where you live is higher; **[M4]**, **[E7]**) and accept these rules. Do not share invitation links with people the inviter does not personally know.
 Do not create more than one account.
 
 ## 3. YAP is a game currency, nothing more
@@ -62,7 +61,7 @@ A market about a particular member needs that member's consent. Sensitive, humil
 Not allowed in markets, challenges, comments, evidence or community descriptions: health or medical conditions, pregnancy, sexual life or orientation, death, serious harm, self-harm,
 romantic relationships, religion, politics, ethnicity, nationality or migration status of specific people, firing, pay or discipline of named colleagues, criminal accusations about private people, appearance or body, personal finances of
 private people, anything about minors, illegal activity or incitement, **money, prizes, or side deals tied to outcomes**, ridicule or doxxing, insider information from your employer.
-The full list is **maintained by the operator** (the D6 list, `docs/spec/auth-and-security.md` 11.1; final owner review of the category list and RU/EN screening terms is pending **[OWNER]**) and is shown when you create a market.
+The full list is **maintained by the operator** (the D6 list, `docs/spec/auth-and-security.md` 11.1; final owner review of the category list and RU/EN screening terms is pending, **[M9]**) and is shown when you create a market.
 Automatic screening is a best-effort aid, not a guarantee; reports and manual moderation do the rest.
 
 ## 8. Reporting and moderation
@@ -72,17 +71,22 @@ from a community, suspend an account, or close a community. You are told what wa
 
 ## 9. Your account and data
 
-Your e-mail and display name are processed as described in the [privacy notice](alpha-privacy-notice.md). To get a copy of your data or to have your account erased, write to the operator **[OWNER: contact]**; there is no self-service button in this alpha.
-Content you created stays as a community record attributed to "Deleted member". **[OWNER: what happens to a remaining YAP balance on deletion (DR-03); proposal: it is simply discarded, since YAP has no value and cannot be paid out.]**
+Your e-mail and display name are processed as described in the [privacy notice](alpha-privacy-notice.md). To get a copy of your data or to have your account erased, write to the operator **[M1]**; there is no self-service button in this alpha.
+Content you created stays as a community record attributed to "Deleted member".
+**Deletion with open obligations (proposal, [M6]).** Deletion waits until your open positions, challenges and disputes are settled or voided under the rules above (a void returns stakes exactly); the operator does not cancel them for you. YAP still left on your account at that point is **forfeited to an internal account and has no value**; it is not paid out or converted. This applies only to this standalone alpha, **never to any future YapChain-backed balance**.
 
 ## 10. Experimental status
 
-Expect bugs. Backups are daily; a failure can lose up to 24 hours of activity. The operator may **pause, reset or end the alpha** with notice (current in-app wording). **[OWNER: notice period (a 30-day period was proposed in the re-scope, not decided); whether balances survive a reset or end (no reset policy exists yet); what happens to data at the end.]** Balances are kept in normal operation, but because YAP has no value, no balance is guaranteed.
+Expect bugs. Backups are daily; a failure can lose up to 24 hours of activity. The operator may **pause, reset or end the alpha** (proposal, [M5]):
+* **Notice:** announced in the app and by e-mail at least **30 days** before a reset or end (shorter only for security or legal reasons); a short pause (for example a ledger check or an incident) needs no notice period.
+* **Export:** during the notice period you can ask the operator for a copy of your data (see section 9).
+* **Balances and history:** internal YAP has no value and is **not converted, paid out or carried over**. A reset or end may set balances and history to zero; the operator may keep records as the privacy notice says. Balances are kept in normal operation, but no balance is guaranteed.
+* **Scope:** this applies only to this standalone alpha, **never to any future YapChain-backed balance**.
 
 ## 11. Changes to these rules
 
-The rules are versioned. A new version is shown to you and you must accept it to continue; **[OWNER: notice period before a change takes effect]**. The operator may stop participation of anyone who breaks the rules.
+The rules are versioned. A new version is shown to you and you must accept it to continue; **[E3]**. The operator may stop participation of anyone who breaks the rules.
 
 ## 12. Contact
 
-**[OWNER: operator contact address]**.
+**[M1]**.

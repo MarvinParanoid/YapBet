@@ -315,6 +315,7 @@ use, time from deposit to credit and from approval to final (observed), incident
 | Critical market checkpoints (K1–K4) | owner decision; costs and stall behaviour evaluated |
 | Re-evaluation of wallet-native markets (Model B) | an audited browser or mobile signer and an escrow primitive or contracts on YapChain |
 | Off-chain proof of address ownership by message signing | a YapChain message-signing scheme (does not exist) |
+| Parallelize the backend CI job (future engineering task, not blocking): on CI run 47352622962 the backend job used 59 of its 75 minutes. Options: per-worker PostgreSQL clusters with pytest-xdist, or sharding the job | alpha CI stable; owner priority |
 
 ## 7. Owner decisions by milestone
 
