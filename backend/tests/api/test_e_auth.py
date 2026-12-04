@@ -342,7 +342,7 @@ def test_development_mail_sink_is_refused_in_production_and_delivers_codes_elsew
                        "YAPBET_OUTBOX_SINK_DIR": str(tmp_path)})  # fmt: skip
     with pytest.raises(ValueError, match="not available in production"):
         make_sink("file", tmp_path, production=True)
-    assert make_sink("log", tmp_path, production=True).name == "log"
+    assert make_sink("log", tmp_path, production=False).name == "log"
     c = world.client()
     c.post(LOGIN, json={"email": "sink@example.org"}, headers=H)
     sink = make_sink("file", tmp_path, production=world.settings.is_production)

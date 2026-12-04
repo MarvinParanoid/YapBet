@@ -57,7 +57,9 @@ from tests.test_m13_foundation import OPENAPI, _openapi_operations
 from tests.transfers import c_support as c
 from tests.transfers.c_support import FEE_NEW, YAP, W
 from yapbet.api import auth
+from yapbet.api.gating import capability_of
 from yapbet.api.routes import ROUTERS
+from yapbet.db.deployment import CAPABILITY_MODE, Mode
 from yapbet.db.tx import transaction
 from yapbet.errors import InvalidState
 from yapbet.identity import staff_passkeys
@@ -484,6 +486,11 @@ def test_t_sec_12_every_mounted_state_changing_operation_refuses_cross_site_requ
         for route in router.routes:
             for method in sorted(getattr(route, "methods", set()) - {"GET", "HEAD"}):
                 op = by_route[(method, route.path)]  # type: ignore[attr-defined]
+                capability = capability_of(method, route.path)  # type: ignore[attr-defined]
+                if capability is not None and CAPABILITY_MODE[capability] is not Mode.YAPCHAIN_BACKED:
+                    # Standalone-only operations do not exist in this BACKED deployment: the mode gate answers 404
+                    # NOT_AVAILABLE_IN_MODE before authentication and CSRF, like an unknown route (contract §7)
+                    continue
                 path = route.path.replace("{code}", "ABCD-EFGH-JKLM")  # type: ignore[attr-defined]
                 for name in ("community_id", "market_id", "challenge_id", "invitation_id", "member_id", "user_id",
                              "deposit_id", "withdrawal_id", "address_id", "session_id", "passkey_id", "evidence_id",

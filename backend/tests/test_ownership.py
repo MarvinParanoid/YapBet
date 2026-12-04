@@ -55,6 +55,7 @@ OWNERS: dict[str, tuple[str, ...]] = {
     ),  # A (D67); retention deletes (I)
     "market_influence_declaration": ("markets/declarations.py",),  # A (D76, 0009 i)
     "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # S0 primitive (0009 a)
+    "market_exclusion": ("markets/exclusions.py",),  # A (PF-01/PF-02, 0013)
     "market_position": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
     "prediction": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
     "forecast_revision": ("markets/predictions.py", "markets/forecasts.py"),  # B
@@ -129,7 +130,17 @@ OWNERS: dict[str, tuple[str, ...]] = {
     "chain_network": ("transfers/chain_setup.py",),
     "reserve_address": ("transfers/chain_setup.py",),
     "system_flag": ("freeze/",),
+    # Stream B (Standalone alpha): the one mode record, written by `yapbet-admin init-mode` (owner role)
+    "deployment_mode_event": ("ledger/mode_init.py",),
 }
+
+# M1.9 DR-01 (operator erasure and export, communities/member_data.py): the one module that tombstones an account across
+# the owners' tables, as the operator (audited); every other writer stays with its owner
+_DR01 = "communities/member_data.py"
+for _table in ("deposit_code", "user_session", "passkey_credential", "challenge_block", "app_user", "notification",
+               "outbox_message", "login_request", "review_request", "market_comment"):  # fmt: skip
+    OWNERS[_table] = (*OWNERS[_table], _DR01)
+OWNERS["deletion_journal"] = (_DR01,)
 # Written only by the gateway process (role yapbet_gateway): never by the backend.
 GATEWAY_ONLY = frozenset({"chain_tx", "chain_intent", "chain_intent_attempt"})
 

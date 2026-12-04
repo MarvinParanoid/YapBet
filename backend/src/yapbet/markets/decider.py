@@ -62,8 +62,9 @@ def electorate(db: Executor, m: Market, *, proposer: UUID, claimants: list[UUID]
               AND mem.user_id <> ALL(%s) AND (%s::uuid IS NULL OR mem.user_id <> %s::uuid)
               AND NOT EXISTS (SELECT 1 FROM market_position p WHERE p.market_id = %s AND p.user_id = mem.user_id)
               AND NOT EXISTS (SELECT 1 FROM forecast_revision r WHERE r.market_id = %s AND r.user_id = mem.user_id)
+              AND NOT EXISTS (SELECT 1 FROM market_exclusion x WHERE x.market_id = %s AND x.user_id = mem.user_id)
             ORDER BY mem.user_id""",
-        (m.community_id, [m.resolver_id, proposer, *claimants], m.subject_id, m.subject_id, m.id, m.id),
+        (m.community_id, [m.resolver_id, proposer, *claimants], m.subject_id, m.subject_id, m.id, m.id, m.id),
     ).fetchall()
     return [UUID(str(r[0])) for r in rows]
 

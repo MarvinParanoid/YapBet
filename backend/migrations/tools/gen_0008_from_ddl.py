@@ -84,7 +84,8 @@ FRAGMENTS = (
     """  CONSTRAINT deposit_code_sealed_check CHECK ((code_hmac IS NULL) = (code_ciphertext IS NULL)
     AND (code_hmac IS NULL) = (key_version IS NULL)),""",
     "  CONSTRAINT deposit_code_stored_check CHECK (code IS NOT NULL OR code_hmac IS NOT NULL)",
-    "'reserve_report','reserve_report_line','account_receipt'];",
+    # revision 0012 appends 'deployment_mode_event' to this list (gen_0012_from_ddl.py); 0008's part is unchanged
+    "'reserve_report','reserve_report_line','account_receipt'",
     # revision 0009 extends both lists after grant_email_exclusion (gen_0009_from_ddl.py); 0008's part is unchanged
     "'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',\n    'grant_email_exclusion'",
     "reserve_report_line, account_receipt,\n  grant_email_exclusion",

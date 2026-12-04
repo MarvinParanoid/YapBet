@@ -49,6 +49,9 @@ Asset: every account and posting has `asset = 'YAP'` (single asset, A12); amount
   postings that name an executed chain transaction (ACC-15).
 - **Reserve set R.** The YapBet-controlled addresses: hot, cold and anchor ([YapChain-first §5.3](../architecture/yapchain-first.md#53-reserve-topology-alpha)).
   Moves between them are not ledger events (the YAP stays in R); only their fees are (`RESERVE_TRANSFER_FEE`).
+- **Mode qualification (D120, D121).** The statements below about the absence of an issuance account describe
+  YAPCHAIN_BACKED. A STANDALONE deployment has one singleton `ISSUANCE` contra account (the only account other than
+  `chain_reserve` that may be negative) and no reserve; see the [standalone contract](standalone-contract.md).
 - **Removed:** the per-community `ISSUANCE` account, per-community member accounts, the `ALLOWANCE` posting kind and
   the policy `allowance` field (D24, D35 revised, REQ-B9). Nothing in the ledger can mint YAP.
 - **No rake, no house account.** Rake is 0 (REQ-B5) and residuals go to winners (§5.3); no settlement ever credits
@@ -645,6 +648,14 @@ Not guaranteed: the flags are read without a lock in request paths, so a settlem
 it was set can still commit; the next run covers it. The checks prove the ledger is consistent with itself and with
 the recorded chain observations, not that an outcome was decided correctly.
 
+### 7.1 Invariant checks by deployment mode (Standalone alpha, D120, D121)
+
+The table above is the YAPCHAIN_BACKED set and is run unchanged (plus **BK-1**: no `ISSUANCE` account and no `ISSUANCE_FUNDING`
+posting exists). A STANDALONE deployment runs the same queries **except** ACC-2, 15, 16, 17, 18, 23, 24 and 26 (chain checks,
+subsumed by SA-1), with ACC-4 admitting the `ISSUANCE` contra balance (`<= 0`), plus SA-1..SA-4 of the
+[Standalone contract](standalone-contract.md#3-invariants). A failing SA check raises all three freezes (cause `INVARIANT`);
+the freeze lift needs the `INVARIANT` conditions only, because no `RESERVE` run exists.
+
 ## 8. Corrections
 
 A correction compensates a member for a proven bug or fraud **after** settlement (REQ-R8). Rules:
@@ -950,7 +961,7 @@ Details and the full list: [concurrency-cases.md](vectors/economics/concurrency-
 
 | Threat | Prevention |
 |---|---|
-| Unbacked balance creation | no issuance account; `chain_reserve` debited only by arrival kinds backed by an executed inbound `chain_tx` of the same amount (ACC-2), which only the gateway role can write; every other posting balances inside the ledger; corrections draw on operator equity |
+| Unbacked balance creation | **YAPCHAIN_BACKED:** no issuance account; `chain_reserve` debited only by arrival kinds backed by an executed inbound `chain_tx` of the same amount (ACC-2), which only the gateway role can write; every other posting balances inside the ledger; corrections draw on operator equity | **STANDALONE (D121):** YapBet cannot mint native YapChain YAP; a Standalone deployment issues isolated internal game currency only through the `ISSUANCE` account into the grant budget, within an immutable cap recorded at initialisation (SA-1…SA-4; [standalone contract](standalone-contract.md)).
 | Duplicate credits | `UNIQUE (deposit.yap_tx_id)`, `UNIQUE (posting.yap_tx_id)`, one `DEPOSIT_CREDIT` per deposit, deposit status ⇔ postings (ACC-16) |
 | Duplicate payouts | one obligation per withdrawal/return/anchor; one intent per obligation; `UNIQUE (sender, nonce)`; re-signing only with the same nonce after a non-execution proof; one fulfilment posting per obligation; foreign execution halts the sender (ACC-17, ACC-18) |
 | Cross-community double spending | one member balance, one account lock, `CHECK (balance ≥ 0)` (§3.4) |

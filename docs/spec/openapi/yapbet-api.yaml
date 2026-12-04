@@ -65,6 +65,8 @@ tags:
   description: Settlement results as visible to the caller.
 - name: leaderboards
   description: Seasons and boards (reputation.md).
+- name: deployment
+  description: Deployment mode and capabilities (standalone-contract.md).
 - name: wallet
   description: The caller's YAP balance, history, deposits, withdrawal addresses, withdrawals, welcome grant, balance statement.
 - name: reserve
@@ -3650,6 +3652,175 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /markets/{market_id}/draft-revisions:
+    get:
+      operationId: listMarketDraftRevisions
+      tags: [markets]
+      summary: The versions of a consent draft with the subject's decision on each (D86)
+      description: 'D86, M1.9 contract CF2 (docs/spec/m1.9-integration-contracts.md §1). Every retained draft version of a
+        market, oldest first, with the subject''s decision on exactly that version. Only the creator and the subject of the
+        market (everyone else: `404`, the market does not exist for them before it opens, D69). Draft rows are deleted 30
+        days after the market opened or was rejected (privacy §5); the list is then empty.'
+      x-priority: P0
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/MarketId'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DraftRevisionList'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: reviseMarketDraft
+      tags: [markets]
+      summary: The creator revises the draft of a market awaiting consent (D86)
+      description: 'D86, M1.9 contract CF2 (docs/spec/m1.9-integration-contracts.md §1). Only the creator (the subject:
+        `403 FORBIDDEN`; others `404`) while the market is `PENDING_CONSENT` and before `consent_deadline` (`INVALID_STATE`
+        `CONSENT_EXPIRED` / `ALREADY_DECIDED`). A changed text is a **new draft version** with its own `draft_hash`; a
+        consent that echoes an earlier hash is refused (`DRAFT_CHANGED`). `base_draft_hash` is the hash of the version the
+        creator edited from: if it is no longer the latest, `INVALID_STATE` (`DRAFT_CHANGED`) and nothing is written. Text
+        equal to the latest draft creates no version (`200`; the hash stays valid). The consent deadline, `close_at` and
+        every other term are never changed. Screening as at creation: personal data → `422`, a keyword hold →
+        `422 PROHIBITED_TOPIC` (withdraw and resubmit). At most 10 revisions (`INVALID_STATE` `DRAFT_REVISION_LIMIT`).'
+      x-priority: P0
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      parameters:
+      - $ref: '#/components/parameters/MarketId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviseDraftRequest'
+      responses:
+        '200':
+          description: 'OK: the text equals the current draft; nothing was written.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Market'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '201':
+          description: 'Created: a new draft version; `consent_draft` of the returned market carries its version and hash.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Market'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `FORBIDDEN` (the subject), `ACCOUNT_DELETION_PENDING` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 403
+                    code:
+                      type: string
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, FORBIDDEN, ACCOUNT_DELETION_PENDING]
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (`params.reason`: `DRAFT_CHANGED`, `CONSENT_EXPIRED`, `ALREADY_DECIDED`, `DRAFT_REVISION_LIMIT`).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /markets/{market_id}/consent:
     post:
       operationId: consentToMarket
@@ -7061,7 +7232,7 @@ paths:
       tags: [leaderboards]
       summary: Seasons of a community
       description: Newest first.
-      x-priority: P1
+      x-priority: P0
       security:
       - sessionCookie: []
       parameters:
@@ -7112,7 +7283,7 @@ paths:
       operationId: getResultsBoard
       tags: [leaderboards]
       summary: Results board (net YAP in a season)
-      x-priority: P1
+      x-priority: P0
       security:
       - sessionCookie: []
       parameters:
@@ -7158,7 +7329,7 @@ paths:
       operationId: getForecastingBoard
       tags: [leaderboards]
       summary: Forecasting board (Brier)
-      x-priority: P1
+      x-priority: P0
       security:
       - sessionCookie: []
       parameters:
@@ -10455,6 +10626,7 @@ paths:
       description: REQ-W2. The reserve address, the network and the caller's deposit code. The code is shown only to its owner
         and never in emails or logs (SEC-DC).
       x-priority: P0
+      x-capability: deposits
       security: *id001
       responses:
         '200':
@@ -10499,6 +10671,7 @@ paths:
       description: DEP-5. Issues a new random code; deposits with the previous code are still attributed to the caller for
         30 days. Rotation limits linkage of future deposits on chain (PRV-Y).
       x-priority: P1
+      x-capability: deposits
       security: &id004
       - sessionCookie: []
         csrfHeader: []
@@ -10589,6 +10762,7 @@ paths:
       summary: The caller's withdrawal addresses
       description: Active addresses first, then revoked ones (newest first).
       x-priority: P0
+      x-capability: withdrawals
       security: *id001
       parameters:
       - *id002
@@ -10640,6 +10814,7 @@ paths:
         until a deposit credited to the caller arrives from it; until then withdrawals to it wait 24 h after registration
         (`COOLING_OFF`). An email notification is sent. Whether another user registered the same address is never revealed.
       x-priority: P0
+      x-capability: withdrawals
       security: *id004
       parameters:
       - *id005
@@ -10755,6 +10930,7 @@ paths:
         `FINAL`). Until each cancellation completes none of them can be approved; the worker completes cancellations
         interrupted by a crash. Revoking twice is a no-op.
       x-priority: P0
+      x-capability: withdrawals
       security: *id004
       parameters:
       - $ref: '#/components/parameters/AddressId'
@@ -10820,6 +10996,7 @@ paths:
         `CLOSING`, a quote for the whole available balance is a fee-free final withdrawal (`fees.operator_paid_fee`, SEC-W14).
         Errors mirror `createWithdrawal` except step-up and fee echo.'
       x-priority: P0
+      x-capability: withdrawals
       security: *id001
       parameters:
       - name: address_id
@@ -10927,6 +11104,7 @@ paths:
       summary: The caller's withdrawals
       description: Newest first.
       x-priority: P0
+      x-capability: withdrawals
       security: *id001
       parameters:
       - *id002
@@ -10981,6 +11159,7 @@ paths:
         are frozen it is refused (`WITHDRAWALS_PAUSED`, nothing committed). Allowed while the account is `CLOSING`; a request
         for the whole available balance is then a fee-free final withdrawal (SEC-W14; the echoed `fee` is `"0"`).
       x-priority: P0
+      x-capability: withdrawals
       security: *id004
       parameters:
       - *id005
@@ -11110,6 +11289,7 @@ paths:
       description: Status `REQUESTED → (COOLING_OFF) → APPROVED → SENT → FINAL`, with the transaction id from `SENT` and an
         explorer link when one exists.
       x-priority: P0
+      x-capability: withdrawals
       security: *id001
       parameters:
       - $ref: '#/components/parameters/WithdrawalId'
@@ -11165,6 +11345,7 @@ paths:
         - Already executed (`FINAL`, or the execution was ingested first) → `409 WITHDRAWAL_ALREADY_FINAL`; already
           `REJECTED` → `409 INVALID_STATE`.
       x-priority: P0
+      x-capability: withdrawals
       security: *id004
       parameters:
       - $ref: '#/components/parameters/WithdrawalId'
@@ -11638,6 +11819,7 @@ paths:
       description: REQ-N11, REQ-N12. Network identity, last block, stall flag and whether deposits and withdrawals are delayed
         or paused. Drives the delay banners of the wallet screens.
       x-priority: P0
+      x-capability: chain_status
       security: *id001
       responses:
         '200':
@@ -11666,6 +11848,8 @@ paths:
           $ref: '#/components/responses/NotAuthenticated'
         '403':
           $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -11679,6 +11863,7 @@ paths:
       summary: Deposits in suspense
       description: DEP-1…DEP-5. Oldest first. Includes sender addresses and memos (public on chain, personal data in YapBet).
       x-priority: P1
+      x-capability: deposits
       security: &id007
       - staffSession: [OPERATOR]
       parameters:
@@ -11737,6 +11922,7 @@ paths:
       summary: Credit a suspense deposit to a member
       description: §11.1 `SUSPENSE → CREDITED` after proof of control of the sender address. Audited; the member is notified.
       x-priority: P1
+      x-capability: deposits
       security: &id006
       - staffSession: [OPERATOR]
         csrfHeader: []
@@ -11834,6 +12020,7 @@ paths:
       description: '§11.1 `SUSPENSE → RETURNED`: plans a gateway obligation paying `amount − fee` to the sender address (`WITHDRAWAL_BELOW_FEE`
         if nothing would remain). Audited.'
       x-priority: P1
+      x-capability: deposits
       security: *id006
       parameters:
       - $ref: '#/components/parameters/DepositId'
@@ -11960,6 +12147,7 @@ paths:
       summary: Withdrawals waiting for review
       description: SEC-W7. Oldest first.
       x-priority: P0
+      x-capability: withdrawals
       security: *id007
       parameters:
       - *id002
@@ -12011,6 +12199,7 @@ paths:
       description: SEC-W7. Records the approval; the withdrawal becomes `APPROVED` once any cooling-off has also ended. Refused
         while withdrawals are frozen. Audited.
       x-priority: P0
+      x-capability: withdrawals
       security: *id006
       parameters:
       - $ref: '#/components/parameters/WithdrawalId'
@@ -12123,6 +12312,7 @@ paths:
       description: §11.2 `REQUESTED/COOLING_OFF → REJECTED` (`STAFF_REJECTED`); funds return to the member's available balance;
         the member is notified without the staff reason. Audited.
       x-priority: P0
+      x-capability: withdrawals
       security: *id006
       parameters:
       - $ref: '#/components/parameters/WithdrawalId'
@@ -12260,6 +12450,7 @@ paths:
       summary: Reconciliation and freeze status
       description: REQ-W6, YapChain-first §5.4. Last reserve reconciliation, freezes and gateway intent health.
       x-priority: P0
+      x-capability: reserve_reconciliation
       security:
       - staffSession: [OPERATOR, MODERATOR]
       responses:
@@ -12495,7 +12686,7 @@ paths:
       tags: [wallet]
       summary: The caller's account receipts
       description: Newest first. Signed deposit, grant and withdrawal receipts of the caller only; also part of the personal
-        export (PRV-X4).
+        export (PRV-X4). In STANDALONE no account receipt is issued, so the list is empty.
       x-priority: P1
       security: *id001
       parameters:
@@ -12583,6 +12774,188 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /capabilities:
+    get:
+      operationId: getCapabilities
+      tags: [deployment]
+      summary: What this deployment offers
+      description: 'Public (no session), cacheable (`Cache-Control: public, max-age=300`). The mode of the deployment
+        (`STANDALONE` or `YAPCHAIN_BACKED`), whether the currency is chain-backed, and one boolean per feature that depends
+        on the mode. Clients branch on `capabilities`, never on `mode`, and hide a feature whose flag is `false`.
+        Never contains an issuance figure (standalone-contract.md §6). `503 UNAVAILABLE` until the deployment has a mode.'
+      x-priority: P0
+      security: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Capabilities'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /staff/wallet/economy:
+    get:
+      operationId: staffGetEconomy
+      tags: [staff]
+      summary: Standalone economy status
+      description: 'STANDALONE only (`x-capability: issuance`; elsewhere `404 NOT_FOUND` with `params.reason`
+        `NOT_AVAILABLE_IN_MODE`). The issuance cap, the issued total, the grant budget, the freezes and the last invariant
+        run. OPERATOR with step-up (standalone-contract.md §8).'
+      x-priority: P0
+      x-capability: issuance
+      security: *id007
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaffEconomy'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/StepUpRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /staff/wallet/grant-budget/issuance:
+    post:
+      operationId: staffIssueInternalCurrency
+      tags: [staff]
+      summary: Issue internal currency into the grant budget
+      description: 'STANDALONE only (`x-capability: issuance`). Creates `amount` of isolated internal game currency into
+        the grant budget, within the immutable issuance cap of the deployment (D120). OPERATOR, step-up, audited
+        (`LEDGER_ISSUANCE`). `409 INVALID_STATE` with `params.reason` `ISSUANCE_CAP_EXCEEDED` when `amount` exceeds the
+        remaining cap; `503 SETTLEMENT_FROZEN` while the ledger fails its own checks (cause `INVARIANT`). Not a YAP
+        deposit: the currency has no external value (standalone-contract.md §2).'
+      x-priority: P0
+      x-capability: issuance
+      security: *id006
+      parameters:
+      - *id005
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffIssuanceRequest'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StaffIssuanceResult'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `STEP_UP_REQUIRED`, `FORBIDDEN` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 403
+                    code:
+                      type: string
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, STEP_UP_REQUIRED, FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/UnavailableOrSettlementFrozen'
 components:
   securitySchemes:
     sessionCookie:
@@ -13616,7 +13989,7 @@ components:
         code:
           type: string
           enum: [REQUIRED, INVALID_TYPE, INVALID_FORMAT, TOO_SHORT, TOO_LONG, OUT_OF_RANGE, NOT_ALLOWED, NOT_A_MEMBER, MUST_DIFFER,
-            TOO_EARLY, TOO_LATE, TOO_MANY, UNKNOWN_FIELD]
+            TOO_EARLY, TOO_LATE, TOO_MANY, UNKNOWN_FIELD, DUPLICATE]
         message:
           type: string
           maxLength: 300
@@ -14436,6 +14809,16 @@ components:
           - $ref: '#/components/schemas/InfluenceDeclaration'
           description: 'The creator''s declaration whether they can directly influence the outcome (D76, SEC-MA2); no default:
             missing → `INFLUENCE_DECLARATION_REQUIRED`.'
+        excluded_member_ids:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Uuid'
+          description: 'PF-01 (M1.9 contracts §2): community-scoped `member_id`s of active members the creator excludes from taking
+            part in this market. Fixed at creation. The creator, resolver and reviewer cannot be excluded (`MUST_DIFFER`
+            at `/excluded_member_ids/n`); a non-member is `NOT_A_MEMBER`, a repeat `DUPLICATE`. Excluded members cannot stake
+            or submit a forecast (zero-stake included), are not eligible dispute voters here (`403 NOT_ELIGIBLE`,
+            `params.reason = EXCLUDED_BY_CREATOR`); they still see the market and may comment. Default none.'
     Clarification:
       type: object
       required: [version, text, added_by, added_at]
@@ -14686,6 +15069,21 @@ components:
           - $ref: '#/components/schemas/ConsentDraft'
           - type: 'null'
           description: While `PENDING_CONSENT`, to the creator and the subject only (D69); `null` otherwise.
+        participation:
+          $ref: '#/components/schemas/Participation'
+    Participation:
+      type: object
+      description: 'PF-01/PF-02. About the caller only: `you_are_excluded`; `excluded_members` is present for the creator only.
+        Nobody else learns who or how many members are excluded, in either visibility.'
+      required: [you_are_excluded]
+      additionalProperties: false
+      properties:
+        you_are_excluded:
+          type: boolean
+        excluded_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRef'
     ConsentDraft:
       type: object
       description: The draft a subject consents to (D69). `consentToMarket` echoes `draft_hash`; a new version invalidates it.
@@ -14708,6 +15106,73 @@ components:
           allOf:
           - $ref: '#/components/schemas/Sha256Hex'
           description: The `consent_draft.draft_hash` the subject read (D69, M1.6 contracts §5.7).
+    ReviseDraftRequest:
+      type: object
+      description: 'D86: the full new text (the same fields and limits as `CreateMarketRequest`) and the hash of the version it is based on.'
+      required: [question, yes_criteria, source, base_draft_hash]
+      additionalProperties: false
+      properties:
+        question:
+          type: string
+          minLength: 10
+          maxLength: 200
+        yes_criteria:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        source:
+          type: string
+          minLength: 1
+          maxLength: 500
+        base_draft_hash:
+          $ref: '#/components/schemas/Sha256Hex'
+    DraftRevisionList:
+      type: object
+      required: [market_id, revisions]
+      additionalProperties: false
+      properties:
+        market_id:
+          type: string
+          format: uuid
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftRevision'
+    DraftRevision:
+      type: object
+      required: [version, question, yes_criteria, source, draft_hash, created_at, current, subject_decision]
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        question:
+          type: string
+        yes_criteria:
+          type: string
+        source:
+          type: string
+        draft_hash:
+          $ref: '#/components/schemas/Sha256Hex'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        current:
+          type: boolean
+          description: True for the latest version, the only one a consent can still bind to.
+        subject_decision:
+          oneOf:
+          - type: object
+            required: [decision, decided_at]
+            additionalProperties: false
+            properties:
+              decision:
+                type: string
+                enum: [CONSENTED, DECLINED]
+              decided_at:
+                oneOf:
+                - $ref: '#/components/schemas/Timestamp'
+                - type: 'null'
+          - type: 'null'
     InfluenceDeclaration:
       type: string
       enum: ['YES', 'NO', UNSURE]
@@ -16497,7 +16962,7 @@ components:
           - type: 'null'
     NotificationKind:
       type: string
-      enum: [INVITED_TO_DECIDE, MARKET_NEEDS_CONSENT, MARKET_CLOSED_RESOLVE, RESOLUTION_PROPOSED, DISPUTE_OPENED, DISPUTE_NEEDS_DECIDER,
+      enum: [INVITED_TO_DECIDE, MARKET_NEEDS_CONSENT, MARKET_DRAFT_REVISED, MARKET_CLOSED_RESOLVE, RESOLUTION_PROPOSED, DISPUTE_OPENED, DISPUTE_NEEDS_DECIDER,
         VOTE_OPENED, MARKET_SETTLED, CHALLENGE_RECEIVED, CHALLENGE_ACCEPTED, CHALLENGE_DECLINED, CHALLENGE_EXPIRED, CHALLENGE_CANCEL_REQUESTED,
         CHALLENGE_OUTCOME_PROPOSED, CHALLENGE_DISPUTED, CHALLENGE_SETTLED, ROLE_CHANGED, REMOVED_FROM_COMMUNITY, COMMUNITY_CLOSED,
         REPORT_FILED, CONTENT_REMOVED, IDENTITY_REVEALED, EXPORT_READY, ACCOUNT_DELETION_SCHEDULED, NEW_LOGIN, DEPOSIT_CREDITED,
@@ -17135,8 +17600,9 @@ components:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
             ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW,
-            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED,
-            AFTER_FIRST_BATCH, ALREADY_DECIDED, NOT_IN_THIS_VERSION, APPROVAL_FAILED, USE_DECLARATION_ENDPOINT]
+            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED, DRAFT_REVISION_LIMIT, EXCLUDED_BY_CREATOR,
+            AFTER_FIRST_BATCH, ALREADY_DECIDED, NOT_IN_THIS_VERSION, APPROVAL_FAILED, USE_DECLARATION_ENDPOINT,
+            NOT_AVAILABLE_IN_MODE, LEDGER_CHECK_FAILED, ISSUANCE_CAP_EXCEEDED]
           description: |
             With `INVITATION_UNAVAILABLE` (`EXPIRED`, `REVOKED`, `USED_UP`, `COMMUNITY_CLOSED`); with `ADDRESS_INVALID`
             (`MALFORMED`, `BAD_CHECKSUM`, `WRONG_NETWORK`, `RESERVE_ADDRESS`); with `GRANT_UNAVAILABLE` (`NOT_ELIGIBLE`,
@@ -17145,9 +17611,19 @@ components:
             `WITHDRAWALS_PAUSED` (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`); with `INVALID_STATE` on
             (M1.8: `NO_DECIDER_IN_SLICE` is removed, D107: a market without a named reviewer goes to the vote); with
             `INVALID_STATE` (M1.6): `CONSENT_EXPIRED`,
-            `DRAFT_CHANGED`, `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
+            `DRAFT_CHANGED`, `DRAFT_REVISION_LIMIT` (D86), `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
             cancel), `NOT_IN_THIS_VERSION` (admin cancel, D66), `APPROVAL_FAILED` (approval re-validation failed); with
-            `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`.
+            `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`; with `NOT_ELIGIBLE` (M1.9, PF-02): `EXCLUDED_BY_CREATOR`. Standalone (standalone-contract.md §7, §8, §9):
+            with `NOT_FOUND`: `NOT_AVAILABLE_IN_MODE` (with `mode` and `capability`); with `RESERVE_FROZEN`: `OPERATOR_PAUSE`
+            or `LEDGER_CHECK_FAILED`; with `INVALID_STATE` on issuance: `ISSUANCE_CAP_EXCEEDED`.
+        mode:
+          allOf:
+          - $ref: '#/components/schemas/DeploymentMode'
+          description: With `NOT_AVAILABLE_IN_MODE`, the mode of the deployment.
+        capability:
+          type: string
+          enum: [deposits, withdrawals, chain_status, reserve_reports, reserve_reconciliation, issuance]
+          description: With `NOT_AVAILABLE_IN_MODE`, the capability the refused operation needs (`x-capability`).
         flag:
           type: string
           enum: [settlement_frozen, withdrawals_frozen, exposure_frozen]
@@ -17715,7 +18191,7 @@ components:
         chain_delayed:
           type: boolean
           description: '`true` while YapChain is stalled or YapBet''s node is unreachable: deposits and withdrawals wait;
-            play continues (REQ-N12).'
+            play continues (REQ-N12). Always `false` in STANDALONE.'
     YapHistoryEntry:
       type: object
       description: |
@@ -17749,7 +18225,7 @@ components:
           - $ref: '#/components/schemas/YapTxId'
           - type: 'null'
           description: 'On-chain transaction: the deposit for `DEPOSIT`; the executed withdrawal for `WITHDRAWAL_REQUEST`
-            once `FINAL`; otherwise `null`.'
+            once `FINAL`; otherwise `null`. Always `null` in STANDALONE.'
     DepositInstructions:
       type: object
       description: |
@@ -18304,7 +18780,8 @@ components:
         funded_total:
           allOf:
           - *id008
-          description: YAP moved on chain from the testnet faucet into the grant budget (final deposits).
+          description: YAP moved on chain from the testnet faucet into the grant budget (final deposits); in STANDALONE the
+            internal currency issued into the budget (standalone-contract.md §8).
         credited_total: *id008
         remaining: *id008
         paused:
@@ -18601,3 +19078,177 @@ components:
           $ref: '#/components/schemas/Signature'
         key_id:
           $ref: '#/components/schemas/KeyId'
+    Capabilities:
+      type: object
+      description: |
+        What this deployment offers (standalone-contract.md §6). `economy.backed` and `economy.external_value` are `true`
+        exactly in `YAPCHAIN_BACKED`. The document never contains an issuance figure; those are staff-only
+        (`StaffEconomy`).
+      required: [mode, mode_since, economy, capabilities, verification]
+      additionalProperties: false
+      properties:
+        mode:
+          $ref: '#/components/schemas/DeploymentMode'
+        mode_since:
+          $ref: '#/components/schemas/Timestamp'
+        economy:
+          type: object
+          required: [id, backed, external_value, issuance_bounded, currency]
+          additionalProperties: false
+          properties:
+            id:
+              allOf:
+              - $ref: '#/components/schemas/Uuid'
+              description: Identity of this economy (an independent economy per deployment).
+            backed:
+              type: boolean
+              description: '`true` only when every unit is backed by YAP held on chain (`YAPCHAIN_BACKED`).'
+            external_value:
+              type: boolean
+              description: '`false` in `STANDALONE`: the currency has no value outside this deployment and cannot be
+                withdrawn.'
+            issuance_bounded:
+              type: boolean
+              description: '`true` in `STANDALONE`: the operator can issue currency into the grant budget up to a recorded cap.'
+            currency:
+              type: object
+              required: [code, decimals, display_name, symbol]
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  const: yip
+                decimals:
+                  type: integer
+                  const: 6
+                display_name:
+                  type: string
+                  maxLength: 40
+                symbol:
+                  type: string
+                  maxLength: 8
+        capabilities:
+          type: object
+          required: [deposits, withdrawals, chain_status, reserve_reports, welcome_grants, account_receipts, community_log,
+            anchoring]
+          additionalProperties: false
+          properties:
+            deposits:
+              type: boolean
+            withdrawals:
+              type: boolean
+            chain_status:
+              type: boolean
+            reserve_reports:
+              type: boolean
+              description: '`true` only when the reserve report operations are mounted.'
+            welcome_grants:
+              type: boolean
+            account_receipts:
+              type: boolean
+              description: '`false` in `STANDALONE`: `listMyAccountReceipts` answers an empty list.'
+            community_log:
+              type: boolean
+            anchoring:
+              type: boolean
+              description: '`true` only when community-log heads are anchored on chain (not implemented yet).'
+        verification:
+          type: object
+          required: [log_signing, anchored]
+          additionalProperties: false
+          properties:
+            log_signing:
+              type: boolean
+            anchored:
+              type: boolean
+    DeploymentMode:
+      type: string
+      enum: [STANDALONE, YAPCHAIN_BACKED]
+      description: The mode stored in the database at initialisation; never changed by configuration.
+    StaffEconomy:
+      type: object
+      description: Standalone economy status for operators (standalone-contract.md §8).
+      required: [mode_since, economy_id, issuance, grant_budget, liabilities_total, withdrawals_freeze, settlement_freeze,
+        exposure_freeze, last_invariant_run, as_of]
+      additionalProperties: false
+      properties:
+        mode_since:
+          $ref: '#/components/schemas/Timestamp'
+        economy_id:
+          $ref: '#/components/schemas/Uuid'
+        issuance:
+          type: object
+          required: [cap, issued_total, remaining_cap, last_issued_at]
+          additionalProperties: false
+          properties:
+            cap:
+              allOf:
+              - $ref: '#/components/schemas/YipAmount'
+              description: The immutable lifetime issuance cap of the deployment.
+            issued_total:
+              $ref: '#/components/schemas/YipAmount'
+            remaining_cap:
+              $ref: '#/components/schemas/YipAmount'
+            last_issued_at:
+              oneOf:
+              - $ref: '#/components/schemas/Timestamp'
+              - type: 'null'
+        grant_budget:
+          type: object
+          required: [balance]
+          additionalProperties: false
+          properties:
+            balance:
+              $ref: '#/components/schemas/YipAmount'
+        liabilities_total:
+          allOf:
+          - $ref: '#/components/schemas/YipAmount'
+          description: Sum of all member, escrow and unclaimed balances.
+        withdrawals_freeze:
+          $ref: '#/components/schemas/WalletFreezeState'
+        settlement_freeze:
+          $ref: '#/components/schemas/WalletFreezeState'
+        exposure_freeze:
+          $ref: '#/components/schemas/WalletFreezeState'
+        last_invariant_run:
+          oneOf:
+          - type: object
+            required: [run_id, finished_at, status]
+            additionalProperties: false
+            properties:
+              run_id:
+                $ref: '#/components/schemas/Uuid'
+              finished_at:
+                $ref: '#/components/schemas/Timestamp'
+              status:
+                type: string
+                enum: [PASS, FAIL]
+          - type: 'null'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+    StaffIssuanceRequest:
+      type: object
+      required: [amount, reason]
+      additionalProperties: false
+      properties:
+        amount:
+          $ref: '#/components/schemas/PositiveYipAmount'
+        reason:
+          type: string
+          minLength: 20
+          maxLength: 2000
+    StaffIssuanceResult:
+      type: object
+      required: [issued, issued_total, remaining_cap, grant_budget_balance, audit_event_id]
+      additionalProperties: false
+      properties:
+        issued:
+          $ref: '#/components/schemas/PositiveYipAmount'
+        issued_total:
+          $ref: '#/components/schemas/YipAmount'
+        remaining_cap:
+          $ref: '#/components/schemas/YipAmount'
+        grant_budget_balance:
+          $ref: '#/components/schemas/YipAmount'
+        audit_event_id:
+          $ref: '#/components/schemas/Uuid'

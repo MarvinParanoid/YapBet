@@ -172,8 +172,14 @@ def _service(
                 return reimport_journal(owner, journal)
 
     fpts.configure_from_env()
+    conn = gwdb.connect(gwdb.load_database_config())
+    try:
+        gwdb.verify_mode(conn)  # the gateway runs only in a YAPCHAIN_BACKED deployment (standalone-contract.md §4)
+    except BaseException:
+        conn.close()
+        raise
     svc = GatewayService(
-        conn=gwdb.connect(gwdb.load_database_config()),
+        conn=conn,
         adapter=adapter,
         signer=bridge,
         broadcaster=bridge,
@@ -267,6 +273,7 @@ def _restore_export(args: argparse.Namespace) -> int:
     cfg = load_config(Path(args.config), validate_signing=False)
     journal = Journal(cfg.journal_path, cut_torn_tail=True)
     with gwdb.connect(gwdb.load_database_config()) as conn:
+        gwdb.verify_mode(conn)
         export = export_missing(conn, journal)
     Path(args.out).write_text(json.dumps(export, indent=2, sort_keys=True), encoding="utf-8")
     print(json.dumps({"missing_attempts": len(export["missing_attempts"]), "records": len(export["records"]),
@@ -292,6 +299,7 @@ def _reimport(args: argparse.Namespace) -> int:
     _single_instance(cfg.journal_path)
     pw = read_password(scfg.owner_password_file) if scfg.owner_password_file else None
     with psycopg.connect(scfg.owner_url, password=pw, autocommit=True) as owner:
+        gwdb.verify_mode(owner)  # a journal is re-imported only into a YAPCHAIN_BACKED deployment (§4)
         n = reimport_journal(owner, Journal(cfg.journal_path, cut_torn_tail=True))
     print(json.dumps({"reimported": n}))
     return 0

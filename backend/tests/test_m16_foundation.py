@@ -104,14 +104,29 @@ M18_OWNERS: dict[str, str] = {
     ),
 }  # fmt: skip
 M18_NOT_MOUNTED = frozenset({"claimDispute"})  # deprecated (D107); D117 and D118 are implemented
-M18_OPERATIONS: dict[str, str] = M17_OPERATIONS | M18_OWNERS
+# Standalone alpha (Stream B, docs/spec/standalone-contract.md): the capabilities document and the two staff operations
+STANDALONE_OWNERS: dict[str, str] = {
+    "getCapabilities": "SB",
+    "staffGetEconomy": "SB",
+    "staffIssueInternalCurrency": "SB",
+}
+M18_OPERATIONS: dict[str, str] = M17_OPERATIONS | M18_OWNERS | STANDALONE_OWNERS
+# M1.9 (stream A): D86 draft revisions are mounted by the markets router, the basic boards by their own router
+M19_OWNERS: dict[str, str] = {
+    "reviseMarketDraft": "A9",
+    "listMarketDraftRevisions": "A9",
+    "listSeasons": "A9",
+    "getResultsBoard": "A9",
+    "getForecastingBoard": "A9",
+}
+M19_OPERATIONS: dict[str, str] = M18_OPERATIONS | M19_OWNERS
 ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "auth": frozenset({"A"}),
     "users": frozenset({"A"}),
     "communities": frozenset({"B"}),
     "wallet": frozenset({"C"}),
-    "staff": frozenset({"C"}),
-    "markets": frozenset({"A6"}),
+    "staff": frozenset({"C", "SB"}),
+    "markets": frozenset({"A6", "A9"}),
     "challenges": frozenset({"A7", "B7"}),
     "challenge_preferences": frozenset({"A7"}),
     "challenge_exits": frozenset({"B7"}),
@@ -133,6 +148,8 @@ ROUTER_OWNERS: dict[str, frozenset[str]] = {
     "staff_reveal": frozenset({"C8"}),
     "challenge_decider": frozenset({"B8"}),
     "staff_removals": frozenset({"B8"}),
+    "capabilities": frozenset({"SB"}),
+    "boards": frozenset({"A9"}),
 }
 
 
@@ -160,7 +177,7 @@ def test_every_mounted_route_is_an_operation_of_its_router_owner() -> None:
         for route in router.routes:
             for method in getattr(route, "methods", set()) - {"HEAD"}:
                 op = by_route.get((method, route.path))  # type: ignore[attr-defined]
-                if op is None or M18_OPERATIONS.get(op) not in ROUTER_OWNERS[area]:
+                if op is None or M19_OPERATIONS.get(op) not in ROUTER_OWNERS[area]:
                     problems.append(f"{area}: {method} {route.path} -> {op}")  # type: ignore[attr-defined]
     assert problems == []
 
@@ -189,7 +206,8 @@ def test_the_m17_operation_set_is_mounted_exactly_and_the_m18_set_is_mounted_but
     assert set(M17_OWNERS) | set(M18_OWNERS) <= set(mounted)
     assert all(M17_OWNERS[op] in ROUTER_OWNERS[mounted[op]] for op in M17_OWNERS)
     assert all(M18_OWNERS[op] in ROUTER_OWNERS[mounted[op]] for op in M18_OWNERS)
-    assert set(mounted) <= set(M18_OPERATIONS)  # nothing mounted outside the cumulative list
+    assert set(M19_OWNERS) <= set(mounted)
+    assert set(mounted) <= set(M19_OPERATIONS)  # nothing mounted outside the cumulative list
     # every challenge operation of the document is mounted
     assert {op for op in declared if "hallenge" in op and op not in M18_NOT_MOUNTED} <= set(mounted)
 

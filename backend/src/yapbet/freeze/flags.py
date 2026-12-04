@@ -40,6 +40,7 @@ from uuid import UUID
 from psycopg import Cursor
 from psycopg.rows import TupleRow
 
+from yapbet.db import deployment
 from yapbet.errors import (
     ExposureFrozen,
     Forbidden,
@@ -164,13 +165,20 @@ def blocking_flag(operation: Operation) -> FreezeFlag | None:
     return BLOCKING_FLAG[Operation(operation)]
 
 
-def refusal(operation: Operation, state: FlagState) -> Frozen:
-    """The taxonomy error for ``operation`` refused by the active flag ``state``."""
+def refusal(operation: Operation, state: FlagState, *, standalone: bool = False) -> Frozen:
+    """The taxonomy error for ``operation`` refused by the active flag ``state``.
+
+    ``standalone`` (a STANDALONE deployment, standalone-contract.md §9): there is no reserve, so the refusal of
+    new exposure says "paused" and carries ``params.reason`` (``OPERATOR_PAUSE`` for a manual freeze, otherwise
+    ``LEDGER_CHECK_FAILED``). The code stays ``RESERVE_FROZEN`` for wire compatibility; BACKED is unchanged."""
     params = {"flag": state.name.value, "cause": state.cause.value, "operation": Operation(operation).value}
     if state.name is FreezeFlag.WITHDRAWALS_FROZEN:
         why = "OPERATOR_PAUSE" if state.cause is FreezeCause.MANUAL else "RECONCILIATION_FAILED"
         return WithdrawalsPaused("withdrawals are paused", params={**params, "reason": why})
     if state.name is FreezeFlag.EXPOSURE_FROZEN:
+        if standalone:
+            why = "OPERATOR_PAUSE" if state.cause is FreezeCause.MANUAL else "LEDGER_CHECK_FAILED"
+            return ExposureFrozen("new exposure is paused", params={**params, "reason": why})
         return ExposureFrozen("new exposure is frozen while the reserve is unresolved", params=params)
     return SettlementFrozen("settlement is frozen", params=params)
 
@@ -187,8 +195,11 @@ def check(db: Executor, operation: Operation) -> None:
         "SELECT name, active, cause, reason, set_at, set_by FROM system_flag WHERE name = %s AND active", (flag,)
     ).fetchone()
     if row is not None:
+        record = deployment.read(db)  # only on a refusal: the wording of an exposure freeze depends on the mode
         raise refusal(
-            operation, FlagState(FreezeFlag(row[0]), True, FreezeCause(row[2]), str(row[3]), row[4], str(row[5]))
+            operation,
+            FlagState(FreezeFlag(row[0]), True, FreezeCause(row[2]), str(row[3]), row[4], str(row[5])),
+            standalone=record is not None and record.mode is deployment.Mode.STANDALONE,
         )
 
 
@@ -251,11 +262,17 @@ def latest_run(db: Executor, kind: str) -> RunSummary | None:
 
 
 def lift_blockers(db: Executor, state: FlagState) -> list[str]:
-    """Why ``state`` may not be lifted now (empty: it may)."""
+    """Why ``state`` may not be lifted now (empty: it may).
+
+    YAPCHAIN_BACKED (and an uninitialised database): a passing ``RESERVE`` run after the freeze, then the ``INVARIANT``
+    conditions, exactly as before revision 0012. STANDALONE has no reserve and no ``RESERVE`` run (nothing writes one):
+    the ``RESERVE`` condition is replaced by the ``INVARIANT`` conditions alone (standalone-contract.md §3)."""
     problems: list[str] = []
-    reserve = latest_run(db, "RESERVE")
-    if reserve is None or reserve.result != "PASS" or reserve.started_at <= state.set_at:
-        problems.append("NO_RESERVE_PASS_AFTER_FREEZE")
+    record = deployment.read(db)
+    if record is None or record.mode is not deployment.Mode.STANDALONE:
+        reserve = latest_run(db, "RESERVE")
+        if reserve is None or reserve.result != "PASS" or reserve.started_at <= state.set_at:
+            problems.append("NO_RESERVE_PASS_AFTER_FREEZE")
     invariant = latest_run(db, "INVARIANT")
     if state.cause is FreezeCause.INVARIANT and (
         invariant is None or invariant.ok is not True or invariant.started_at <= state.set_at

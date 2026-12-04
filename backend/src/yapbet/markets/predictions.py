@@ -31,7 +31,7 @@ from yapbet.evidence import private_leaves, receipts
 from yapbet.ledger import escrow
 from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.posting import find_account, lock_accounts
-from yapbet.markets import declarations, pseudonyms
+from yapbet.markets import declarations, exclusions, pseudonyms
 from yapbet.markets.core import Frozen, Market, action_time, advance, append, begin, position, rules_hash
 from yapbet.platform import limits
 from yapbet.resolution.common import Ctx, Executor, Policy, cmid, fmt, member_refs, policy, yap_balance
@@ -233,6 +233,7 @@ def place_prediction(
     t = require_open(tx, m)
     pol = policy(tx, m.community_id, m.policy_version)
     require_role_allowed(m, pol, user_id)
+    exclusions.require_not_excluded(tx, market_id, user_id)  # PF-02: stakes (before any own-position check)
     require_declaration(tx, market_id, user_id, declaration)
     held_position = position(tx, market_id, user_id)
     if held_position is not None and held_position[0] != side:

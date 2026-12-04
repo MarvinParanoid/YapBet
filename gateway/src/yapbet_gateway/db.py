@@ -95,6 +95,19 @@ def verify_session(conn: Connection) -> None:
         )
 
 
+def verify_mode(conn: Connection) -> None:
+    """Refuse to run unless the stored deployment mode is ``YAPCHAIN_BACKED`` (docs/spec/standalone-contract.md §4): a
+    STANDALONE deployment has no chain, no gateway and no keys, and an uninitialised database has no mode yet."""
+    row = conn.execute("SELECT mode FROM deployment_mode_event ORDER BY seq DESC LIMIT 1").fetchone()
+    conn.rollback()
+    if row is None:
+        raise DatabaseRoleMismatch("the database records no deployment mode: run `yapbet-admin init-mode` first")
+    if row[0] != "YAPCHAIN_BACKED":
+        raise DatabaseRoleMismatch(
+            f"the database records a {row[0]} deployment: the gateway runs only in YAPCHAIN_BACKED"
+        )
+
+
 def connect(config: DatabaseConfig, *, application_name: str = "yapbet-gateway") -> Connection:
     """A verified connection as ``yapbet_gateway`` (autocommit off; use :func:`transaction`)."""
     conn = psycopg.connect(config.conninfo(application_name=application_name))

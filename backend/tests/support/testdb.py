@@ -27,7 +27,9 @@ from psycopg import sql
 from yapbet.config import DatabaseTarget
 from yapbet.db import migrate
 from yapbet.db.bootstrap import LOGIN_ROLES, bootstrap
+from yapbet.db.deployment import Mode
 from yapbet.evidence.log_signing import LogSigner, generate_key_file, load_signer, register_public_key
+from yapbet.ledger import mode_init
 
 # test_clock + the replacement yb_now(); shared with the gateway test harness (gateway/tests/pgharness.py)
 TEST_CLOCK_SQL = Path(__file__).with_name("test_clock.sql").read_text(encoding="utf-8")
@@ -45,6 +47,10 @@ REVOKE ALL ON test_effect FROM PUBLIC;
 GRANT SELECT, INSERT ON test_effect TO yapbet_app;
 GRANT SELECT ON test_effect TO yapbet_readonly;
 """
+
+
+# The issuance cap of the STANDALONE test databases: 10 000 units (the D35 scale), in yip.
+STANDALONE_TEST_CAP = 10_000 * 1_000_000
 
 
 def free_port() -> int:
@@ -110,6 +116,28 @@ class Cluster:
 
     def migrate(self, dbname: str, revision: str = "head") -> None:
         migrate.upgrade(self.target("migrate", "yapbet_migrator", dbname), revision)
+
+    def init_mode(self, dbname: str, mode: str = "YAPCHAIN_BACKED", *, cap: int | None = None) -> None:
+        """Initialise the deployment mode as the owner (the fixture of every test database; revision 0012 fails closed
+        without a mode record).
+
+        A BACKED test database is stamped ``ADMIN_INIT`` on its empty ledger and its singleton accounts are created by
+        the tests themselves (factories), as before. A STANDALONE one goes through the real ``init-mode`` code
+        (``ledger.mode_init``): the mode row and the five singleton accounts including ``ISSUANCE``."""
+        if (mode == "STANDALONE") != (cap is not None):
+            raise ValueError("a STANDALONE mode needs an issuance cap and BACKED must not have one")
+        with self.connect("yapbet_migrator", dbname, autocommit=True) as conn:
+            conn.execute("SET search_path = yapbet")
+            if mode == "STANDALONE":
+                mode_init.init_mode(conn, mode=Mode.STANDALONE, operator_id="yapbet-test", issuance_cap=cap,
+                                    tool_version="test")  # fmt: skip
+                return
+            conn.execute(
+                """INSERT INTO deployment_mode_event (seq, kind, mode, operator_id, economy_id, issuance_cap, provenance,
+                          provenance_detail)
+                   VALUES (1, 'INIT', %s, 'yapbet-test', gen_random_uuid(), NULL, 'ADMIN_INIT', '{"fixture": true}')""",
+                (mode,),
+            )
 
     @property
     def session_key_file(self) -> Path:
@@ -192,8 +220,11 @@ class TestDatabase:
         with self.owner() as conn:
             conn.execute('UPDATE yapbet.test_clock SET "offset" = make_interval(secs => %s)', (seconds,))
 
-    def env(self, **overrides: str) -> dict[str, str]:
-        """Process environment for a subprocess (API, worker, migrate) against this database."""
+    def env(self, *, standalone: bool = False, **overrides: str) -> dict[str, str]:
+        """Process environment for a subprocess (API, worker, migrate) against this database.
+
+        ``standalone``: the environment of a STANDALONE deployment (``YAPBET_DEPLOYMENT_MODE=STANDALONE`` and no chain
+        variable: the deposit-code key is not set)."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("YAPBET_")}
         env.update(
             {
@@ -217,6 +248,9 @@ class TestDatabase:
                 "YAPBET_APP_ORIGIN": "https://yapbet.test",
             }
         )
+        if standalone:
+            env.pop("YAPBET_DEPOSIT_CODE_KEY_FILE", None)
+            env["YAPBET_DEPLOYMENT_MODE"] = "STANDALONE"
         env.update(overrides)
         return env
 

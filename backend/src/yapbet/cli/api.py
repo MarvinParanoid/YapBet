@@ -9,13 +9,14 @@ import sys
 import uvicorn
 
 from yapbet.api.app import create_app
-from yapbet.cli.common import ConfigError, refuse, start
+from yapbet.cli.common import ConfigError, assert_deployment_mode, refuse, start
 from yapbet.logging import log_event
 
 
 def main() -> int:
     try:
         settings = start("api", "app", app_secrets=True)
+        assert_deployment_mode(settings, databases=("app",))  # configuration asserts the stored mode, never selects it
         app = create_app(settings)  # M1.5: refuses unknown rate-limit overrides (ConfigError)
     except ConfigError as exc:
         return refuse("api", str(exc))

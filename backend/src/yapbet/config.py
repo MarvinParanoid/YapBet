@@ -25,8 +25,15 @@ Variables (all prefixed ``YAPBET_``):
 ``JOB_BACKOFF_BASE_SECONDS``   first retry delay of a failed job (default 30, doubled per attempt, ≤ 1 h)
 ``JOB_MAX_ATTEMPTS``           failures before a job is quarantined (default 8, database-design.md §8.3)
 ``OUTBOX_POLL_SECONDS``        outbox poll interval (default 1)
-``OUTBOX_SINK``                ``log`` or ``file`` (development sinks; no email provider in M1.1)
+``OUTBOX_SINK``                ``smtp`` (the real e-mail transport, M1.9 A1; the only sink production accepts) or the
+                               development sinks ``log`` / ``file``
 ``OUTBOX_SINK_DIR``            directory of the ``file`` sink
+``SMTP_HOST`` / ``SMTP_PORT``  the SMTP relay (provider-agnostic, D38 open); port 587 (``starttls``) or 465 (``tls``)
+``SMTP_SECURITY``              ``starttls`` (default) or ``tls``; ``none`` (plain) only outside production
+``SMTP_FROM``                  the envelope and header sender address (required with the ``smtp`` sink)
+``SMTP_USERNAME_FILE`` / ``SMTP_PASSWORD_FILE``  relay credentials from secret files (both or neither; SEC-K1)
+``SMTP_CA_FILE``               optional PEM bundle that replaces the system trust store for the relay certificate
+``SMTP_TIMEOUT_SECONDS``       connect and per-command timeout (default 20)
 ``RETENTION_INTERVAL_SECONDS`` idempotency purge interval (default 3600)
 ``FAILPOINTS``                 test mode only: ``name=action,…`` (see ``yapbet.failpoints``)
 ``CHAIN_POLL_SECONDS``         worker: deposit ingestion and withdrawal steps interval (default 5)
@@ -36,6 +43,11 @@ Variables (all prefixed ``YAPBET_``):
 ``GRANT_FUNDING_MEMO``         memo text of a grant-budget funding transfer from a funding address
 ``FEE_FLOAT_FUNDING_MEMO``     memo text of an operator fee-float funding transfer
 ``EQUITY_FUNDING_MEMO``        memo text of an operator equity funding transfer
+``DEPLOYMENT_MODE``            ``STANDALONE`` or ``YAPCHAIN_BACKED``: the mode this process **asserts**. The mode itself
+                               is stored in the database (``deployment_mode_event``) and never changed by
+                               configuration; a mismatch or a missing row stops the process. Required in production
+                               (api, worker, admin); a STANDALONE process refuses to start with a chain variable set
+                               (``FUNDING_ADDRESSES``, ``*_FUNDING_MEMO``, ``DEPOSIT_CODE_KEY_FILE``, ``GATEWAY_*``)
 ``APP_ORIGIN``                 M1.3: the web app origin for the Origin check (SEC-CS2)
 ``OPERATOR_ID``                M1.3: the deployment's ``operator_id`` (canonical formats §3.3)
 ``SESSION_KEY_FILE``           M1.3: ``k_session`` (64 hex digits; session, CSRF and login-code HMACs, SEC-SE1/L5);
@@ -45,6 +57,9 @@ Variables (all prefixed ``YAPBET_``):
 ``LOG_SIGNING_KEY_FILE``       M1.3: the application log-signing Ed25519 key (``yapbet.evidence.log_signing`` file
                                format); **not** a YapChain key; unset outside production = no signing.
                                The M1.3 values are required in production by ``require_app_secrets`` (API, worker)
+``AUDIT_HEAD_DIR``             M1.9 A3: directory of the worker's daily signed audit-log heads (required in production)
+``AUDIT_HEAD_EXPORT_DIR``      M1.9 A3: optional second target (a mounted off-host volume) written with every head
+``AUDIT_HEAD_INTERVAL_SECONDS`` M1.9 A3: head interval (default 86400)
 ``DEPOSIT_CODE_KEY_FILE``      M1.5: ``k_deposit`` versions (SEC-DC2, SEC-K2): one line ``v<N>:<64 hex>`` per version,
                                the highest is current; older versions stay for the 30-day attribution of revoked
                                codes. Required in production; unset outside production = no sealing
@@ -108,6 +123,20 @@ class DatabaseTarget:
 
 
 @dataclass(frozen=True)
+class SmtpConfig:
+    """M1.9 A1: the SMTP relay of the ``smtp`` outbox sink. Credentials never appear in ``repr``."""
+
+    host: str
+    port: int
+    security: str  # "starttls" | "tls" | "none"
+    sender: str
+    timeout: float
+    username: str | None = field(default=None, repr=False)
+    password: str | None = field(default=None, repr=False)
+    ca_file: Path | None = None
+
+
+@dataclass(frozen=True)
 class Settings:
     environment: Environment
     log_level: str
@@ -155,6 +184,13 @@ class Settings:
     trusted_proxies: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()
     withdrawal_review_yip: int = 100 * 1_000_000
     rate_limit_overrides: tuple[tuple[str, int, int], ...] = ()
+    # Stream B (docs/spec/standalone-contract.md §1, §4): the asserted deployment mode and the chain-only variables set
+    deployment_mode: str | None = None
+    chain_env_set: tuple[str, ...] = ()
+    smtp: SmtpConfig | None = None  # M1.9 A1: set iff outbox_sink == "smtp"
+    audit_head_dir: Path | None = None  # M1.9 A3: the worker's daily signed audit-log head target
+    audit_head_export_dir: Path | None = None
+    audit_head_interval_seconds: float = 86400.0
 
     @property
     def is_production(self) -> bool:
@@ -183,7 +219,9 @@ class Settings:
 
 
 _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR"}
-_SINKS = {"log", "file"}
+_SINKS = {"log", "file", "smtp"}
+_SMTP_SECURITY = {"starttls", "tls", "none"}
+_ADDRESS = re.compile(r"^[^\s@<>\"]+@[^\s@<>\"]+\.[^\s@<>\"]+$")
 
 
 def check_secret_file(path: Path) -> None:
@@ -300,6 +338,18 @@ def _app_secrets(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
     }
 
 
+DEPLOYMENT_MODES = ("STANDALONE", "YAPCHAIN_BACKED")
+# Variables that exist only for the chain (YAPBET_GATEWAY_* too): a STANDALONE process refuses to start with one set.
+CHAIN_ONLY_VARIABLES = frozenset(
+    {
+        "YAPBET_FUNDING_ADDRESSES",
+        "YAPBET_GRANT_FUNDING_MEMO",
+        "YAPBET_FEE_FLOAT_FUNDING_MEMO",
+        "YAPBET_EQUITY_FUNDING_MEMO",
+        "YAPBET_DEPOSIT_CODE_KEY_FILE",
+    }
+)
+
 DEFAULT_MIN_AGE = 18  # D14 default (legal); lower values need an explicit legal basis
 _DEPOSIT_KEY_LINE = re.compile(r"^v([1-9][0-9]{0,3}):([0-9a-f]{64})$")
 _LIMIT_ITEM = re.compile(r"^([a-z][a-z0-9_.]{2,63})=([0-9]{1,7})/([0-9]{1,8})$")
@@ -384,6 +434,47 @@ def _m15(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
     }
 
 
+def _smtp(env: Mapping[str, str], *, production: bool) -> tuple[SmtpConfig, tuple[Path, ...]]:
+    host = env.get("YAPBET_SMTP_HOST", "").strip()
+    if not host:
+        raise ConfigError("YAPBET_SMTP_HOST is required for the smtp sink")
+    security = env.get("YAPBET_SMTP_SECURITY", "starttls").strip().lower()
+    if security not in _SMTP_SECURITY:
+        raise ConfigError("YAPBET_SMTP_SECURITY must be starttls, tls or none")
+    if security == "none" and production:
+        raise ConfigError("YAPBET_SMTP_SECURITY=none (plain SMTP) is not allowed in production")
+    port = int(_number(env, "YAPBET_SMTP_PORT", 465 if security == "tls" else 587, minimum=1))
+    if port > 65535:
+        raise ConfigError("YAPBET_SMTP_PORT must be <= 65535")
+    sender = env.get("YAPBET_SMTP_FROM", "").strip()
+    if not _ADDRESS.fullmatch(sender):
+        raise ConfigError("YAPBET_SMTP_FROM must be a plain sender address")
+    user_file = env.get("YAPBET_SMTP_USERNAME_FILE", "").strip()
+    pw_file = env.get("YAPBET_SMTP_PASSWORD_FILE", "").strip()
+    if bool(user_file) != bool(pw_file):
+        raise ConfigError("YAPBET_SMTP_USERNAME_FILE and YAPBET_SMTP_PASSWORD_FILE are set together or not at all")
+    if production and not user_file:
+        raise ConfigError("the smtp sink needs relay credentials (YAPBET_SMTP_*_FILE) in production")
+    files = tuple(Path(f) for f in (user_file, pw_file) if f)
+    ca = env.get("YAPBET_SMTP_CA_FILE", "").strip()
+    cfg = SmtpConfig(
+        host=host,
+        port=port,
+        security=security,
+        sender=sender,
+        timeout=_number(env, "YAPBET_SMTP_TIMEOUT_SECONDS", 20, minimum=0.1),
+        username=_read_secret(Path(user_file), strict=production) if user_file else None,
+        password=_read_secret(Path(pw_file), strict=production) if pw_file else None,
+        ca_file=Path(ca) if ca else None,
+    )
+    return cfg, files
+
+
+def _optional_path(env: Mapping[str, str], key: str) -> Path | None:
+    raw = env.get(key, "").strip()
+    return Path(raw) if raw else None
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read and validate the configuration; raises ConfigError with a message that never contains a secret."""
     env = os.environ if env is None else env
@@ -393,6 +484,22 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     except ValueError as exc:
         raise ConfigError("YAPBET_ENVIRONMENT must be production, development or test") from exc
     production = environment is Environment.PRODUCTION
+    mode_raw = env.get("YAPBET_DEPLOYMENT_MODE", "").strip()
+    if mode_raw and mode_raw not in DEPLOYMENT_MODES:
+        raise ConfigError("YAPBET_DEPLOYMENT_MODE must be STANDALONE or YAPCHAIN_BACKED")
+    chain_env_set = tuple(
+        sorted(
+            key
+            for key, value in env.items()
+            if value.strip()
+            and (
+                key in CHAIN_ONLY_VARIABLES
+                or (key.startswith("YAPBET_GATEWAY_") and key != "YAPBET_GATEWAY_DATABASE_URL")
+            )
+        )
+    )
+    if mode_raw == "STANDALONE" and chain_env_set:  # before any secret file is read
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(chain_env_set))
 
     log_level = env.get("YAPBET_LOG_LEVEL", "INFO").strip().upper()
     if log_level not in _LOG_LEVELS:
@@ -400,7 +507,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
 
     sink = env.get("YAPBET_OUTBOX_SINK", "log").strip().lower()
     if sink not in _SINKS:
-        raise ConfigError("YAPBET_OUTBOX_SINK must be log or file")
+        raise ConfigError("YAPBET_OUTBOX_SINK must be log, file or smtp")
     sink_dir_raw = env.get("YAPBET_OUTBOX_SINK_DIR", "").strip()
     sink_dir = Path(sink_dir_raw) if sink_dir_raw else None
     if sink == "file":
@@ -408,6 +515,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             raise ConfigError("the file outbox sink writes message payloads to disk; it is not allowed in production")
         if sink_dir is None:
             raise ConfigError("YAPBET_OUTBOX_SINK_DIR is required for the file sink")
+
+    smtp, smtp_files = _smtp(env, production=production) if sink == "smtp" else (None, ())
 
     failpoints = env.get("YAPBET_FAILPOINTS", "").strip()
     if failpoints and environment is not Environment.TEST:
@@ -430,6 +539,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     m15 = _m15(env, production=production)
     if env.get("YAPBET_DEPOSIT_CODE_KEY_FILE", "").strip():
         app["app_secret_files"] = (*app["app_secret_files"], Path(env["YAPBET_DEPOSIT_CODE_KEY_FILE"].strip()))
+
+    app["app_secret_files"] = (*app["app_secret_files"], *smtp_files)
 
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:
@@ -466,6 +577,12 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         grant_funding_memo=memos["GRANT_FUNDING_MEMO"],
         fee_float_funding_memo=memos["FEE_FLOAT_FUNDING_MEMO"],
         equity_funding_memo=memos["EQUITY_FUNDING_MEMO"],
+        deployment_mode=mode_raw or None,
+        chain_env_set=chain_env_set,
+        smtp=smtp,
+        audit_head_dir=_optional_path(env, "YAPBET_AUDIT_HEAD_DIR"),
+        audit_head_export_dir=_optional_path(env, "YAPBET_AUDIT_HEAD_EXPORT_DIR"),
+        audit_head_interval_seconds=_number(env, "YAPBET_AUDIT_HEAD_INTERVAL_SECONDS", 86400, minimum=1),
         **app,
         **m15,
     )
@@ -483,14 +600,29 @@ def require_app_secrets(settings: Settings) -> None:
             ("YAPBET_SESSION_KEY_FILE", len(settings.session_key) == 32),
             ("YAPBET_MEMBER_ID_KEY_FILE", settings.member_id_key is not None),
             ("YAPBET_LOG_SIGNING_KEY_FILE", settings.log_signing_key_file is not None),
-            ("YAPBET_DEPOSIT_CODE_KEY_FILE", bool(settings.deposit_code_keys)),  # M1.5, SEC-DC2
+            ("YAPBET_DEPLOYMENT_MODE", settings.deployment_mode is not None),  # Stream B: asserted, required
+            # M1.5, SEC-DC2: the sealing key of deposit codes; a STANDALONE deployment has no deposits and no such key
+            (
+                "YAPBET_DEPOSIT_CODE_KEY_FILE",
+                bool(settings.deposit_code_keys) or settings.deployment_mode == "STANDALONE",
+            ),
             ("YAPBET_TERMS_VERSION", bool(settings.terms_version)),  # M1.5, SEC-S1
             ("YAPBET_MIN_AGE", settings.min_age_explicit),  # M1.5, D14: set explicitly in production
+            ("YAPBET_AUDIT_HEAD_DIR", settings.audit_head_dir is not None),  # M1.9 A3, SEC-AL4
         )
         if not ok
     ]
     if missing:
         raise ConfigError(f"missing configuration in production: {', '.join(missing)}")
+    if settings.outbox_sink != "smtp":  # M1.9 A1: the log and file sinks are development and test only
+        raise ConfigError("YAPBET_OUTBOX_SINK must be smtp in production (the log and file sinks are development only)")
+
+
+def require_mode_environment(settings: Settings) -> None:
+    """A STANDALONE process refuses to start with a chain-only variable set (no chain process, gateway or key exists in
+    that deployment; docs/spec/standalone-contract.md §4)."""
+    if settings.deployment_mode == "STANDALONE" and settings.chain_env_set:
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(settings.chain_env_set))
 
 
 def require(settings: Settings, *targets: str) -> None:

@@ -136,7 +136,9 @@ def test_every_m13_operation_exists_in_the_openapi_document() -> None:
     ops = _openapi_operations()
     # 165 of M0.5.1 + cancelEmailChange (M1.5 integration, SEC-R3) + get/setMyInfluenceDeclaration (M1.6, D76)
     # + getCommunityClosure and declineChallengeArbitration (M1.8, D117, D118)
-    assert len(ops) == 170
+    assert (
+        len(ops) == 175
+    )  # 170 + getCapabilities, staffGetEconomy, staffIssueInternalCurrency (Standalone alpha) + reviseMarketDraft, listMarketDraftRevisions (M1.9)
     assert sorted(set(M13_OPERATIONS) - set(ops)) == []
 
 
@@ -479,8 +481,18 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
     depositkey = tmp_path / "k_deposit.keys"
     depositkey.write_text("v1:" + "cd" * 32 + "\n")
     depositkey.chmod(0o600)
+    relay = tmp_path / "relay"
+    relay.write_text("relay-secret")
+    relay.chmod(0o600)
     full = load_settings(
         {
+            # M1.9 A1: production delivers e-mail through the smtp sink only
+            "YAPBET_OUTBOX_SINK": "smtp",
+            "YAPBET_AUDIT_HEAD_DIR": str(tmp_path / "heads"),  # M1.9 A3
+            "YAPBET_SMTP_HOST": "smtp.example.org",
+            "YAPBET_SMTP_FROM": "no-reply@app.example",
+            "YAPBET_SMTP_USERNAME_FILE": str(relay),
+            "YAPBET_SMTP_PASSWORD_FILE": str(relay),
             "YAPBET_APP_ORIGIN": "https://app.example",
             "YAPBET_OPERATOR_ID": "yapbet-alpha",
             "YAPBET_SESSION_KEY_FILE": str(hexkey),
@@ -488,13 +500,14 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
             "YAPBET_LOG_SIGNING_KEY_FILE": str(logkey),
             # M1.5: k_deposit (SEC-DC2), the terms version (SEC-S1) and an explicit minimum age (D14)
             "YAPBET_DEPOSIT_CODE_KEY_FILE": str(depositkey),
+            "YAPBET_DEPLOYMENT_MODE": "YAPCHAIN_BACKED",  # Standalone alpha: the asserted mode is required in production
             "YAPBET_TERMS_VERSION": "2026-12",
             "YAPBET_MIN_AGE": "18",
         }
     )
     require_app_secrets(full)
     assert "ab" * 32 not in repr(full) and "cd" * 32 not in repr(full)
-    assert set(full.secret_files()) == {hexkey, logkey, depositkey}
+    assert set(full.secret_files()) == {hexkey, logkey, depositkey, relay}
 
 
 def test_development_mail_sink_is_refused_in_production(tmp_path: Path) -> None:
@@ -503,4 +516,4 @@ def test_development_mail_sink_is_refused_in_production(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not available in production"):
         make_sink("file", tmp_path, production=True)
     assert make_sink("file", tmp_path, production=False).name == "file"
-    assert make_sink("log", None, production=True).name == "log"
+    assert make_sink("log", None, production=False).name == "log"

@@ -75,5 +75,6 @@ def test_one_account_per_owner_and_per_singleton(world: World) -> None:
         assert accounts.open_member_account(tx, uid) == accounts.open_member_account(tx, uid)
     with world.pool.connection() as conn:
         counts = dict(conn.execute("SELECT kind, count(*) FROM ledger_account GROUP BY kind").fetchall())
+    # the seven singletons of a YAPCHAIN_BACKED deployment (ISSUANCE exists only in STANDALONE, revision 0012)
     assert counts == {**{k.value: 1 for k in AccountKind if k is not AccountKind.MEMBER and "ESCROW" not in k
-                         and k is not AccountKind.PENDING_WITHDRAWAL}, "MEMBER": 1}  # fmt: skip
+                         and k is not AccountKind.PENDING_WITHDRAWAL and k is not AccountKind.ISSUANCE}, "MEMBER": 1}  # fmt: skip

@@ -23,6 +23,8 @@ from fastapi import APIRouter
 from yapbet.api.routes import (
     activity,
     auth,
+    boards,
+    capabilities,
     challenge_decider,
     challenge_exits,
     challenge_outcome,
@@ -82,4 +84,6 @@ ROUTERS: tuple[tuple[str, APIRouter], ...] = (
     ("staff_reveal", staff_reveal.router),  # M1.8 C (staffRevealIdentity)
     ("challenge_decider", challenge_decider.router),  # M1.8 B (nominateChallengeDecider, H13)
     ("staff_removals", staff_removals.router),  # M1.8 B (staffRemoveMarket, staffRemoveChallenge)
+    ("capabilities", capabilities.router),  # Stream B (Standalone alpha): getCapabilities
+    ("boards", boards.router),  # M1.9 A5 (listSeasons, getResultsBoard, getForecastingBoard)
 )

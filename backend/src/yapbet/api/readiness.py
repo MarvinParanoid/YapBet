@@ -4,6 +4,7 @@ Conditions (each reported by name; any failure → ``503``):
 
 1. ``database``: reachable as the application role within 1 s (``SELECT 1``; ``current_user = yapbet_app``);
 2. ``migrations``: ``alembic_version`` equals the head built into this image (``EXPECTED_HEAD``);
+   ``mode`` (revision 0012): a deployment mode is recorded and equals ``YAPBET_DEPLOYMENT_MODE`` when that is set;
 3. ``clock`` (production only): ``yb_now()`` has the production definition and no ``test_clock`` exists;
 4. ``secrets`` (production only): every configured secret file is present, non-empty and not group/world-readable.
 
@@ -21,6 +22,7 @@ import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 from yapbet.config import ConfigError, Settings, check_secret_file
+from yapbet.db import deployment
 from yapbet.db.clock import inspect_clock
 from yapbet.db.schema_version import EXPECTED_HEAD, current_revision
 
@@ -46,6 +48,15 @@ def check_readiness(settings: Settings, pool: ConnectionPool | None) -> tuple[bo
                     revision == EXPECTED_HEAD,
                     f"database at {revision or 'none'}, image expects {EXPECTED_HEAD}",
                 )
+                if revision == EXPECTED_HEAD:
+                    # Stream B: the stored deployment mode must exist and equal the asserted one (fail closed)
+                    record = deployment.read(conn)
+                    asserted = settings.deployment_mode
+                    ok = record is not None and (asserted is None or asserted == record.mode.value)
+                    checks["mode"] = _check(
+                        ok, "missing" if record is None else f"{record.mode.value} (asserted: {asserted or 'not set'})"
+                    )
+                    info["mode"] = "missing" if record is None else record.mode.value
                 if settings.is_production:
                     state = inspect_clock(conn)
                     checks["clock"] = _check(not state.problems, "; ".join(state.problems) or "production yb_now()")

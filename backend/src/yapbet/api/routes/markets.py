@@ -1,8 +1,9 @@
 """Router: market lifecycle and moderation entry (stream A of M1.6, contracts §2.3) — ``createMarket`` (both
 visibilities, subject, screening with the ``202`` held path, the creator's influence declaration), ``consentToMarket``,
-``declineMarketConsent``, ``withdrawMarket``, ``addClarification``, ``cancelMarket`` (the creator, or from M1.8 an
-owner/admin who is not a participant: an audited event void, M7), ``listMyReviewRequests`` and the caller's own
-influence declaration (``getMyInfluenceDeclaration``, ``setMyInfluenceDeclaration``, D76). Shared request helpers:
+``declineMarketConsent``, ``withdrawMarket``, ``reviseMarketDraft`` and ``listMarketDraftRevisions`` (D86),
+``addClarification``, ``cancelMarket`` (the creator, or from M1.8 an owner/admin who is not a participant: an
+audited event void, M7), ``listMyReviewRequests`` and the caller's own influence declaration
+(``getMyInfluenceDeclaration``, ``setMyInfluenceDeclaration``, D76). Shared request helpers:
 :mod:`yapbet.api.routes.item_common` (frozen).
 
 Precedence (api.md §3.2): session/CSRF → existence and membership (``404``, before the body) → body (``400``) → the
@@ -26,6 +27,7 @@ from yapbet.api.common import idempotent, paged, read, read_json, reject_unknown
 from yapbet.api.routes.item_common import (
     Body,
     MemberId,
+    RequiredMemberId,
     Text,
     Timestamp,
     ctx_of,
@@ -36,6 +38,7 @@ from yapbet.api.routes.item_common import (
     run_tx,
 )
 from yapbet.db.tx import Tx
+from yapbet.errors import NotFound
 from yapbet.identity.sessions import Principal
 from yapbet.markets import core, declarations, lifecycle, review_requests, views
 from yapbet.platform import limits
@@ -72,6 +75,7 @@ class CreateMarketIn(Body):
     ambiguity_rule: Literal["RESOLVER_DECIDES", "INVALID"]
     visibility: Literal["OPEN", "NAMES_HIDDEN"] | None = None
     influence_declaration: Declaration | None = None
+    excluded_member_ids: Annotated[list[RequiredMemberId], Field(max_length=20)] = Field(default_factory=list)
     prohibited_categories_confirmed: Literal[True]
 
 
@@ -95,6 +99,7 @@ async def create_market(request: Request, community_id: str, principal: Principa
         subject_member_id=body.subject_member_id,
         visibility=body.visibility,
         influence=declarations.parse(body.influence_declaration),
+        excluded_member_ids=tuple(body.excluded_member_ids),
     )
 
     def handler(tx: Tx) -> tuple[int, Any]:
@@ -166,6 +171,79 @@ async def withdraw_market(request: Request, market_id: str, principal: Principal
 
     return await item_write(request, principal, market_id, visible=market_visible, advance=_ADVANCE,
                             body_model=None, run=run)  # fmt: skip
+
+
+# --- consent-draft revisions (D86) ------------------------------------------------------------------------------------
+
+
+class ReviseDraftIn(Body):
+    question: Annotated[Text, Field(min_length=10, max_length=200)]
+    yes_criteria: Annotated[Text, Field(min_length=1, max_length=1000)]
+    source: Annotated[Text, Field(min_length=1, max_length=500)]
+    base_draft_hash: str
+
+
+def _base_hash(body: Any, raw: Any) -> bytes:
+    del raw
+    assert isinstance(body, ReviseDraftIn)
+    if not _HASH.fullmatch(body.base_draft_hash):
+        raise validation_failed([{"pointer": "/base_draft_hash", "code": "INVALID_FORMAT", "message": "64 hex digits"}])
+    return bytes.fromhex(body.base_draft_hash)
+
+
+@router.post("/markets/{market_id}/draft-revisions")
+async def revise_market_draft(request: Request, market_id: str,
+                              principal: Principal = Depends(member_writer)) -> Response:  # noqa: B008  # fmt: skip
+    """reviseMarketDraft (D86; the creator of a ``PENDING_CONSENT`` market): a new draft version, ``201``; text equal to
+    the current draft changes nothing, ``200``. The market is returned with its new ``consent_draft``."""
+
+    def run(tx: Tx, ctx: Ctx, mid: UUID, body: Any, base: Any) -> tuple[int, Any]:
+        assert isinstance(body, ReviseDraftIn)
+        before = lifecycle.current_draft(tx, mid)
+        draft = lifecycle.revise_draft(tx, ctx, market_id=mid, user_id=principal.user_id, question=body.question,
+                                       yes_criteria=body.yes_criteria, source=body.source,
+                                       base_draft_hash=base)  # fmt: skip
+        m = core.get(tx, mid)
+        assert m is not None and before is not None
+        return (200 if draft.version == before.version else 201), views.view(tx, ctx, m, principal.user_id)
+
+    return await item_write(request, principal, market_id, visible=market_visible, advance=_ADVANCE,
+                            body_model=ReviseDraftIn, run=run, prepare=_base_hash)  # fmt: skip
+
+
+@router.get("/markets/{market_id}/draft-revisions")
+async def list_market_draft_revisions(request: Request, market_id: str,
+                                      principal: Principal = Depends(member_reader)) -> Response:  # noqa: B008  # fmt: skip
+    """listMarketDraftRevisions (D86): every retained version with the subject's decision on it; the creator and the
+    subject only (everyone else ``404`` — the market does not exist for them before it opens)."""
+    mid = path_id(market_id)
+
+    def handler(tx: Tx) -> dict[str, Any]:
+        m = market_visible(tx, mid, principal.user_id)
+        reject_unknown_query(request)
+        if principal.user_id not in (m.creator_id, m.subject_id):
+            raise NotFound("No such resource.")
+        history = lifecycle.draft_history(tx, mid)
+        return {
+            "market_id": str(m.id),
+            "revisions": [
+                {
+                    "version": r.draft.version,
+                    "question": r.draft.question,
+                    "yes_criteria": r.draft.yes_means,
+                    "source": r.draft.source_text,
+                    "draft_hash": r.draft.draft_hash.hex(),
+                    "created_at": fmt(r.draft.created_at),
+                    "current": r.draft.version == history[-1].draft.version,
+                    "subject_decision": None
+                    if r.decision is None
+                    else {"decision": r.decision, "decided_at": fmt(r.decided_at) if r.decided_at else None},
+                }
+                for r in history
+            ],
+        }
+
+    return await read(request, handler)
 
 
 # --- addClarification (REQ-M4) ----------------------------------------------------------------------------------------

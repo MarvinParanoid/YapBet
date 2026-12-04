@@ -2,6 +2,13 @@
 
 Deployment bootstrap (once per deployment, idempotent):
 
+yapbet-admin init-mode --mode STANDALONE --issuance-cap YIP | --mode YAPCHAIN_BACKED
+                                         stamp a zero ledger with its deployment mode, once (owner role; writes the
+                                         singleton accounts of the mode; refused on a database with data or a recorded
+                                         mode; the mode is then never changed). Run before every other step
+yapbet-admin issue-internal-currency --operator UUID --amount YIP --reason TEXT [--issuance-id UUID]
+                                         STANDALONE only: internal currency into the grant budget within the cap
+                                         (``ledger.issuance``; audit ``LEDGER_ISSUANCE``; app role)
 yapbet-admin bootstrap-ledger            the singleton ledger accounts (``accounts.bootstrap_singletons``; app role)
 yapbet-admin register-network ...        the ``chain_network`` singleton (owner role, ``YAPBET_MIGRATE_DATABASE_URL``)
 yapbet-admin register-reserve ...        one reserve address of R (owner role)
@@ -56,14 +63,44 @@ yapbet-admin backfill-grant-email-exclusions --operator UUID [--dry-run]
                                          address or a hash; no grant, posting or balance change; audit
                                          ``GRANT_EMAIL_EXCLUSIONS_BACKFILLED`` (not for ``--dry-run``)
 
+M1.9 audit-log heads (SEC-AL4; docs/spec/audit-integrity.md; app role):
+
+yapbet-admin audit-head-export --out DIR [--no-community-heads]
+                                         sign the current head of the operator audit chain now and write it to DIR
+                                         (the pluggable "write to path" target: an off-host or object-locked mount;
+                                         never overwrites) together with the latest signed head of every community
+                                         log under DIR/community-heads/; prints the file names and the head's seq
+yapbet-admin audit-head-verify --path FILE_OR_DIR [--public-key HEX] [--chain]
+                                         verify preserved head files: the signature under the public key (default:
+                                         the registered ``signing_key`` of the head's key id) and, with ``--chain``,
+                                         that the live chain still holds the head's entry; exit 3 on any failure
+
+M1.9 member data (DR-01; operator-run, audited; docs/spec/m1.9-integration-contracts.md §6; app role, and the
+maintenance role for the sweep of ``erase-member``):
+
+yapbet-admin export-member --user UUID --out DIR --operator UUID --reason TEXT
+                                         the member's own data as a deterministic ZIP plus its files (never other
+                                         members' data, keys or hashes); audit ``STAFF_MEMBER_EXPORT``
+yapbet-admin erase-member --user UUID --operator UUID --reason TEXT [--erase-comment-text] [--dry-run]
+                                         PRV-DL4 for one account: refused while the account holds YAP, is staff or
+                                         owns an open community; leaves communities, revokes codes and sessions,
+                                         tombstones the account, journal entry, audit ``STAFF_MEMBER_ERASED``;
+                                         then the maintenance sweep; a re-run on an erased account only sweeps
+yapbet-admin export-deletion-journal --out FILE [--since TIMESTAMP]
+                                         the deletion journal for off-database preservation (SEC-B4)
+yapbet-admin reapply-deletions --journal FILE
+                                         after a restore and before reopening: re-apply the journal's account erasures
+
 Every command prints one JSON object on stdout; a refusal exits 2 (configuration) or 3 (refused by a rule).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -71,15 +108,17 @@ from uuid import UUID
 import psycopg
 
 from yapbet.audit import events as audit
-from yapbet.cli.common import ConfigError, refuse, start
+from yapbet.cli.common import ConfigError, assert_deployment_mode, refuse, start
+from yapbet.communities import member_data
+from yapbet.db import deployment
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
-from yapbet.evidence import log_signing
+from yapbet.evidence import audit_heads, log_signing
 from yapbet.freeze import flags as freeze
 from yapbet.identity import admin_commands, grant_email_backfill, staff
-from yapbet.ledger import accounts, grants, invariants
-from yapbet.ledger._support import require_operator
+from yapbet.ledger import accounts, grants, invariants, issuance, mode_init
+from yapbet.ledger._support import require_operator, require_reason
 from yapbet.transfers import chain_setup
 from yapbet.transfers.deposits import sealing
 from yapbet.transfers.withdrawals import restore
@@ -114,6 +153,53 @@ def _bootstrap_ledger(settings: Any, _args: argparse.Namespace) -> int:
     finally:
         pool.close()
     return _out({"singleton_accounts": {str(k): str(v) for k, v in sorted(ids.items())}})
+
+
+def _init_mode(settings: Any, args: argparse.Namespace) -> int:
+    mode = deployment.Mode(args.mode)
+    if settings.deployment_mode is not None and settings.deployment_mode != mode.value:
+        raise ConfigError(f"YAPBET_DEPLOYMENT_MODE={settings.deployment_mode} but --mode {mode.value} was given")
+    if mode is deployment.Mode.STANDALONE and settings.chain_env_set:
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(settings.chain_env_set))
+    with _owner(settings) as conn:
+        record = mode_init.init_mode(
+            conn,
+            mode=mode,
+            operator_id=settings.operator_id,
+            issuance_cap=args.issuance_cap,
+            tool_version=settings.service_version,
+        )
+    return _out(
+        {
+            "mode": record.mode.value,
+            "economy_id": str(record.economy_id),
+            "issuance_cap": None if record.issuance_cap is None else str(record.issuance_cap),
+            "provenance": record.provenance,
+        }
+    )
+
+
+def _issue_internal_currency(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    operator = UUID(args.operator)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            done = issuance.issue_internal_currency(
+                tx, amount=args.amount, actor_user_id=operator, reason=args.reason,
+                issuance_id=UUID(args.issuance_id) if args.issuance_id else None,
+            )  # fmt: skip
+    finally:
+        pool.close()
+    return _out(
+        {
+            "posting": str(done.posting_id),
+            "created": done.created,
+            "issued": str(done.issued),
+            "issued_total": str(done.issued_total),
+            "remaining_cap": str(done.remaining_cap),
+            "grant_budget_balance": str(done.grant_budget_balance),
+        }
+    )
 
 
 def _register_network(settings: Any, args: argparse.Namespace) -> int:
@@ -328,7 +414,146 @@ def _backfill_grant_email_exclusions(settings: Any, args: argparse.Namespace) ->
     return _out(report.as_json())
 
 
+def _audit_head_export(settings: Any, args: argparse.Namespace) -> int:
+    if settings.log_signing_key_file is None:
+        raise ConfigError("missing configuration: YAPBET_LOG_SIGNING_KEY_FILE")
+    signer = log_signing.load_signer(settings.log_signing_key_file, strict=settings.is_production)
+    target = audit_heads.PathTarget(Path(args.out))
+    pool = _app_pool(settings)
+    try:
+        with pool.connection() as conn:
+            envelope = audit_heads.produce(conn, signer, settings.operator_id)
+            if envelope is None:
+                return _out({"seq": None, "written": [], "note": "the audit chain is empty"})
+            community = [] if args.no_community_heads else audit_heads.community_heads(conn)
+    finally:
+        pool.close()
+    written = []
+    name = audit_heads.file_name(envelope)
+    target.write(name, envelope)
+    written.append(name)
+    sub = audit_heads.PathTarget(Path(args.out) / "community-heads")
+    for head in community:
+        rec = head["record"]
+        cname = f"head-{rec['community_id']}-{int(rec['index']):012d}.json"
+        sub.write(cname, head)
+        written.append(f"community-heads/{cname}")
+    return _out({"seq": int(envelope["record"]["seq"]), "key_id": envelope["key_id"], "written": written})
+
+
+def _audit_head_verify(settings: Any, args: argparse.Namespace) -> int:
+    root = Path(args.path)
+    files = sorted(root.glob("audit-head-*.json")) if root.is_dir() else [root]
+    if not files:
+        raise ConfigError(f"no audit-head files under {root}")
+    explicit = bytes.fromhex(args.public_key) if args.public_key else None
+    pool = _app_pool(settings) if (args.chain or explicit is None) else None
+    results: list[dict[str, Any]] = []
+    try:
+        with pool.connection() if pool is not None else contextlib.nullcontext(None) as conn:
+            for path in files:
+                envelope = json.loads(path.read_text(encoding="utf-8"))
+                public = explicit
+                if public is None and conn is not None:
+                    row = conn.execute(
+                        "SELECT public_key FROM signing_key WHERE key_id = %s", (str(envelope.get("key_id")),)
+                    ).fetchone()
+                    public = None if row is None else bytes(row[0])
+                if public is None:
+                    reason: str | None = "the key id is not a registered signing key"
+                else:
+                    reason = audit_heads.verify_envelope(envelope, public)
+                if reason is None and args.chain and conn is not None:
+                    reason = audit_heads.check_against_chain(conn, envelope)
+                results.append({"file": path.name, "ok": reason is None, "reason": reason})
+    finally:
+        if pool is not None:
+            pool.close()
+    failed = [r for r in results if not r["ok"]]
+    _out({"verified": len(results) - len(failed), "failed": len(failed), "results": results})
+    return 3 if failed else 0
+
+
+def _log_context(settings: Any) -> Any:
+    from yapbet.communities.service import LogContext  # noqa: PLC0415 - only these commands need the log context
+
+    if settings.log_signing_key_file is None or settings.member_id_key is None:
+        raise ConfigError("missing configuration: YAPBET_LOG_SIGNING_KEY_FILE and YAPBET_MEMBER_ID_KEY_FILE")
+    signer = log_signing.load_signer(settings.log_signing_key_file, strict=settings.is_production)
+    return LogContext(signer, settings.member_id_key, settings.operator_id)
+
+
+def _export_member(settings: Any, args: argparse.Namespace) -> int:
+    user, operator = UUID(args.user), UUID(args.operator)
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            require_operator(tx, operator)
+            require_reason(args.reason)
+            report = member_data.export_member(tx, settings.member_id_key, user_id=user)
+            member_data.audit_export(tx, operator=operator, user_id=user, reason=args.reason, report=report)
+    finally:
+        pool.close()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"member-export-{user}.zip"
+    path.write_bytes(report.zip_bytes)
+    path.chmod(0o600)
+    return _out({"file": str(path), **report.summary()})
+
+
+def _erase_member(settings: Any, args: argparse.Namespace) -> int:
+    user, operator = UUID(args.user), UUID(args.operator)
+    ctx = _log_context(settings)
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            report = member_data.erase_member(
+                tx, ctx, user_id=user, operator=operator, reason=args.reason,
+                erase_comment_text=args.erase_comment_text, dry_run=args.dry_run,
+            )  # fmt: skip
+    finally:
+        pool.close()
+    out: dict[str, Any] = report.as_json()
+    if not args.dry_run:
+        target = settings.maintenance_db
+        if target is None:
+            out["sweep"] = "pending: YAPBET_MAINTENANCE_DATABASE_URL is not set; re-run this command with it"
+        else:
+            with psycopg.connect(target.conninfo(connect_timeout="5")) as conn:
+                conn.execute("SET search_path = yapbet")
+                out["sweep"] = member_data.sweep(conn, user_id=user, erase_comment_text=args.erase_comment_text)
+    return _out(out)
+
+
+def _export_deletion_journal(settings: Any, args: argparse.Namespace) -> int:
+    since = datetime.fromisoformat(args.since) if args.since else None
+    pool = _app_pool(settings)
+    try:
+        with pool.connection() as conn:
+            entries = member_data.export_journal(conn, since=since)
+    finally:
+        pool.close()
+    path = Path(args.out)
+    path.write_text(json.dumps(entries, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+    return _out({"file": str(path), "entries": len(entries)})
+
+
+def _reapply_deletions(settings: Any, args: argparse.Namespace) -> int:
+    entries = json.loads(Path(args.journal).read_text(encoding="utf-8"))
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            done = member_data.reapply_journal(tx, entries)
+    finally:
+        pool.close()
+    return _out(done)
+
+
 COMMANDS = {
+    "init-mode": (_init_mode, ("migrate",)),
+    "issue-internal-currency": (_issue_internal_currency, ("app",)),
     "bootstrap-ledger": (_bootstrap_ledger, ("app",)),
     "register-network": (_register_network, ("migrate",)),
     "register-reserve": (_register_reserve, ("migrate",)),
@@ -346,13 +571,34 @@ COMMANDS = {
     "reassign-email-cancel": (_reassign_email_cancel, ("app",)),
     "seal-deposit-codes": (_seal_deposit_codes, ("app",)),
     "backfill-grant-email-exclusions": (_backfill_grant_email_exclusions, ("app",)),
+    "export-member": (_export_member, ("app",)),
+    "erase-member": (_erase_member, ("app",)),
+    "export-deletion-journal": (_export_deletion_journal, ("app",)),
+    "reapply-deletions": (_reapply_deletions, ("app",)),
+    "audit-head-export": (_audit_head_export, ("app",)),
+    "audit-head-verify": (_audit_head_verify, ()),
 }
+
+
+# Commands that exist in one mode only (docs/spec/standalone-contract.md §4): refused in the other with exit code 3.
+CHAIN_ONLY_COMMANDS = frozenset({"register-network", "register-reserve", "seal-deposit-codes", "restore-obligations"})
+STANDALONE_ONLY_COMMANDS = frozenset({"issue-internal-currency"})
+# Commands that run before a mode exists (init-mode writes it; the key generator touches no database)
+NO_MODE_COMMANDS = frozenset({"init-mode", "generate-log-key", "audit-head-verify"})  # verify may run offline
+
+
+def _refuse_by_mode(command: str, mode: deployment.Mode) -> None:
+    if command in CHAIN_ONLY_COMMANDS and mode is not deployment.Mode.YAPCHAIN_BACKED:
+        raise YapbetError(f"{command} is refused: a {mode.value} deployment has no chain")
+    if command in STANDALONE_ONLY_COMMANDS and mode is not deployment.Mode.STANDALONE:
+        raise YapbetError(f"{command} is refused: only a STANDALONE deployment issues currency")
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="yapbet-admin", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     sub = p.add_subparsers(dest="command", required=True)
+    _mode_parsers(sub)
     sub.add_parser("bootstrap-ledger")
     n = sub.add_parser("register-network")
     n.add_argument("--chain-id", required=True)
@@ -401,6 +647,20 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def _mode_parsers(sub: Any) -> None:
+    """The deployment-mode commands (docs/spec/standalone-contract.md)."""
+    im = sub.add_parser("init-mode")
+    im.add_argument("--mode", required=True, choices=[m.value for m in deployment.Mode])
+    im.add_argument(
+        "--issuance-cap", type=int, help="STANDALONE: the lifetime issuance cap in yip (required, immutable)"
+    )
+    ic = sub.add_parser("issue-internal-currency")
+    ic.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    ic.add_argument("--amount", required=True, type=int, help="yip, into the grant budget (STANDALONE only)")
+    ic.add_argument("--reason", required=True, help="20-2000 characters (audited)")
+    ic.add_argument("--issuance-id", help="UUID that makes a retry idempotent")
+
+
 def _m15_parsers(sub: Any) -> None:
     """The M1.5 account and wallet procedures (module docstring)."""
     pe = sub.add_parser("staff-passkey-enrolment")
@@ -423,6 +683,29 @@ def _m15_parsers(sub: Any) -> None:
     bf = sub.add_parser("backfill-grant-email-exclusions")
     bf.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
     bf.add_argument("--dry-run", action="store_true", help="report what a run would insert; write nothing")
+    em = sub.add_parser("export-member")
+    em.add_argument("--user", required=True)
+    em.add_argument("--out", required=True)
+    em.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    em.add_argument("--reason", required=True)
+    er = sub.add_parser("erase-member")
+    er.add_argument("--user", required=True)
+    er.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    er.add_argument("--reason", required=True)
+    er.add_argument("--erase-comment-text", action="store_true", help="also blank the member's comment texts")
+    er.add_argument("--dry-run", action="store_true", help="check the refusals and report counts; change nothing")
+    dj = sub.add_parser("export-deletion-journal")
+    dj.add_argument("--out", required=True)
+    dj.add_argument("--since", help="ISO timestamp")
+    ra = sub.add_parser("reapply-deletions")
+    ra.add_argument("--journal", required=True, help="file written by export-deletion-journal")
+    ex = sub.add_parser("audit-head-export")
+    ex.add_argument("--out", required=True, help="target directory (off-host or object-locked mount)")
+    ex.add_argument("--no-community-heads", action="store_true", help="only the operator audit head")
+    vf = sub.add_parser("audit-head-verify")
+    vf.add_argument("--path", required=True, help="a head file or a directory of audit-head-*.json")
+    vf.add_argument("--public-key", help="hex Ed25519 public key (default: the registered signing_key)")
+    vf.add_argument("--chain", action="store_true", help="also compare with the live audit chain (app role)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -430,6 +713,10 @@ def main(argv: list[str] | None = None) -> int:
     fn, databases = COMMANDS[args.command]
     try:
         settings = start("admin", *databases)
+        if args.command not in NO_MODE_COMMANDS:
+            record = assert_deployment_mode(settings, databases=("app", "migrate", "maintenance"))
+            if record is not None:  # None: the database is unreachable or not migrated; the command fails by itself
+                _refuse_by_mode(args.command, record.mode)
         return fn(settings, args)
     except ConfigError as exc:
         return refuse("admin", str(exc))

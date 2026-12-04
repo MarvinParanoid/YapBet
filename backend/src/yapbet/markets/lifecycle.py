@@ -46,7 +46,7 @@ from yapbet.db.tx import Tx
 from yapbet.errors import DomainError, Forbidden, InvalidState, NotFound
 from yapbet.ledger import escrow
 from yapbet.ledger.settlement import refuse_if_frozen
-from yapbet.markets import declarations, drafts, notify
+from yapbet.markets import declarations, drafts, exclusions, notify
 from yapbet.markets.core import (
     MAX_CLOSE_AHEAD,
     MAX_RESOLVE_AFTER_CLOSE,
@@ -117,6 +117,7 @@ class MarketInput:
     subject_member_id: UUID | None = None
     visibility: str | None = None
     influence: declarations.Value | None = None
+    excluded_member_ids: tuple[UUID, ...] = ()  # PF-01: community-scoped ids of members excluded from taking part
 
     @property
     def text(self) -> tuple[str, str, str]:
@@ -136,6 +137,7 @@ class MarketInput:
             "subject_member_id": None if self.subject_member_id is None else str(self.subject_member_id),
             "visibility": self.visibility,
             "influence_declaration": None if self.influence is None else self.influence.value,
+            "excluded_member_ids": [str(u) for u in self.excluded_member_ids],
             "prohibited_categories_confirmed": True,
         }
 
@@ -156,6 +158,7 @@ class MarketInput:
             subject_member_id=uid(p.get("subject_member_id")),
             visibility=p.get("visibility"),
             influence=declarations.parse(p.get("influence_declaration")),
+            excluded_member_ids=tuple(UUID(str(v)) for v in p.get("excluded_member_ids") or ()),
         )
 
 
@@ -177,6 +180,7 @@ class _Resolved:
     subject: UUID | None
     visibility: str
     policy_version: int
+    excluded: tuple[UUID, ...] = ()
 
 
 # --- reads -----------------------------------------------------------------------------------------------------------
@@ -223,7 +227,30 @@ def _refuse_personal_data(result: screening.Result) -> None:
 # --- validation shared by creation and approval ----------------------------------------------------------------------
 
 
-def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: MarketInput, now: datetime) -> _Resolved:  # noqa: PLR0912, PLR0917 - one guard per rule of REQ-M2/M2
+def _resolve_excluded(tx: Tx, ctx: Ctx, cid: UUID, inp: MarketInput, roles: set[UUID | None]) -> tuple[UUID, ...]:
+    """PF-01: the excluded members as user ids, in request order. The creator, the resolver and the reviewer cannot be
+    excluded (``MUST_DIFFER``; coordinator decision, M1.9 contracts §2); duplicates and non-members are field errors."""
+    out: list[UUID] = []
+    for i, member_id in enumerate(inp.excluded_member_ids):
+        pointer = f"/excluded_member_ids/{i}"
+        who = user_for_member_id(tx, ctx.k_member, cid, member_id)
+        if who is None:
+            raise field_error(pointer, "NOT_A_MEMBER", "not an active member of this community")
+        if who in out:
+            raise field_error(pointer, "DUPLICATE", "listed twice")
+        if who in roles:  # the creator, resolver and reviewer
+            raise field_error(pointer, "MUST_DIFFER", "the creator, resolver and reviewer cannot be excluded")
+        out.append(who)
+    return tuple(out)
+
+
+def _require_active(excluded: tuple[UUID, ...], active: set[UUID]) -> None:
+    for i, who in enumerate(excluded):
+        if who not in active:
+            raise field_error(f"/excluded_member_ids/{i}", "NOT_A_MEMBER", "not an active member of this community")
+
+
+def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: MarketInput, now: datetime) -> _Resolved:  # noqa: PLR0912, PLR0915, PLR0917 - one guard per rule of REQ-M2/M2
     """REQ-M2 and M2 guards under the community lock: dates, roles, subject, declaration, sizes, policy."""
     cid = community.id
     if inp.close_at < now + MIN_CLOSE_AHEAD:
@@ -258,8 +285,9 @@ def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: Market
             )
         if inp.close_at - MIN_CLOSE_AHEAD <= now:  # D69: min(now + 72 h, close - 15 min) must lie after creation
             raise field_error("/close_at", "TOO_EARLY", "a market about a member must leave time for consent")
+    excluded = _resolve_excluded(tx, ctx, cid, inp, {user_id, resolver, reviewer})
     wanted = {user_id, resolver} | ({reviewer} if reviewer else set()) | ({subject} if subject else set())
-    active = lock_members(tx, cid, wanted)
+    active = lock_members(tx, cid, wanted | set(excluded))
     if user_id not in active:
         raise NotFound("No such resource.")
     for who, pointer in ((resolver, "/resolver_member_id"), (reviewer, "/reviewer_member_id"),
@@ -279,7 +307,8 @@ def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: Market
         raise NamesHiddenNeeds4Members("Names-hidden markets need at least 4 active members.")
     if subject is not None and not member_markets_allowed:
         raise PolicyDisallows("This community does not allow markets about members.")
-    return _Resolved(resolver, reviewer, subject, visibility, community.policy_version)
+    _require_active(excluded, active)
+    return _Resolved(resolver, reviewer, subject, visibility, community.policy_version, excluded)
 
 
 # --- M1/M2: create ----------------------------------------------------------------------------------------------------
@@ -382,6 +411,7 @@ def _insert(  # noqa: PLR0917 - one creation step
         ),
     )  # fmt: skip
     escrow.open_market_escrow(tx, market_id, community.id)  # ACC-5: every market, PENDING_CONSENT included
+    exclusions.record(tx, market_id=market_id, community_id=community.id, user_ids=list(r.excluded), t=now)
     declarations.record(tx, market_id, user_id, declarations.Role.CREATOR, inp.influence)
     m = get(tx, market_id)
     assert m is not None
@@ -555,27 +585,70 @@ def _require_pending(m: Market, t: datetime) -> None:
     raise _state("The market is no longer awaiting consent.", "ALREADY_DECIDED")
 
 
+MAX_DRAFT_REVISIONS = 10  # D86: revisions after the first draft; a creator who needs more withdraws and resubmits
+
+
 def revise_draft(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, question: str, yes_criteria: str,
-                 source: str) -> Draft:  # fmt: skip
-    """A material change of a ``PENDING_CONSENT`` market's text by its creator (D69): a new draft version with its
-    own hash, so a consent to the hash of an earlier version is refused (``DRAFT_CHANGED``). Screening as at creation:
-    personal data → ``422``; a keyword hold cannot be bypassed by an edit, so it refuses too (the creator withdraws
-    and submits again for review). No API operation exists for it in M1.6 (reported); service only."""
+                 source: str, base_draft_hash: bytes | None = None) -> Draft:  # fmt: skip
+    """A material change of a ``PENDING_CONSENT`` market's text by its creator (D69, D86): a new draft version with
+    its own hash, so a consent to the hash of an earlier version is refused (``DRAFT_CHANGED``). Screening as at
+    creation: personal data → ``422``; a keyword hold cannot be bypassed by an edit, so it refuses too (the creator
+    withdraws and submits again for review).
+
+    D86 properties: **ownership** — only the creator (the subject ``403``, everyone else ``404``); **race safety** —
+    everything runs under the market lock (``_locked``), so a concurrent consent either commits first (the market is
+    then no longer pending: ``ALREADY_DECIDED``) or reads the new hash (``DRAFT_CHANGED``); when ``base_draft_hash``
+    is given and is not the latest draft's hash, the revision is refused (``DRAFT_CHANGED``: a stale editor must not
+    overwrite a newer revision); **existing deadlines** — ``consent_deadline`` and ``close_at`` are never touched and
+    a revision after the deadline is refused (``CONSENT_EXPIRED``); **no empty revision** — text equal to the latest
+    draft's creates no version and keeps the consent-ready hash; **history** — every version stays until retention
+    (``draft_history``); at most :data:`MAX_DRAFT_REVISIONS` revisions."""
     m, t = _locked(tx, ctx, market_id, user_id)
     if user_id != m.creator_id:
         if user_id == m.subject_id:
             raise Forbidden("Only the creator may change the text.")
         raise NotFound("No such resource.")
     _require_pending(m, t)
-    result = screen_market(tx, m.community_id, (question, yes_criteria, source), subject=True)
+    latest = current_draft(tx, m.id)
+    influence = declarations.creator_declaration(tx, m)
+    assert latest is not None and influence is not None
+    if base_draft_hash is not None and base_draft_hash != latest.draft_hash:
+        raise _state("The draft changed after you read it; read it again.", "DRAFT_CHANGED")
+    text = (question, yes_criteria, source)
+    if text == (latest.question, latest.yes_means, latest.source_text):
+        return latest
+    if latest.version > MAX_DRAFT_REVISIONS:
+        raise _state("This market has reached its revision limit; withdraw it and submit it again.",
+                     "DRAFT_REVISION_LIMIT")  # fmt: skip
+    result = screen_market(tx, m.community_id, text, subject=True)
     _refuse_personal_data(result)
     if result.outcome is screening.Outcome.HOLD:
         raise ProhibitedTopic("The changed text needs review; withdraw the market and submit it again.",
                               params={"categories": _x_categories(result)})  # fmt: skip
-    latest = current_draft(tx, m.id)
-    influence = declarations.creator_declaration(tx, m)
-    assert latest is not None and influence is not None
-    return _write_draft(tx, m, latest.version + 1, (question, yes_criteria, source), user_id, influence, t)
+    revised = _write_draft(tx, m, latest.version + 1, text, user_id, influence, t)
+    notify.draft_revised(tx, m.id, revised.version)
+    return revised
+
+
+@dataclass(frozen=True, slots=True)
+class DraftRevision:
+    draft: Draft
+    decision: str | None  # the subject's decision on exactly this version: CONSENTED / DECLINED
+    decided_at: datetime | None
+
+
+def draft_history(db: Executor, market_id: UUID) -> list[DraftRevision]:
+    """Every retained version, oldest first, with the subject's decision on that exact version (D86)."""
+    rows = db.execute(
+        """SELECT d.version, d.question, d.yes_means, d.source_text, d.draft_hash, d.created_at, c.decision, c.t
+             FROM market_draft d
+             LEFT JOIN market_consent c ON c.market_id = d.market_id AND c.draft_version = d.version
+            WHERE d.market_id = %s ORDER BY d.version""",
+        (market_id,),
+    ).fetchall()
+    return [
+        DraftRevision(Draft(int(r[0]), str(r[1]), str(r[2]), str(r[3]), bytes(r[4]), r[5]), r[6], r[7]) for r in rows
+    ]
 
 
 # --- M3: consent ------------------------------------------------------------------------------------------------------
@@ -822,6 +895,7 @@ def correct_declaration(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, val
     if changed and role is declarations.Role.CREATOR and m.status == "PENDING_CONSENT":
         latest = current_draft(tx, m.id)
         assert latest is not None
-        _write_draft(tx, m, latest.version + 1, (latest.question, latest.yes_means, latest.source_text), user_id,
-                     value, t)  # fmt: skip
+        corrected = _write_draft(tx, m, latest.version + 1, (latest.question, latest.yes_means, latest.source_text),
+                                 user_id, value, t)  # fmt: skip
+        notify.draft_revised(tx, m.id, corrected.version)
     return m

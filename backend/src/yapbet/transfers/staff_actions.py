@@ -23,6 +23,7 @@ from typing import Any
 from uuid import UUID, uuid7
 
 from yapbet.audit import events as audit
+from yapbet.db import deployment
 from yapbet.db.tx import Tx
 from yapbet.errors import InvalidState
 from yapbet.freeze import flags as freeze
@@ -30,6 +31,7 @@ from yapbet.ledger.contracts import AccountKind
 from yapbet.ledger.grants import current_policy
 from yapbet.ledger.posting import find_account
 from yapbet.logging import log_event
+from yapbet.transfers.withdrawals import views
 
 logger = logging.getLogger(__name__)
 
@@ -101,8 +103,9 @@ def grant_budget(tx: Tx) -> dict[str, Any]:
     if budget is not None:
         row = tx.execute("SELECT balance FROM ledger_account WHERE id = %s", (budget,)).fetchone()
         remaining = 0 if row is None else int(row[0])
+    # STANDALONE: the budget is funded by ISSUANCE_FUNDING (no such posting exists in a BACKED deployment)
     totals = tx.execute(
-        """SELECT coalesce(sum(e.amount) FILTER (WHERE p.kind = 'GRANT_BUDGET_FUNDING'), 0),
+        """SELECT coalesce(sum(e.amount) FILTER (WHERE p.kind IN ('GRANT_BUDGET_FUNDING','ISSUANCE_FUNDING')), 0),
                   coalesce(-sum(e.amount) FILTER (WHERE p.kind = 'GRANT'), 0)
              FROM entry e JOIN posting p ON p.id = e.posting_id JOIN ledger_account a ON a.id = e.account_id
             WHERE a.kind = 'GRANT_BUDGET'"""
@@ -128,4 +131,41 @@ def grant_budget(tx: Tx) -> dict[str, Any]:
         },
         "grants_last_24h": int(recent[0]),
         "refusals_last_24h": int(recent[1]),
+    }
+
+
+def economy(tx: Tx) -> dict[str, Any]:
+    """``StaffEconomy`` without the freeze states (the route adds them): the immutable cap, the issued total, the grant
+    budget, the liabilities and the last invariant run. STANDALONE only (docs/spec/standalone-contract.md §8)."""
+    record = deployment.require_capability(tx, deployment.Capability.ISSUANCE)
+    assert record.issuance_cap is not None
+    row = tx.execute(
+        """SELECT coalesce(-(SELECT balance FROM ledger_account WHERE kind = 'ISSUANCE'), 0),
+                  coalesce((SELECT balance FROM ledger_account WHERE kind = 'GRANT_BUDGET'), 0),
+                  coalesce((SELECT sum(balance) FROM ledger_account
+                             WHERE kind IN ('MEMBER','MARKET_ESCROW','CHALLENGE_ESCROW','UNCLAIMED')), 0),
+                  (SELECT max(t) FROM posting WHERE kind = 'ISSUANCE_FUNDING')"""
+    ).fetchone()
+    run = tx.execute(
+        """SELECT id, finished_at, ok FROM invariant_check_run WHERE kind = 'INVARIANT'
+            ORDER BY finished_at DESC, id DESC LIMIT 1"""
+    ).fetchone()
+    assert row is not None
+    issued = int(row[0])
+    return {
+        "mode_since": views.ts(record.created_at),
+        "economy_id": str(record.economy_id),
+        "issuance": {
+            "cap": str(record.issuance_cap),
+            "issued_total": str(issued),
+            "remaining_cap": str(max(record.issuance_cap - issued, 0)),
+            "last_issued_at": None if row[3] is None else views.ts(row[3]),
+        },
+        "grant_budget": {"balance": str(int(row[1]))},
+        "liabilities_total": str(int(row[2])),
+        "last_invariant_run": (
+            None
+            if run is None
+            else {"run_id": str(run[0]), "finished_at": views.ts(run[1]), "status": "PASS" if run[2] else "FAIL"}
+        ),
     }

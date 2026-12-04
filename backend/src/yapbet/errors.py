@@ -60,6 +60,18 @@ class NotFound(DomainError):
     http_status = 404
 
 
+class NotAvailableInMode(NotFound):
+    """A chain-only operation in a deployment whose mode does not provide it (or the reverse, for Standalone-only
+    operations): ``404 NOT_FOUND`` with ``params.reason = NOT_AVAILABLE_IN_MODE``, ``mode`` and ``capability``
+    (docs/spec/standalone-contract.md §7)."""
+
+    def __init__(self, mode: str, capability: str) -> None:
+        super().__init__(
+            f"{capability} is not available in a {mode} deployment",
+            params={"reason": "NOT_AVAILABLE_IN_MODE", "mode": mode, "capability": capability},
+        )
+
+
 class Forbidden(DomainError):
     code = "FORBIDDEN"
     http_status = 403

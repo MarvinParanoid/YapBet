@@ -237,6 +237,8 @@ jobs:
           python3 migrations/tools/gen_0009_from_ddl.py --check
           python3 migrations/tools/gen_0010_from_ddl.py --check
           python3 migrations/tools/gen_0011_from_ddl.py --check
+          python3 migrations/tools/gen_0012_from_ddl.py --check
+          python3 migrations/tools/gen_0013_from_ddl.py --check
       - name: Tests against real PostgreSQL 18.1 (no SQLite; every database test, API responses vs OpenAPI, worker and CLI processes)
         run: uv run pytest -q
 

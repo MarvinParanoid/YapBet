@@ -85,11 +85,10 @@ FRAGMENTS = (
     """  status                text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED',
                                                                           'APPROVAL_FAILED')),""",
     "  rejection_category    text CHECK (rejection_category ~ '^X([1-9]|1[0-6])$'),",
-    "'grant_email_exclusion','market_pseudonym','market_commitment_secret',\n    'market_influence_declaration'];",
+    "'grant_email_exclusion','market_pseudonym','market_commitment_secret',\n    'market_influence_declaration'",  # 0013 appends market_exclusion
     "REVOKE SELECT ON market_commitment_secret FROM yapbet_readonly, yapbet_maintenance;",
     """  grant_email_exclusion, market_pseudonym, market_commitment_secret, market_draft, market_consent,
-  grant_email_provisional, market_influence_declaration
-  TO yapbet_app;""",
+  grant_email_provisional, market_influence_declaration""",  # 0013 appends market_exclusion
     """unclaimed_claim_record, market_draft, market_consent,
   grant_email_provisional TO yapbet_maintenance;""",
     "GRANT DELETE ON job_item_failure, market_published_aggregate,",

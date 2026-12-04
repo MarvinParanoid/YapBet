@@ -151,6 +151,20 @@ def market_needs_consent(tx: Tx, market_id: UUID) -> None:
     _notify(tx, "MARKET_NEEDS_CONSENT", market_id, subject, community_id=m[0], ref=("MARKET", market_id), title=m[3])
 
 
+def market_draft_revised(tx: Tx, market_id: UUID, version: int) -> None:
+    """``MARKET_DRAFT_REVISED`` to the subject (D86): the draft they are asked to consent to changed, so a consent
+    to what they read before is no longer possible. One per draft version (replays write nothing twice); the
+    notification carries the public title only, never the changed text or hash."""
+    row = tx.execute("SELECT subject_user_id FROM market WHERE id = %s", (market_id,)).fetchone()
+    m = _market(tx, market_id)
+    if row is None or row[0] is None or m is None:
+        return
+    subject = UUID(str(row[0]))
+    write(tx, user_id=subject, kind="MARKET_DRAFT_REVISED",
+          dedupe_key=_key("MARKET_DRAFT_REVISED", market_id, subject, f"v{version}"), community_id=m[0],
+          ref=("MARKET", market_id), params={"title": m[3]})  # fmt: skip
+
+
 def market_closed_resolve(tx: Tx, market_id: UUID) -> None:
     """M5: the resolver is asked to propose the outcome (``MARKET_CLOSED_RESOLVE``)."""
     m = _market(tx, market_id)
@@ -361,6 +375,7 @@ SELECT mem.user_id
    AND NOT EXISTS (SELECT 1 FROM dispute_claim c WHERE c.dispute_id = d.id AND c.user_id = mem.user_id)
    AND NOT EXISTS (SELECT 1 FROM market_position p WHERE p.market_id = m.id AND p.user_id = mem.user_id)
    AND NOT EXISTS (SELECT 1 FROM forecast_revision f WHERE f.market_id = m.id AND f.user_id = mem.user_id)
+   AND NOT EXISTS (SELECT 1 FROM market_exclusion x WHERE x.market_id = m.id AND x.user_id = mem.user_id)
  ORDER BY mem.user_id"""
 
 

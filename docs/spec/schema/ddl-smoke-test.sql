@@ -52,6 +52,21 @@ SET client_min_messages = notice;
 -- ---------------------------------------------------------------------------------------------------
 -- 0. Deployment bootstrap (owner): network identity and reserve addresses
 -- ---------------------------------------------------------------------------------------------------
+-- the deployment mode record (revision 0012): without it every posting and the chain identity are refused (fail closed)
+SELECT pg_temp.expect_error('no mode record: the chain identity is refused', $q$INSERT INTO chain_network (chain_id,
+  genesis_hash, protocol_version, address_hrp, min_fee, account_creation_fee, max_memo_bytes, max_tx_ttl_ms,
+  second_node_threshold, cursor_height) VALUES ('x', pg_temp.h('x'), 2, 'tyap', 1000, 1000000, 128, 3600000, 1, 0)$q$, '23514');
+SELECT pg_temp.expect_error('STANDALONE is refused on a database with a (zero-balance) chain-kind account', $q$DO $do$ BEGIN
+  INSERT INTO ledger_account (id, kind) VALUES (gen_random_uuid(), 'NETWORK_FEES');
+  INSERT INTO deployment_mode_event (seq, kind, mode, operator_id, economy_id, issuance_cap, provenance, provenance_detail)
+    VALUES (1, 'INIT', 'STANDALONE', 'smoke-test', gen_random_uuid(), 1000, 'ADMIN_INIT', '{}');
+END $do$$q$, '23514');
+INSERT INTO deployment_mode_event (seq, kind, mode, operator_id, economy_id, issuance_cap, provenance, provenance_detail)
+  VALUES (1, 'INIT', 'YAPCHAIN_BACKED', 'smoke-test', gen_random_uuid(), NULL, 'ADMIN_INIT', '{}');
+SELECT pg_temp.expect_error('the mode record is never updated', $q$UPDATE deployment_mode_event SET mode = 'STANDALONE', issuance_cap = 1$q$, '42501');
+SELECT pg_temp.expect_error('the mode record is never deleted', $q$DELETE FROM deployment_mode_event$q$, '42501');
+SELECT pg_temp.expect_error('there is exactly one mode record', $q$INSERT INTO deployment_mode_event (seq, kind, mode, operator_id,
+  economy_id, issuance_cap, provenance, provenance_detail) VALUES (2, 'INIT', 'YAPCHAIN_BACKED', 'x', gen_random_uuid(), NULL, 'ADMIN_INIT', '{}')$q$, '23514');
 INSERT INTO chain_network (chain_id, genesis_hash, protocol_version, address_hrp, min_fee, account_creation_fee,
                            max_memo_bytes, max_tx_ttl_ms, second_node_threshold, cursor_height)
   VALUES ('yapchain-testnet-2', pg_temp.h('genesis'), 2, 'tyap', 1000, 1000000, 128, 3600000, 1000000000, 9);
