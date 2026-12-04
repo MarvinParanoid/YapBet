@@ -31,10 +31,18 @@ from psycopg import Cursor
 from psycopg import errors as pg
 from psycopg.rows import TupleRow
 
+from yapbet.db import deployment
 from yapbet.db.errors import translate_db_errors
 from yapbet.db.tx import LockLevel, Tx
 from yapbet.errors import InternalError, PostingInvalid, PostingKeyConflict
-from yapbet.ledger.contracts import ACCOUNT_OWNER_COLUMN, SINGLETON_ACCOUNT_KINDS, AccountKind, PostingKind
+from yapbet.ledger.contracts import (
+    ACCOUNT_OWNER_COLUMN,
+    BACKED_SINGLETON_KINDS,
+    SINGLETON_ACCOUNT_KINDS,
+    STANDALONE_SINGLETON_KINDS,
+    AccountKind,
+    PostingKind,
+)
 
 BIGINT_MAX = 2**63 - 1
 # Reference columns of ``posting`` a caller may set (every column except id, kind, idempotency_key, asset, t,
@@ -149,9 +157,19 @@ def create_account(
     return existing
 
 
+def singleton_kinds(db: Executor) -> frozenset[AccountKind]:
+    """The singleton accounts of the deployment's mode: the seven of a YAPCHAIN_BACKED deployment (also before a mode
+    is recorded, as before revision 0012) or the five of a STANDALONE one (no reserve, fees or suspense; with
+    ``ISSUANCE``)."""
+    record = deployment.read(db)
+    if record is not None and record.mode is deployment.Mode.STANDALONE:
+        return STANDALONE_SINGLETON_KINDS
+    return BACKED_SINGLETON_KINDS
+
+
 def ensure_singleton_accounts(db: Executor) -> dict[AccountKind, UUID]:
-    """Create the seven singleton accounts if missing (idempotent); their ids by kind."""
-    return {kind: create_account(db, kind) for kind in sorted(SINGLETON_ACCOUNT_KINDS)}
+    """Create the singleton accounts of the deployment's mode if missing (idempotent); their ids by kind."""
+    return {kind: create_account(db, kind) for kind in sorted(singleton_kinds(db))}
 
 
 def lock_accounts(tx: Tx, account_ids: Iterable[UUID]) -> dict[UUID, LockedAccount]:

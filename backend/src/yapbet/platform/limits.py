@@ -143,6 +143,7 @@ CATALOG: Mapping[str, Rule] = {
     "wallet_read.user_minute": Rule(120, MINUTE),
     "grant_claim.user_day": Rule(5, DAY),
     "staff_wallet.staff_day": Rule(50, DAY),
+    "issuance.staff_day": Rule(10, DAY),  # Stream B: staffIssueInternalCurrency (STANDALONE; contract §2)
     # M1.6 (foundation; M1.6 contracts §5.8): markets, predictions, forecasts, comments (auth §6.2, api.md §9).
     # Keys: user ids, user+community, user+market (the item); never a name or text.
     "market_create.user_community_day": Rule(10, DAY),  # A: createMarket (also counts held submissions)

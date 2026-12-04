@@ -23,10 +23,11 @@ class AccountKind(StrEnum):  # domain account_kind (accounting §2)
     OPERATOR_FEES = "OPERATOR_FEES"
     NETWORK_FEES = "NETWORK_FEES"
     CHAIN_RESERVE = "CHAIN_RESERVE"
+    ISSUANCE = "ISSUANCE"  # revision 0012: the STANDALONE contra account (balance <= 0); never in BACKED
 
 
-# One row per kind (partial unique index ledger_account_singleton_uq); created by the singleton bootstrap.
-SINGLETON_ACCOUNT_KINDS = frozenset(
+# The singleton accounts of a YAPCHAIN_BACKED deployment (and of every deployment before revision 0012): seven kinds.
+BACKED_SINGLETON_KINDS = frozenset(
     {
         AccountKind.SUSPENSE_DEPOSIT,
         AccountKind.OPERATOR_EQUITY,
@@ -37,6 +38,18 @@ SINGLETON_ACCOUNT_KINDS = frozenset(
         AccountKind.CHAIN_RESERVE,
     }
 )
+# The singleton accounts of a STANDALONE deployment: no reserve, no network fees and no suspense (all chain-only).
+STANDALONE_SINGLETON_KINDS = frozenset(
+    {
+        AccountKind.OPERATOR_EQUITY,
+        AccountKind.GRANT_BUDGET,
+        AccountKind.UNCLAIMED,
+        AccountKind.OPERATOR_FEES,
+        AccountKind.ISSUANCE,
+    }
+)
+# One row per kind (partial unique index ledger_account_singleton_uq): every kind of either mode.
+SINGLETON_ACCOUNT_KINDS = BACKED_SINGLETON_KINDS | STANDALONE_SINGLETON_KINDS
 # The owner column that identifies a non-singleton account (ledger_account CHECKs and partial unique indexes).
 ACCOUNT_OWNER_COLUMN: dict[AccountKind, str] = {
     AccountKind.MEMBER: "user_id",
@@ -70,6 +83,7 @@ class PostingKind(StrEnum):  # domain posting_kind (accounting §4.2)
     UNCLAIMED_SWEEP = "UNCLAIMED_SWEEP"
     UNCLAIMED_CLAIM = "UNCLAIMED_CLAIM"
     FEE_WAIVER = "FEE_WAIVER"
+    ISSUANCE_FUNDING = "ISSUANCE_FUNDING"  # revision 0012: STANDALONE only, ISSUANCE -> GRANT_BUDGET, within the cap
 
 
 # Kinds that may debit a member account (accounting §4.2, ACC-22 / Q22).

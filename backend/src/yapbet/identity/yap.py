@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from yapbet.db import deployment
 from yapbet.db.tx import Tx
 from yapbet.errors import TransientError
 from yapbet.evidence import account_receipts
@@ -57,7 +58,11 @@ def _reason(kind: str, market: bool) -> str:
 
 
 def chain_delayed(db: Any) -> bool:
-    """REQ-N12: deposits and withdrawals wait while the watcher has not advanced recently (or no chain is set up)."""
+    """REQ-N12: deposits and withdrawals wait while the watcher has not advanced recently (or no chain is set up).
+    Always ``False`` in a STANDALONE deployment: there is no chain to wait for (docs/spec/standalone-contract.md §8)."""
+    record = deployment.read(db)
+    if record is not None and record.mode is deployment.Mode.STANDALONE:
+        return False
     row = db.execute(
         "SELECT cursor_updated_at IS NULL OR cursor_updated_at < yb_now() - %s FROM chain_network",
         (CHAIN_DELAY_AFTER,),

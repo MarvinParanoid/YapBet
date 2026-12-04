@@ -28,7 +28,6 @@ Usage (from ``backend/``): ``python3 migrations/tools/gen_0012_from_ddl.py [--ch
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -60,7 +59,9 @@ SET search_path = yapbet;
 
 ACCOUNT_KINDS_OLD = "'MEMBER','MARKET_ESCROW','CHALLENGE_ESCROW','PENDING_WITHDRAWAL','SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE'"
 POSTING_KINDS_OLD = "'DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT','GRANT_BUDGET_FUNDING','OPERATOR_FUNDING','OPERATOR_TRANSFER','STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT','CHALLENGE_RELEASE','SETTLEMENT','REFUND','WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','ANCHOR_FEE','RESERVE_TRANSFER_FEE','RESERVE_LOSS','CORRECTION','UNCLAIMED_SWEEP','UNCLAIMED_CLAIM','FEE_WAIVER'"
-SINGLETONS_OLD = "'SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE'"
+SINGLETONS_OLD = (
+    "'SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE'"
+)
 
 # Hand-written ALTERs must reproduce these ddl.sql texts exactly; the generator refuses to run if one changed.
 FRAGMENTS = (
@@ -103,7 +104,9 @@ def generate() -> tuple[str, str]:
     mode_block = _between(
         ddl_text, "-- 0012: the deployment mode (docs/spec/standalone-contract.md", "CREATE TABLE ledger_account (\n"
     ).rstrip("\n")
-    new_check = posting_check_text(ddl_text).replace("CREATE FUNCTION posting_check()", "CREATE OR REPLACE FUNCTION posting_check()", 1)
+    new_check = posting_check_text(ddl_text).replace(
+        "CREATE FUNCTION posting_check()", "CREATE OR REPLACE FUNCTION posting_check()", 1
+    )
     old_check = posting_check_text(UP_0003.read_text(encoding="utf-8")).replace(
         "CREATE FUNCTION posting_check()", "CREATE OR REPLACE FUNCTION posting_check()", 1
     )

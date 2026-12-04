@@ -1,6 +1,7 @@
 """``yapbet-migrate``: database bootstrap and Alembic migrations.
 
-yapbet-migrate bootstrap   roles, login roles and schema (YAPBET_BOOTSTRAP_DATABASE_URL, an administrator);
+yapbet-migrate bootstrap [--mode M]  roles, login roles and schema (YAPBET_BOOTSTRAP_DATABASE_URL, an administrator;
+                           --mode STANDALONE: no gateway login role);
                            login-role passwords from YAPBET_BOOTSTRAP_SECRETS_DIR/<login role>.password
 yapbet-migrate upgrade [revision]    (default) apply migrations as yapbet_owner (YAPBET_MIGRATE_DATABASE_URL)
 yapbet-migrate downgrade <revision>  development aid; refused in production
@@ -31,7 +32,12 @@ logger = logging.getLogger("yapbet.migrate")
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="yapbet-migrate")
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("bootstrap")
+    boot = sub.add_parser("bootstrap")
+    boot.add_argument(
+        "--mode",
+        choices=["STANDALONE", "YAPCHAIN_BACKED"],
+        help="default: YAPBET_DEPLOYMENT_MODE; STANDALONE creates no gateway login role",
+    )
     up = sub.add_parser("upgrade")
     up.add_argument("revision", nargs="?", default="head")
     down = sub.add_parser("downgrade")
@@ -62,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             for value in passwords.values():
                 register_secret(value)
         with psycopg.connect(settings.bootstrap_db.conninfo(connect_timeout="5"), autocommit=True) as conn:
-            bootstrap(conn, passwords=passwords)
+            bootstrap(conn, passwords=passwords, mode=args.mode or settings.deployment_mode)
         log_event(logger, logging.INFO, "migrate.bootstrapped", count=len(passwords))
         return 0
 
