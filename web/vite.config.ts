@@ -9,6 +9,6 @@ const proxy = { '/api': { target, changeOrigin: false } };
 export default defineConfig({
   plugins: [react()],
   server: { port: 5173, strictPort: true, proxy },
-  preview: { port: 4173, strictPort: true, proxy },
+  preview: { port: Number(process.env.E2E_WEB_PORT ?? 4173), strictPort: true, proxy },
   test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], restoreMocks: true },
 });

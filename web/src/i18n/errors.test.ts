@@ -17,7 +17,7 @@ function codesOf(x: unknown, out: Set<string>): void {
 }
 
 describe('T-API-06: every OpenAPI error code has an EN and RU string', () => {
-  const spec = parse(readFileSync(resolve(__dirname, '../../../docs/spec/openapi/yapbet-api.yaml'), 'utf8'));
+  const spec = parse(readFileSync(resolve(__dirname, '../../contract/yapbet-api.yaml'), 'utf8'));
   const codes = new Set<string>();
   codesOf(spec, codes);
   it('finds the codes', () => expect(codes.size).toBeGreaterThan(60));

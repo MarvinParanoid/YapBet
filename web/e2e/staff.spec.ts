@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { ctl, latestCode, person } from './helpers';
 
@@ -64,6 +65,19 @@ test('report -> staff passkey sign-in, step-up, queue decision and closure view'
   await report.getByLabel('Reason', { exact: true }).fill('Not spam');
   await report.getByRole('button', { name: 'Dismiss', exact: true }).last().click();
   await expect(p.getByText('No open reports.')).toBeVisible();
+
+  // Standalone economy view and issuance (OPERATOR, step-up): the suite issued 50 000 YAP into the grant budget at start
+  await p.getByRole('button', { name: 'Economy' }).click();
+  await expect(p.getByTestId('eco-cap')).toHaveText('100,000 YAP');
+  await expect(p.getByTestId('eco-issued')).toHaveText('50,000 YAP');
+  await expect(p.getByTestId('eco-remaining')).toHaveText('50,000 YAP');
+  await p.getByLabel('Amount (YAP)').fill('5');
+  await p.getByLabel(/^Reason \(at least/).fill('Top up the grant budget for the e2e run');
+  await p.getByRole('button', { name: 'Issue', exact: true }).click();
+  await expect(p.getByTestId('issue-done')).toHaveText('Issued 5 YAP. Remaining cap: 49,995 YAP.');
+  await expect(p.getByTestId('eco-issued')).toHaveText('50,005 YAP');
+  const axeResult = await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(axeResult.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 
   // staff closes the community; the closure progress view then answers
   await p.getByRole('button', { name: 'Communities' }).click();
