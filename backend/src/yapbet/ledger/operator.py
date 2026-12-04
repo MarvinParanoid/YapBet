@@ -18,8 +18,9 @@ from __future__ import annotations
 from uuid import UUID, uuid7
 
 from yapbet.audit import events
+from yapbet.db import deployment
 from yapbet.db.tx import Tx
-from yapbet.errors import InsufficientBalance, NotFound, ValidationFailed
+from yapbet.errors import InsufficientBalance, NotAvailableInMode, NotFound, ValidationFailed
 from yapbet.ledger import naming
 from yapbet.ledger._support import account, require_amount, require_operator, require_reason
 from yapbet.ledger.contracts import AccountKind, ChainOp, PostingKind
@@ -83,7 +84,12 @@ def record_reserve_loss(
     actor_user_id: UUID,
     reason: str,
 ) -> PostingResult:
-    """Record a foreign outbound reserve transaction as a loss of operator funds (owner decision, §9.5)."""
+    """Record a foreign outbound reserve transaction as a loss of operator funds (owner decision, §9.5).
+
+    There is no reserve in a STANDALONE deployment: refused (``NOT_AVAILABLE_IN_MODE``)."""
+    record = deployment.read(tx)
+    if record is not None and record.mode is deployment.Mode.STANDALONE:
+        raise NotAvailableInMode(record.mode.value, deployment.Capability.RESERVE_RECONCILIATION.value)
     debit = AccountKind(debit)
     if debit not in OPERATOR_FUND_KINDS:
         raise ValidationFailed("a reserve loss is borne by an operator account, never by members")

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from uuid import UUID, uuid7
 
 from yapbet.audit import events
+from yapbet.db import deployment
 from yapbet.db.tx import Tx
 from yapbet.errors import InsufficientBalance, ValidationFailed
 from yapbet.ledger import naming
@@ -64,9 +65,14 @@ def create_correction(
     existing = tx.execute("SELECT 1 FROM correction WHERE id = %s", (cid,)).fetchone()
     if existing is None:
         if locked[equity].balance < amount:
+            record = deployment.read(tx)
+            how = (
+                "move it from the grant budget first (OPERATOR_TRANSFER)"
+                if record is not None and record.mode is deployment.Mode.STANDALONE
+                else "fund it on chain first (OPERATOR_FUNDING)"
+            )
             raise InsufficientBalance(
-                f"operator equity holds {locked[equity].balance} yip, less than the correction of {amount}; "
-                "fund it on chain first (OPERATOR_FUNDING)"
+                f"operator equity holds {locked[equity].balance} yip, less than the correction of {amount}; {how}"
             )
         tx.execute(
             """INSERT INTO correction (id, user_id, amount, reason, incident_ref, created_by_user_id,

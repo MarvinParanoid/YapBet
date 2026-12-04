@@ -37,6 +37,7 @@ from uuid import UUID, uuid7
 from yapbet_canonical import build_payload, build_record
 
 from yapbet.audit import events as audit
+from yapbet.db import deployment
 from yapbet.db.tx import LockLevel, Tx
 from yapbet.errors import DomainError, Forbidden, Frozen, GrantUnavailable, InvalidState, NotFound, TransientError
 from yapbet.evidence import account_receipts, grant_email, ids, log
@@ -803,11 +804,15 @@ def _record_outcome(tx: Tx, ctx: LogContext, *, user_id: UUID, outcome: grants.G
     if outcome.status is GrantStatus.CREDITED:
         amount = tx.execute("SELECT amount FROM welcome_grant WHERE id = %s", (outcome.grant_id,)).fetchone()
         assert amount is not None
-        account_receipts.issue(
-            tx, ctx.signer, k_member=ctx.k_member, operator_id=ctx.operator_id, user_id=user_id, receipt_type="GRANT",
-            source_id=outcome.grant_id,
-            fields={"grant_id": str(outcome.grant_id), "kind": "WELCOME", "amount": str(int(amount[0]))},
-        )  # fmt: skip
+        mode = deployment.read(tx)
+        if mode is None or mode.mode is not deployment.Mode.STANDALONE:
+            # STANDALONE issues no account receipts (the signed grant receipt needs a chain id; D120, contract §2):
+            # the grant stays in the ledger, the history, the audit chain and the notice below
+            account_receipts.issue(
+                tx, ctx.signer, k_member=ctx.k_member, operator_id=ctx.operator_id, user_id=user_id,
+                receipt_type="GRANT", source_id=outcome.grant_id,
+                fields={"grant_id": str(outcome.grant_id), "kind": "WELCOME", "amount": str(int(amount[0]))},
+            )  # fmt: skip
         # the member's notice (stream C's ``grant_credited`` template; M1.5 integration CR-B2), once per grant
         notices.notify(tx, user_id, "grant_credited",
                        {"grant_id": str(outcome.grant_id), "amount": str(int(amount[0])),

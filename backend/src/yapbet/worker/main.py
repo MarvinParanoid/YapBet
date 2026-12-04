@@ -60,6 +60,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from yapbet.challenges import jobs as challenge_jobs
 from yapbet.communities import retention as community_retention
 from yapbet.config import Settings
+from yapbet.db import deployment
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
 from yapbet.evidence import heads_job
@@ -124,12 +125,26 @@ class Worker:
         self.policy = jobs.RetryPolicy(
             base_seconds=float(settings.job_backoff_base_seconds), max_attempts=settings.job_max_attempts
         )
-        self.funding = FundingConfig.from_settings(settings)
+        # Stream B (docs/spec/standalone-contract.md §4): the job set follows the stored mode, read once at start (a
+        # mode never changes while a process runs). No mode row stops the worker (fail closed). A STANDALONE worker
+        # schedules no chain job and builds no funding configuration, sealer or receipt issuer.
+        with app_pool.connection() as conn:
+            record = deployment.read(conn)
+            conn.rollback()
+        if record is None:
+            raise deployment.ModeMissingError("no deployment mode is recorded: run `yapbet-admin init-mode`")
+        self.mode = record.mode
+        self.chain_enabled = record.mode is deployment.Mode.YAPCHAIN_BACKED
+        self.funding = FundingConfig.from_settings(settings) if self.chain_enabled else None
         self.ctx = advance_context(settings)
         # M1.5 (CR-C1): the sealed deposit-code lookup (SEC-DC2) and the account-receipt issuer (the same application
         # log-signing key as advance_due; never a YapChain key)
-        self.sealer = sealing.from_settings(settings)
-        self.receipts = ReceiptIssuer.from_settings(settings, None if self.ctx is None else self.ctx.signer)
+        self.sealer = sealing.from_settings(settings) if self.chain_enabled else None
+        self.receipts = (
+            ReceiptIssuer.from_settings(settings, None if self.ctx is None else self.ctx.signer)
+            if self.chain_enabled
+            else None
+        )
         self.rate_limits = limits.from_settings(settings)
         self.next_heartbeat = 0.0
 
@@ -227,6 +242,7 @@ class Worker:
                 conn.autocommit = False
 
     def run_chain_ingest(self) -> ingest.IngestReport:
+        assert self.funding is not None  # only scheduled in a YAPCHAIN_BACKED deployment
         report = ingest.run_once(self.pool, self.funding, strict_lock_order=not self.settings.is_production,
                                  sealer=self.sealer, receipts=self.receipts)  # fmt: skip
         if report.outcomes or report.returns_finalised or report.cancellations_completed:
@@ -309,7 +325,7 @@ class Worker:
         next_jobs = now
         next_outbox = now
         next_retention = now
-        next_chain = now
+        next_chain = now if self.chain_enabled else float("inf")
         next_invariant = now
         next_heads = now
         while not self.stop.is_set():
@@ -318,7 +334,7 @@ class Worker:
             if now >= next_invariant and not self.stop.is_set():
                 self._step("invariant_check", self.run_invariant_check)
                 next_invariant = now + s.invariant_interval_seconds
-            if now >= next_chain and not self.stop.is_set():
+            if self.chain_enabled and now >= next_chain and not self.stop.is_set():
                 self._step("chain_ingest", self.run_chain_ingest)
                 self._step("withdrawals", self.run_withdrawals)
                 next_chain = time.monotonic() + s.chain_poll_seconds

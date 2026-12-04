@@ -36,6 +36,11 @@ Variables (all prefixed ``YAPBET_``):
 ``GRANT_FUNDING_MEMO``         memo text of a grant-budget funding transfer from a funding address
 ``FEE_FLOAT_FUNDING_MEMO``     memo text of an operator fee-float funding transfer
 ``EQUITY_FUNDING_MEMO``        memo text of an operator equity funding transfer
+``DEPLOYMENT_MODE``            ``STANDALONE`` or ``YAPCHAIN_BACKED``: the mode this process **asserts**. The mode itself
+                               is stored in the database (``deployment_mode_event``) and never changed by
+                               configuration; a mismatch or a missing row stops the process. Required in production
+                               (api, worker, admin); a STANDALONE process refuses to start with a chain variable set
+                               (``FUNDING_ADDRESSES``, ``*_FUNDING_MEMO``, ``DEPOSIT_CODE_KEY_FILE``, ``GATEWAY_*``)
 ``APP_ORIGIN``                 M1.3: the web app origin for the Origin check (SEC-CS2)
 ``OPERATOR_ID``                M1.3: the deployment's ``operator_id`` (canonical formats §3.3)
 ``SESSION_KEY_FILE``           M1.3: ``k_session`` (64 hex digits; session, CSRF and login-code HMACs, SEC-SE1/L5);
@@ -155,6 +160,9 @@ class Settings:
     trusted_proxies: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()
     withdrawal_review_yip: int = 100 * 1_000_000
     rate_limit_overrides: tuple[tuple[str, int, int], ...] = ()
+    # Stream B (docs/spec/standalone-contract.md §1, §4): the asserted deployment mode and the chain-only variables set
+    deployment_mode: str | None = None
+    chain_env_set: tuple[str, ...] = ()
 
     @property
     def is_production(self) -> bool:
@@ -300,6 +308,18 @@ def _app_secrets(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
     }
 
 
+DEPLOYMENT_MODES = ("STANDALONE", "YAPCHAIN_BACKED")
+# Variables that exist only for the chain (YAPBET_GATEWAY_* too): a STANDALONE process refuses to start with one set.
+CHAIN_ONLY_VARIABLES = frozenset(
+    {
+        "YAPBET_FUNDING_ADDRESSES",
+        "YAPBET_GRANT_FUNDING_MEMO",
+        "YAPBET_FEE_FLOAT_FUNDING_MEMO",
+        "YAPBET_EQUITY_FUNDING_MEMO",
+        "YAPBET_DEPOSIT_CODE_KEY_FILE",
+    }
+)
+
 DEFAULT_MIN_AGE = 18  # D14 default (legal); lower values need an explicit legal basis
 _DEPOSIT_KEY_LINE = re.compile(r"^v([1-9][0-9]{0,3}):([0-9a-f]{64})$")
 _LIMIT_ITEM = re.compile(r"^([a-z][a-z0-9_.]{2,63})=([0-9]{1,7})/([0-9]{1,8})$")
@@ -431,6 +451,21 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if env.get("YAPBET_DEPOSIT_CODE_KEY_FILE", "").strip():
         app["app_secret_files"] = (*app["app_secret_files"], Path(env["YAPBET_DEPOSIT_CODE_KEY_FILE"].strip()))
 
+    mode_raw = env.get("YAPBET_DEPLOYMENT_MODE", "").strip()
+    if mode_raw and mode_raw not in DEPLOYMENT_MODES:
+        raise ConfigError("YAPBET_DEPLOYMENT_MODE must be STANDALONE or YAPCHAIN_BACKED")
+    chain_env_set = tuple(
+        sorted(
+            key
+            for key, value in env.items()
+            if value.strip()
+            and (
+                key in CHAIN_ONLY_VARIABLES
+                or (key.startswith("YAPBET_GATEWAY_") and key != "YAPBET_GATEWAY_DATABASE_URL")
+            )
+        )
+    )
+
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:
         raise ConfigError("YAPBET_API_PORT must be <= 65535")
@@ -466,6 +501,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         grant_funding_memo=memos["GRANT_FUNDING_MEMO"],
         fee_float_funding_memo=memos["FEE_FLOAT_FUNDING_MEMO"],
         equity_funding_memo=memos["EQUITY_FUNDING_MEMO"],
+        deployment_mode=mode_raw or None,
+        chain_env_set=chain_env_set,
         **app,
         **m15,
     )
@@ -483,7 +520,12 @@ def require_app_secrets(settings: Settings) -> None:
             ("YAPBET_SESSION_KEY_FILE", len(settings.session_key) == 32),
             ("YAPBET_MEMBER_ID_KEY_FILE", settings.member_id_key is not None),
             ("YAPBET_LOG_SIGNING_KEY_FILE", settings.log_signing_key_file is not None),
-            ("YAPBET_DEPOSIT_CODE_KEY_FILE", bool(settings.deposit_code_keys)),  # M1.5, SEC-DC2
+            ("YAPBET_DEPLOYMENT_MODE", settings.deployment_mode is not None),  # Stream B: asserted, required
+            # M1.5, SEC-DC2: the sealing key of deposit codes; a STANDALONE deployment has no deposits and no such key
+            (
+                "YAPBET_DEPOSIT_CODE_KEY_FILE",
+                bool(settings.deposit_code_keys) or settings.deployment_mode == "STANDALONE",
+            ),
             ("YAPBET_TERMS_VERSION", bool(settings.terms_version)),  # M1.5, SEC-S1
             ("YAPBET_MIN_AGE", settings.min_age_explicit),  # M1.5, D14: set explicitly in production
         )
@@ -491,6 +533,13 @@ def require_app_secrets(settings: Settings) -> None:
     ]
     if missing:
         raise ConfigError(f"missing configuration in production: {', '.join(missing)}")
+
+
+def require_mode_environment(settings: Settings) -> None:
+    """A STANDALONE process refuses to start with a chain-only variable set (no chain process, gateway or key exists in
+    that deployment; docs/spec/standalone-contract.md §4)."""
+    if settings.deployment_mode == "STANDALONE" and settings.chain_env_set:
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(settings.chain_env_set))
 
 
 def require(settings: Settings, *targets: str) -> None:

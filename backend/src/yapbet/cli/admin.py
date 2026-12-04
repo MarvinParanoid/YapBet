@@ -2,6 +2,13 @@
 
 Deployment bootstrap (once per deployment, idempotent):
 
+yapbet-admin init-mode --mode STANDALONE --issuance-cap YIP | --mode YAPCHAIN_BACKED
+                                         stamp a zero ledger with its deployment mode, once (owner role; writes the
+                                         singleton accounts of the mode; refused on a database with data or a recorded
+                                         mode; the mode is then never changed). Run before every other step
+yapbet-admin issue-internal-currency --operator UUID --amount YIP --reason TEXT [--issuance-id UUID]
+                                         STANDALONE only: internal currency into the grant budget within the cap
+                                         (``ledger.issuance``; audit ``LEDGER_ISSUANCE``; app role)
 yapbet-admin bootstrap-ledger            the singleton ledger accounts (``accounts.bootstrap_singletons``; app role)
 yapbet-admin register-network ...        the ``chain_network`` singleton (owner role, ``YAPBET_MIGRATE_DATABASE_URL``)
 yapbet-admin register-reserve ...        one reserve address of R (owner role)
@@ -71,14 +78,15 @@ from uuid import UUID
 import psycopg
 
 from yapbet.audit import events as audit
-from yapbet.cli.common import ConfigError, refuse, start
+from yapbet.cli.common import ConfigError, assert_deployment_mode, refuse, start
+from yapbet.db import deployment
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
 from yapbet.evidence import log_signing
 from yapbet.freeze import flags as freeze
 from yapbet.identity import admin_commands, grant_email_backfill, staff
-from yapbet.ledger import accounts, grants, invariants
+from yapbet.ledger import accounts, grants, invariants, issuance, mode_init
 from yapbet.ledger._support import require_operator
 from yapbet.transfers import chain_setup
 from yapbet.transfers.deposits import sealing
@@ -114,6 +122,53 @@ def _bootstrap_ledger(settings: Any, _args: argparse.Namespace) -> int:
     finally:
         pool.close()
     return _out({"singleton_accounts": {str(k): str(v) for k, v in sorted(ids.items())}})
+
+
+def _init_mode(settings: Any, args: argparse.Namespace) -> int:
+    mode = deployment.Mode(args.mode)
+    if settings.deployment_mode is not None and settings.deployment_mode != mode.value:
+        raise ConfigError(f"YAPBET_DEPLOYMENT_MODE={settings.deployment_mode} but --mode {mode.value} was given")
+    if mode is deployment.Mode.STANDALONE and settings.chain_env_set:
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(settings.chain_env_set))
+    with _owner(settings) as conn:
+        record = mode_init.init_mode(
+            conn,
+            mode=mode,
+            operator_id=settings.operator_id,
+            issuance_cap=args.issuance_cap,
+            tool_version=settings.service_version,
+        )
+    return _out(
+        {
+            "mode": record.mode.value,
+            "economy_id": str(record.economy_id),
+            "issuance_cap": None if record.issuance_cap is None else str(record.issuance_cap),
+            "provenance": record.provenance,
+        }
+    )
+
+
+def _issue_internal_currency(settings: Any, args: argparse.Namespace) -> int:
+    pool = _app_pool(settings)
+    operator = UUID(args.operator)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            done = issuance.issue_internal_currency(
+                tx, amount=args.amount, actor_user_id=operator, reason=args.reason,
+                issuance_id=UUID(args.issuance_id) if args.issuance_id else None,
+            )  # fmt: skip
+    finally:
+        pool.close()
+    return _out(
+        {
+            "posting": str(done.posting_id),
+            "created": done.created,
+            "issued": str(done.issued),
+            "issued_total": str(done.issued_total),
+            "remaining_cap": str(done.remaining_cap),
+            "grant_budget_balance": str(done.grant_budget_balance),
+        }
+    )
 
 
 def _register_network(settings: Any, args: argparse.Namespace) -> int:
@@ -329,6 +384,8 @@ def _backfill_grant_email_exclusions(settings: Any, args: argparse.Namespace) ->
 
 
 COMMANDS = {
+    "init-mode": (_init_mode, ("migrate",)),
+    "issue-internal-currency": (_issue_internal_currency, ("app",)),
     "bootstrap-ledger": (_bootstrap_ledger, ("app",)),
     "register-network": (_register_network, ("migrate",)),
     "register-reserve": (_register_reserve, ("migrate",)),
@@ -349,10 +406,25 @@ COMMANDS = {
 }
 
 
+# Commands that exist in one mode only (docs/spec/standalone-contract.md §4): refused in the other with exit code 3.
+CHAIN_ONLY_COMMANDS = frozenset({"register-network", "register-reserve", "seal-deposit-codes", "restore-obligations"})
+STANDALONE_ONLY_COMMANDS = frozenset({"issue-internal-currency"})
+# Commands that run before a mode exists (init-mode writes it; the key generator touches no database)
+NO_MODE_COMMANDS = frozenset({"init-mode", "generate-log-key"})
+
+
+def _refuse_by_mode(command: str, mode: deployment.Mode) -> None:
+    if command in CHAIN_ONLY_COMMANDS and mode is not deployment.Mode.YAPCHAIN_BACKED:
+        raise YapbetError(f"{command} is refused: a {mode.value} deployment has no chain")
+    if command in STANDALONE_ONLY_COMMANDS and mode is not deployment.Mode.STANDALONE:
+        raise YapbetError(f"{command} is refused: only a STANDALONE deployment issues currency")
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="yapbet-admin", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     sub = p.add_subparsers(dest="command", required=True)
+    _mode_parsers(sub)
     sub.add_parser("bootstrap-ledger")
     n = sub.add_parser("register-network")
     n.add_argument("--chain-id", required=True)
@@ -401,6 +473,20 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def _mode_parsers(sub: Any) -> None:
+    """The deployment-mode commands (docs/spec/standalone-contract.md)."""
+    im = sub.add_parser("init-mode")
+    im.add_argument("--mode", required=True, choices=[m.value for m in deployment.Mode])
+    im.add_argument(
+        "--issuance-cap", type=int, help="STANDALONE: the lifetime issuance cap in yip (required, immutable)"
+    )
+    ic = sub.add_parser("issue-internal-currency")
+    ic.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    ic.add_argument("--amount", required=True, type=int, help="yip, into the grant budget (STANDALONE only)")
+    ic.add_argument("--reason", required=True, help="20-2000 characters (audited)")
+    ic.add_argument("--issuance-id", help="UUID that makes a retry idempotent")
+
+
 def _m15_parsers(sub: Any) -> None:
     """The M1.5 account and wallet procedures (module docstring)."""
     pe = sub.add_parser("staff-passkey-enrolment")
@@ -430,6 +516,9 @@ def main(argv: list[str] | None = None) -> int:
     fn, databases = COMMANDS[args.command]
     try:
         settings = start("admin", *databases)
+        if args.command not in NO_MODE_COMMANDS:
+            record = assert_deployment_mode(settings, databases=("app", "migrate", "maintenance"))
+            _refuse_by_mode(args.command, record.mode)
         return fn(settings, args)
     except ConfigError as exc:
         return refuse("admin", str(exc))

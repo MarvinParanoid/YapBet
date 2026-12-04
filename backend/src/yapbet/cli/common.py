@@ -6,8 +6,18 @@ import json
 import sys
 from datetime import UTC, datetime
 
+import psycopg
+
 from yapbet import failpoints
-from yapbet.config import ConfigError, Settings, load_settings, require, require_app_secrets
+from yapbet.config import (
+    ConfigError,
+    Settings,
+    load_settings,
+    require,
+    require_app_secrets,
+    require_mode_environment,
+)
+from yapbet.db import deployment
 from yapbet.logging import configure_logging, redact
 
 
@@ -28,6 +38,7 @@ def start(
 ) -> Settings:
     """Load and validate configuration; raises ConfigError (the caller exits with status 2)."""
     settings = load_settings()
+    require_mode_environment(settings)  # STANDALONE: no chain variable may be set (docs/spec/standalone-contract.md §4)
     require(settings, *databases)
     if settings.is_production:
         require(settings, *production_databases)
@@ -38,4 +49,28 @@ def start(
     return settings
 
 
-__all__ = ["ConfigError", "refuse", "start"]
+def assert_deployment_mode(settings: Settings, *, databases: tuple[str, ...] = ("app", "migrate", "maintenance")
+                           ) -> deployment.ModeRecord:  # fmt: skip
+    """The stored mode, checked against the asserted one (``YAPBET_DEPLOYMENT_MODE``): configuration asserts, never
+    selects. A missing mode row, an unreachable database or a mismatch stops the process (``ConfigError``)."""
+    target = next((getattr(settings, f"{d}_db") for d in databases if getattr(settings, f"{d}_db") is not None), None)
+    if target is None:
+        raise ConfigError("missing configuration: no database to read the deployment mode from")
+    try:
+        with psycopg.connect(target.conninfo(connect_timeout="5"), autocommit=True) as conn:
+            conn.execute("SET search_path = yapbet")
+            record = deployment.read(conn)
+    except psycopg.Error as exc:
+        raise ConfigError(f"the deployment mode cannot be read ({type(exc).__name__})") from None
+    if record is None:
+        raise ConfigError("no deployment mode is recorded in the database: run `yapbet-admin init-mode`")
+    if settings.deployment_mode is not None and settings.deployment_mode != record.mode.value:
+        raise ConfigError(
+            f"YAPBET_DEPLOYMENT_MODE={settings.deployment_mode} but the database records {record.mode.value}"
+        )
+    if record.mode is deployment.Mode.STANDALONE and settings.chain_env_set:
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(settings.chain_env_set))
+    return record
+
+
+__all__ = ["ConfigError", "assert_deployment_mode", "refuse", "start"]

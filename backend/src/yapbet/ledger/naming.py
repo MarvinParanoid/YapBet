@@ -66,6 +66,11 @@ def operator_transfer(transfer_id: UUID) -> str:
     return f"operator-transfer:{transfer_id}"
 
 
+def issuance_funding(issuance_id: UUID) -> str:
+    """ISSUANCE_FUNDING (STANDALONE): one internal-currency issuance into the grant budget."""
+    return f"issuance:{issuance_id}"
+
+
 def correction(correction_id: UUID) -> str:
     return f"correction:{correction_id}"
 

@@ -63,11 +63,17 @@ ALTER ROLE yapbet_gateway SET default_transaction_isolation = 'read committed';
 """
 
 
-def bootstrap(conn: Connection[Any], *, passwords: dict[str, str] | None = None) -> None:
-    """Create roles, login roles and the schema in the connected database (autocommit connection)."""
+def bootstrap(conn: Connection[Any], *, passwords: dict[str, str] | None = None, mode: str | None = None) -> None:
+    """Create roles, login roles and the schema in the connected database (autocommit connection).
+
+    ``mode`` (docs/spec/standalone-contract.md §4): ``STANDALONE`` skips the gateway **login** role (a STANDALONE
+    deployment has no gateway process); the ``yapbet_gateway`` **group** role is always created because the schema grants
+    to it. ``None`` or ``YAPCHAIN_BACKED`` creates every login role, as before."""
     passwords = passwords or {}
     conn.execute(_GROUP_ROLES_SQL)
     for login, group in LOGIN_ROLES.items():
+        if mode == "STANDALONE" and group == "yapbet_gateway":
+            continue
         exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (login,)).fetchone()
         ident = sql.Identifier(login)
         if not exists:

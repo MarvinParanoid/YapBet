@@ -49,6 +49,7 @@ from yapbet_canonical import KeyTimeline, VerificationError, compute_settlement
 from yapbet_canonical.verify.log import verify_log
 
 from yapbet.audit import events
+from yapbet.db import deployment
 from yapbet.db.tx import Tx, transaction
 from yapbet.evidence import log as community_log
 from yapbet.freeze import flags as freeze
@@ -318,7 +319,83 @@ SELECT w.user_id::text FROM withdrawal w JOIN deletion_request r ON r.user_id = 
  GROUP BY w.user_id HAVING count(*) > 1""",
     ),
 )
-CHECKS_BY_ACC = {c.acc: c for c in QUERIES}
+
+# --- mode-specific checks (docs/spec/standalone-contract.md §3) -------------------------------------------------------
+# The BACKED text above is never edited. YAPCHAIN_BACKED runs QUERIES plus BK-1; STANDALONE runs QUERIES without the
+# chain checks (subsumed by SA-1), with the ACC-4 variant that admits the ISSUANCE contra balance, plus SA-1..SA-4.
+STANDALONE_SKIPPED = frozenset({"ACC-2", "ACC-15", "ACC-16", "ACC-17", "ACC-18", "ACC-23", "ACC-24", "ACC-26"})
+ACC4_STANDALONE = Check(
+    "ACC-4",
+    "Q4",
+    """SELECT id, kind, balance FROM ledger_account
+ WHERE (kind <> 'ISSUANCE' AND balance < 0) OR (kind = 'ISSUANCE' AND balance > 0)""",
+)
+SA_CHECKS: tuple[Check, ...] = (
+    Check(
+        "SA-1",
+        "SA1",
+        """SELECT a.id::text, 'chain account' FROM ledger_account a
+ WHERE a.kind IN ('CHAIN_RESERVE','NETWORK_FEES','SUSPENSE_DEPOSIT')
+UNION ALL
+SELECT p.id::text, 'chain posting' FROM posting p
+ WHERE p.yap_tx_id IS NOT NULL OR p.deposit_id IS NOT NULL OR p.withdrawal_id IS NOT NULL OR p.obligation_id IS NOT NULL
+UNION ALL SELECT 'chain_network', 'row' WHERE EXISTS (SELECT 1 FROM chain_network)
+UNION ALL SELECT 'reserve_address', 'row' WHERE EXISTS (SELECT 1 FROM reserve_address)
+UNION ALL SELECT 'chain_tx', 'row' WHERE EXISTS (SELECT 1 FROM chain_tx)
+UNION ALL SELECT 'deposit', 'row' WHERE EXISTS (SELECT 1 FROM deposit)
+UNION ALL SELECT 'withdrawal', 'row' WHERE EXISTS (SELECT 1 FROM withdrawal)
+UNION ALL SELECT 'chain_obligation', 'row' WHERE EXISTS (SELECT 1 FROM chain_obligation)""",
+    ),
+    Check(
+        "SA-2",
+        "SA2",
+        """SELECT p.id::text, 'issuance entry outside an operator ISSUANCE_FUNDING' FROM posting p
+  JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
+ WHERE a.kind = 'ISSUANCE'
+   AND (p.kind <> 'ISSUANCE_FUNDING' OR p.actor_user_id IS NULL OR p.reason IS NULL
+        OR NOT EXISTS (SELECT 1 FROM staff_grant g WHERE g.user_id = p.actor_user_id AND g.role = 'OPERATOR'))
+UNION ALL
+SELECT p.id::text, 'ISSUANCE_FUNDING shape' FROM posting p
+ WHERE p.kind = 'ISSUANCE_FUNDING'
+   AND ((SELECT count(*) FROM entry e WHERE e.posting_id = p.id) <> 2
+        OR NOT EXISTS (SELECT 1 FROM entry e JOIN ledger_account a ON a.id = e.account_id
+                        WHERE e.posting_id = p.id AND a.kind = 'ISSUANCE' AND e.amount < 0)
+        OR NOT EXISTS (SELECT 1 FROM entry e JOIN ledger_account a ON a.id = e.account_id
+                        WHERE e.posting_id = p.id AND a.kind = 'GRANT_BUDGET' AND e.amount > 0))""",
+    ),
+    Check(
+        "SA-3",
+        "SA3",
+        """SELECT (-a.balance)::text, c.issuance_cap::text FROM ledger_account a, deployment_mode_event c
+ WHERE a.kind = 'ISSUANCE' AND c.kind = 'INIT' AND -a.balance > c.issuance_cap""",
+    ),
+    Check(
+        "SA-4",
+        "SA4",
+        """SELECT 'issuance accounts', count(*)::text FROM ledger_account WHERE kind = 'ISSUANCE' HAVING count(*) <> 1
+UNION ALL
+SELECT 'mode record', 'no STANDALONE row with a cap'
+ WHERE NOT EXISTS (SELECT 1 FROM deployment_mode_event WHERE mode = 'STANDALONE' AND issuance_cap IS NOT NULL)""",
+    ),
+)
+BK1 = Check(
+    "BK-1",
+    "BK1",
+    """SELECT a.id::text FROM ledger_account a WHERE a.kind = 'ISSUANCE'
+UNION ALL
+SELECT p.id::text FROM posting p WHERE p.kind = 'ISSUANCE_FUNDING'""",
+)
+
+
+def checks_for(mode: deployment.Mode) -> tuple[Check, ...]:
+    """The accounting queries that run in a deployment of ``mode`` (BACKED: ``QUERIES`` unchanged, plus BK-1)."""
+    if mode is deployment.Mode.YAPCHAIN_BACKED:
+        return (*QUERIES, BK1)
+    base = tuple(ACC4_STANDALONE if c.acc == "ACC-4" else c for c in QUERIES if c.acc not in STANDALONE_SKIPPED)
+    return (*base, *SA_CHECKS)
+
+
+CHECKS_BY_ACC = {c.acc: c for c in (*QUERIES, BK1, *SA_CHECKS)}
 
 
 def _jsonable(value: Any) -> Any:
@@ -511,7 +588,12 @@ def check_community_logs(conn: psycopg.Connection[Any]) -> Failure | None:
 def check_snapshot(conn: psycopg.Connection[Any], *, since: datetime | None = None) -> list[Failure]:
     """Every check on the connection's current transaction (call inside one ``REPEATABLE READ`` snapshot): the
     accounting queries, ACC-10 and the K5 chain verifications."""
-    failures = [f for f in (run_query(conn, c) for c in QUERIES) if f is not None]
+    record = deployment.read(conn)
+    if (
+        record is None
+    ):  # fail closed: a database without a mode is not a valid ledger (docs/spec/standalone-contract.md §1)
+        return [Failure("MODE", "mode", 1, [["no deployment mode is recorded"]])]
+    failures = [f for f in (run_query(conn, c) for c in checks_for(record.mode)) if f is not None]
     acc10 = check_settlement_determinism(conn, since)
     if acc10 is not None:
         failures.append(acc10)
@@ -585,6 +667,15 @@ def run_invariant_check(
         if not ok:
             summary = ", ".join(f"{f.acc}×{f.count}" for f in failures)
             raise_freeze(tx, f"invariant check {run_id} failed: {summary}")
+            if any(f.acc.startswith("SA-") or f.acc == "MODE" for f in failures):
+                # STANDALONE: the standalone analogue of a reserve shortfall also pauses new exposure (contract §3)
+                freeze.raise_freeze(
+                    tx,
+                    freeze.ALL_FLAGS,
+                    cause=freeze.FreezeCause.INVARIANT,
+                    reason=f"invariant check {run_id} failed: {summary}"[:2000],
+                    set_by="invariant_check",
+                )
             events.append(
                 tx,
                 actor_kind="SYSTEM",
@@ -609,7 +700,18 @@ def run_invariant_check(
 def violations(conn: psycopg.Connection[Any], accs: Sequence[str] | None = None) -> dict[str, Failure]:
     """Test and support helper: the failing checks (by ACC id, ``AUDIT``, ``LOG``) on the connection's current
     state."""
-    chosen = QUERIES if accs is None else tuple(CHECKS_BY_ACC[a] for a in accs if a in CHECKS_BY_ACC)
+    if accs is None:
+        record = deployment.read(conn)
+        chosen = QUERIES if record is None else checks_for(record.mode)
+    else:
+        mode = deployment.read(conn)
+        chosen = tuple(
+            ACC4_STANDALONE
+            if a == "ACC-4" and mode is not None and mode.mode is deployment.Mode.STANDALONE
+            else CHECKS_BY_ACC[a]
+            for a in accs
+            if a in CHECKS_BY_ACC
+        )
     out = {f.acc: f for f in (run_query(conn, c) for c in chosen) if f is not None}
     if accs is None or "ACC-10" in accs:
         acc10 = check_settlement_determinism(conn, None)
