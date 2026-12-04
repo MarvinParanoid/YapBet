@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
 from tests.pgharness import GatewayTestDb, PgCluster, fresh_database
+from yapbet_gateway import cli
 from yapbet_gateway import db as gwdb
 from yapbet_gateway.errors import DatabaseRoleMismatch
 
@@ -52,3 +54,36 @@ def test_a_database_without_a_mode_is_refused(pg_cluster: PgCluster, bare_templa
         pytest.raises(DatabaseRoleMismatch, match="no deployment mode"),
     ):
         gwdb.verify_mode(conn)
+
+
+def _restore_config(database: GatewayTestDb, tmp_path: Path) -> Path:
+    """A minimal gateway config whose ``[restore]`` owner points at ``database`` (the journal need not exist)."""
+    from tests.pgharness import _url  # the harness's own URL builder
+
+    owner_url = _url(database.cluster.admin_url, database.name, "yapbet_migrator")
+    path = tmp_path / "gateway.toml"
+    path.write_text(
+        '[network]\nchain_id = "yapchain-test"\ngenesis_hash = "00"\nrpc_url = "http://127.0.0.1:1"\n'
+        f'[journal]\npath = "{tmp_path / "journal.jsonl"}"\n'
+        f'[restore]\nowner_url = "{owner_url}"\nowner_password_file = "{database.cluster.password_file("yapbet_migrator")}"\n',
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_reimport_journal_is_refused_in_a_standalone_deployment(
+    pg_cluster: PgCluster, bare_template: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with fresh_database(pg_cluster, bare_template) as database:
+        with database.connect("yapbet_migrator") as owner:
+            owner.execute(STANDALONE_ROW)
+        assert cli.main(["reimport-journal", "--config", str(_restore_config(database, tmp_path))]) == 1
+    assert "STANDALONE" in capsys.readouterr().err
+
+
+def test_reimport_journal_is_refused_without_a_mode(
+    pg_cluster: PgCluster, bare_template: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with fresh_database(pg_cluster, bare_template) as database:
+        assert cli.main(["reimport-journal", "--config", str(_restore_config(database, tmp_path))]) == 1
+    assert "no deployment mode" in capsys.readouterr().err

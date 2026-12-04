@@ -299,6 +299,7 @@ def _reimport(args: argparse.Namespace) -> int:
     _single_instance(cfg.journal_path)
     pw = read_password(scfg.owner_password_file) if scfg.owner_password_file else None
     with psycopg.connect(scfg.owner_url, password=pw, autocommit=True) as owner:
+        gwdb.verify_mode(owner)  # a journal is re-imported only into a YAPCHAIN_BACKED deployment (§4)
         n = reimport_journal(owner, Journal(cfg.journal_path, cut_torn_tail=True))
     print(json.dumps({"reimported": n}))
     return 0
