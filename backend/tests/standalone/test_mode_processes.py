@@ -85,7 +85,8 @@ def test_standalone_production_needs_the_assertion_and_no_deposit_key(standalone
 
     base = replace(load_settings(standalone_db.env(standalone=True)), environment=Environment.PRODUCTION)
     complete = replace(base, min_age_explicit=True, log_signing_key_file=Path("/x"), member_id_key=b"k" * 32)
-    complete = replace(complete, session_key=b"s" * 32, terms_version="2026-12")
+    complete = replace(complete, session_key=b"s" * 32, terms_version="2026-12", outbox_sink="smtp")
+    complete = replace(complete, audit_head_dir=Path("/x"))  # M1.9: production needs the audit-head target and smtp
     require_app_secrets(replace(complete, deployment_mode="STANDALONE", deposit_code_keys=()))  # nothing missing
     with pytest.raises(ConfigError, match="YAPBET_DEPLOYMENT_MODE"):
         require_app_secrets(replace(complete, deployment_mode=None, deposit_code_keys=()))
