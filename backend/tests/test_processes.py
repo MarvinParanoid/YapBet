@@ -176,8 +176,18 @@ def test_readiness_fails_when_migrations_are_behind(cluster: Cluster, logdir: Pa
         procs.stop(started.pop())
 
 
+def _production_smtp(db: TestDatabase) -> dict[str, str]:
+    """M1.9 A1: production delivers through the smtp sink only (the relay is never contacted by readiness)."""
+    creds = str(db.cluster.password_file("yapbet_app_login"))
+    return {
+        "YAPBET_ENVIRONMENT": "production", "YAPBET_OUTBOX_SINK": "smtp", "YAPBET_SMTP_HOST": "smtp.invalid",
+        "YAPBET_SMTP_FROM": "no-reply@yapbet.test", "YAPBET_SMTP_USERNAME_FILE": creds,
+        "YAPBET_SMTP_PASSWORD_FILE": creds,
+    }  # fmt: skip
+
+
 def test_production_readiness_rejects_a_test_clock(db: TestDatabase, logdir: Path, started: list[procs.Proc]) -> None:
-    resp = _readyz(db.env(YAPBET_ENVIRONMENT="production", YAPBET_DEPLOYMENT_MODE="YAPCHAIN_BACKED"), logdir, started)
+    resp = _readyz(db.env(**_production_smtp(db), YAPBET_DEPLOYMENT_MODE="YAPCHAIN_BACKED"), logdir, started)
     assert resp.status_code == 503
     body = resp.json()
     assert body["failed"] == ["clock"]
@@ -192,9 +202,7 @@ def test_production_readiness_passes_on_a_production_database(
         cluster.bootstrap(prod.name)
         cluster.migrate(prod.name)
         cluster.init_mode(prod.name, "YAPCHAIN_BACKED")  # Stream B: a deployment without a mode is not ready
-        resp = _readyz(
-            prod.env(YAPBET_ENVIRONMENT="production", YAPBET_DEPLOYMENT_MODE="YAPCHAIN_BACKED"), logdir, started
-        )
+        resp = _readyz(prod.env(**_production_smtp(prod), YAPBET_DEPLOYMENT_MODE="YAPCHAIN_BACKED"), logdir, started)
         assert resp.status_code == 200, resp.text
         assert set(resp.json()["checks"]) == {"database", "migrations", "mode", "clock", "secrets"}
         # the test-only endpoint does not exist in production

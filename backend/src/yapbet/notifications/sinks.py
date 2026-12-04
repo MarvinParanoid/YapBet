@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any, Protocol
 
+from yapbet.config import SmtpConfig
 from yapbet.logging import key_digest, log_event
 from yapbet.notifications import templates
 
@@ -80,10 +81,19 @@ class FileSink:
             os.fsync(fh.fileno())
 
 
-def make_sink(kind: str, directory: Path | None, *, production: bool = True) -> Sink:
+def make_sink(kind: str, directory: Path | None, *, production: bool = True, smtp: SmtpConfig | None = None) -> Sink:
     """The configured sink. The ``file`` sink is the **development mail sink** (M1.3 contracts §6.2): it writes
     message payloads — login codes and links included — to disk, so it is refused in production (here and in
-    ``load_settings``) and tests read the codes from it or from ``outbox_message``."""
+    ``load_settings``) and tests read the codes from it or from ``outbox_message``. M1.9 A1: ``smtp`` is the real
+    transport (``notifications.smtp``); the ``log`` sink (nothing is delivered) is refused in production too."""
+    if kind == "smtp":
+        if smtp is None:
+            raise ValueError("the smtp sink needs its configuration")
+        from yapbet.notifications.smtp import SmtpSink  # noqa: PLC0415 - smtp imports this module
+
+        return SmtpSink(smtp)
+    if kind == "log" and production:
+        raise ValueError("the log sink delivers nothing; it is not available in production (use smtp)")
     if kind == "file":
         if production:
             raise ValueError("the file sink (development mail sink) is not available in production")
