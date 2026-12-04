@@ -2,6 +2,7 @@
 
     ctl.py fund <email> <yap>        credit a member (stand-in for the funding path, as the backend tests do)
     ctl.py clock <seconds>           advance the database test clock (dispute windows, voting deadlines)
+    ctl.py now                       print {now_ms}: the database clock (wall time plus every advance), for tests that set dates
     ctl.py staff <email> <name>      create an OPERATOR staff account and print {user_id, enrolment_code}
 """
 
@@ -59,6 +60,13 @@ def clock(seconds: float) -> None:
         c.execute('UPDATE yapbet.test_clock SET "offset" = "offset" + make_interval(secs => %s)', (seconds,))
 
 
+def now_ms() -> int:
+    with _owner_conn() as c:
+        row = c.execute("SELECT (extract(epoch FROM yapbet.yb_now()) * 1000)::bigint").fetchone()
+    assert row
+    return int(row[0])
+
+
 def staff(email: str, name: str) -> dict[str, str]:
     def admin(*args: str) -> dict:
         r = subprocess.run([str(BACKEND / ".venv/bin/yapbet-admin"), *args], env={**os.environ}, capture_output=True, text=True, check=False)
@@ -66,9 +74,13 @@ def staff(email: str, name: str) -> dict[str, str]:
             raise SystemExit(r.stdout + r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    created = admin("create-staff", "--email", email, "--display-name", name, "--role", "OPERATOR")
+    # Only the very first operator of a deployment may be created without a grantor; later ones need an active operator.
+    with _owner_conn() as c:
+        row = c.execute("SELECT user_id FROM yapbet.staff_grant WHERE role = 'OPERATOR' AND revoked_at IS NULL ORDER BY granted_at LIMIT 1").fetchone()
+    grantor = str(row[0]) if row else None
+    created = admin("create-staff", "--email", email, "--display-name", name, "--role", "OPERATOR", *(["--granted-by", grantor] if grantor else []))
     uid = created["user_id"]
-    enrol = admin("staff-passkey-enrolment", "--operator", uid, "--staff-user", uid)
+    enrol = admin("staff-passkey-enrolment", "--operator", grantor or uid, "--staff-user", uid)
     return {"user_id": uid, "enrolment_code": enrol.get("code") or enrol.get("enrolment_code") or json.dumps(enrol)}
 
 
@@ -80,6 +92,8 @@ if __name__ == "__main__":
     elif cmd == "clock":
         clock(float(a[0]))
         print("{}")
+    elif cmd == "now":
+        print(json.dumps({"now_ms": str(now_ms())}))
     elif cmd == "staff":
         print(json.dumps(staff(a[0], a[1])))
     else:

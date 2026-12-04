@@ -61,7 +61,7 @@ test('challenge: create -> accept -> close -> propose -> disagree -> joint decid
   // H13: both name Carol, who holds no stake, as the decider
   for (const who of [alice, bob]) {
     await who.page.goto(challenge);
-    await who.page.getByLabel('Decider').selectOption({ label: 'Carol' });
+    await who.page.getByLabel('Decider', { exact: true }).selectOption({ label: 'Carol' });
     await who.page.getByRole('button', { name: 'Nominate a decider' }).last().click();
     await expect(who.page.getByTestId('challenge-dispute')).toBeVisible();
   }
