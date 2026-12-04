@@ -55,6 +55,7 @@ OWNERS: dict[str, tuple[str, ...]] = {
     ),  # A (D67); retention deletes (I)
     "market_influence_declaration": ("markets/declarations.py",),  # A (D76, 0009 i)
     "market_pseudonym": ("markets/pseudonyms.py", "cli/e2e_driver.py"),  # S0 primitive (0009 a)
+    "market_exclusion": ("markets/exclusions.py",),  # A (PF-01/PF-02, 0013)
     "market_position": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
     "prediction": ("markets/predictions.py", "cli/e2e_driver.py"),  # B
     "forecast_revision": ("markets/predictions.py", "markets/forecasts.py"),  # B

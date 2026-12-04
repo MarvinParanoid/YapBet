@@ -13989,7 +13989,7 @@ components:
         code:
           type: string
           enum: [REQUIRED, INVALID_TYPE, INVALID_FORMAT, TOO_SHORT, TOO_LONG, OUT_OF_RANGE, NOT_ALLOWED, NOT_A_MEMBER, MUST_DIFFER,
-            TOO_EARLY, TOO_LATE, TOO_MANY, UNKNOWN_FIELD]
+            TOO_EARLY, TOO_LATE, TOO_MANY, UNKNOWN_FIELD, DUPLICATE]
         message:
           type: string
           maxLength: 300
@@ -14809,6 +14809,16 @@ components:
           - $ref: '#/components/schemas/InfluenceDeclaration'
           description: 'The creator''s declaration whether they can directly influence the outcome (D76, SEC-MA2); no default:
             missing → `INFLUENCE_DECLARATION_REQUIRED`.'
+        excluded_member_ids:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Uuid'
+          description: 'PF-01 (M1.9 contracts §2): community-scoped `member_id`s of active members the creator excludes from taking
+            part in this market. Fixed at creation. The creator, resolver and reviewer cannot be excluded (`MUST_DIFFER`
+            at `/excluded_member_ids/n`); a non-member is `NOT_A_MEMBER`, a repeat `DUPLICATE`. Excluded members cannot stake
+            or submit a forecast (zero-stake included), are not eligible dispute voters here (`403 NOT_ELIGIBLE`,
+            `params.reason = EXCLUDED_BY_CREATOR`); they still see the market and may comment. Default none.'
     Clarification:
       type: object
       required: [version, text, added_by, added_at]
@@ -15059,6 +15069,21 @@ components:
           - $ref: '#/components/schemas/ConsentDraft'
           - type: 'null'
           description: While `PENDING_CONSENT`, to the creator and the subject only (D69); `null` otherwise.
+        participation:
+          $ref: '#/components/schemas/Participation'
+    Participation:
+      type: object
+      description: 'PF-01/PF-02. About the caller only: `you_are_excluded`; `excluded_members` is present for the creator only.
+        Nobody else learns who or how many members are excluded, in either visibility.'
+      required: [you_are_excluded]
+      additionalProperties: false
+      properties:
+        you_are_excluded:
+          type: boolean
+        excluded_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRef'
     ConsentDraft:
       type: object
       description: The draft a subject consents to (D69). `consentToMarket` echoes `draft_hash`; a new version invalidates it.
@@ -17575,7 +17600,7 @@ components:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
             ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW,
-            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED, DRAFT_REVISION_LIMIT,
+            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED, DRAFT_REVISION_LIMIT, EXCLUDED_BY_CREATOR,
             AFTER_FIRST_BATCH, ALREADY_DECIDED, NOT_IN_THIS_VERSION, APPROVAL_FAILED, USE_DECLARATION_ENDPOINT,
             NOT_AVAILABLE_IN_MODE, LEDGER_CHECK_FAILED, ISSUANCE_CAP_EXCEEDED]
           description: |
@@ -17588,7 +17613,7 @@ components:
             `INVALID_STATE` (M1.6): `CONSENT_EXPIRED`,
             `DRAFT_CHANGED`, `DRAFT_REVISION_LIMIT` (D86), `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
             cancel), `NOT_IN_THIS_VERSION` (admin cancel, D66), `APPROVAL_FAILED` (approval re-validation failed); with
-            `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`. Standalone (standalone-contract.md §7, §8, §9):
+            `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`; with `NOT_ELIGIBLE` (M1.9, PF-02): `EXCLUDED_BY_CREATOR`. Standalone (standalone-contract.md §7, §8, §9):
             with `NOT_FOUND`: `NOT_AVAILABLE_IN_MODE` (with `mode` and `capability`); with `RESERVE_FROZEN`: `OPERATOR_PAUSE`
             or `LEDGER_CHECK_FAILED`; with `INVALID_STATE` on issuance: `ISSUANCE_CAP_EXCEEDED`.
         mode:

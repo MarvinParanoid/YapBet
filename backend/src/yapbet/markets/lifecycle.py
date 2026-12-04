@@ -46,7 +46,7 @@ from yapbet.db.tx import Tx
 from yapbet.errors import DomainError, Forbidden, InvalidState, NotFound
 from yapbet.ledger import escrow
 from yapbet.ledger.settlement import refuse_if_frozen
-from yapbet.markets import declarations, drafts, notify
+from yapbet.markets import declarations, drafts, exclusions, notify
 from yapbet.markets.core import (
     MAX_CLOSE_AHEAD,
     MAX_RESOLVE_AFTER_CLOSE,
@@ -117,6 +117,7 @@ class MarketInput:
     subject_member_id: UUID | None = None
     visibility: str | None = None
     influence: declarations.Value | None = None
+    excluded_member_ids: tuple[UUID, ...] = ()  # PF-01: community-scoped ids of members excluded from taking part
 
     @property
     def text(self) -> tuple[str, str, str]:
@@ -136,6 +137,7 @@ class MarketInput:
             "subject_member_id": None if self.subject_member_id is None else str(self.subject_member_id),
             "visibility": self.visibility,
             "influence_declaration": None if self.influence is None else self.influence.value,
+            "excluded_member_ids": [str(u) for u in self.excluded_member_ids],
             "prohibited_categories_confirmed": True,
         }
 
@@ -156,6 +158,7 @@ class MarketInput:
             subject_member_id=uid(p.get("subject_member_id")),
             visibility=p.get("visibility"),
             influence=declarations.parse(p.get("influence_declaration")),
+            excluded_member_ids=tuple(UUID(str(v)) for v in p.get("excluded_member_ids") or ()),
         )
 
 
@@ -177,6 +180,7 @@ class _Resolved:
     subject: UUID | None
     visibility: str
     policy_version: int
+    excluded: tuple[UUID, ...] = ()
 
 
 # --- reads -----------------------------------------------------------------------------------------------------------
@@ -223,7 +227,30 @@ def _refuse_personal_data(result: screening.Result) -> None:
 # --- validation shared by creation and approval ----------------------------------------------------------------------
 
 
-def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: MarketInput, now: datetime) -> _Resolved:  # noqa: PLR0912, PLR0917 - one guard per rule of REQ-M2/M2
+def _resolve_excluded(tx: Tx, ctx: Ctx, cid: UUID, inp: MarketInput, roles: set[UUID | None]) -> tuple[UUID, ...]:
+    """PF-01: the excluded members as user ids, in request order. The creator, the resolver and the reviewer cannot be
+    excluded (``MUST_DIFFER``; coordinator decision, M1.9 contracts §2); duplicates and non-members are field errors."""
+    out: list[UUID] = []
+    for i, member_id in enumerate(inp.excluded_member_ids):
+        pointer = f"/excluded_member_ids/{i}"
+        who = user_for_member_id(tx, ctx.k_member, cid, member_id)
+        if who is None:
+            raise field_error(pointer, "NOT_A_MEMBER", "not an active member of this community")
+        if who in out:
+            raise field_error(pointer, "DUPLICATE", "listed twice")
+        if who in roles:  # the creator, resolver and reviewer
+            raise field_error(pointer, "MUST_DIFFER", "the creator, resolver and reviewer cannot be excluded")
+        out.append(who)
+    return tuple(out)
+
+
+def _require_active(excluded: tuple[UUID, ...], active: set[UUID]) -> None:
+    for i, who in enumerate(excluded):
+        if who not in active:
+            raise field_error(f"/excluded_member_ids/{i}", "NOT_A_MEMBER", "not an active member of this community")
+
+
+def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: MarketInput, now: datetime) -> _Resolved:  # noqa: PLR0912, PLR0915, PLR0917 - one guard per rule of REQ-M2/M2
     """REQ-M2 and M2 guards under the community lock: dates, roles, subject, declaration, sizes, policy."""
     cid = community.id
     if inp.close_at < now + MIN_CLOSE_AHEAD:
@@ -258,8 +285,9 @@ def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: Market
             )
         if inp.close_at - MIN_CLOSE_AHEAD <= now:  # D69: min(now + 72 h, close - 15 min) must lie after creation
             raise field_error("/close_at", "TOO_EARLY", "a market about a member must leave time for consent")
+    excluded = _resolve_excluded(tx, ctx, cid, inp, {user_id, resolver, reviewer})
     wanted = {user_id, resolver} | ({reviewer} if reviewer else set()) | ({subject} if subject else set())
-    active = lock_members(tx, cid, wanted)
+    active = lock_members(tx, cid, wanted | set(excluded))
     if user_id not in active:
         raise NotFound("No such resource.")
     for who, pointer in ((resolver, "/resolver_member_id"), (reviewer, "/reviewer_member_id"),
@@ -279,7 +307,8 @@ def _validate(tx: Tx, ctx: Ctx, community: Community, user_id: UUID, inp: Market
         raise NamesHiddenNeeds4Members("Names-hidden markets need at least 4 active members.")
     if subject is not None and not member_markets_allowed:
         raise PolicyDisallows("This community does not allow markets about members.")
-    return _Resolved(resolver, reviewer, subject, visibility, community.policy_version)
+    _require_active(excluded, active)
+    return _Resolved(resolver, reviewer, subject, visibility, community.policy_version, excluded)
 
 
 # --- M1/M2: create ----------------------------------------------------------------------------------------------------
@@ -382,6 +411,7 @@ def _insert(  # noqa: PLR0917 - one creation step
         ),
     )  # fmt: skip
     escrow.open_market_escrow(tx, market_id, community.id)  # ACC-5: every market, PENDING_CONSENT included
+    exclusions.record(tx, market_id=market_id, community_id=community.id, user_ids=list(r.excluded), t=now)
     declarations.record(tx, market_id, user_id, declarations.Role.CREATOR, inp.influence)
     m = get(tx, market_id)
     assert m is not None

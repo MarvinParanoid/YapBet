@@ -700,6 +700,50 @@ CREATE TABLE forecast_revision (                  -- fact; probability NULL = fo
 );
 CREATE INDEX forecast_revision_member_idx ON forecast_revision (market_id, user_id, seq DESC);
 
+-- 0013 (PF-01/PF-02; docs/spec/m1.9-integration-contracts.md §2): members the creator excluded from taking part in a
+-- market. Written once, in the creating transaction, before any position or forecast can exist; never changed. An
+-- excluded member cannot hold a position or a forecast (the application refuses first with EXCLUDED_BY_CREATOR; the
+-- triggers below are the backstop) and is not an eligible dispute voter. Never exposed to anyone but the creator and
+-- the excluded member (API); the creator, resolver and reviewer cannot be excluded.
+CREATE TABLE market_exclusion (                    -- fact
+  market_id        uuid NOT NULL REFERENCES market(id),
+  user_id          uuid NOT NULL,
+  community_id     uuid NOT NULL,
+  created_at       timestamptz NOT NULL,
+  PRIMARY KEY (market_id, user_id),
+  FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
+  FOREIGN KEY (community_id, user_id) REFERENCES membership(community_id, user_id)
+);
+CREATE INDEX market_exclusion_user_idx ON market_exclusion (user_id, market_id);
+
+CREATE FUNCTION market_exclusion_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  m record;
+BEGIN
+  SELECT created_by_user_id, resolver_user_id, reviewer_user_id INTO m FROM market WHERE id = NEW.market_id;
+  IF m.created_by_user_id IS NULL OR NEW.user_id IN (m.created_by_user_id, m.resolver_user_id)
+     OR NEW.user_id IS NOT DISTINCT FROM m.reviewer_user_id
+     OR EXISTS (SELECT 1 FROM prediction p WHERE p.market_id = NEW.market_id)
+     OR EXISTS (SELECT 1 FROM forecast_revision r WHERE r.market_id = NEW.market_id) THEN
+    RAISE EXCEPTION 'market %: member exclusion not allowed', NEW.market_id USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER market_exclusion_guard BEFORE INSERT ON market_exclusion
+  FOR EACH ROW EXECUTE FUNCTION market_exclusion_guard();
+
+CREATE FUNCTION market_exclusion_participation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM market_exclusion x WHERE x.market_id = NEW.market_id AND x.user_id = NEW.user_id) THEN
+    RAISE EXCEPTION 'market %: the member is excluded from taking part', NEW.market_id USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER prediction_exclusion_guard BEFORE INSERT ON prediction
+  FOR EACH ROW EXECUTE FUNCTION market_exclusion_participation_guard();
+CREATE TRIGGER forecast_revision_exclusion_guard BEFORE INSERT ON forecast_revision
+  FOR EACH ROW EXECUTE FUNCTION market_exclusion_participation_guard();
+
 -- A stake-free revision is allowed only while the member has no position in the market (state machines P3).
 CREATE FUNCTION forecast_stake_free_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -2980,7 +3024,7 @@ DECLARE
     'settlement','settlement_line','forecast_score','log_entry','private_leaf','signed_head','receipt',
     'moderation_action','invariant_check_run','membership_cmid','hidden_content','audit_checkpoint',
     'grant_email_exclusion','market_pseudonym','market_commitment_secret',
-    'market_influence_declaration'];
+    'market_influence_declaration','market_exclusion'];
   -- ledger, wallet and chain facts: never updated by anyone, never deleted (not even by a community purge)
   ledger_facts text[] := ARRAY['posting','entry','correction','grant_policy','log_anchor',
     'reserve_report','reserve_report_line','account_receipt','deployment_mode_event'];
@@ -3054,7 +3098,7 @@ GRANT INSERT ON community_policy, invitation_use, market_rules, market_position,
   log_entry, private_leaf, signed_head, receipt, moderation_action, invariant_check_run, audit_event,
   chain_obligation, grant_policy, log_anchor, reserve_report, reserve_report_line, account_receipt,
   grant_email_exclusion, market_pseudonym, market_commitment_secret, market_draft, market_consent,
-  grant_email_provisional, market_influence_declaration
+  grant_email_provisional, market_influence_declaration, market_exclusion
   TO yapbet_app;
 -- chain_obligation: terms are immutable; the app may set the cancellation columns (guarded by chain_obligation_cancel)
 GRANT UPDATE (cancel_state, cancel_reason, cancel_requested_at, cancelled_at, cancel_actor_user_id) ON chain_obligation TO yapbet_app;
