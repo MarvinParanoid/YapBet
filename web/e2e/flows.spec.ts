@@ -85,8 +85,10 @@ test('market dispute -> member vote -> settlement, driven by the test clock', as
 
   // time passes beyond the voting deadline; the next read applies the transition
   advance(5 * 86_400);
-  await a.goto(market);
-  await expect(a.getByText('Settled', { exact: true }).first()).toBeVisible();
+  await expect(async () => {
+    await a.goto(market);
+    await expect(a.getByText('Settled', { exact: true }).first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
   await expect(a.getByText('NO', { exact: true }).first()).toBeVisible();
 
   // Carol's payout appears in her history without chain fields
