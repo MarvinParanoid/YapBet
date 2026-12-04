@@ -46,7 +46,13 @@ Semantics (D120):
   requires a **zero ledger**: no postings, no entries, every balance 0, no row in `chain_network`, `reserve_address`,
   `chain_tx`, `deposit`, `withdrawal`, `chain_obligation`. It creates the singleton accounts for the mode in the same
   transaction as the row (Standalone: `ISSUANCE` and no `CHAIN_RESERVE`/`NETWORK_FEES`; BACKED: the existing seven). A
-  database with data can never be stamped.
+  database with data can never be stamped. The zero-ledger rule also covers `chain_intent` and `chain_intent_attempt`, and
+  **STANDALONE additionally refuses a database that has any `CHAIN_RESERVE`, `NETWORK_FEES` or `SUSPENSE_DEPOSIT` account,
+  even at balance 0** (a pre-0012 `bootstrap-ledger` leaves them behind, and SA-1 would freeze the deployment for good).
+  The application check (`ledger/mode_init.py`) and the database trigger (`deployment_mode_event_guard`) both refuse.
+  Remedy for such a database: initialise it as `YAPCHAIN_BACKED`, or start from a fresh database (production starts fresh,
+  D122; no operation deletes a ledger account). `singleton_kinds()` takes the mode explicitly from `init-mode` and
+  otherwise raises `ModeMissingError` when no mode is recorded (it never falls back to the BACKED set).
 - **Revision 0012 backfill.** An existing database (a `chain_network` row or any `CHAIN_RESERVE` entry) gets a
   `YAPCHAIN_BACKED` row with provenance `REVISION_0012_BACKFILL`; an empty database gets no row. The 0012 down
   script refuses to run when a mode row exists (no downgrade below 0012 with data).
@@ -72,7 +78,8 @@ Semantics (D120):
   D56, D57; no automatic replenishment); the per-grant amount.
 - **Who issues.** An `OPERATOR` staff user with step-up through `staffIssueInternalCurrency`
   (`POST /staff/wallet/grant-budget/issuance`) or `yapbet-admin issue-internal-currency`: idempotency key, reason, audit
-  event `LEDGER_ISSUANCE` in the same transaction, rate limit 10 per day per operator. Refused while `settlement_frozen`
+  event `LEDGER_ISSUANCE` in the same transaction; the API has a rate limit of 10 per day per operator, the admin CLI has
+  none (host-access authority, see "Limits and trust boundaries"). Refused while `settlement_frozen`
   with cause `INVARIANT` (a ledger failing its own checks never issues more), allowed under a manual freeze.
 - **No chain.** No deposits, no withdrawals, no chain process, no gateway, no signing keys, no fabricated transaction
   ids, blocks, addresses or proofs (D120). No account receipts are issued in Standalone (the welcome grant is in the
@@ -102,9 +109,11 @@ New checks (run in `invariant_check`, the BACKED `QUERIES` text is unchanged):
 
 - **SA-1** (Standalone) no `CHAIN_RESERVE`, `NETWORK_FEES` or `SUSPENSE_DEPOSIT` account (so no entry on one); no posting with `yap_tx_id`,
   `deposit_id`, `withdrawal_id` or `obligation_id`; no row in `chain_network`, `reserve_address`, `chain_tx`, `deposit`,
-  `withdrawal`, `chain_obligation`.
-- **SA-2** (Standalone) every entry on `ISSUANCE` belongs to a posting of kind `ISSUANCE_FUNDING` with an operator actor and a
-  reason; every `ISSUANCE_FUNDING` posting has exactly the two entries `ISSUANCE` to `GRANT_BUDGET`.
+  `withdrawal`, `chain_obligation`, `chain_intent`, `chain_intent_attempt`.
+- **SA-2** (Standalone) every entry on `ISSUANCE` belongs to a posting of kind `ISSUANCE_FUNDING` with an actor who held an
+  OPERATOR `staff_grant` **at the posting time** (`granted_at <= t` and not revoked before `t`) and a reason; every
+  `ISSUANCE_FUNDING` posting has exactly the two entries `ISSUANCE` to `GRANT_BUDGET`. `posting_check` enforces the same
+  time-aware grant condition at commit, so a direct posting by the application role without an operator grant is refused.
 - **SA-3** (Standalone) `-balance(ISSUANCE) <= issuance_cap` of the INIT row.
 - **SA-4** (Standalone) the `ISSUANCE` singleton exists exactly once and the INIT row exists with a cap.
 - **BK-1** (BACKED) no `ISSUANCE` account and no `ISSUANCE_FUNDING` posting exist.
@@ -252,6 +261,30 @@ Recorded as implemented (more may be added in the implementation commits):
 | 4 | Currency display name and symbol are constants per mode (`YAP credits` / `YC` in Standalone) | open product naming question (O2); clients read `economy.currency` |
 | 5 | The mode is read from the database by every posting (one primary-key read), not cached in a transaction-local setting | such a setting (`set_config`) is writable by the application role, so a cached mode would be forgeable; the one-row read is cheap |
 | 6 | `getCapabilities` has no application rate limit | public cacheable data, as `getVerificationKeys`; a per-IP database counter would be a write per request on a public route |
+| 7 | STANDALONE `init-mode` refuses a database with zero-balance chain-kind accounts, and `chain_intent(_attempt)` rows count as chain rows | independent review (MEDIUM-1, LOW-2): such a database would be frozen by SA-1 for good; remedy in §1 |
+| 8 | The `ISSUANCE_FUNDING` actor must hold an OPERATOR grant valid at the posting time, checked in the database | independent review (LOW-1): the application check alone could be bypassed by a direct posting by the application role |
+
+### Limits and trust boundaries (independent review, accepted with documentation)
+
+- **The owner role is trusted (LOW-3).** `yapbet_owner` writes the mode row and can insert a row with provenance
+  `REVISION_0012_BACKFILL` that the zero-ledger guard does not check (the backfill is a migration step, run as the owner).
+  So the owner can forge a mode record, like any ledger row. This is the trust boundary already stated in §1: the seal
+  protects against application roles and bugs, not against the owner or a superuser; over-issuance by them is detectable
+  (SA-3, audit), not preventable.
+- **Admin CLI issuance is host-access authority (LOW-4).** `yapbet-admin issue-internal-currency` has no rate limit and
+  no step-up: it is available to whoever holds the admin credentials on the host (the same trust as the owner CLI). It is
+  audited (`LEDGER_ISSUANCE` in the same transaction), idempotent (an operation id; a retry changes nothing) and bounded
+  by the immutable cap and by the grant-budget rules. The 10 per day limit and the step-up of §2 apply to the staff API
+  only. Operations: keep the admin credentials on the host and out of CI, and review `LEDGER_ISSUANCE` events.
+- **Upgrade notes (LOW-5).**
+  1. Production now **requires** `YAPBET_DEPLOYMENT_MODE` (`STANDALONE` or `YAPCHAIN_BACKED`) in api, worker, admin and
+     gateway; an existing deployment must add it before upgrading, and it must equal the stored mode.
+  2. A BACKED database with data is stamped `YAPCHAIN_BACKED` by the revision 0012 backfill (provenance
+     `REVISION_0012_BACKFILL`; trigger: a `chain_network` row or any `CHAIN_RESERVE` entry). Nothing else is needed.
+  3. A database that has **not** been initialised and has no chain identity (an empty or pre-0012 Standalone-intended
+     database) gets no row; `init-mode` stamps it only on a zero ledger. A pre-0012 database with data and no chain
+     identity has no supported conversion to STANDALONE (none is expected: production starts fresh, D122); it can be
+     initialised as BACKED only if the zero-ledger rule holds, otherwise a fresh database and a fresh economy are needed.
 
 ## 12. Open questions
 
