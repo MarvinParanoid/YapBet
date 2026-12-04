@@ -38,6 +38,7 @@ Usage (from ``backend/``): ``python3 migrations/tools/gen_0009_from_ddl.py [--ch
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from pathlib import Path
 
@@ -46,6 +47,13 @@ from gen_0003_from_ddl import DDL, SQL_DIR, Statement, split_statements
 
 UP = SQL_DIR / "0009_m16_foundation.up.sql"
 DOWN = SQL_DIR / "0009_m16_foundation.down.sql"
+
+# SHA-256 of the frozen (published) revision 0009 texts. --check compares the fresh generation with the files AND pins
+# the files themselves, so no later relaxation of the fragment checks can change what 0009 is.
+FROZEN_SHA256 = {
+    "0009_m16_foundation.up.sql": "eaf1a713bf5126197c00836b8770960d654352bbbe694782085095b2ca557ee8",
+    "0009_m16_foundation.down.sql": "4f72315976070cedc017dd034f347590a77ed63cd7358a06ede18ddd6d2a4206",
+}
 
 HEADER = """\
 -- Revision 0009: M1.6 foundation (docs/spec/m1.6-integration-contracts.md §4).
@@ -389,6 +397,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     up_sql, down_sql = generate()
     if args.check:
+        pinned = all(
+            p.exists() and hashlib.sha256(p.read_bytes()).hexdigest() == FROZEN_SHA256[p.name] for p in (UP, DOWN)
+        )
+        if not pinned:
+            print("0009 differs from the pinned frozen text (sha256)")
+            return 1
         same = (
             UP.exists()
             and DOWN.exists()
