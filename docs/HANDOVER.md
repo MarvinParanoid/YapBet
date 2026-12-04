@@ -1,8 +1,12 @@
 # YapBet — laptop handover (2026-12-04)
 
-For continuing YapBet development on another machine. Status at handover: **Standalone alpha engineering complete
-locally, awaiting the owner's publication approval** — see the [release notes](releases/v0.1.0-alpha.1.md). Publication
-of the code is not participant admission and not deployment; both need separate owner approval.
+For continuing YapBet development on another machine. Status at handover (refreshed 2026-12-04 evening):
+**`v0.1.0-alpha.1` is published** (annotated tag on `1d06b52`, unchanged; the GitHub Release page still has to be created by the
+owner, the automation token lacks the permission) — see the [release notes](releases/v0.1.0-alpha.1.md). `main` carries one
+documentation follow-up after the tag (valid Caddy example and Docker snap notes in `deploy/ALPHA-CHECKLIST.md`).
+A **private technical deployment** of the tagged release to the alpha VPS is being run separately (owner-only access, private
+Mailpit, encrypted backups copied to the owner's laptop, local monitoring). **No participant is admitted, no YAP is issued, welcome
+grants stay paused.** Publication, deployment and admission are separate owner approvals.
 
 ## 1. Get the code
 
@@ -19,8 +23,19 @@ git bundle verify yapbet-local-branches.bundle
 git fetch yapbet-local-branches.bundle 'refs/heads/*:refs/remotes/local/*'   # then: git branch -r | grep local/
 ```
 
-Evidence that is not in git (benchmarks, screenshots, integration logs) is in `~/Projects/YapBet-evidence/` on the old
-machine; copy the directory if you need it.
+Evidence that is not in git (benchmarks, screenshots, integration logs, the deployment plan and helper scripts) is in
+`~/Projects/YapBet-evidence/` on the old machine and, without any generated test secrets, in the handover archive
+`yapbet-evidence-2026-12-04.tar.gz` next to the bundle; `SHA256SUMS` in the handover directory covers both files.
+The VPS deployment log (`deploy-2026-12-04/`) belongs to the deployment run and is archived by it when it finishes.
+
+**Never in git, the bundle or the archive:** credentials, private keys, the backup decryption key, server secrets. They live in
+`~/escrow/` (mode 0700) on the old machine and are moved by the owner through a password manager / offline copy, not by copying
+the handover directory.
+
+Local-only branches worth knowing: `docs/alpha-launch-prep` (participant-admission review documents: rules and privacy notice
+EN/RU drafts, admission decision sheet, deploy-today checklist; **kept on this branch until the owner's review**),
+`research/*` and `experiment/*` (alpha research, migration PoC, benchmark), `alpha/*` (stream branches, merged), `demo/public-pages`,
+`promo/teaser-yapchain-first`, `research/m0.2-market-economics`.
 
 ## 2. Toolchain (pinned; same as CI)
 
@@ -80,3 +95,11 @@ Real-localnet regression: see `.github/workflows/ci.yml` job "Real YapChain loca
 
 See the release notes §"Remaining work": owner actions for deployment and admission, the deferred items (24 h soak, D124
 migration demonstration, YapChain-backed beta work), and the recommended small follow-ups.
+
+**Deferred participant-admission requirements** (owner decision 2026-12-04; recorded on `docs/alpha-launch-prep` in
+`docs/product/alpha-admission-decisions.md`): external SMTP relay, off-host backups in Backblaze B2 with Object Lock (protection proven
+on the real bucket, not inferred from versioning), Telegram alert channel. Each blocks admission. The prepared configuration and owner
+instructions are in the evidence archive (`deploy-prep-2026-12-04/`). Switching is a configuration change of the running install.
+
+CI note: the serial backend job took 60 of its 75-minute budget on 2026-12-04; parallelise it or raise the budget before the next
+substantial change.
