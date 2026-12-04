@@ -21,12 +21,17 @@ Running: owner-only basic auth in front of the app, a private Mailpit instead of
 | Still needed **before admission** (each blocks it; decision id in the [sheet](alpha-admission-decisions.md)) | Status |
 |---|---|
 | External SMTP and processor named in the notice (M2, M12) | deferred |
-| Off-site storage with Object Lock, verified (M2, M12) | deferred |
-| Alert channel (M2, M12) | deferred |
+| Off-site storage with Object Lock, verified (B2; M2, M12) | deferred |
+| Alert channel (Telegram; M2, M12) | deferred |
+| Auditable forfeiture of a remaining Standalone balance before account erasure (`erase-member` refuses any account holding YAP today; M6) | outstanding, engineering or written operator process |
+| Proxy access-log retention aligned to 14 days (`roll_keep_for 720h` in `deploy/caddy/Caddyfile` and the host Caddy block; M3) | outstanding |
+| Final review of the participant rules and privacy notice, EN and RU (native RU read; M1, M11) | outstanding |
 | Issuance of the first tranche from the 10,000 YAP cap (M12) | not done |
 | Publish the grant policy and unpause grants (M12) | not done |
 | Remove the owner-only basic auth (M12) | not done |
-| Rules and privacy approval, retention, jurisdiction, D42 items, go/no-go (M1, M3-M11, M13) | open |
+| Remaining mandatory decisions: rules and privacy approval, retention, jurisdiction, D42 items, go/no-go (M1, M3-M11, M13) | open |
+
+Recorded 2026-12-04 as outstanding by owner instruction; none of these is implemented yet.
 
 Deferred and unchanged: the 24-hour soak (not a pass), D124 migration demonstration and the YapChain-backed beta.
 
