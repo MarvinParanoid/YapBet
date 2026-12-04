@@ -101,6 +101,17 @@ jobs:
       - name: Production build
         run: npx vite build
 
+  deploy-static:
+    name: Deployment stack — compose config checks (no containers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: compose.yaml — required mode/relay/audit-head wiring, memory budget, no chain service
+        run: bash deploy/tests/test-compose-config.sh
+
   browser:
     name: Prototype — Chromium flows and accessibility
     runs-on: ubuntu-24.04
@@ -226,6 +237,9 @@ jobs:
   backend:
     name: M1.6 backend — lint, types, import boundaries, migrations vs ddl.sql, PostgreSQL tests (incl. API contract)
     runs-on: ubuntu-24.04
+    # Serial on purpose: ~2130 tests took ~39 min of the 75 (1977 took 36 min on CI).  The fixtures share ONE cluster
+    # (cluster-wide roles with per-session passwords, one template database), so pytest-xdist workers would need a
+    # PostgreSQL cluster each; not worth the risk to the checks.  Raise the budget, do not drop checks, if it grows.
     timeout-minutes: 75
     defaults:
       run:
@@ -258,7 +272,7 @@ jobs:
           uv run ruff format --check src tests migrations
           uv run mypy
           uv run lint-imports
-      - name: Revisions 0005 to 0011 are the frozen generations from ddl.sql
+      - name: Revisions 0005 to 0013 are the frozen generations from ddl.sql
         run: |
           python3 migrations/tools/gen_0005_from_ddl.py --check
           python3 migrations/tools/gen_0006_from_ddl.py --check
