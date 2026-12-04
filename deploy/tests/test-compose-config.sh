@@ -60,5 +60,6 @@ for n in ("api", "worker", "postgres", "caddy"):
     assert "@sha256:" in img or n in ("api", "worker"), (n, img)
 assert svc["api"]["user"].split(":")[0] != "0"
 assert cfg["networks"]["db"]["internal"] is True
+assert "yapbet_gateway_login.password" not in cfg["secrets"], "gateway login secret present"
 ' && ok "no chain service/variable; only caddy publishes ports; pinned digests; non-root app; db network internal" || bad "structure"
 [[ $fails -eq 0 ]] && echo "RESULT: PASS" || echo "RESULT: FAIL ($fails)"; exit $fails

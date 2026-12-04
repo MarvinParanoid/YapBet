@@ -152,7 +152,6 @@ services:
       - yapbet_maintenance_login.password
       - yapbet_migrator.password
       - postgres.password
-      - yapbet_gateway_login.password   # bootstrap creates the role (shared schema); STANDALONE never uses it
       - yapbet_readonly_login.password
       - session.key
       - member_id.key
@@ -267,7 +266,6 @@ secrets:
   yapbet_app_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_app_login.password"}
   yapbet_maintenance_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_maintenance_login.password"}
   yapbet_migrator.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_migrator.password"}
-  yapbet_gateway_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_gateway_login.password"}
   yapbet_readonly_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_readonly_login.password"}
   session.key: {file: "${SECRETS_DIR:-./secrets}/session.key"}
   member_id.key: {file: "${SECRETS_DIR:-./secrets}/member_id.key"}

@@ -13,7 +13,7 @@ for v in $(env | grep -E '^(YAPBET_(GATEWAY|CHAIN|YAPCHAIN|NODE|RESERVE|ANCHOR)|
 [[ "${YAPBET_APP_ORIGIN:-}" == https://* || "${SITE_ADDRESS:-}" == http://* ]] || bad "YAPBET_APP_ORIGIN must be https://"
 
 need=(postgres.password yapbet_app_login.password yapbet_maintenance_login.password yapbet_migrator.password
-      yapbet_gateway_login.password yapbet_readonly_login.password session.key member_id.key log_signing.key smtp_username smtp_password)
+      yapbet_readonly_login.password session.key member_id.key log_signing.key smtp_username smtp_password)
 for f in "${need[@]}"; do
   p="$SECRETS_DIR/$f"
   [[ -s "$p" ]] || { bad "secret $f missing or empty"; continue; }

@@ -20,7 +20,7 @@ new() { # new <name> <generator command...>
 rand_pw() { openssl rand -base64 36 | tr -d '\n=+/' | cut -c1-40; }
 rand_hex() { openssl rand -hex 32; }
 
-for n in postgres yapbet_app_login yapbet_maintenance_login yapbet_migrator yapbet_gateway_login yapbet_readonly_login; do
+for n in postgres yapbet_app_login yapbet_maintenance_login yapbet_migrator yapbet_readonly_login; do
   new "$n.password" rand_pw
 done
 new session.key rand_hex

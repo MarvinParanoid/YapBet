@@ -9,7 +9,6 @@ Every file is one value, mode `0400`, owned by the uid in `APP_UID`. Nothing her
 | `yapbet_app_login.password` | login role of API and worker | api, worker, migrate |
 | `yapbet_maintenance_login.password` | login role of the worker's retention jobs | worker |
 | `yapbet_migrator.password` | login role that owns migrations | migrate |
-| `yapbet_gateway_login.password` | role created by the shared schema; unused in STANDALONE (random) | migrate (bootstrap) |
 | `yapbet_readonly_login.password` | read-only role (staff exports, drills) | migrate (bootstrap) |
 | `session.key` | 64 lower-case hex digits (`k_session`) | api, worker |
 | `member_id.key` | 64 lower-case hex digits (`k_member`) | api, worker |
