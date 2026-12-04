@@ -63,12 +63,25 @@ yapbet-admin backfill-grant-email-exclusions --operator UUID [--dry-run]
                                          address or a hash; no grant, posting or balance change; audit
                                          ``GRANT_EMAIL_EXCLUSIONS_BACKFILLED`` (not for ``--dry-run``)
 
+M1.9 audit-log heads (SEC-AL4; docs/spec/audit-integrity.md; app role):
+
+yapbet-admin audit-head-export --out DIR [--no-community-heads]
+                                         sign the current head of the operator audit chain now and write it to DIR
+                                         (the pluggable "write to path" target: an off-host or object-locked mount;
+                                         never overwrites) together with the latest signed head of every community
+                                         log under DIR/community-heads/; prints the file names and the head's seq
+yapbet-admin audit-head-verify --path FILE_OR_DIR [--public-key HEX] [--chain]
+                                         verify preserved head files: the signature under the public key (default:
+                                         the registered ``signing_key`` of the head's key id) and, with ``--chain``,
+                                         that the live chain still holds the head's entry; exit 3 on any failure
+
 Every command prints one JSON object on stdout; a refusal exits 2 (configuration) or 3 (refused by a rule).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -83,7 +96,7 @@ from yapbet.db import deployment
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
 from yapbet.errors import YapbetError
-from yapbet.evidence import log_signing
+from yapbet.evidence import audit_heads, log_signing
 from yapbet.freeze import flags as freeze
 from yapbet.identity import admin_commands, grant_email_backfill, staff
 from yapbet.ledger import accounts, grants, invariants, issuance, mode_init
@@ -383,6 +396,66 @@ def _backfill_grant_email_exclusions(settings: Any, args: argparse.Namespace) ->
     return _out(report.as_json())
 
 
+def _audit_head_export(settings: Any, args: argparse.Namespace) -> int:
+    if settings.log_signing_key_file is None:
+        raise ConfigError("missing configuration: YAPBET_LOG_SIGNING_KEY_FILE")
+    signer = log_signing.load_signer(settings.log_signing_key_file, strict=settings.is_production)
+    target = audit_heads.PathTarget(Path(args.out))
+    pool = _app_pool(settings)
+    try:
+        with pool.connection() as conn:
+            envelope = audit_heads.produce(conn, signer, settings.operator_id)
+            if envelope is None:
+                return _out({"seq": None, "written": [], "note": "the audit chain is empty"})
+            community = [] if args.no_community_heads else audit_heads.community_heads(conn)
+    finally:
+        pool.close()
+    written = []
+    name = audit_heads.file_name(envelope)
+    target.write(name, envelope)
+    written.append(name)
+    sub = audit_heads.PathTarget(Path(args.out) / "community-heads")
+    for head in community:
+        rec = head["record"]
+        cname = f"head-{rec['community_id']}-{int(rec['index']):012d}.json"
+        sub.write(cname, head)
+        written.append(f"community-heads/{cname}")
+    return _out({"seq": int(envelope["record"]["seq"]), "key_id": envelope["key_id"], "written": written})
+
+
+def _audit_head_verify(settings: Any, args: argparse.Namespace) -> int:
+    root = Path(args.path)
+    files = sorted(root.glob("audit-head-*.json")) if root.is_dir() else [root]
+    if not files:
+        raise ConfigError(f"no audit-head files under {root}")
+    explicit = bytes.fromhex(args.public_key) if args.public_key else None
+    pool = _app_pool(settings) if (args.chain or explicit is None) else None
+    results: list[dict[str, Any]] = []
+    try:
+        with pool.connection() if pool is not None else contextlib.nullcontext(None) as conn:
+            for path in files:
+                envelope = json.loads(path.read_text(encoding="utf-8"))
+                public = explicit
+                if public is None and conn is not None:
+                    row = conn.execute(
+                        "SELECT public_key FROM signing_key WHERE key_id = %s", (str(envelope.get("key_id")),)
+                    ).fetchone()
+                    public = None if row is None else bytes(row[0])
+                if public is None:
+                    reason: str | None = "the key id is not a registered signing key"
+                else:
+                    reason = audit_heads.verify_envelope(envelope, public)
+                if reason is None and args.chain and conn is not None:
+                    reason = audit_heads.check_against_chain(conn, envelope)
+                results.append({"file": path.name, "ok": reason is None, "reason": reason})
+    finally:
+        if pool is not None:
+            pool.close()
+    failed = [r for r in results if not r["ok"]]
+    _out({"verified": len(results) - len(failed), "failed": len(failed), "results": results})
+    return 3 if failed else 0
+
+
 COMMANDS = {
     "init-mode": (_init_mode, ("migrate",)),
     "issue-internal-currency": (_issue_internal_currency, ("app",)),
@@ -403,6 +476,8 @@ COMMANDS = {
     "reassign-email-cancel": (_reassign_email_cancel, ("app",)),
     "seal-deposit-codes": (_seal_deposit_codes, ("app",)),
     "backfill-grant-email-exclusions": (_backfill_grant_email_exclusions, ("app",)),
+    "audit-head-export": (_audit_head_export, ("app",)),
+    "audit-head-verify": (_audit_head_verify, ()),
 }
 
 
@@ -509,6 +584,13 @@ def _m15_parsers(sub: Any) -> None:
     bf = sub.add_parser("backfill-grant-email-exclusions")
     bf.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
     bf.add_argument("--dry-run", action="store_true", help="report what a run would insert; write nothing")
+    ex = sub.add_parser("audit-head-export")
+    ex.add_argument("--out", required=True, help="target directory (off-host or object-locked mount)")
+    ex.add_argument("--no-community-heads", action="store_true", help="only the operator audit head")
+    vf = sub.add_parser("audit-head-verify")
+    vf.add_argument("--path", required=True, help="a head file or a directory of audit-head-*.json")
+    vf.add_argument("--public-key", help="hex Ed25519 public key (default: the registered signing_key)")
+    vf.add_argument("--chain", action="store_true", help="also compare with the live audit chain (app role)")
 
 
 def main(argv: list[str] | None = None) -> int:

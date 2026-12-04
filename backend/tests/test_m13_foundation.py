@@ -486,6 +486,7 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
         {
             # M1.9 A1: production delivers e-mail through the smtp sink only
             "YAPBET_OUTBOX_SINK": "smtp",
+            "YAPBET_AUDIT_HEAD_DIR": str(tmp_path / "heads"),  # M1.9 A3
             "YAPBET_SMTP_HOST": "smtp.example.org",
             "YAPBET_SMTP_FROM": "no-reply@app.example",
             "YAPBET_SMTP_USERNAME_FILE": str(relay),

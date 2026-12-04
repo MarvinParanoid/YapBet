@@ -3652,6 +3652,175 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /markets/{market_id}/draft-revisions:
+    get:
+      operationId: listMarketDraftRevisions
+      tags: [markets]
+      summary: The versions of a consent draft with the subject's decision on each (D86)
+      description: 'D86, M1.9 contract CF2 (docs/spec/m1.9-integration-contracts.md §1). Every retained draft version of a
+        market, oldest first, with the subject''s decision on exactly that version. Only the creator and the subject of the
+        market (everyone else: `404`, the market does not exist for them before it opens, D69). Draft rows are deleted 30
+        days after the market opened or was rejected (privacy §5); the list is then empty.'
+      x-priority: P0
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/MarketId'
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DraftRevisionList'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDeletionPending'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: reviseMarketDraft
+      tags: [markets]
+      summary: The creator revises the draft of a market awaiting consent (D86)
+      description: 'D86, M1.9 contract CF2 (docs/spec/m1.9-integration-contracts.md §1). Only the creator (the subject:
+        `403 FORBIDDEN`; others `404`) while the market is `PENDING_CONSENT` and before `consent_deadline` (`INVALID_STATE`
+        `CONSENT_EXPIRED` / `ALREADY_DECIDED`). A changed text is a **new draft version** with its own `draft_hash`; a
+        consent that echoes an earlier hash is refused (`DRAFT_CHANGED`). `base_draft_hash` is the hash of the version the
+        creator edited from: if it is no longer the latest, `INVALID_STATE` (`DRAFT_CHANGED`) and nothing is written. Text
+        equal to the latest draft creates no version (`200`; the hash stays valid). The consent deadline, `close_at` and
+        every other term are never changed. Screening as at creation: personal data → `422`, a keyword hold →
+        `422 PROHIBITED_TOPIC` (withdraw and resubmit). At most 10 revisions (`INVALID_STATE` `DRAFT_REVISION_LIMIT`).'
+      x-priority: P0
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      parameters:
+      - $ref: '#/components/parameters/MarketId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviseDraftRequest'
+      responses:
+        '200':
+          description: 'OK: the text equals the current draft; nothing was written.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Market'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '201':
+          description: 'Created: a new draft version; `consent_draft` of the returned market carries its version and hash.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, server_time]
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Market'
+                  server_time:
+                    $ref: '#/components/schemas/ServerTime'
+        '400':
+          $ref: '#/components/responses/ValidationFailedOrKeyRequired'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          description: 'Forbidden: `CSRF_FAILED`, `ACCOUNT_SUSPENDED`, `FORBIDDEN` (the subject), `ACCOUNT_DELETION_PENDING` (api.md §3).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 403
+                    code:
+                      type: string
+                      enum: [CSRF_FAILED, ACCOUNT_SUSPENDED, FORBIDDEN, ACCOUNT_DELETION_PENDING]
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Conflict: `IDEMPOTENCY_IN_PROGRESS`, `INVALID_STATE` (`params.reason`: `DRAFT_CHANGED`, `CONSENT_EXPIRED`, `ALREADY_DECIDED`, `DRAFT_REVISION_LIMIT`).'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    status:
+                      const: 409
+                    code:
+                      type: string
+                      enum: [IDEMPOTENCY_IN_PROGRESS, INVALID_STATE]
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /markets/{market_id}/consent:
     post:
       operationId: consentToMarket
@@ -14912,6 +15081,73 @@ components:
           allOf:
           - $ref: '#/components/schemas/Sha256Hex'
           description: The `consent_draft.draft_hash` the subject read (D69, M1.6 contracts §5.7).
+    ReviseDraftRequest:
+      type: object
+      description: 'D86: the full new text (the same fields and limits as `CreateMarketRequest`) and the hash of the version it is based on.'
+      required: [question, yes_criteria, source, base_draft_hash]
+      additionalProperties: false
+      properties:
+        question:
+          type: string
+          minLength: 10
+          maxLength: 200
+        yes_criteria:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        source:
+          type: string
+          minLength: 1
+          maxLength: 500
+        base_draft_hash:
+          $ref: '#/components/schemas/Sha256Hex'
+    DraftRevisionList:
+      type: object
+      required: [market_id, revisions]
+      additionalProperties: false
+      properties:
+        market_id:
+          type: string
+          format: uuid
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftRevision'
+    DraftRevision:
+      type: object
+      required: [version, question, yes_criteria, source, draft_hash, created_at, current, subject_decision]
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        question:
+          type: string
+        yes_criteria:
+          type: string
+        source:
+          type: string
+        draft_hash:
+          $ref: '#/components/schemas/Sha256Hex'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        current:
+          type: boolean
+          description: True for the latest version, the only one a consent can still bind to.
+        subject_decision:
+          oneOf:
+          - type: object
+            required: [decision, decided_at]
+            additionalProperties: false
+            properties:
+              decision:
+                type: string
+                enum: [CONSENTED, DECLINED]
+              decided_at:
+                oneOf:
+                - $ref: '#/components/schemas/Timestamp'
+                - type: 'null'
+          - type: 'null'
     InfluenceDeclaration:
       type: string
       enum: ['YES', 'NO', UNSURE]
@@ -17339,7 +17575,7 @@ components:
           type: string
           enum: [EXPIRED, REVOKED, USED_UP, COMMUNITY_CLOSED, MALFORMED, BAD_CHECKSUM, WRONG_NETWORK, RESERVE_ADDRESS, NOT_ELIGIBLE,
             ALREADY_CREDITED, BUDGET_EXHAUSTED, DAILY_CAP, INVITER_CAP, PAUSED, NOT_YET_ELIGIBLE, COMMUNITY_TOO_NEW,
-            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED,
+            RECONCILIATION_FAILED, OPERATOR_PAUSE, SIGNING_HALTED, CONSENT_EXPIRED, DRAFT_CHANGED, DRAFT_REVISION_LIMIT,
             AFTER_FIRST_BATCH, ALREADY_DECIDED, NOT_IN_THIS_VERSION, APPROVAL_FAILED, USE_DECLARATION_ENDPOINT,
             NOT_AVAILABLE_IN_MODE, LEDGER_CHECK_FAILED, ISSUANCE_CAP_EXCEEDED]
           description: |
@@ -17350,7 +17586,7 @@ components:
             `WITHDRAWALS_PAUSED` (`RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`); with `INVALID_STATE` on
             (M1.8: `NO_DECIDER_IN_SLICE` is removed, D107: a market without a named reviewer goes to the vote); with
             `INVALID_STATE` (M1.6): `CONSENT_EXPIRED`,
-            `DRAFT_CHANGED`, `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
+            `DRAFT_CHANGED`, `DRAFT_REVISION_LIMIT` (D86), `ALREADY_DECIDED` (consent flow and review decisions), `AFTER_FIRST_BATCH` (names-hidden creator
             cancel), `NOT_IN_THIS_VERSION` (admin cancel, D66), `APPROVAL_FAILED` (approval re-validation failed); with
             `INFLUENCE_DECLARATION_CONFLICT` (M1.6): `USE_DECLARATION_ENDPOINT`. Standalone (standalone-contract.md §7, §8, §9):
             with `NOT_FOUND`: `NOT_AVAILABLE_IN_MODE` (with `mode` and `capability`); with `RESERVE_FROZEN`: `OPERATOR_PAUSE`

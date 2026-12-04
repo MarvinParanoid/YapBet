@@ -555,27 +555,68 @@ def _require_pending(m: Market, t: datetime) -> None:
     raise _state("The market is no longer awaiting consent.", "ALREADY_DECIDED")
 
 
+MAX_DRAFT_REVISIONS = 10  # D86: revisions after the first draft; a creator who needs more withdraws and resubmits
+
+
 def revise_draft(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, question: str, yes_criteria: str,
-                 source: str) -> Draft:  # fmt: skip
-    """A material change of a ``PENDING_CONSENT`` market's text by its creator (D69): a new draft version with its
-    own hash, so a consent to the hash of an earlier version is refused (``DRAFT_CHANGED``). Screening as at creation:
-    personal data → ``422``; a keyword hold cannot be bypassed by an edit, so it refuses too (the creator withdraws
-    and submits again for review). No API operation exists for it in M1.6 (reported); service only."""
+                 source: str, base_draft_hash: bytes | None = None) -> Draft:  # fmt: skip
+    """A material change of a ``PENDING_CONSENT`` market's text by its creator (D69, D86): a new draft version with
+    its own hash, so a consent to the hash of an earlier version is refused (``DRAFT_CHANGED``). Screening as at
+    creation: personal data → ``422``; a keyword hold cannot be bypassed by an edit, so it refuses too (the creator
+    withdraws and submits again for review).
+
+    D86 properties: **ownership** — only the creator (the subject ``403``, everyone else ``404``); **race safety** —
+    everything runs under the market lock (``_locked``), so a concurrent consent either commits first (the market is
+    then no longer pending: ``ALREADY_DECIDED``) or reads the new hash (``DRAFT_CHANGED``); when ``base_draft_hash``
+    is given and is not the latest draft's hash, the revision is refused (``DRAFT_CHANGED``: a stale editor must not
+    overwrite a newer revision); **existing deadlines** — ``consent_deadline`` and ``close_at`` are never touched and
+    a revision after the deadline is refused (``CONSENT_EXPIRED``); **no empty revision** — text equal to the latest
+    draft's creates no version and keeps the consent-ready hash; **history** — every version stays until retention
+    (``draft_history``); at most :data:`MAX_DRAFT_REVISIONS` revisions."""
     m, t = _locked(tx, ctx, market_id, user_id)
     if user_id != m.creator_id:
         if user_id == m.subject_id:
             raise Forbidden("Only the creator may change the text.")
         raise NotFound("No such resource.")
     _require_pending(m, t)
-    result = screen_market(tx, m.community_id, (question, yes_criteria, source), subject=True)
+    latest = current_draft(tx, m.id)
+    influence = declarations.creator_declaration(tx, m)
+    assert latest is not None and influence is not None
+    if base_draft_hash is not None and base_draft_hash != latest.draft_hash:
+        raise _state("The draft changed after you read it; read it again.", "DRAFT_CHANGED")
+    text = (question, yes_criteria, source)
+    if text == (latest.question, latest.yes_means, latest.source_text):
+        return latest
+    if latest.version > MAX_DRAFT_REVISIONS:
+        raise _state("This market has reached its revision limit; withdraw it and submit it again.",
+                     "DRAFT_REVISION_LIMIT")  # fmt: skip
+    result = screen_market(tx, m.community_id, text, subject=True)
     _refuse_personal_data(result)
     if result.outcome is screening.Outcome.HOLD:
         raise ProhibitedTopic("The changed text needs review; withdraw the market and submit it again.",
                               params={"categories": _x_categories(result)})  # fmt: skip
-    latest = current_draft(tx, m.id)
-    influence = declarations.creator_declaration(tx, m)
-    assert latest is not None and influence is not None
-    return _write_draft(tx, m, latest.version + 1, (question, yes_criteria, source), user_id, influence, t)
+    return _write_draft(tx, m, latest.version + 1, text, user_id, influence, t)
+
+
+@dataclass(frozen=True, slots=True)
+class DraftRevision:
+    draft: Draft
+    decision: str | None  # the subject's decision on exactly this version: CONSENTED / DECLINED
+    decided_at: datetime | None
+
+
+def draft_history(db: Executor, market_id: UUID) -> list[DraftRevision]:
+    """Every retained version, oldest first, with the subject's decision on that exact version (D86)."""
+    rows = db.execute(
+        """SELECT d.version, d.question, d.yes_means, d.source_text, d.draft_hash, d.created_at, c.decision, c.t
+             FROM market_draft d
+             LEFT JOIN market_consent c ON c.market_id = d.market_id AND c.draft_version = d.version
+            WHERE d.market_id = %s ORDER BY d.version""",
+        (market_id,),
+    ).fetchall()
+    return [
+        DraftRevision(Draft(int(r[0]), str(r[1]), str(r[2]), str(r[3]), bytes(r[4]), r[5]), r[6], r[7]) for r in rows
+    ]
 
 
 # --- M3: consent ------------------------------------------------------------------------------------------------------

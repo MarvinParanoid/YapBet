@@ -18,6 +18,10 @@ retention.
 * ``signed_heads`` (M1.5 stream B, J4): at start and every ``signed_heads_interval_seconds`` (daily) under the session
   advisory lock ``yapbet:job:signed_heads``: every community-log entry has a valid signed head; a missing head is
   re-signed through ``evidence.log.sign_missing_head`` and alerted, an invalid one only alerted;
+* ``audit_head`` (M1.9 A3, SEC-AL4): the daily signed head of the operator audit chain (``evidence.audit_heads``),
+  checked at start and every quarter interval (at most hourly) under the session advisory lock
+  ``yapbet:job:audit_head``; one head per interval is written to ``YAPBET_AUDIT_HEAD_DIR`` (and the optional
+  ``YAPBET_AUDIT_HEAD_EXPORT_DIR``); a primary target without a fresh head is alerted (``audit_head.missing``);
 * ``chain_ingest`` (stream C: inbound ``chain_tx`` → deposits and arrival postings, return finalisation, return
   cancellations) and then the withdrawal steps (stream B: approve due, ``SENT``, ``WITHDRAWAL_FINAL``, cancellation
   completion, reserve-transfer fees; M1.5 stream C: SEC-W7 anomaly flags and the SEC-W5 completion of cancellations
@@ -51,6 +55,7 @@ import signal
 import threading
 import time
 from collections.abc import Callable
+from datetime import timedelta
 from types import FrameType
 from typing import Any
 
@@ -63,7 +68,7 @@ from yapbet.config import Settings
 from yapbet.db import deployment
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
-from yapbet.evidence import heads_job
+from yapbet.evidence import audit_heads, heads_job
 from yapbet.evidence import log as community_log
 from yapbet.evidence.log_signing import load_signer
 from yapbet.identity import reassignment, suspension
@@ -87,6 +92,7 @@ logger = logging.getLogger("yapbet.worker")
 JOB_BATCH = 50
 INVARIANT_LOCK = "yapbet:job:invariant_check"
 HEADS_LOCK = "yapbet:job:signed_heads"
+AUDIT_HEADS_LOCK = "yapbet:job:audit_head"
 
 
 def job_handlers(settings: Settings) -> dict[str, jobs.JobHandler]:
@@ -258,6 +264,32 @@ class Worker:
                 conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (HEADS_LOCK,))
                 conn.autocommit = False
 
+    def run_audit_heads(self) -> audit_heads.RunReport | None:
+        """M1.9 A3: the daily signed audit-log head (SEC-AL4) into the configured target(s), under the session
+        advisory lock so one worker writes it; without a target the step does nothing."""
+        s = self.settings
+        if s.audit_head_dir is None:
+            return None
+        targets = [audit_heads.PathTarget(s.audit_head_dir)]
+        if s.audit_head_export_dir is not None:
+            targets.append(audit_heads.PathTarget(s.audit_head_export_dir))
+        with self.pool.connection() as conn:
+            conn.autocommit = True
+            got = conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (AUDIT_HEADS_LOCK,)).fetchone()
+            if not got or not got[0]:
+                return None
+            try:
+                return audit_heads.run(
+                    conn,
+                    None if self.ctx is None else self.ctx.signer,
+                    s.operator_id,
+                    targets,
+                    interval=timedelta(seconds=s.audit_head_interval_seconds),
+                )
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (AUDIT_HEADS_LOCK,))
+                conn.autocommit = False
+
     def run_chain_ingest(self) -> ingest.IngestReport:
         assert self.funding is not None  # only scheduled in a YAPCHAIN_BACKED deployment
         report = ingest.run_once(self.pool, self.funding, strict_lock_order=not self.settings.is_production,
@@ -347,6 +379,7 @@ class Worker:
         next_chain = now
         next_invariant = now
         next_heads = now
+        next_audit_head = now
         while not self.stop.is_set():
             now = time.monotonic()
             self._beat_if_due()
@@ -362,6 +395,9 @@ class Worker:
             if now >= next_heads and not self.stop.is_set():
                 self._step("signed_heads", self.run_signed_heads)
                 next_heads = now + s.signed_heads_interval_seconds
+            if now >= next_audit_head and not self.stop.is_set():
+                self._step("audit_head", self.run_audit_heads)
+                next_audit_head = now + min(s.audit_head_interval_seconds / 4, 3600.0)
             if now >= next_jobs:
                 self._step("advance_due", self.run_advance_due)
                 self._step("account_lifecycle", self.run_account_lifecycle)
@@ -373,7 +409,8 @@ class Worker:
             if now >= next_retention:
                 self._guard("retention", self.run_retention)
                 next_retention = now + s.retention_interval_seconds
-            wake = min(self.next_heartbeat, next_jobs, next_outbox, next_retention, next_invariant, next_heads)
+            wake = min(self.next_heartbeat, next_jobs, next_outbox, next_retention, next_invariant, next_heads,
+                       next_audit_head)  # fmt: skip
             if self.chain_enabled:
                 wake = min(wake, next_chain)
             self.stop.wait(max(0.0, wake - time.monotonic()))
