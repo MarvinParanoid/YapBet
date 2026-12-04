@@ -71,6 +71,7 @@ def main() -> int:
     env = db.env(
         YAPBET_APP_ORIGIN=APP_ORIGIN,
         YAPBET_OUTBOX_SINK="file",
+        YAPBET_WORKER_POLL_SECONDS="1",  # due transitions (vote deadlines) are applied by the worker's scan
         YAPBET_OUTBOX_SINK_DIR=str(DATA / "outbox"),
         YAPBET_RATE_LIMITS=os.environ.get("E2E_RATE_LIMITS", ""),
     )
