@@ -17,7 +17,7 @@ export function ChallengeFlows({ c, cid }: { c: Challenge; cid: string }) {
   const { t, lang } = useI18n();
   const id = c.challenge_id;
   const a = c.actions;
-  const propose = useOp<{ outcome: Outcome; note: string }>((v) => ({ path: '/challenges/{challenge_id}/outcome-proposal', pathParams: { challenge_id: id }, body: { outcome: v.outcome, evidence: evidenceFrom(v.note), ...(v.note.trim() && !/^https?:\/\//.test(v.note.trim()) ? { note: v.note.trim() } : {}) } }), () => inv(id));
+  const propose = useOp<{ outcome: Outcome; note: string }>((v) => ({ path: '/challenges/{challenge_id}/outcome-proposal', pathParams: { challenge_id: id }, body: { outcome: v.outcome, evidence: evidenceFrom(v.note) } }), () => inv(id));
   const confirm = useOp<void>(() => ({ path: '/challenges/{challenge_id}/confirmation', pathParams: { challenge_id: id } }), () => inv(id));
   const disagree = useOp<string>((reason) => ({ path: '/challenges/{challenge_id}/disagreement', pathParams: { challenge_id: id }, body: { reason } }), () => inv(id));
   const nominate = useOp<string>((nominee) => ({ path: '/challenges/{challenge_id}/decider-nomination', pathParams: { challenge_id: id }, body: { nominee_member_id: nominee } }), () => inv(id));

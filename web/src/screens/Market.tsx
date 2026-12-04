@@ -23,6 +23,9 @@ export function MarketScreen({ cid, mid }: { cid: string; mid: string }) {
   if (q.error) return (q.error as ApiError).status === 404 ? <NotFound /> : <ErrorNote text={err(q.error)} onRetry={() => void q.refetch()} />;
   const m = q.data;
   const r = m.rules;
+  // The read model never lists REPORT for markets (m1.7 §8.3 covers challenges only; markets simply omit it), so a viewer who may
+  // comment, i.e. a member of a visible market, may report it (POST /communities/{id}/reports is generic).
+  const canReport = m.actions.includes('REPORT') || m.actions.includes('COMMENT');
   return (
     <div className="stack">
       <Link to={`/c/${cid}`} className="small">← {t.community.markets}</Link>
@@ -55,8 +58,8 @@ export function MarketScreen({ cid, mid }: { cid: string; mid: string }) {
       {m.my_position && <Position m={m} />}
       {m.actions.includes('PREDICT') && <PredictPanel m={m} />}
       {m.actions.includes('PROPOSE') && <ResolvePanel mid={mid} />}
-      <Comments mid={mid} cid={cid} canPost={m.actions.includes('COMMENT')} canReport={m.actions.includes('REPORT')} />
-      {m.actions.includes('REPORT') && <div><ReportButton cid={cid} type="MARKET" id={mid} /></div>}
+      <Comments mid={mid} cid={cid} canPost={m.actions.includes('COMMENT')} canReport={canReport} />
+      {canReport && <div><ReportButton cid={cid} type="MARKET" id={mid} /></div>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advance, person, type Person } from './helpers';
+import { advance, person, serverNow, type Person } from './helpers';
 
 test.use({ locale: 'en-GB' });
 
@@ -34,7 +34,7 @@ test('market dispute -> member vote -> settlement, driven by the test clock', as
   await a.getByLabel('Question').fill('Will the bus be late?');
   await a.getByLabel('Counts as YES when').fill('It arrives after 9:00');
   await a.getByLabel('How it will be checked').fill('timetable');
-  const soon = new Date(Date.now() + 25 * 60_000);
+  const soon = new Date(serverNow() + 25 * 60_000);
   const pad = (n: number): string => String(n).padStart(2, '0');
   const local = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   await a.getByLabel('Predictions close').fill(local(soon));

@@ -47,21 +47,30 @@ test('report -> staff passkey sign-in, step-up, queue decision and closure view'
   await p.getByRole('button', { name: 'Send me a link' }).click();
   await p.getByLabel('Code from the e-mail').fill(await latestCode(staffEmail));
   await p.getByRole('button', { name: 'Continue' }).click();
+  await expect(p.getByText(/Signed in as/)).toBeVisible();
   await p.goto('/staff');
   await p.getByText('Register your passkey').click();
   await p.getByLabel('Enrolment code').fill(s['enrolment_code'] ?? '');
   await p.getByRole('button', { name: 'Register passkey' }).click();
-  await expect(p.getByRole('status')).toHaveText('OK');
+  await expect(p.locator('p[role="status"]')).toHaveText('OK');
 
   // the report queue needs a step-up; the virtual authenticator answers it
   await p.reload();
-  await expect(p.getByTestId('staff-report').first()).toBeVisible({ timeout: 20_000 });
-  await expect(p.getByTestId('staff-report').first()).toContainText('Looks like spam');
-  await p.getByTestId('staff-report').first().getByRole('button', { name: 'In review' }).click();
-  await p.getByLabel('Reason', { exact: true }).fill('Not spam');
-  await p.getByRole('radio').or(p.getByRole('button', { name: 'Dismiss' })).first().click().catch(() => undefined);
-  await p.getByRole('button', { name: 'Dismiss' }).first().click();
-  await p.getByRole('button', { name: 'Dismiss' }).last().click();
+  const report = p.getByTestId('staff-report').first();
+  await expect(report).toBeVisible({ timeout: 20_000 });
+  await expect(report).toContainText('Looks like spam');
+  await report.getByRole('button', { name: 'In review' }).click();
+  await report.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await report.getByLabel('Reason', { exact: true }).fill('Not spam');
+  await report.getByRole('button', { name: 'Dismiss', exact: true }).last().click();
+  await expect(p.getByText('No open reports.')).toBeVisible();
+
+  // staff closes the community; the closure progress view then answers
+  await p.getByRole('button', { name: 'Communities' }).click();
+  await p.getByLabel('Community id').fill(url.split('/c/')[1] ?? '');
+  await p.getByLabel('Reason', { exact: true }).fill('Closing after the report');
+  await p.getByRole('button', { name: 'Close the community' }).click();
+  await expect(p.getByTestId('closure')).toBeVisible();
   await ctx.close();
   await alice.ctx.close();
   await bob.ctx.close();

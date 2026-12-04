@@ -44,6 +44,8 @@ export function ctl(...args: string[]): Record<string, string> {
   return JSON.parse(out.trim().split('\n').at(-1) ?? '{}') as Record<string, string>;
 }
 export const fund = (email: string, yap: number): void => void ctl('fund', email, String(yap));
+/** The database clock in ms (wall time plus every advance of earlier specs), for dates the server compares with its own clock. */
+export const serverNow = (): number => Number(ctl('now')['now_ms']);
 export const advance = (seconds: number): void => void ctl('clock', String(seconds));
 
 export type Person = { page: Page; ctx: BrowserContext; email: string; name: string };
