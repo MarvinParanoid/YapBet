@@ -11,6 +11,8 @@ import { Link } from '../ui/router';
 import { useToast } from '../ui/toasts';
 import { fieldError, useErrorText } from '../ui/useErrorText';
 import { NotFound } from './System';
+import { ConsentPanel, CreatorTools, DisputeSection } from './MarketFlows';
+import { ReportButton } from '../ui/flows';
 import { MarketPool, ResolverLine } from './parts';
 
 export function MarketScreen({ cid, mid }: { cid: string; mid: string }) {
@@ -46,11 +48,15 @@ export function MarketScreen({ cid, mid }: { cid: string; mid: string }) {
         <section className="card stack-sm"><h2>{t.market.clarifications}</h2>{m.clarifications.map((c, i) => <p key={i} className="pre">{c.text}</p>)}</section>
       )}
       <section className="card stack-sm" aria-label={t.market.pool}><h2>{t.market.pool}</h2><MarketPool m={m} /></section>
+      <ConsentPanel m={m} />
       <Outcome m={m} />
+      <DisputeSection m={m} />
+      <CreatorTools m={m} />
       {m.my_position && <Position m={m} />}
       {m.actions.includes('PREDICT') && <PredictPanel m={m} />}
       {m.actions.includes('PROPOSE') && <ResolvePanel mid={mid} />}
-      <Comments mid={mid} canPost={m.actions.includes('COMMENT')} />
+      <Comments mid={mid} cid={cid} canPost={m.actions.includes('COMMENT')} canReport={m.actions.includes('REPORT')} />
+      {m.actions.includes('REPORT') && <div><ReportButton cid={cid} type="MARKET" id={mid} /></div>}
     </div>
   );
 }
@@ -202,7 +208,7 @@ function ResolvePanel({ mid }: { mid: string }) {
   );
 }
 
-function Comments({ mid, canPost }: { mid: string; canPost: boolean }) {
+function Comments({ mid, cid, canPost, canReport }: { mid: string; cid: string; canPost: boolean; canReport: boolean }) {
   const { t, lang } = useI18n();
   const err = useErrorText();
   const q = useComments(mid);
@@ -224,6 +230,7 @@ function Comments({ mid, canPost }: { mid: string; canPost: boolean }) {
                 {c.author_kind === 'MEMBER' ? <Who m={c.author} /> : <span>{c.author_pseudonym}</span>}
                 <span>{fmtDate(ts(c.created_at), lang)}</span>
               </div>
+              {c.state === 'VISIBLE' && canReport && !c.is_mine && <ReportButton cid={cid} type="COMMENT" id={c.comment_id} />}
               {c.state === 'VISIBLE' ? <p>{c.text}</p> : <p className="muted">{c.state === 'REMOVED' ? t.market.removed : t.market.deleted}</p>}
             </article>
           ))}

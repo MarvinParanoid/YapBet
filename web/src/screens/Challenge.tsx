@@ -9,6 +9,8 @@ import { Link } from '../ui/router';
 import { useErrorText } from '../ui/useErrorText';
 import { NotFound } from './System';
 import { SideLabel } from './parts';
+import { ChallengeFlows } from './ChallengeFlows';
+import { ReportButton } from '../ui/flows';
 
 export function ChallengeScreen({ cid, chid }: { cid: string; chid: string }) {
   const { t, lang } = useI18n();
@@ -45,7 +47,8 @@ export function ChallengeScreen({ cid, chid }: { cid: string; chid: string }) {
       {c.actions.includes('ACCEPT') && <AcceptPanel id={chid} asked={c.asked_stake} termsVersion={c.terms_version} />}
       {c.actions.includes('DECLINE') && <Simple id={chid} op="decline" label={t.challenge.decline} />}
       {c.actions.includes('WITHDRAW') && <Simple id={chid} op="withdraw" label={t.challenge.withdraw} />}
-      {(c.actions.includes('PROPOSE_OUTCOME') || c.actions.includes('CONFIRM') || c.actions.includes('DISAGREE')) && <p className="note">{t.challenge.moreActions}</p>}
+      <ChallengeFlows c={c} cid={cid} />
+      {c.actions.includes('REPORT') && <div><ReportButton cid={cid} type="CHALLENGE" id={chid} /></div>}
     </div>
   );
 }
