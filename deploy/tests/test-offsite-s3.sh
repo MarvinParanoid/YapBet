@@ -16,6 +16,7 @@ EVID="${EVIDENCE_DIR:-$HOME/Projects/YapBet-evidence/alpha-512/tests}"
 RUN="offsite-s3-test-$(date -u +%Y%m%dT%H%M%SZ)"; W="$EVID/$RUN"; mkdir -p "$W/backups" "$W/state" "$W/bin" "$W/dump"
 exec > >(tee -a "$W/test.log") 2>&1
 PROJECT="${TEST_PROJECT:-yb512s3}"; IMAGE="${TEST_IMAGE:-yapbet-app:alpha512}"; SUBNET_OCTET=97; HTTP_PORT_TEST=18097
+docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -f "$D/Dockerfile" -t "$IMAGE" "$REPO"
 MINIO_IMG="cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7"
 MC_IMG="cgr.dev/chainguard/minio-client@sha256:9abedf61361866087ac894c4b763498cbcaca1222f76a30f4abad500826d95cd"
 RCLONE_IMG="rclone/rclone@sha256:74c51b8817e5431bd6d7ed27cb2a50d8ee78d77f6807b72a41ef6f898845942b"
