@@ -57,6 +57,7 @@ export const en = {
     CREATION_RESTRICTED: 'You cannot create this right now.',
     CSRF_FAILED: 'Your session needs a refresh. Reload the page and try again.',
     DISPUTE_WINDOW_CLOSED: 'The dispute window is over.',
+    DUPLICATE: 'This is listed more than once.',
     EDIT_WINDOW_CLOSED: 'It is too late to edit this.',
     EVIDENCE_LIMIT_REACHED: 'The evidence limit has been reached.',
     EXPORT_EXPIRED: 'This export has expired.',

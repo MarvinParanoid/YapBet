@@ -64,6 +64,7 @@ export const ru: Dict = {
     CREATION_RESTRICTED: 'Сейчас вы не можете это создать.',
     CSRF_FAILED: 'Нужно обновить сессию. Перезагрузите страницу и повторите.',
     DISPUTE_WINDOW_CLOSED: 'Срок для оспаривания закончился.',
+    DUPLICATE: 'Это указано больше одного раза.',
     EDIT_WINDOW_CLOSED: 'Редактировать уже поздно.',
     EVIDENCE_LIMIT_REACHED: 'Достигнут предел количества доказательств.',
     EXPORT_EXPIRED: 'Срок действия выгрузки истёк.',
