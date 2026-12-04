@@ -61,11 +61,12 @@ def _restore_config(database: GatewayTestDb, tmp_path: Path) -> Path:
     from tests.pgharness import _url  # the harness's own URL builder
 
     owner_url = _url(database.cluster.admin_url, database.name, "yapbet_migrator")
+    password_file = database.cluster.password_file("yapbet_migrator")
     path = tmp_path / "gateway.toml"
     path.write_text(
         '[network]\nchain_id = "yapchain-test"\ngenesis_hash = "00"\nrpc_url = "http://127.0.0.1:1"\n'
         f'[journal]\npath = "{tmp_path / "journal.jsonl"}"\n'
-        f'[restore]\nowner_url = "{owner_url}"\nowner_password_file = "{database.cluster.password_file("yapbet_migrator")}"\n',
+        f'[restore]\nowner_url = "{owner_url}"\nowner_password_file = "{password_file}"\n',
         encoding="utf-8",
     )
     return path
