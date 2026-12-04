@@ -595,7 +595,9 @@ def revise_draft(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, question: 
     if result.outcome is screening.Outcome.HOLD:
         raise ProhibitedTopic("The changed text needs review; withdraw the market and submit it again.",
                               params={"categories": _x_categories(result)})  # fmt: skip
-    return _write_draft(tx, m, latest.version + 1, text, user_id, influence, t)
+    revised = _write_draft(tx, m, latest.version + 1, text, user_id, influence, t)
+    notify.draft_revised(tx, m.id, revised.version)
+    return revised
 
 
 @dataclass(frozen=True, slots=True)
@@ -863,6 +865,7 @@ def correct_declaration(tx: Tx, ctx: Ctx, *, market_id: UUID, user_id: UUID, val
     if changed and role is declarations.Role.CREATOR and m.status == "PENDING_CONSENT":
         latest = current_draft(tx, m.id)
         assert latest is not None
-        _write_draft(tx, m, latest.version + 1, (latest.question, latest.yes_means, latest.source_text), user_id,
-                     value, t)  # fmt: skip
+        corrected = _write_draft(tx, m, latest.version + 1, (latest.question, latest.yes_means, latest.source_text),
+                                 user_id, value, t)  # fmt: skip
+        notify.draft_revised(tx, m.id, corrected.version)
     return m

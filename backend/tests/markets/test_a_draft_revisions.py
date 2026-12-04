@@ -121,3 +121,31 @@ def test_replay_validation_screening_and_the_revision_limit(world: World) -> Non
         current = r.json()["data"]["consent_draft"]["draft_hash"]  # type: ignore[attr-defined]
     problem(revise(alice, mid, current, question="One revision too many for this draft?"), 409, "INVALID_STATE",
             "DRAFT_REVISION_LIMIT")  # fmt: skip
+
+
+def test_the_subject_is_notified_once_per_new_version_and_nobody_else(world: World) -> None:
+    w = world
+    (alice, bob, carol, _d), cid = setup(w)
+    mid = subject_market(w, cid, alice, bob)["market_id"]
+    h = draft_hash(w, mid)
+
+    def notices(user: Member) -> list[tuple[str, dict]]:  # type: ignore[type-arg]
+        return [
+            (str(r[0]), r[1])
+            for r in w.rows(
+                "SELECT kind, payload FROM notification WHERE user_id = %s ORDER BY created_at, id", user.user_id
+            )
+        ]
+
+    assert [k for k, _ in notices(bob)] == ["MARKET_NEEDS_CONSENT"]
+    key = uuid4()
+    assert revise(alice, mid, h, key).status_code == 201  # type: ignore[attr-defined]
+    assert revise(alice, mid, h, key).status_code == 201  # replay: no second notice  # type: ignore[attr-defined]
+    got = notices(bob)
+    assert [k for k, _ in got] == ["MARKET_NEEDS_CONSENT", "MARKET_DRAFT_REVISED"]
+    payload = got[1][1]
+    assert payload["ref"] == {"type": "MARKET", "id": mid} and set(payload["params"]) == {"title"}
+    assert all(k != "MARKET_DRAFT_REVISED" for k, _ in notices(alice) + notices(carol))
+    same = revise(alice, mid, draft_hash(w, mid))  # unchanged text again: no version, no notice
+    assert same.status_code == 200  # type: ignore[attr-defined]
+    assert [k for k, _ in notices(bob)].count("MARKET_DRAFT_REVISED") == 1

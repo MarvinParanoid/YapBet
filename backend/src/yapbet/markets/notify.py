@@ -18,6 +18,12 @@ def needs_consent(tx: Tx, market_id: UUID) -> None:
     inbox.market_needs_consent(tx, market_id)
 
 
+def draft_revised(tx: Tx, market_id: UUID, version: int) -> None:
+    """D86: a new draft version (a text revision or the creator's declaration correction) invalidates the subject's
+    earlier read: the subject is told once per version (no text, no hash in the notification)."""
+    inbox.market_draft_revised(tx, market_id, version)
+
+
 def closed(tx: Tx, market_id: UUID) -> None:
     """M5: the resolver is asked to propose the outcome."""
     inbox.market_closed_resolve(tx, market_id)
