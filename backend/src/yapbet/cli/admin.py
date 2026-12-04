@@ -584,7 +584,7 @@ COMMANDS = {
 CHAIN_ONLY_COMMANDS = frozenset({"register-network", "register-reserve", "seal-deposit-codes", "restore-obligations"})
 STANDALONE_ONLY_COMMANDS = frozenset({"issue-internal-currency"})
 # Commands that run before a mode exists (init-mode writes it; the key generator touches no database)
-NO_MODE_COMMANDS = frozenset({"init-mode", "generate-log-key"})
+NO_MODE_COMMANDS = frozenset({"init-mode", "generate-log-key", "audit-head-verify"})  # verify may run offline
 
 
 def _refuse_by_mode(command: str, mode: deployment.Mode) -> None:
