@@ -111,6 +111,8 @@ a.item:hover { border-color: var(--acid-line); }
 .btn.danger { border-color: var(--no); color: var(--no); background: transparent; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label, .field .label { font-weight: 600; font-size: 0.9375rem; }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: 6px; }
 .field .hint { color: var(--muted); font-size: 0.875rem; }
 .field .error { color: var(--no); font-size: 0.875rem; }
 input, select, textarea { width: 100%; min-height: 44px; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r-btn); }

@@ -1,13 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useCommunity, useCreateChallenge, useCreateMarket, useMembers } from '../api/hooks';
-import type { Schemas } from '../api/client';
-import { features } from '../features';
+import { ApiError, type Schemas } from '../api/client';
 import { useI18n } from '../i18n';
 import { fromLocalInput, toLocalInput } from '../lib/format';
 import { parseYap } from '../lib/money';
 import { serverNow } from '../lib/serverTime';
 import { ErrorNote, Seg, Skeleton } from '../ui/components';
-import { Pending } from '../ui/Pending';
 import { Link, go } from '../ui/router';
 import { fieldError, useErrorText } from '../ui/useErrorText';
 
@@ -57,10 +55,13 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
   const [f, setF] = useState({
     question: '', yes_criteria: '', source: '',
     close_at: toLocalInput(serverNow() + 7 * DAY), resolve_by: toLocalInput(serverNow() + 9 * DAY),
-    resolver: me?.member.member_id ?? '', reviewer: '', ambiguity: 'RESOLVER_DECIDES' as Schemas['AmbiguityRule'], visibility: 'OPEN' as Schemas['Visibility'], subject: '', ok: false, influence: '' as Schemas['InfluenceDeclaration'] | '',
+    resolver: me?.member.member_id ?? '', reviewer: '', ambiguity: 'RESOLVER_DECIDES' as Schemas['AmbiguityRule'], visibility: 'OPEN' as Schemas['Visibility'], subject: '', ok: false, influence: '' as Schemas['InfluenceDeclaration'] | '', excluded: [] as string[],
   });
   const [held, setHeld] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]): void => setF((p) => ({ ...p, [k]: v }));
+  const excludable = members.filter((m) => m.member.status === 'ACTIVE' && !m.member.is_me && m.member.member_id !== f.resolver && m.member.member_id !== f.reviewer);
+  const toggleExcluded = (id: string, on: boolean): void => setF((p) => ({ ...p, excluded: on ? [...p.excluded, id] : p.excluded.filter((x) => x !== id) }));
+  const exField = create.error instanceof ApiError ? create.error.fieldErrors.find((x) => x.pointer.startsWith('/excluded_member_ids')) : undefined;
   const submit = (e: FormEvent): void => {
     e.preventDefault();
     const close = fromLocalInput(f.close_at);
@@ -72,6 +73,8 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
         ...(f.resolver ? { resolver_member_id: f.resolver } : {}), reviewer_member_id: f.reviewer || null, subject_member_id: f.subject || null,
         ambiguity_rule: f.ambiguity, visibility: f.visibility, prohibited_categories_confirmed: true,
         ...(f.influence ? { influence_declaration: f.influence } : {}),
+        // PF-01/PF-02: the creator, resolver and reviewer cannot be excluded; the list is fixed at creation
+        ...(excludable.some((m) => f.excluded.includes(m.member.member_id)) ? { excluded_member_ids: excludable.map((m) => m.member.member_id).filter((id) => f.excluded.includes(id)) } : {}),
       },
       { onSuccess: (r) => ('market_id' in r ? go(`/c/${cid}/m/${r.market_id}`) : setHeld(true)) },
     );
@@ -124,8 +127,22 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
           </select>
         </Field>
       )}
-      {features.exclusions ? null : <Pending feature="exclusions" text={t.placeholder.exclusions} />}
-      {f.subject && !features.consentDraft ? <Pending feature="consentDraft" text={t.create.subjectDraftPending} /> : null}
+      {excludable.length > 0 && (
+        <fieldset className="field" data-testid="exclusions">
+          <legend className="label">{t.exclusions.title}</legend>
+          <span className="hint">{t.exclusions.hint} {t.exclusions.max}</span>
+          {excludable.map((m) => {
+            const id = m.member.member_id;
+            const on = f.excluded.includes(id);
+            return (
+              <label key={id} className="check">
+                <input type="checkbox" checked={on} disabled={!on && f.excluded.length >= 20} onChange={(e) => toggleExcluded(id, e.target.checked)} /> <span>{m.member.display_name}</span>
+              </label>
+            );
+          })}
+          {exField && <span className="error">{t.errors[exField.code] ?? t.errors['VALIDATION_FAILED']}</span>}
+        </fieldset>
+      )}
       <label className="check"><input type="checkbox" checked={f.ok} onChange={(e) => set('ok', e.target.checked)} /> <span>{t.create.prohibited}</span></label>
       {create.error && <ErrorNote text={err(create.error)} />}
       <button className="btn primary" type="submit" disabled={create.isPending || !f.ok || !f.question.trim() || members.filter((m) => m.member.status === 'ACTIVE').length < 2}>{create.isPending ? t.common.saving : t.create.submit}</button>

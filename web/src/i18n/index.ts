@@ -37,7 +37,8 @@ const YIP_PARAMS = new Set(['min_stake', 'stake_cap', 'max_additional_stake', 'a
 
 /** errors.<CODE> with params interpolated; yip params are formatted as exact YAP. Unknown codes use errors.UNKNOWN. */
 export function errorText(t: Dict, lang: Lang, code: string, params: Record<string, unknown>, requestId?: string | null): string {
-  const tpl = t.errors[code] ?? t.errors['UNKNOWN'] ?? code;
+  const reason = params['reason'];
+  const tpl = (typeof reason === 'string' ? t.errorReasons[`${code}:${reason}`] : undefined) ?? t.errors[code] ?? t.errors['UNKNOWN'] ?? code;
   const loc = localeOf(lang);
   return tpl.replace(/\{(\w+)\}/g, (_m, k: string) => {
     if (k === 'request_id') return requestId ?? '';

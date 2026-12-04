@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { client, unwrapData, type Schemas } from '../api/client';
-import { keys } from '../api/hooks';
+import { keys, useDraftRevisions, useReviseDraft } from '../api/hooks';
 import { useOp } from '../api/ops';
 import { useI18n } from '../i18n';
 import { fmtDate, ts } from '../lib/format';
@@ -90,13 +90,19 @@ export function ConsentPanel({ m }: { m: Market }) {
   const mid = m.market_id;
   const consent = useOp<string>((hash) => ({ path: '/markets/{market_id}/consent', pathParams: { market_id: mid }, body: { draft_hash: hash } }), () => [keys.market(mid)]);
   const decline = useOp<void>(() => ({ path: '/markets/{market_id}/consent-decline', pathParams: { market_id: mid } }), () => [keys.market(mid)]);
+  const qc = useQueryClient();
   if (!m.actions.includes('CONSENT') && !m.actions.includes('DECLINE')) return null;
+  // D86: the subject always consents with the hash of the draft on screen; when the creator changed it meanwhile the
+  // server answers DRAFT_CHANGED and the latest version is loaded and shown, so the subject is asked again.
+  const refetch = (): void => void qc.invalidateQueries({ queryKey: keys.market(mid) });
+  const version = m.consent_draft?.version;
   return (
-    <section className="card stack-sm" aria-label={t.flows.consentTitle}>
+    <section className="card stack-sm" aria-label={t.flows.consentTitle} data-testid="consent-panel">
       <h2>{t.flows.consentTitle}</h2>
       <p>{t.flows.consentLead}</p>
+      {version !== undefined && <p className="small muted" data-testid="consent-version">{t.drafts.consentVersion(version)}{version > 1 ? ` ${t.drafts.changedForYou}` : ''}</p>}
       <div className="row">
-        {m.actions.includes('CONSENT') && m.consent_draft && <ConfirmButton primary label={t.flows.consent} pending={consent.isPending} error={consent.error} onRun={() => consent.mutate(m.consent_draft?.draft_hash ?? '')} />}
+        {m.actions.includes('CONSENT') && m.consent_draft && <ConfirmButton primary label={t.flows.consent} pending={consent.isPending} error={consent.error} onRun={() => consent.mutate(m.consent_draft?.draft_hash ?? '', { onError: refetch })} />}
         {m.actions.includes('DECLINE') && <ConfirmButton danger label={t.flows.declineConsent} pending={decline.isPending} error={decline.error} onRun={() => decline.mutate()} />}
       </div>
     </section>
@@ -131,5 +137,73 @@ export function CreatorTools({ m }: { m: Market }) {
       {a.includes('WITHDRAW') && <ConfirmButton danger label={t.flows.withdraw} pending={withdraw.isPending} error={withdraw.error} onRun={() => withdraw.mutate()} />}
       {a.includes('CANCEL') && <ReasonForm danger label={t.flows.cancelReason} cta={t.flows.cancel} pending={cancel.isPending} error={cancel.error} onSubmit={(r) => cancel.mutate(r)} />}
     </section>
+  );
+}
+
+/** D86: wording history for the creator and the subject, and the creator's revision form (before the subject answers). */
+export function DraftPanel({ m }: { m: Market }) {
+  const { t, lang } = useI18n();
+  const isCreator = m.creator.is_me;
+  const isSubject = m.actions.includes('CONSENT') || m.actions.includes('DECLINE');
+  const active = m.status === 'PENDING_CONSENT' && !!m.consent_draft && (isCreator || isSubject);
+  const hist = useDraftRevisions(m.market_id, active);
+  // lives here, not in the form: a saved revision changes the draft hash, which remounts the form with the new text
+  const [saved, setSaved] = useState(false);
+  if (!active || !m.consent_draft) return null;
+  const decisionOf = (r: Schemas['DraftRevision']): string => (r.subject_decision ? (r.subject_decision.decision === 'CONSENTED' ? t.drafts.agreed : t.drafts.declined) : t.drafts.undecided);
+  return (
+    <section className="card stack-sm" aria-label={t.drafts.title} data-testid="draft-panel">
+      <h2>{t.drafts.title}</h2>
+      {isCreator && <ReviseForm key={m.consent_draft.draft_hash} m={m} hash={m.consent_draft.draft_hash} saved={saved} setSaved={setSaved} />}
+      {hist.error ? <p className="small muted">{t.drafts.loadError}</p> : hist.data && hist.data.revisions.length > 0 && (
+        <details className="disclosure">
+          <summary>{t.drafts.versions(hist.data.revisions.length)}</summary>
+          <ol className="list" style={{ listStyle: 'none', padding: 0 }}>
+            {[...hist.data.revisions].reverse().map((r) => (
+              <li key={r.version} className="card stack-sm" data-testid="draft-version">
+                <div className="row between"><span className="title">{t.drafts.version(r.version)}</span><span className="row" style={{ gap: 8 }}>{r.current && <Pill tone="acid">{t.drafts.current}</Pill>}<Pill>{decisionOf(r)}</Pill></span></div>
+                <p className="small muted">{fmtDate(ts(r.created_at), lang)}</p>
+                <p className="pre">{r.question}</p>
+                <p className="pre small">{r.yes_criteria}</p>
+                <p className="pre small muted">{r.source}</p>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function ReviseForm({ m, hash, saved, setSaved }: { m: Market; hash: string; saved: boolean; setSaved: (v: boolean) => void }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const qc = useQueryClient();
+  const revise = useReviseDraft(m.market_id);
+  const [f, setF] = useState({ question: m.question, yes_criteria: m.rules.yes_criteria, source: m.rules.source });
+  const unchanged = f.question === m.question && f.yes_criteria === m.rules.yes_criteria && f.source === m.rules.source;
+  const submit = (e: FormEvent): void => {
+    e.preventDefault();
+    setSaved(false);
+    revise.mutate(
+      { question: f.question.trim(), yes_criteria: f.yes_criteria.trim(), source: f.source.trim(), base_draft_hash: hash },
+      {
+        onSuccess: () => setSaved(true),
+        // DRAFT_CHANGED, ALREADY_DECIDED, CONSENT_EXPIRED: show the latest state
+        onError: () => void qc.invalidateQueries({ queryKey: keys.market(m.market_id) }),
+      },
+    );
+  };
+  return (
+    <form className="stack-sm" onSubmit={submit} noValidate>
+      <h3>{t.drafts.reviseTitle}</h3>
+      <p className="small muted">{t.drafts.reviseLead}</p>
+      <div className="field"><label htmlFor="dq">{t.create.question}</label><textarea id="dq" value={f.question} onChange={(e) => setF((p) => ({ ...p, question: e.target.value }))} /></div>
+      <div className="field"><label htmlFor="dy">{t.create.yesCriteria}</label><textarea id="dy" value={f.yes_criteria} onChange={(e) => setF((p) => ({ ...p, yes_criteria: e.target.value }))} /></div>
+      <div className="field"><label htmlFor="ds">{t.create.source}</label><input id="ds" value={f.source} onChange={(e) => setF((p) => ({ ...p, source: e.target.value }))} /></div>
+      {revise.error ? <ErrorNote text={err(revise.error)} /> : null}
+      {saved && <p role="status" data-testid="draft-saved">{t.drafts.saved}</p>}
+      <button className="btn" type="submit" style={{ alignSelf: 'flex-start' }} disabled={revise.isPending || unchanged || !f.question.trim() || !f.yes_criteria.trim() || !f.source.trim()}>{revise.isPending ? '…' : t.drafts.reviseCta}</button>
+    </form>
   );
 }

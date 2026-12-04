@@ -11,7 +11,7 @@ import { Link } from '../ui/router';
 import { useToast } from '../ui/toasts';
 import { fieldError, useErrorText } from '../ui/useErrorText';
 import { NotFound } from './System';
-import { ConsentPanel, CreatorTools, DisputeSection } from './MarketFlows';
+import { ConsentPanel, CreatorTools, DisputeSection, DraftPanel } from './MarketFlows';
 import { ReportButton } from '../ui/flows';
 import { MarketPool, ResolverLine } from './parts';
 
@@ -52,16 +52,35 @@ export function MarketScreen({ cid, mid }: { cid: string; mid: string }) {
       )}
       <section className="card stack-sm" aria-label={t.market.pool}><h2>{t.market.pool}</h2><MarketPool m={m} /></section>
       <ConsentPanel m={m} />
+      <DraftPanel m={m} />
+      <Participation m={m} />
       <Outcome m={m} />
       <DisputeSection m={m} />
       <CreatorTools m={m} />
       {m.my_position && <Position m={m} />}
-      {m.actions.includes('PREDICT') && <PredictPanel m={m} />}
+      {m.actions.includes('PREDICT') && !m.participation?.you_are_excluded && <PredictPanel m={m} />}
       {m.actions.includes('PROPOSE') && <ResolvePanel mid={mid} />}
       <Comments mid={mid} cid={cid} canPost={m.actions.includes('COMMENT')} canReport={canReport} />
       {canReport && <div><ReportButton cid={cid} type="MARKET" id={mid} /></div>}
     </div>
   );
+}
+
+/** PF-01/PF-02: an excluded member sees only their own status; the creator sees the list; nobody else sees anything. */
+export function Participation({ m }: { m: Schemas['Market'] }) {
+  const { t } = useI18n();
+  const p = m.participation;
+  if (!p) return null;
+  if (p.you_are_excluded) return <div className="note warn" role="note" data-testid="excluded-note">{t.exclusions.youAre}</div>;
+  if (m.creator.is_me && p.excluded_members && p.excluded_members.length > 0) {
+    return (
+      <section className="card stack-sm" aria-label={t.exclusions.youChose} data-testid="excluded-list">
+        <h2>{t.exclusions.youChose}</h2>
+        <ul className="list" style={{ listStyle: 'none', padding: 0 }}>{p.excluded_members.map((x) => <li key={x.member_id}><Who m={x} /></li>)}</ul>
+      </section>
+    );
+  }
+  return null;
 }
 
 function Outcome({ m }: { m: Schemas['Market'] }) {
