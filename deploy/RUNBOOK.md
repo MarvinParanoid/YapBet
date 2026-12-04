@@ -39,10 +39,11 @@ Everything here was exercised only against disposable containers on a developmen
    yapbet-monitor.timer yapbet-backup.timer yapbet-drill.timer` (or `systemd/crontab.example`).
 10. Run `./backup/backup.sh`, then `./backup/restore-drill.sh --identity <identity>` once by hand. Nothing is "deployed"
     until a drill has passed.
-11. Create the first operator: `compose --profile ops run --rm migrate yapbet-admin create-staff --email ... --display-name ... --role OPERATOR`,
-    `staff-passkey-enrolment`, and `publish-grant-policy` (ALPHA-CHECKLIST 8). **Issue the first currency as that OPERATOR through the staff API/UI
-    with step-up** (`POST /api/v1/staff/wallet/grant-budget/issuance`, body `amount`, `confirm_amount` = `amount`, `reason`; into the grant
-    budget only, within the cap). The admin CLI `issue-internal-currency` refuses `YAPBET_ENVIRONMENT=production`; it is for development and tests.
+11. First operator and funding (ALPHA-CHECKLIST 8, in this order): `yapbet-admin create-staff --role OPERATOR` (no grantor), `yapbet-admin
+    staff-passkey-enrolment` (one-time code for the operator's first passkey), **`yapbet-admin publish-grant-policy --operator <id>` (MANDATORY:
+    without it welcome grants are paused)**, then the OPERATOR issues the first currency through the staff UI/API with step-up
+    (`POST /api/v1/staff/wallet/grant-budget/issuance`: `amount`, `confirm_amount` = `amount`, `reason`; into the grant budget, within the cap).
+    The admin CLI `issue-internal-currency` refuses `YAPBET_ENVIRONMENT=production`; it is test-only (disposable stacks, benchmark).
 
 ## 2. Upgrade with migrations
 

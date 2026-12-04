@@ -28,7 +28,7 @@ PostgreSQL at this size: `shared_buffers=64MB`, `effective_cache_size=160MB`, `w
 | images: postgres 18.1 646 MB + app 265 MB x 2 tags (current + rollback) | about 1.2 GB | Caddy image +0.1 GB only with the profile |
 | PostgreSQL empty cluster | about 0.05 GB | |
 | WAL | at most 0.25 GB | `max_wal_size` 192 MB, monitor check `wal` |
-| application data | see benchmark doc; plan 0.1 GB per 10 000 settled items | alpha scale (10-20 people) stays far below 1 GB for months |
+| application data | measured about 50 KB per settled item (37 MB for 720 items incl. logs/receipts/notifications); plan 0.5 GB per 10 000 items | alpha scale (10-20 people) stays far below 1 GB for months |
 | container logs | at most 0.1 GB | json-file, 10 MiB x 3 files per service, compressed |
 | local backups | about 7 x set size (set = a few MB) | `BACKUP_RETENTION_DAYS=7`, `BACKUP_KEEP_MIN=3`; off-host copy is the real retention |
 | audit heads | KB | one signed file per day |
@@ -63,7 +63,8 @@ docker save yapbet-app:alpha-1 | gzip | ssh yapbet-ops@vps 'gunzip | docker load
 ```
 
 **First install** (empty database, once): `./scripts/preflight.sh && ./scripts/provision.sh` runs `yapbet-migrate bootstrap --mode STANDALONE`,
-`yapbet-migrate upgrade`, `yapbet-admin init-mode --mode STANDALONE --issuance-cap 10000000000`, registers the log key and checks.
+`yapbet-migrate upgrade`, `yapbet-admin init-mode --mode STANDALONE --issuance-cap 10000000000`, `yapbet-admin register-log-key`,
+`yapbet-admin bootstrap-ledger` and `yapbet-migrate check` (the order of the launch scenario `web/e2e/stack/launch_stack.py`).
 **`init-mode` is one-time**: a second run is refused and the mode is sealed. Then `compose up -d --wait` and `./monitor/monitor.sh`.
 
 **Upgrade** (migrations are forward-only; `downgrade` is refused in production):
@@ -164,7 +165,7 @@ below 120 MiB warn, 60 MiB crit), `disk_free`, per-container memory vs limit (90
 `worker_heartbeat`, `job_backlog`, `invariant`, `backup_fresh`, `offsite`, `audit_head`. Alerts: `MONITOR_NOTIFIER` (e-mail/webhook/log), optional `HEARTBEAT_URL`.
 Quick look: `docker stats --no-stream`.
 
-## 8. Operator, grant policy and the first issuance
+## 8. Operator, grant policy and the first issuance (after provision, in this order)
 
 `init-mode` created the singleton accounts and the 10 000 YAP cap; **no currency exists yet**. Production issuance is done by an
 OPERATOR through the staff API/UI with step-up (a fresh passkey authentication); the admin CLI `issue-internal-currency` **refuses
@@ -173,7 +174,7 @@ OPERATOR through the staff API/UI with step-up (a fresh passkey authentication);
 1. First operator (account and passkey enrolment ticket): `compose --profile ops run --rm migrate yapbet-admin create-staff --email you@... --display-name "..." --role OPERATOR`
    prints the user id; `... yapbet-admin staff-passkey-enrolment --operator <id> --staff-user <id>` issues the one-time enrolment; open
    it in the browser on the production origin and register your passkey (a staff account has no password and no member balance).
-2. Publish the welcome-grant policy once (default 100 YAP per new member, 20 per day, 20 per inviter): `compose --profile ops run --rm migrate yapbet-admin publish-grant-policy --operator <id>`.
+2. **Mandatory first-start step:** publish the welcome-grant policy once (default 100 YAP per new member, 20 per day, 20 per inviter): `compose --profile ops run --rm migrate yapbet-admin publish-grant-policy --operator <id>`.
    Without it grants are paused.
 3. First issuance into the **grant budget**, as the signed-in operator after a step-up, from the staff screen or by API:
    `POST /api/v1/staff/wallet/grant-budget/issuance` with CSRF token and `Idempotency-Key`, body

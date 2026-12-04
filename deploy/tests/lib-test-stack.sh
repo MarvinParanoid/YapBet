@@ -49,12 +49,14 @@ bring_up() {
   dc up -d --wait >/dev/null
   echo "stack up: $(dc ps --format '{{.Service}}={{.Health}}' | tr '\n' ' ')"
 }
+# TEST-ONLY: the admin CLI refuses issuance when YAPBET_ENVIRONMENT=production; these disposable stacks therefore run the one-off
+# CLI with a non-production environment (-e below).  Production issues through the staff API with step-up.
 seed() { # STANDALONE funding path: an operator, two ISSUANCE_FUNDING postings (cap set by provision.sh), member rows
   local op
   op="$(dc --profile ops run --rm -T migrate yapbet-admin create-staff --email op@drill.invalid --display-name "Drill Operator" --role OPERATOR \
     | python3 -c 'import json,sys;print(json.load(sys.stdin)["user_id"])')"
   for amt in 50000000 25000000; do
-    dc --profile ops run --rm -T migrate yapbet-admin issue-internal-currency --operator "$op" --amount "$amt" \
+    dc --profile ops run --rm -T -e YAPBET_ENVIRONMENT=development migrate yapbet-admin issue-internal-currency --operator "$op" --amount "$amt" --confirm-amount "$amt" \
       --reason "restore drill test issuance of $amt yip" >/dev/null
   done
   dc --profile ops run --rm -T -v "$D/tests/seed_drill_data.py:/seed.py:ro" migrate python /seed.py 2>&1 | tail -1
