@@ -11,6 +11,7 @@ import pytest
 
 from tests.identity.flows import World
 from tests.standalone.conftest import CAP, YAP
+from tests.support import factories as f
 from tests.support.testdb import TestDatabase
 from yapbet.db import deployment
 from yapbet.db.pool import open_pool
@@ -101,6 +102,43 @@ def test_sa2_reports_an_issuance_entry_outside_an_operator_issuance_funding(swd:
     assert set(found) == {"SA-2"}
     assert {row[1] for row in found["SA-2"].sample} == {"issuance entry outside an operator ISSUANCE_FUNDING",
                                                         "ISSUANCE_FUNDING shape"}  # fmt: skip
+
+
+def test_sa2_is_time_aware_about_the_operator_grant(swd: World) -> None:
+    """An issuance by an operator revoked **after** the posting stays valid; one made before the grant or after the
+    revocation is reported."""
+    from tests.standalone.test_issuance import issue  # noqa: PLC0415
+
+    issue(swd, 10 * YAP)
+    swd.owner.execute("UPDATE yapbet.staff_grant SET revoked_at = now() + interval '1 hour' WHERE user_id = %s",
+                      (swd.operator,))  # fmt: skip
+    with swd.pool.connection() as conn, conn.transaction():
+        assert violations(conn, ["SA-2"]) == {}  # granted before, revoked after the posting
+    pid = _plant_posting(swd.owner, "ISSUANCE_FUNDING", [("ISSUANCE", -1), ("GRANT_BUDGET", 1)], actor=swd.operator)
+    swd.owner.execute("UPDATE yapbet.staff_grant SET revoked_at = now() - interval '1 hour' WHERE user_id = %s",
+                      (swd.operator,))  # fmt: skip
+    swd.check_invariants_at_teardown = False
+    with swd.pool.connection() as conn, conn.transaction():
+        found = violations(conn, ["SA-2"])
+    assert {row[0] for row in found["SA-2"].sample} >= {str(pid)}  # revoked before the planted posting's time
+    assert len(found["SA-2"].sample) == 2  # ... and the earlier real issuance (now also after the revocation)
+    swd.owner.execute("UPDATE yapbet.staff_grant SET revoked_at = NULL, granted_at = now() + interval '1 hour' "
+                      "WHERE user_id = %s", (swd.operator,))  # fmt: skip
+    with swd.pool.connection() as conn, conn.transaction():
+        assert len(violations(conn, ["SA-2"])["SA-2"].sample) == 2  # a grant that begins after the postings
+
+
+def test_sa1_reports_intent_rows(swd: World) -> None:
+    with swd.db.admin() as admin:  # a superuser plants an orphan row (foreign keys and triggers off)
+        admin.execute("SET session_replication_role = replica")
+        admin.execute(
+            "INSERT INTO yapbet.chain_intent (id, obligation_id, sender, nonce) VALUES (%s, %s, %s, 0)",
+            (uuid7(), uuid7(), f.tyap_address()),
+        )
+    swd.check_invariants_at_teardown = False
+    with swd.pool.connection() as conn, conn.transaction():
+        found = violations(conn, ["SA-1"])
+    assert set(found) == {"SA-1"} and found["SA-1"].sample[0][0] == "chain_intent"
 
 
 def test_sa3_reports_an_issuance_above_the_recorded_cap(swd: World) -> None:

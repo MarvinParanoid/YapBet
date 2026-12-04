@@ -344,7 +344,9 @@ UNION ALL SELECT 'reserve_address', 'row' WHERE EXISTS (SELECT 1 FROM reserve_ad
 UNION ALL SELECT 'chain_tx', 'row' WHERE EXISTS (SELECT 1 FROM chain_tx)
 UNION ALL SELECT 'deposit', 'row' WHERE EXISTS (SELECT 1 FROM deposit)
 UNION ALL SELECT 'withdrawal', 'row' WHERE EXISTS (SELECT 1 FROM withdrawal)
-UNION ALL SELECT 'chain_obligation', 'row' WHERE EXISTS (SELECT 1 FROM chain_obligation)""",
+UNION ALL SELECT 'chain_obligation', 'row' WHERE EXISTS (SELECT 1 FROM chain_obligation)
+UNION ALL SELECT 'chain_intent', 'row' WHERE EXISTS (SELECT 1 FROM chain_intent)
+UNION ALL SELECT 'chain_intent_attempt', 'row' WHERE EXISTS (SELECT 1 FROM chain_intent_attempt)""",
     ),
     Check(
         "SA-2",
@@ -353,7 +355,8 @@ UNION ALL SELECT 'chain_obligation', 'row' WHERE EXISTS (SELECT 1 FROM chain_obl
   JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
  WHERE a.kind = 'ISSUANCE'
    AND (p.kind <> 'ISSUANCE_FUNDING' OR p.actor_user_id IS NULL OR p.reason IS NULL
-        OR NOT EXISTS (SELECT 1 FROM staff_grant g WHERE g.user_id = p.actor_user_id AND g.role = 'OPERATOR'))
+        OR NOT EXISTS (SELECT 1 FROM staff_grant g WHERE g.user_id = p.actor_user_id AND g.role = 'OPERATOR'
+                        AND g.granted_at <= p.t AND (g.revoked_at IS NULL OR g.revoked_at > p.t)))
 UNION ALL
 SELECT p.id::text, 'ISSUANCE_FUNDING shape' FROM posting p
  WHERE p.kind = 'ISSUANCE_FUNDING'
