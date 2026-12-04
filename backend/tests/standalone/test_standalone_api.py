@@ -271,7 +271,11 @@ def test_staff_issuance(swd: World) -> None:
     assert swd.scalar("SELECT count(*) FROM audit_event WHERE action = 'LEDGER_ISSUANCE'") == 0  # nothing issued
     problem(op.post(url, {**body, "amount": "0", "confirm_amount": "0"}), 400, "VALIDATION_FAILED")
     problem(op.post(url, {**body, "reason": "too short"}), 400, "VALIDATION_FAILED")
-    problem(op.post(url, {**body, "amount": str(CAP + 1), "confirm_amount": str(CAP + 1)}, key=uuid4()), 409, "INVALID_STATE")
+    problem(
+        op.post(url, {**body, "amount": str(CAP + 1), "confirm_amount": str(CAP + 1)}, key=uuid4()),
+        409,
+        "INVALID_STATE",
+    )
     key = uuid4()
     r = op.post(url, body, key=key)
     assert r.status_code == 200, r.text

@@ -116,4 +116,7 @@ def test_concurrent_requests_of_an_excluded_member_all_stay_refused(world: World
     for r in results:
         refused(r)
     assert traces(w, m, c.erin.user_id) == 0
-    assert w.scalar("SELECT balance FROM ledger_account WHERE user_id = %s AND kind = 'MEMBER'", c.erin.user_id) == 100 * YAP
+    assert (
+        w.scalar("SELECT balance FROM ledger_account WHERE user_id = %s AND kind = 'MEMBER'", c.erin.user_id)
+        == 100 * YAP
+    )
