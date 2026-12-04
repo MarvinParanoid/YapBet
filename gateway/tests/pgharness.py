@@ -122,6 +122,18 @@ class PgCluster:
         with psycopg.connect(url, password=self.passwords["yapbet_migrator"], autocommit=True) as owner:
             owner.execute(TEST_CLOCK_SQL_FILE.read_text(encoding="utf-8"))
 
+    def init_mode(self, dbname: str) -> None:
+        """Stamp the database YAPCHAIN_BACKED as the owner (docs/spec/standalone-contract.md §1): revision 0012 refuses
+        every posting and every chain identity without a mode row. The gateway only ever runs in a BACKED deployment."""
+        url = _url(self.admin_url, dbname, "yapbet_migrator")
+        with psycopg.connect(url, password=self.passwords["yapbet_migrator"], autocommit=True) as owner:
+            owner.execute(
+                """INSERT INTO yapbet.deployment_mode_event (seq, kind, mode, operator_id, economy_id, issuance_cap,
+                          provenance, provenance_detail)
+                   VALUES (1, 'INIT', 'YAPCHAIN_BACKED', 'yapbet-gateway-test', gen_random_uuid(), NULL, 'ADMIN_INIT',
+                           '{"fixture": true}')"""
+            )
+
     def create_database(self, name: str, template: str | None = None) -> None:
         with self.admin() as conn:
             if template is None:
