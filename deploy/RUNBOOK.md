@@ -5,6 +5,10 @@ open (D38 e-mail, D39 hosting): nothing here depends on either. Commands run in 
 (`yapbet-ops`, member of the `docker` group, which is root-equivalent: operator only). `compose` below means
 `docker compose --env-file .env` (add `--env-file profiles/mem-1024.env` on the 1024 MiB profile).
 
+**Lean 512 MiB profile (the default, existing VPS with a reverse proxy): follow [ALPHA-CHECKLIST.md](ALPHA-CHECKLIST.md).** The api is
+published on `127.0.0.1:API_PORT` for the host's proxy and Caddy runs only with `COMPOSE_PROFILES=caddy`; wherever this runbook
+says "Caddy" it applies to that optional profile only. Limits: postgres 288 + api 128 + worker 96 = 512 MiB.
+
 Honest limits: the backup is a **daily logical dump (RPO up to 24 h)**; there is no point-in-time recovery yet (section 5).
 Everything here was exercised only against disposable containers on a development machine, never on a VPS.
 
@@ -35,9 +39,10 @@ Everything here was exercised only against disposable containers on a developmen
    yapbet-monitor.timer yapbet-backup.timer yapbet-drill.timer` (or `systemd/crontab.example`).
 10. Run `./backup/backup.sh`, then `./backup/restore-drill.sh --identity <identity>` once by hand. Nothing is "deployed"
     until a drill has passed.
-11. Create the first operator: `compose run --rm migrate yapbet-admin create-staff --email ... --display-name ... --role OPERATOR`,
-    then issue the first currency within the cap: `compose run --rm migrate yapbet-admin issue-internal-currency --operator <uuid>
-    --amount <yip> --reason "..."` (into the grant budget only; idempotent with `--issuance-id`).
+11. Create the first operator: `compose --profile ops run --rm migrate yapbet-admin create-staff --email ... --display-name ... --role OPERATOR`,
+    `staff-passkey-enrolment`, and `publish-grant-policy` (ALPHA-CHECKLIST 8). **Issue the first currency as that OPERATOR through the staff API/UI
+    with step-up** (`POST /api/v1/staff/wallet/grant-budget/issuance`, body `amount`, `confirm_amount` = `amount`, `reason`; into the grant
+    budget only, within the cap). The admin CLI `issue-internal-currency` refuses `YAPBET_ENVIRONMENT=production`; it is for development and tests.
 
 ## 2. Upgrade with migrations
 
@@ -46,8 +51,9 @@ Everything here was exercised only against disposable containers on a developmen
 3. `./scripts/preflight.sh`. `compose stop api worker` (short maintenance window; Caddy keeps answering 502).
 4. `compose run --rm migrate yapbet-migrate upgrade` then `... yapbet-migrate check` (must exit 0).
 5. `compose up -d --wait`; `./monitor/monitor.sh` must show no CRIT; `curl -s https://$SITE/api/v1/users/me` answers 401.
-6. Rollback: migrations are forward-only in production (`downgrade` is refused). Roll back = restore the pre-upgrade backup
-   into a new volume (section 5) and start the previous image. Decide before step 4 if the migration is destructive.
+6. Rollback: migrations are forward-only in production (`downgrade` is refused). No migration ran: set the previous image tag and `compose up -d`.
+   A migration ran: `./backup/restore.sh --identity <escrow> --set <pre-upgrade set> --yes-destroy-pgdata` with the PREVIOUS image tag in `.env`
+   (tested against a set downloaded from the off-site bucket: `tests/test-offsite-s3.sh`). Decide before step 4 if the migration is destructive.
 
 ## 3. Backup, retention, off-site
 
@@ -55,7 +61,8 @@ Daily by timer (`backup/backup.sh`): `pg_dump` + roles, age-encrypted to the pub
 manifest with SHA-256 sums and counts, 35-day retention (never fewer than 7 sets), then the off-site push
 (`BACKUP_OFFSITE=none|dir:PATH|rclone:REMOTE:PATH|cmd:SCRIPT`). Off-site storage is an **owner decision (OPS-D3)**; use a
 bucket in another provider/region, versioned or object-locked, credentials outside the VPS's reach for deletion.
-Until one is set the monitor shows WARN `offsite`. Evidence-file backup is not needed (no uploads in the alpha).
+`BACKUP_OFFSITE_HEADS` pushes the signed audit heads append-only (`rclone copy --immutable`) to a second path of the same bucket; setup,
+least-privilege keys and Object Lock: ALPHA-CHECKLIST 6; proven by `tests/test-offsite-s3.sh`. Until one is set the monitor shows WARN `offsite`. Evidence-file backup is not needed (no uploads in the alpha).
 
 ## 4. Restore and the weekly drill
 
@@ -91,7 +98,7 @@ Real restore after data loss:
 
 ## 6. Logs and rotation
 
-Container logs: Docker `local` driver, 10 MiB x 5 files per service. Caddy access log: `/var/log/caddy/access.log` in the
+Container logs: Docker `json-file` driver, 10 MiB x 3 files per service, rotated and compressed. Caddy access log: `/var/log/caddy/access.log` in the
 `caddy_logs` volume, rolled at `ACCESS_LOG_ROLL_MB` (20) keeping 10 files / 30 days. Application logs are JSON lines with
 secrets redacted; they contain no message payloads. View: `compose logs --since 1h api`. Reference volume: about 55 kB of
 access log per 100 requests (benchmark section 9.6). `docker system df` and the `disk_docker` check watch the rest.
@@ -108,7 +115,8 @@ access log per 100 requests (benchmark section 9.6). `docker system df` and the 
 | `backup_fresh`, `offsite` | `$STATE_DIR/backup-last.json`, backup logs | rerun `backup.sh`; fix disk/credentials |
 | `drill_fresh` | `$STATE_DIR/drill-last.json`, which step failed | a failed drill is an emergency: backups may be unusable |
 | `disk_*`, `wal` | `docker system df`, `du` of volumes | prune old images/logs; extend disk; never delete `pgdata` |
-| `oom`, `memory` | `docker stats`; the soak plan thresholds | raise to the 1024 MiB profile if sustained |
+| `oom`, `memory`, `host_memory` | `docker stats`, `free -m`; the soak plan thresholds | a container at its limit repeatedly: next size up is the 768 MiB profile (`profiles/mem-768.env`, needs ~250 MiB more free on the host) |
+| `disk_free` | `docker system df`, `du -sh $BACKUP_DIR` | `docker image prune` (old release tags), shorten `BACKUP_RETENTION_DAYS` |
 | `cert_expiry` | `compose logs caddy` | ACME renewal blocked (port 80/443, DNS, rate limit) |
 
 Suspected compromise: stop the stack (`compose down`), snapshot the disk, rotate every secret (section 5), restore from a

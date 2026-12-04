@@ -1,20 +1,23 @@
-# YapBet closed-alpha production stack, STANDALONE profile, single VPS.  Docs: deploy/README.md, deploy/RUNBOOK.md.
+# YapBet closed-alpha production stack, STANDALONE profile, single VPS.  Docs: deploy/README.md, deploy/RUNBOOK.md,
+# deploy/ALPHA-CHECKLIST.md (the owner's short path).
 #
 #   cp env.example .env && edit; ./scripts/init-secrets.sh; ./scripts/preflight.sh
-#   docker compose --env-file .env build
+#   (image: built elsewhere and loaded, or `docker build -f deploy/Dockerfile -t yapbet-app:<tag> ..`)
 #   ./scripts/provision.sh          # first install only: roles, schema, keys, ledger singletons
 #   docker compose --env-file .env up -d
 #
-# Services: postgres, migrate (one-shot, profile "ops"), api, worker, caddy.  NO gateway, NO YapChain node, NO chain keys
-# (D120).  BACKED mode will add `gateway` and `node` services in a separate compose override later; nothing here
+# Services: postgres, migrate (one-shot, profile "ops"), api, worker; caddy only with `--profile caddy` (COMPOSE_PROFILES=caddy)
+# for hosts WITHOUT a reverse proxy.  The default (lean) profile reuses the host's existing proxy: the api is published on
+# 127.0.0.1:${API_PORT:-18000} only, the static web build is served by that proxy from a host directory.  NO gateway,
+# NO YapChain node, NO chain keys (D120).  BACKED mode will add `gateway` and `node` services in a separate compose override later; nothing here
 # anticipates them except the required YAPBET_DEPLOYMENT_MODE below.
 #
 # Production requirements of the backend (Stream A/B), all wired below: YAPBET_DEPLOYMENT_MODE (asserted against the
 # database's mode record, which `yapbet-admin init-mode --mode STANDALONE` writes once: scripts/provision.sh),
 # YAPBET_OUTBOX_SINK=smtp with a relay and credential files, YAPBET_AUDIT_HEAD_DIR (the worker's signed audit-log heads).
 #
-# Memory: the limits of postgres + api + worker + caddy sum to 768 MiB (D126 application budget); the 1024 MiB fallback
-# is profiles/mem-1024.env (pass it as a second --env-file).  One-shot services (migrate, backup helpers, restore
+# Memory (lean default, owner's VPS with ~500-600 MiB free): postgres 288 + api 128 + worker 96 = 512 MiB.  Larger hosts:
+# profiles/mem-768.env (postgres+api+worker+caddy = 768) or profiles/mem-1024.env, passed as a second --env-file.  One-shot services (migrate, backup helpers, restore
 # drill) are NOT counted: they run next to the stack only during deployments and drills.  There is no swap for the
 # containers (memswap_limit = mem_limit), so memory pressure shows as an OOM kill, never as silent swapping.
 
@@ -30,8 +33,8 @@ x-app: &app
   restart: unless-stopped
   stop_grace_period: 20s
   logging: &log
-    driver: local
-    options: {max-size: "10m", max-file: "5"}
+    driver: json-file                 # rotated: at most 3 x 10 MiB (compressed after rotation) per service
+    options: {max-size: "10m", max-file: "3", compress: "true"}
   environment: &app-env
     # Required, no default: the code asserts it against the database's deployment-mode record (written once by
     # `yapbet-admin init-mode`) and refuses to start on a missing record or a mismatch; /readyz reports `mode`.  This
@@ -61,7 +64,7 @@ x-app: &app
     YAPBET_SESSION_KEY_FILE: /run/secrets/session.key
     YAPBET_MEMBER_ID_KEY_FILE: /run/secrets/member_id.key
     YAPBET_LOG_SIGNING_KEY_FILE: /run/secrets/log_signing.key
-    YAPBET_DB_POOL_MAX: ${YAPBET_DB_POOL_MAX:-8}
+    YAPBET_DB_POOL_MAX: ${YAPBET_DB_POOL_MAX:-6}
   secrets: &app-secrets
     - yapbet_app_login.password
     - yapbet_maintenance_login.password
@@ -76,9 +79,9 @@ services:
     image: postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
     restart: unless-stopped
     stop_grace_period: 60s
-    shm_size: 128m
-    mem_limit: ${PG_MEM_LIMIT:-416m}
-    memswap_limit: ${PG_MEM_LIMIT:-416m}
+    shm_size: 96m
+    mem_limit: ${PG_MEM_LIMIT:-288m}
+    memswap_limit: ${PG_MEM_LIMIT:-288m}
     cpu_shares: 768
     pids_limit: 200
     security_opt: ["no-new-privileges:true"]
@@ -98,17 +101,21 @@ services:
       - -c
       - timezone=UTC
       - -c
-      - max_connections=30
+      - max_connections=${PG_MAX_CONNECTIONS:-20}
       - -c
-      - shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+      - shared_buffers=${PG_SHARED_BUFFERS:-64MB}
       - -c
-      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-320MB}
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-160MB}
       - -c
-      - work_mem=4MB
+      - work_mem=2MB
       - -c
-      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-32MB}
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-16MB}
       - -c
-      - max_wal_size=${PG_MAX_WAL_SIZE:-384MB}
+      - max_wal_size=${PG_MAX_WAL_SIZE:-192MB}
+      - -c
+      - min_wal_size=48MB
+      - -c
+      - wal_compression=on
       - -c
       - wal_level=replica               # PITR-ready; archiving is OFF in the alpha, see RUNBOOK section 5
       - -c
@@ -135,8 +142,8 @@ services:
     <<: *app
     profiles: ["ops"]
     restart: "no"
-    mem_limit: 256m
-    memswap_limit: 256m
+    mem_limit: 192m
+    memswap_limit: 192m
     networks: [db]
     depends_on:
       postgres: {condition: service_healthy}
@@ -162,16 +169,18 @@ services:
 
   api:
     <<: *app
-    mem_limit: ${API_MEM_LIMIT:-160m}
-    memswap_limit: ${API_MEM_LIMIT:-160m}
+    mem_limit: ${API_MEM_LIMIT:-128m}
+    memswap_limit: ${API_MEM_LIMIT:-128m}
     cpu_shares: 512
     pids_limit: 100
     networks: [app, db]
+    ports:
+      - "127.0.0.1:${API_PORT:-18000}:8000"   # loopback only: the host's existing reverse proxy forwards /api/* here
     depends_on:
       postgres: {condition: service_healthy}
     environment:
       <<: *app-env
-      YAPBET_API_HOST: 0.0.0.0        # reachable only inside the "app" network; nothing is published
+      YAPBET_API_HOST: 0.0.0.0        # inside the container; published on 127.0.0.1 only (above)
       YAPBET_API_PORT: "8000"
     command: ["yapbet-api"]
     healthcheck:
@@ -183,8 +192,8 @@ services:
 
   worker:                             # exactly one instance in the alpha
     <<: *app
-    mem_limit: ${WORKER_MEM_LIMIT:-112m}
-    memswap_limit: ${WORKER_MEM_LIMIT:-112m}
+    mem_limit: ${WORKER_MEM_LIMIT:-96m}
+    memswap_limit: ${WORKER_MEM_LIMIT:-96m}
     cpu_shares: 256
     pids_limit: 100
     networks: [app, db]               # "app" has outbound access for the e-mail provider adapter (A1, D38)
@@ -192,7 +201,7 @@ services:
       postgres: {condition: service_healthy}
     environment:
       <<: *app-env
-      YAPBET_DB_POOL_MAX: ${YAPBET_WORKER_DB_POOL_MAX:-4}
+      YAPBET_DB_POOL_MAX: ${YAPBET_WORKER_DB_POOL_MAX:-3}
       YAPBET_WITHDRAWAL_AUTO_APPROVE: "false"   # no withdrawals exist in STANDALONE
     volumes:
       # Signed audit-log heads (SEC-AL4): a host directory owned by APP_UID (provision.sh creates it), so that the
@@ -206,11 +215,12 @@ services:
       retries: 4
       start_period: 40s
 
-  caddy:
+  caddy:                              # OPTIONAL (profile "caddy"): only for hosts without a reverse proxy; +~40 MiB outside the 512 MiB
+    profiles: ["caddy"]
     image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
-    mem_limit: ${CADDY_MEM_LIMIT:-80m}
-    memswap_limit: ${CADDY_MEM_LIMIT:-80m}
+    mem_limit: ${CADDY_MEM_LIMIT:-48m}
+    memswap_limit: ${CADDY_MEM_LIMIT:-48m}
     cpu_shares: 256
     pids_limit: 100
     read_only: true
@@ -228,9 +238,9 @@ services:
       - "${HTTP_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443"
       - "${HTTP_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
     environment:
-      GOMEMLIMIT: ${CADDY_GOMEMLIMIT:-56MiB}
-      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS (your domain; http://:80 for local tests)}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL (certificate expiry contact)}
+      GOMEMLIMIT: ${CADDY_GOMEMLIMIT:-32MiB}
+      SITE_ADDRESS: ${SITE_ADDRESS:-}   # required with the caddy profile (preflight.sh checks)
+      ACME_EMAIL: ${ACME_EMAIL:-}
       ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
       ACCESS_LOG_ROLL_MB: ${ACCESS_LOG_ROLL_MB:-20}
     volumes:

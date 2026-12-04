@@ -9,8 +9,14 @@ bad() { log "PREFLIGHT FAIL: $*"; fail=1; }
 [[ "${YAPBET_DEPLOYMENT_MODE:-}" == "STANDALONE" ]] || bad "YAPBET_DEPLOYMENT_MODE must be STANDALONE (this stack has no gateway/node, D120)"
 [[ "${YAPBET_ISSUANCE_CAP:-}" =~ ^[1-9][0-9]{0,17}$ ]] || bad "YAPBET_ISSUANCE_CAP must be a positive integer (yip); it is written once by init-mode and can never be raised"
 for v in $(env | grep -E '^(YAPBET_(GATEWAY|CHAIN|YAPCHAIN|NODE|RESERVE|ANCHOR)|YAPCHAIN_)' | cut -d= -f1); do bad "chain variable $v is set; not allowed in STANDALONE"; done
-[[ "${SITE_ADDRESS:-}" == *example.org* && "${SITE_ADDRESS:-}" != http://* ]] && bad "SITE_ADDRESS still the example value"
 [[ "${YAPBET_APP_ORIGIN:-}" == https://* || "${SITE_ADDRESS:-}" == http://* ]] || bad "YAPBET_APP_ORIGIN must be https://"
+[[ "${YAPBET_APP_ORIGIN:-}" == *example.org* ]] && bad "YAPBET_APP_ORIGIN still the example value"
+if [[ ",${COMPOSE_PROFILES:-}," == *,caddy,* ]]; then   # the optional bundled Caddy (hosts without a reverse proxy)
+  [[ -n "${SITE_ADDRESS:-}" && -n "${ACME_EMAIL:-}" ]] || bad "COMPOSE_PROFILES=caddy needs SITE_ADDRESS and ACME_EMAIL"
+  [[ "${SITE_ADDRESS:-}" == *example.org* && "${SITE_ADDRESS:-}" != http://* ]] && bad "SITE_ADDRESS still the example value"
+else
+  [[ "${API_PORT:-18000}" =~ ^[0-9]+$ ]] || bad "API_PORT must be a port number (the api is published on 127.0.0.1:API_PORT for the host's reverse proxy)"
+fi
 
 need=(postgres.password yapbet_app_login.password yapbet_maintenance_login.password yapbet_migrator.password
       yapbet_readonly_login.password session.key member_id.key log_signing.key smtp_username smtp_password)

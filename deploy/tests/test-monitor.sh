@@ -39,7 +39,7 @@ touch "$HEAD"; mon; expect audit_head OK "head fresh again"
 echo "== after a backup and a drill: healthy =="
 "$D/backup/backup.sh" >/dev/null 2>&1; "$D/backup/restore-drill.sh" --identity "$W/backup.age.identity" >/dev/null 2>&1
 mon; expect backup_fresh OK "fresh"; expect drill_fresh OK "fresh"; expect offsite WARN "none configured"
-for c in deploy_mode audit_head containers api_ready worker_heartbeat job_backlog outbox freezes invariant wal db_connections disk_docker disk_backups oom memory; do expect $c OK "healthy"; done
+for c in deploy_mode audit_head containers api_ready worker_heartbeat job_backlog outbox freezes invariant wal db_connections disk_docker disk_backups host_memory disk_free oom memory; do expect $c OK "healthy"; done
 n0="$(alerts)"; mon; [[ "$(alerts)" == "$n0" ]] && echo "ok   no repeat notification for an unchanged state" || { echo "FAIL repeated alert"; fails=$((fails+1)); }
 
 echo "== fault: deployment mode record not STANDALONE (mode appended-only; forced with triggers off) =="

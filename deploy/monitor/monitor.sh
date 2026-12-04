@@ -18,6 +18,8 @@
 #   disk              filesystem of the Docker data root and of BACKUP_DIR                 >80 % WARN, >90 % CRIT
 #   wal               pg_wal size vs max_wal_size x 1.25                                        WARN
 #   db_connections    connections vs max_connections                                       >80 % WARN
+#   host_memory       host MemAvailable (co-hosted VPS): <120 MiB WARN, <60 MiB CRIT (HOST_MEM_*_MIB)
+#   disk_free         absolute free MiB on the Docker filesystem: <2500 WARN, <1200 CRIT (DISK_FREE_*_MIB)
 #   memory / oom      container memory vs limit (>90 % WARN); any OOM-killed container          CRIT
 #   backup_fresh      newest backup set age                                           >26 h WARN, >50 h CRIT; last run failed CRIT
 #   offsite           off-site push failed / not configured                                      WARN
@@ -104,6 +106,21 @@ for pair in "docker:$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /v
   if used="$(df --output=pcent "$path" 2>/dev/null | tail -1 | tr -dc 0-9)" && [[ -n "$used" ]]; then rep "$name" "$(level_by "$used" 80 90)" "${used}% used ($path)"
   else rep "$name" WARN "cannot stat $path"; fi
 done
+
+# --- host resources for the lean 512 MiB budget (co-hosted VPS: the neighbours decide how much of the host is really free;
+# thresholds in MiB, override in .env: HOST_MEM_WARN_MIB / HOST_MEM_CRIT_MIB / DISK_FREE_WARN_MIB / DISK_FREE_CRIT_MIB)
+mem_avail=$(( $(awk '/^MemAvailable:/{print $2}' /proc/meminfo 2>/dev/null || echo 0) / 1024 ))
+swap_used=$(awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{print int((t-f)/1024)}' /proc/meminfo 2>/dev/null || echo 0)
+mw="${HOST_MEM_WARN_MIB:-120}"; mc="${HOST_MEM_CRIT_MIB:-60}"
+if (( mem_avail < mc )); then lv=CRIT; elif (( mem_avail < mw )); then lv=WARN; else lv=OK; fi
+rep host_memory "$lv" "MemAvailable ${mem_avail} MiB (warn <${mw}, crit <${mc}), swap in use ${swap_used} MiB"
+droot="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"
+free_mib="$(df -m --output=avail "$droot" 2>/dev/null | tail -1 | tr -dc 0-9)"
+if [[ -n "$free_mib" ]]; then
+  dw="${DISK_FREE_WARN_MIB:-2500}"; dc="${DISK_FREE_CRIT_MIB:-1200}"
+  if (( free_mib < dc )); then lv=CRIT; elif (( free_mib < dw )); then lv=WARN; else lv=OK; fi
+  rep disk_free "$lv" "${free_mib} MiB free on the Docker filesystem (warn <${dw}, crit <${dc}; 15 GB disk)"
+fi
 
 # --- memory and OOM
 oom=""; mem_hot=""

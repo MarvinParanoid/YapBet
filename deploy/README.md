@@ -6,15 +6,17 @@ disposable containers. Operating instructions: [RUNBOOK.md](RUNBOOK.md). Soak pl
 
 | Path | Purpose |
 |---|---|
-| `compose.yaml`, `env.example`, `profiles/` | postgres 18.1 (digest), api, worker, caddy, one-shot migrate; limits 416+160+112+80 = 768 MiB, 1024 profile; `YAPBET_DEPLOYMENT_MODE`, smtp relay and audit-head directory required |
+| `compose.yaml`, `env.example`, `profiles/` | postgres 18.1 (digest), api (127.0.0.1 only), worker, one-shot migrate; **lean default 288+128+96 = 512 MiB** for a VPS with an existing reverse proxy; Caddy optional (`COMPOSE_PROFILES=caddy`); 768/1024 MiB profiles; json-file log rotation |
+| `ALPHA-CHECKLIST.md` | the owner's short path: configure, secrets, proxy snippets, SMTP, issuance, backups to S3, monitor timer, smoke test |
+| `bench/` | the 512 MiB benchmark harness (real stack, co-hosting neighbour, chaos, backup/restore); results in `docs/research/standalone-alpha-512-benchmark.md` |
 | `Dockerfile` | application image from the lockfile, no dev group, pinned base digest, non-root uid 10001 |
 | `caddy/`, `web/` | TLS (ACME), headers, proxy of `/api/*`, static SPA directory (placeholder), rotated access log |
 | `secrets.example/`, `scripts/init-secrets.sh` | secrets as files (real ones in git-ignored `secrets/`) |
 | `scripts/` | `preflight.sh`, `provision.sh` (first install), shared `lib.sh`, container health probes |
-| `backup/` | `backup.sh` (age-encrypted pg_dump + roles, retention), `offsite.sh` (target abstraction), `restore-drill.sh` |
+| `backup/` | `backup.sh` (age-encrypted pg_dump + roles, retention), `offsite.sh` (rclone/dir/cmd targets, append-only audit heads), `restore-drill.sh` (proof), `restore.sh` (real restore) |
 | `monitor/`, `systemd/` | `monitor.sh` (18 checks), pluggable notifiers, timers/cron |
 | `soak/` | co-hosting interference container for the 24 h soak |
-| `tests/` | `test-compose-config.sh`, `test-restore-drill.sh`, `test-monitor.sh` (disposable stacks, evidence outside the repo) |
+| `tests/` | `test-compose-config.sh`, `test-restore-drill.sh`, `test-monitor.sh`, `test-offsite-s3.sh` (local MinIO, Object Lock) (disposable stacks, evidence outside the repo) |
 
 Not here: gateway, YapChain node, chain keys (D120). BACKED mode adds them later in a separate override. Wired to the
 integrated backend: `provision.sh` runs `yapbet-admin init-mode --mode STANDALONE --issuance-cap` (sealed mode record; the
