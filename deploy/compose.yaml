@@ -1,0 +1,257 @@
+# YapBet closed-alpha production stack, STANDALONE profile, single VPS.  Docs: deploy/README.md, deploy/RUNBOOK.md.
+#
+#   cp env.example .env && edit; ./scripts/init-secrets.sh; ./scripts/preflight.sh
+#   docker compose --env-file .env build
+#   ./scripts/provision.sh          # first install only: roles, schema, keys, ledger singletons
+#   docker compose --env-file .env up -d
+#
+# Services: postgres, migrate (one-shot, profile "ops"), api, worker, caddy.  NO gateway, NO YapChain node, NO chain keys
+# (D120).  BACKED mode will add `gateway` and `node` services in a separate compose override later; nothing here
+# anticipates them except the required YAPBET_DEPLOYMENT_MODE below.
+#
+# Memory: the limits of postgres + api + worker + caddy sum to 768 MiB (D126 application budget); the 1024 MiB fallback
+# is profiles/mem-1024.env (pass it as a second --env-file).  One-shot services (migrate, backup helpers, restore
+# drill) are NOT counted: they run next to the stack only during deployments and drills.  There is no swap for the
+# containers (memswap_limit = mem_limit), so memory pressure shows as an OOM kill, never as silent swapping.
+
+name: ${COMPOSE_PROJECT_NAME:-yapbet}
+
+x-app: &app
+  image: ${YAPBET_IMAGE:-yapbet-app:local}
+  user: "${APP_UID:?set APP_UID (owner uid of ./secrets, default 10001)}:${APP_GID:-10001}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=16m,mode=1777"]
+  restart: unless-stopped
+  stop_grace_period: 20s
+  logging: &log
+    driver: local
+    options: {max-size: "10m", max-file: "5"}
+  environment: &app-env
+    # Required, no default: Stream B's code asserts it against the database's deployment-mode record and refuses to
+    # start on a mismatch.  Today's backend ignores it.  This stack only ever accepts STANDALONE (preflight.sh).
+    YAPBET_DEPLOYMENT_MODE: ${YAPBET_DEPLOYMENT_MODE:?set YAPBET_DEPLOYMENT_MODE=STANDALONE}
+    YAPBET_ENVIRONMENT: production
+    YAPBET_SERVICE_VERSION: ${YAPBET_SERVICE_VERSION:-unversioned}
+    YAPBET_LOG_LEVEL: ${YAPBET_LOG_LEVEL:-INFO}
+    YAPBET_APP_ORIGIN: ${YAPBET_APP_ORIGIN:?set YAPBET_APP_ORIGIN=https://your.domain}
+    YAPBET_OPERATOR_ID: ${YAPBET_OPERATOR_ID:?set YAPBET_OPERATOR_ID}
+    YAPBET_TERMS_VERSION: ${YAPBET_TERMS_VERSION:?set YAPBET_TERMS_VERSION}
+    YAPBET_MIN_AGE: ${YAPBET_MIN_AGE:-18}
+    YAPBET_TRUSTED_PROXIES: ${APP_SUBNET:-172.30.77.0/24}
+    YAPBET_OUTBOX_SINK: ${YAPBET_OUTBOX_SINK:-log}
+    YAPBET_APP_DATABASE_URL: postgresql://yapbet_app_login@postgres:5432/yapbet
+    YAPBET_APP_DATABASE_PASSWORD_FILE: /run/secrets/yapbet_app_login.password
+    YAPBET_MAINTENANCE_DATABASE_URL: postgresql://yapbet_maintenance_login@postgres:5432/yapbet
+    YAPBET_MAINTENANCE_DATABASE_PASSWORD_FILE: /run/secrets/yapbet_maintenance_login.password
+    YAPBET_SESSION_KEY_FILE: /run/secrets/session.key
+    YAPBET_MEMBER_ID_KEY_FILE: /run/secrets/member_id.key
+    YAPBET_LOG_SIGNING_KEY_FILE: /run/secrets/log_signing.key
+    YAPBET_DEPOSIT_CODE_KEY_FILE: /run/secrets/deposit_code.key
+    YAPBET_DB_POOL_MAX: ${YAPBET_DB_POOL_MAX:-8}
+  secrets: &app-secrets
+    - yapbet_app_login.password
+    - yapbet_maintenance_login.password
+    - session.key
+    - member_id.key
+    - log_signing.key
+    - deposit_code.key
+
+services:
+  postgres:
+    image: postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
+    restart: unless-stopped
+    stop_grace_period: 60s
+    shm_size: 128m
+    mem_limit: ${PG_MEM_LIMIT:-416m}
+    memswap_limit: ${PG_MEM_LIMIT:-416m}
+    cpu_shares: 768
+    pids_limit: 200
+    security_opt: ["no-new-privileges:true"]
+    networks: [db]                    # internal network: no route to the outside, nothing published
+    logging: *log
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: yapbet
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres.password
+      POSTGRES_INITDB_ARGS: "--data-checksums"   # D17 / T9; only effective on an empty volume
+      TZ: UTC
+    secrets: [postgres.password]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    command:
+      - postgres
+      - -c
+      - timezone=UTC
+      - -c
+      - max_connections=30
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-320MB}
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-32MB}
+      - -c
+      - max_wal_size=${PG_MAX_WAL_SIZE:-384MB}
+      - -c
+      - wal_level=replica               # PITR-ready; archiving is OFF in the alpha, see RUNBOOK section 5
+      - -c
+      - jit=off
+      - -c
+      - max_parallel_workers_per_gather=0
+      - -c
+      - autovacuum_max_workers=2
+      - -c
+      - log_min_duration_statement=1s
+      - -c
+      - log_checkpoints=on
+      - -c
+      - password_encryption=scram-sha-256
+      # fsync, full_page_writes and synchronous_commit stay at their safe defaults (on): correctness over latency.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d yapbet -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  migrate:                            # one-shot: docker compose run --rm migrate <yapbet-migrate|yapbet-admin> ...
+    <<: *app
+    profiles: ["ops"]
+    restart: "no"
+    mem_limit: 256m
+    memswap_limit: 256m
+    networks: [db]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *app-env
+      YAPBET_MIGRATE_DATABASE_URL: postgresql://yapbet_migrator@postgres:5432/yapbet
+      YAPBET_MIGRATE_DATABASE_PASSWORD_FILE: /run/secrets/yapbet_migrator.password
+      YAPBET_BOOTSTRAP_DATABASE_URL: postgresql://postgres@postgres:5432/yapbet
+      YAPBET_BOOTSTRAP_DATABASE_PASSWORD_FILE: /run/secrets/postgres.password
+      YAPBET_BOOTSTRAP_SECRETS_DIR: /run/secrets
+    secrets:
+      - yapbet_app_login.password
+      - yapbet_maintenance_login.password
+      - yapbet_migrator.password
+      - postgres.password
+      - yapbet_gateway_login.password   # bootstrap creates the role (shared schema); STANDALONE never uses it
+      - yapbet_readonly_login.password
+      - session.key
+      - member_id.key
+      - log_signing.key
+      - deposit_code.key
+    command: ["yapbet-migrate", "check"]
+
+  api:
+    <<: *app
+    mem_limit: ${API_MEM_LIMIT:-160m}
+    memswap_limit: ${API_MEM_LIMIT:-160m}
+    cpu_shares: 512
+    pids_limit: 100
+    networks: [app, db]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *app-env
+      YAPBET_API_HOST: 0.0.0.0        # reachable only inside the "app" network; nothing is published
+      YAPBET_API_PORT: "8000"
+    command: ["yapbet-api"]
+    healthcheck:
+      test: ["CMD", "python", "/app/deploy/healthcheck.py", "api"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+  worker:                             # exactly one instance in the alpha
+    <<: *app
+    mem_limit: ${WORKER_MEM_LIMIT:-112m}
+    memswap_limit: ${WORKER_MEM_LIMIT:-112m}
+    cpu_shares: 256
+    pids_limit: 100
+    networks: [app, db]               # "app" has outbound access for the e-mail provider adapter (A1, D38)
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *app-env
+      YAPBET_DB_POOL_MAX: ${YAPBET_WORKER_DB_POOL_MAX:-4}
+      YAPBET_WITHDRAWAL_AUTO_APPROVE: "false"   # no withdrawals exist in STANDALONE; safe default until Stream B decides
+    command: ["yapbet-worker"]
+    healthcheck:
+      test: ["CMD", "python", "/app/deploy/healthcheck.py", "worker"]
+      interval: 30s
+      timeout: 8s
+      retries: 4
+      start_period: 40s
+
+  caddy:
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    mem_limit: ${CADDY_MEM_LIMIT:-80m}
+    memswap_limit: ${CADDY_MEM_LIMIT:-80m}
+    cpu_shares: 256
+    pids_limit: 100
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=8m"]
+    logging: *log
+    networks:
+      edge: {}
+      app:
+        ipv4_address: ${CADDY_APP_IP:-172.30.77.2}
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${HTTP_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+      - "${HTTP_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
+    environment:
+      GOMEMLIMIT: ${CADDY_GOMEMLIMIT:-56MiB}
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS (your domain; http://:80 for local tests)}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL (certificate expiry contact)}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      ACCESS_LOG_ROLL_MB: ${ACCESS_LOG_ROLL_MB:-20}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${WEB_DIR:-./web}:/srv/web:ro               # static SPA build (placeholder until the frontend lands)
+      - caddy_data:/data                # certificates and ACME account: back this volume up (RUNBOOK 5)
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  edge: {}
+  app:
+    ipam:
+      config: [{subnet: "${APP_SUBNET:-172.30.77.0/24}", ip_range: "${APP_IP_RANGE:-172.30.77.128/25}"}]   # dynamic addresses from the upper half; caddy has a static one
+  db:
+    internal: true
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}
+  caddy_logs: {}
+
+secrets:
+  postgres.password: {file: "${SECRETS_DIR:-./secrets}/postgres.password"}
+  yapbet_app_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_app_login.password"}
+  yapbet_maintenance_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_maintenance_login.password"}
+  yapbet_migrator.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_migrator.password"}
+  yapbet_gateway_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_gateway_login.password"}
+  yapbet_readonly_login.password: {file: "${SECRETS_DIR:-./secrets}/yapbet_readonly_login.password"}
+  session.key: {file: "${SECRETS_DIR:-./secrets}/session.key"}
+  member_id.key: {file: "${SECRETS_DIR:-./secrets}/member_id.key"}
+  log_signing.key: {file: "${SECRETS_DIR:-./secrets}/log_signing.key"}
+  deposit_code.key: {file: "${SECRETS_DIR:-./secrets}/deposit_code.key"}
