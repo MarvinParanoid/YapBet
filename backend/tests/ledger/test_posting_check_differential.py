@@ -80,14 +80,19 @@ BEGIN
                                              WHERE e.posting_id = p.id AND a.kind = 'ISSUANCE' AND e.amount < 0) = 1
       ELSE false END;""",
     ),
-    (  # 3. the facts of the new kind: the immutable cap
+    (  # 3. the facts of the new kind: the operator grant at the posting time and the immutable cap
         "    ELSE NULL;\n  END CASE;",
         """    WHEN 'ISSUANCE_FUNDING' THEN
       -- the immutable lifetime cap of the mode record bounds -balance(ISSUANCE); the balance is read after entry_apply()
       -- updated (and so locked) the ISSUANCE row in this transaction, so concurrent issuers are serialised
+      -- the actor holds an OPERATOR grant valid at the posting time (granted, not yet revoked), as in the application
+      IF NOT EXISTS (SELECT 1 FROM staff_grant sg WHERE sg.user_id = p.actor_user_id AND sg.role = 'OPERATOR'
+                        AND sg.granted_at <= p.t AND (sg.revoked_at IS NULL OR sg.revoked_at > p.t)) THEN
+        ok := false; why := 'the issuance actor holds no OPERATOR grant valid at the posting time';
+      END IF;
       SELECT issuance_cap INTO iss_cap FROM deployment_mode_event WHERE kind = 'INIT';
       SELECT -balance INTO iss_total FROM ledger_account WHERE kind = 'ISSUANCE';
-      IF iss_cap IS NULL OR iss_total IS NULL OR iss_total > iss_cap THEN
+      IF ok AND (iss_cap IS NULL OR iss_total IS NULL OR iss_total > iss_cap) THEN
         ok := false; why := 'the issuance would exceed the cap recorded at initialisation';
       END IF;
     ELSE NULL;

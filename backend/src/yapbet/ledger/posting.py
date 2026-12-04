@@ -157,12 +157,14 @@ def create_account(
     return existing
 
 
-def singleton_kinds(db: Executor) -> frozenset[AccountKind]:
-    """The singleton accounts of the deployment's mode: the seven of a YAPCHAIN_BACKED deployment (also before a mode
-    is recorded, as before revision 0012) or the five of a STANDALONE one (no reserve, fees or suspense; with
-    ``ISSUANCE``)."""
-    record = deployment.read(db)
-    if record is not None and record.mode is deployment.Mode.STANDALONE:
+def singleton_kinds(db: Executor, mode: deployment.Mode | None = None) -> frozenset[AccountKind]:
+    """The singleton accounts of a deployment mode: the seven of a YAPCHAIN_BACKED deployment or the five of a
+    STANDALONE one (no reserve, fees or suspense; with ``ISSUANCE``). ``mode`` defaults to the recorded mode; with no
+    mode recorded (and none passed, as ``init-mode`` does) it raises :class:`ModeMissingError` (fail closed: a
+    database without a mode is never treated as BACKED)."""
+    if mode is None:
+        mode = deployment.require(db).mode
+    if mode is deployment.Mode.STANDALONE:
         return STANDALONE_SINGLETON_KINDS
     return BACKED_SINGLETON_KINDS
 

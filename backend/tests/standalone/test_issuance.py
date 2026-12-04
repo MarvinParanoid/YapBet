@@ -271,3 +271,36 @@ def test_an_issuance_funding_with_a_wrong_shape_is_refused_at_commit(swd: World)
             post(tx, PostingKind.ISSUANCE_FUNDING, f"shape:{label}", entries, actor_user_id=swd.operator,
                  reason=REASON)  # fmt: skip
     assert balance(swd, AccountKind.ISSUANCE) == -50
+
+
+def _direct_issuance(world: World, actor: UUID, key: str) -> None:
+    """A direct ``ISSUANCE_FUNDING`` posting by the application role (what a buggy or hostile service could do)."""
+    with world.pool.connection() as conn:
+        iss = find_account(conn, AccountKind.ISSUANCE)
+    assert iss is not None
+    budget = world.accounts[AccountKind.GRANT_BUDGET]
+    with transaction(world.pool, strict_lock_order=True) as tx:
+        post(tx, PostingKind.ISSUANCE_FUNDING, key, [Entry(iss, -5), Entry(budget, 5)], actor_user_id=actor,
+             reason=REASON)  # fmt: skip
+
+
+def test_the_database_requires_an_operator_grant_valid_at_the_posting_time(swd: World) -> None:
+    """The actor of an ``ISSUANCE_FUNDING`` holds an OPERATOR ``staff_grant`` granted and not yet revoked at the posting
+    time (like ``correction_operator_check``, but time-aware)."""
+    with transaction(swd.pool, strict_lock_order=True) as tx:
+        member = f.create_user(tx)  # no staff grant at all
+        moderator = f.create_staff(tx, role="MODERATOR")  # the wrong role
+        ex_operator = f.create_staff(tx)
+        future = f.create_staff(tx)
+        tx.execute("UPDATE staff_grant SET revoked_at = yb_now() WHERE user_id = %s", (ex_operator,))
+    swd.owner.execute("UPDATE yapbet.staff_grant SET granted_at = now() + interval '1 hour' WHERE user_id = %s",
+                      (future,))  # fmt: skip
+    for label, actor in (("member", member), ("moderator", moderator), ("revoked", ex_operator), ("future", future)):
+        with (
+            pytest.raises(LedgerRejected, match="no OPERATOR grant valid at the posting time"),
+            translate_db_errors(),
+        ):
+            _direct_issuance(swd, actor, f"op:{label}")
+    assert balance(swd, AccountKind.ISSUANCE) == 0
+    _direct_issuance(swd, swd.operator, "op:active")  # the active operator is accepted
+    assert balance(swd, AccountKind.ISSUANCE) == -5
