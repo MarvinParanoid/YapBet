@@ -165,8 +165,8 @@ def test_mig01_head_equals_reference_ddl(cluster: Cluster, empty_db: TestDatabas
     assert diff["table.job.comment"][0] is None
     # ddl.sql: 79 tables + job (M1.1) + account_receipt, grant_email_exclusion (0008) + market_pseudonym,
     # market_draft, market_consent, market_commitment_secret, grant_email_provisional, market_influence_declaration (0009);
-    # 0010 and 0011 add no table; 0012 adds deployment_mode_event
-    assert len([r for r in reference["relations"] if r[1] == "r"]) == 89
+    # 0010 and 0011 add no table; 0012 adds deployment_mode_event; 0013 adds market_exclusion
+    assert len([r for r in reference["relations"] if r[1] == "r"]) == 90
 
 
 def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:

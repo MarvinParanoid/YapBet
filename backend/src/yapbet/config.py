@@ -470,6 +470,11 @@ def _smtp(env: Mapping[str, str], *, production: bool) -> tuple[SmtpConfig, tupl
     return cfg, files
 
 
+def _optional_path(env: Mapping[str, str], key: str) -> Path | None:
+    raw = env.get(key, "").strip()
+    return Path(raw) if raw else None
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read and validate the configuration; raises ConfigError with a message that never contains a secret."""
     env = os.environ if env is None else env
@@ -511,10 +516,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         if sink_dir is None:
             raise ConfigError("YAPBET_OUTBOX_SINK_DIR is required for the file sink")
 
-    smtp: SmtpConfig | None = None
-    smtp_files: tuple[Path, ...] = ()
-    if sink == "smtp":
-        smtp, smtp_files = _smtp(env, production=production)
+    smtp, smtp_files = _smtp(env, production=production) if sink == "smtp" else (None, ())
 
     failpoints = env.get("YAPBET_FAILPOINTS", "").strip()
     if failpoints and environment is not Environment.TEST:
@@ -578,14 +580,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         deployment_mode=mode_raw or None,
         chain_env_set=chain_env_set,
         smtp=smtp,
-        audit_head_dir=Path(env["YAPBET_AUDIT_HEAD_DIR"].strip())
-        if env.get("YAPBET_AUDIT_HEAD_DIR", "").strip()
-        else None,
-        audit_head_export_dir=(
-            Path(env["YAPBET_AUDIT_HEAD_EXPORT_DIR"].strip())
-            if env.get("YAPBET_AUDIT_HEAD_EXPORT_DIR", "").strip()
-            else None
-        ),
+        audit_head_dir=_optional_path(env, "YAPBET_AUDIT_HEAD_DIR"),
+        audit_head_export_dir=_optional_path(env, "YAPBET_AUDIT_HEAD_EXPORT_DIR"),
         audit_head_interval_seconds=_number(env, "YAPBET_AUDIT_HEAD_INTERVAL_SECONDS", 86400, minimum=1),
         **app,
         **m15,

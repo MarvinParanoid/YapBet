@@ -220,27 +220,27 @@ anything. "Operations" = number of operations whose contract lists the code.
 
 | Code | HTTP | Retryable | Meaning | Operations |
 |---|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 164 |
+| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 166 |
 | `INVALID_CURSOR` | 400 | no | Cursor is malformed, expired or belongs to another query or user. | 33 |
-| `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 75 |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 76 |
 | `TOKEN_INVALID` | 400 | no | One-time token, code or signup ticket is unknown, expired or already used. | 6 |
 | `PASSKEY_VERIFICATION_FAILED` | 400 | no | WebAuthn ceremony failed verification or expired. | 2 |
-| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 161 |
-| `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 29 |
-| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 98 |
+| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 163 |
+| `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 30 |
+| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 99 |
 | `STEP_UP_REQUIRED` | 403 | no | The action needs recent authentication (SEC-UP1–UP3); run a step-up and retry with the same `Idempotency-Key`. | 43 |
 | `STAFF_ENROLMENT_CODE_INVALID` | 403 | no | Staff passkey registration without a valid operator-issued enrolment code (`X-Staff-Enrolment-Code` missing, wrong, expired, used, revoked or superseded; M1.5 DEC-4). | 1 |
 | `REMOVED_FROM_COMMUNITY` | 403 | no | The caller was removed from this community and the removal has not been lifted (SEC-I6). | 1 |
 | `CREATION_RESTRICTED` | 403 | no | Market and challenge creation is paused for the caller after repeated rejected submissions (SEC-MA1). | 2 |
-| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 93 |
-| `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 120 |
+| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 94 |
+| `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 122 |
 | `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 11 |
 | `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). For challenge creation (M1.7): one byte-identical response for a block, "accept challenges" switched off, the repeat-challenge cooldown and the pair cap (SEC-CH3/CH4/CH5); never returned by `acceptChallenge`. | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
-| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 140 |
+| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 142 |
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
-| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 58 |
+| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 59 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
 | `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at` (confirm, disagree) or `t ≥ decider_deadline` (a challenge decision); the proposal may have been settled, or the dispute voided, by this very request, or that step may wait for a `settlement_frozen` lift (deadlines are exclusive even while the settling step waits). | 5 |
 | `TERMS_CHANGED` | 409 | no | Echoed terms (challenge terms version and `A`, or house-rules version) differ from the current ones; `current_terms` included. | 2 |
@@ -255,14 +255,14 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_ALREADY_FINAL` | 409 | no | `cancelWithdrawal` on a withdrawal whose transaction already executed (`FINAL`, or execution ingested before the cancel); nothing changes. | 1 |
 | `EDIT_WINDOW_CLOSED` | 409 | no | Comment edit window (10 min) is over. | 1 |
 | `EXPORT_NOT_READY` | 409 | yes | The export is still being produced. | 1 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 76 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 77 |
 | `INVITATION_UNAVAILABLE` | 410 | no | Invitation expired, revoked, used up or its community closed; `reason` included. | 2 |
 | `CONTENT_REMOVED` | 410 | no | The content was removed by moderation or its author. | 2 |
 | `EXPORT_EXPIRED` | 410 | no | The export file was deleted after its retention. | 1 |
 | `VERSION_CONFLICT` | 412 | no | `If-Match` does not match the community's current version; `current_version` included. | 6 |
-| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 98 |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 98 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 76 |
+| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 99 |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 99 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 77 |
 | `OTHER_SIDE` | 422 | no | The caller already holds a position on the other side of this market. | 1 |
 | `BELOW_MIN_STAKE` | 422 | no | Stake below the market's `min_stake`; `limits` included. | 1 |
 | `OVER_STAKE_CAP` | 422 | no | Own position + stake would exceed `stake_cap` (or `a`/`c` above the cap); `limits` included. | 2 |
@@ -281,10 +281,10 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_BELOW_FEE` | 422 | no | `amount − fee < 1` yip; `params.fee` included. | 3 |
 | `WITHDRAWAL_LIMIT_EXCEEDED` | 422 | no | The withdrawal would exceed the caller's rolling 24 h limit (default 1 000 YAP, SEC-W6); `params.daily_limit`, `remaining`. A business limit, not `429`. | 2 |
 | `PRECONDITION_REQUIRED` | 428 | no | `If-Match` header missing. | 6 |
-| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 173 |
-| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 173 |
-| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 173 |
-| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 173 |
+| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 175 |
+| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 175 |
+| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 175 |
+| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 175 |
 | `SETTLEMENT_FROZEN` | 503 | yes | Settlement is frozen after a failed invariant check (REQ-N1); actions that would settle are refused and nothing was committed. Reads continue. | 12 |
 | `RESERVE_FROZEN` | 503 | yes | New economic exposure is frozen (`exposure_frozen`, after a reserve `SHORTFALL` or an escalated reconciliation, or a staff `EXPOSURE` freeze): new stakes, challenge creation and acceptance, and grant claims are refused, nothing committed; deposits are still credited, reads and zero-stake forecasts continue ([accounting §9.5](accounting-invariants.md#95-mismatch-freezes-and-insolvency)). Joining still works; the grant is then `REFUSED` with `PAUSED`. | 5 |
 | `WITHDRAWALS_PAUSED` | 503 | yes | Withdrawals are frozen (failed reconciliation, staff freeze or a halted gateway sender, REQ-W6, WD-5); nothing was committed; `params.reason`: `RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`. A stalled chain or a hot-reserve refill does **not** produce this code: such requests are accepted and wait. | 3 |

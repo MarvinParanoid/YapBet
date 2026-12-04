@@ -27,6 +27,7 @@ from yapbet.api.common import idempotent, paged, read, read_json, reject_unknown
 from yapbet.api.routes.item_common import (
     Body,
     MemberId,
+    RequiredMemberId,
     Text,
     Timestamp,
     ctx_of,
@@ -74,6 +75,7 @@ class CreateMarketIn(Body):
     ambiguity_rule: Literal["RESOLVER_DECIDES", "INVALID"]
     visibility: Literal["OPEN", "NAMES_HIDDEN"] | None = None
     influence_declaration: Declaration | None = None
+    excluded_member_ids: Annotated[list[RequiredMemberId], Field(max_length=20)] = Field(default_factory=list)
     prohibited_categories_confirmed: Literal[True]
 
 
@@ -97,6 +99,7 @@ async def create_market(request: Request, community_id: str, principal: Principa
         subject_member_id=body.subject_member_id,
         visibility=body.visibility,
         influence=declarations.parse(body.influence_declaration),
+        excluded_member_ids=tuple(body.excluded_member_ids),
     )
 
     def handler(tx: Tx) -> tuple[int, Any]:

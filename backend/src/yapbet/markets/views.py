@@ -24,7 +24,7 @@ from typing import Any
 from uuid import UUID
 
 from yapbet.errors import InternalError, NotFound
-from yapbet.markets import aggregates, decider, declarations, pseudonyms, visibility, votes
+from yapbet.markets import aggregates, decider, declarations, exclusions, pseudonyms, visibility, votes
 from yapbet.markets.core import Market, entry, get, position
 from yapbet.markets.resolution_slice import fallback_eligible, reviewer_eligible
 from yapbet.resolution import proposals
@@ -245,6 +245,7 @@ def _actions(  # noqa: PLR0917 - one input per public fact the hint depends on
             (me == m.resolver_id and not pol.resolver_may_predict)
             or (me == m.subject_id and not pol.subject_may_predict)
             or (m.names_hidden and me == m.reviewer_id)
+            or exclusions.is_excluded(db, m.id, me)  # PF-02: the creator's exclusion bars stakes and forecasts
         )
         if not barred:
             actions.append("PREDICT")
@@ -370,6 +371,17 @@ def view(db: Executor, ctx: Ctx, m: Market, me: UUID, *, hidden: bool | None = N
     return out
 
 
+def _participation(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
+    """PF-01/PF-02 (M1.9 contracts §2): ``you_are_excluded`` about the caller only; ``excluded_members`` for the creator
+    only. Nobody else learns who or how many are excluded, in either visibility."""
+    out: dict[str, Any] = {"you_are_excluded": exclusions.is_excluded(db, m.id, me)}
+    if me == m.creator_id:
+        users = set(exclusions.excluded_users(db, m.id))
+        refs = member_refs(db, ctx.k_member, m.community_id, users, me)
+        out["excluded_members"] = sorted((refs[u] for u in users if u in refs), key=lambda r: str(r["cmid"]))
+    return out
+
+
 def _view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
     now = _now(db)
     pol = policy(db, m.community_id, m.policy_version)
@@ -409,6 +421,7 @@ def _view(db: Executor, ctx: Ctx, m: Market, me: UUID) -> dict[str, Any]:
         # participant declaration is ever part of a names-hidden view (own: getMyInfluenceDeclaration)
         "creator_influence_declaration": _value(declarations.creator_declaration(db, m)),
         "consent_draft": _consent_draft(db, m),
+        "participation": _participation(db, ctx, m, me),
     }
     if m.names_hidden:
         pub = aggregates.published(db, m, now)

@@ -75,6 +75,22 @@ yapbet-admin audit-head-verify --path FILE_OR_DIR [--public-key HEX] [--chain]
                                          the registered ``signing_key`` of the head's key id) and, with ``--chain``,
                                          that the live chain still holds the head's entry; exit 3 on any failure
 
+M1.9 member data (DR-01; operator-run, audited; docs/spec/m1.9-integration-contracts.md §6; app role, and the
+maintenance role for the sweep of ``erase-member``):
+
+yapbet-admin export-member --user UUID --out DIR --operator UUID --reason TEXT
+                                         the member's own data as a deterministic ZIP plus its files (never other
+                                         members' data, keys or hashes); audit ``STAFF_MEMBER_EXPORT``
+yapbet-admin erase-member --user UUID --operator UUID --reason TEXT [--erase-comment-text] [--dry-run]
+                                         PRV-DL4 for one account: refused while the account holds YAP, is staff or
+                                         owns an open community; leaves communities, revokes codes and sessions,
+                                         tombstones the account, journal entry, audit ``STAFF_MEMBER_ERASED``;
+                                         then the maintenance sweep; a re-run on an erased account only sweeps
+yapbet-admin export-deletion-journal --out FILE [--since TIMESTAMP]
+                                         the deletion journal for off-database preservation (SEC-B4)
+yapbet-admin reapply-deletions --journal FILE
+                                         after a restore and before reopening: re-apply the journal's account erasures
+
 Every command prints one JSON object on stdout; a refusal exits 2 (configuration) or 3 (refused by a rule).
 """
 
@@ -84,6 +100,7 @@ import argparse
 import contextlib
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -92,6 +109,7 @@ import psycopg
 
 from yapbet.audit import events as audit
 from yapbet.cli.common import ConfigError, assert_deployment_mode, refuse, start
+from yapbet.communities import member_data
 from yapbet.db import deployment
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
@@ -100,7 +118,7 @@ from yapbet.evidence import audit_heads, log_signing
 from yapbet.freeze import flags as freeze
 from yapbet.identity import admin_commands, grant_email_backfill, staff
 from yapbet.ledger import accounts, grants, invariants, issuance, mode_init
-from yapbet.ledger._support import require_operator
+from yapbet.ledger._support import require_operator, require_reason
 from yapbet.transfers import chain_setup
 from yapbet.transfers.deposits import sealing
 from yapbet.transfers.withdrawals import restore
@@ -456,6 +474,83 @@ def _audit_head_verify(settings: Any, args: argparse.Namespace) -> int:
     return 3 if failed else 0
 
 
+def _log_context(settings: Any) -> Any:
+    from yapbet.communities.service import LogContext  # noqa: PLC0415 - only these commands need the log context
+
+    if settings.log_signing_key_file is None or settings.member_id_key is None:
+        raise ConfigError("missing configuration: YAPBET_LOG_SIGNING_KEY_FILE and YAPBET_MEMBER_ID_KEY_FILE")
+    signer = log_signing.load_signer(settings.log_signing_key_file, strict=settings.is_production)
+    return LogContext(signer, settings.member_id_key, settings.operator_id)
+
+
+def _export_member(settings: Any, args: argparse.Namespace) -> int:
+    user, operator = UUID(args.user), UUID(args.operator)
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            require_operator(tx, operator)
+            require_reason(args.reason)
+            report = member_data.export_member(tx, settings.member_id_key, user_id=user)
+            member_data.audit_export(tx, operator=operator, user_id=user, reason=args.reason, report=report)
+    finally:
+        pool.close()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"member-export-{user}.zip"
+    path.write_bytes(report.zip_bytes)
+    path.chmod(0o600)
+    return _out({"file": str(path), **report.summary()})
+
+
+def _erase_member(settings: Any, args: argparse.Namespace) -> int:
+    user, operator = UUID(args.user), UUID(args.operator)
+    ctx = _log_context(settings)
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            report = member_data.erase_member(
+                tx, ctx, user_id=user, operator=operator, reason=args.reason,
+                erase_comment_text=args.erase_comment_text, dry_run=args.dry_run,
+            )  # fmt: skip
+    finally:
+        pool.close()
+    out: dict[str, Any] = report.as_json()
+    if not args.dry_run:
+        target = settings.maintenance_db
+        if target is None:
+            out["sweep"] = "pending: YAPBET_MAINTENANCE_DATABASE_URL is not set; re-run this command with it"
+        else:
+            with psycopg.connect(target.conninfo(connect_timeout="5")) as conn:
+                conn.execute("SET search_path = yapbet")
+                out["sweep"] = member_data.sweep(conn, user_id=user, erase_comment_text=args.erase_comment_text)
+    return _out(out)
+
+
+def _export_deletion_journal(settings: Any, args: argparse.Namespace) -> int:
+    since = datetime.fromisoformat(args.since) if args.since else None
+    pool = _app_pool(settings)
+    try:
+        with pool.connection() as conn:
+            entries = member_data.export_journal(conn, since=since)
+    finally:
+        pool.close()
+    path = Path(args.out)
+    path.write_text(json.dumps(entries, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+    return _out({"file": str(path), "entries": len(entries)})
+
+
+def _reapply_deletions(settings: Any, args: argparse.Namespace) -> int:
+    entries = json.loads(Path(args.journal).read_text(encoding="utf-8"))
+    pool = _app_pool(settings)
+    try:
+        with transaction(pool, strict_lock_order=not settings.is_production) as tx:
+            done = member_data.reapply_journal(tx, entries)
+    finally:
+        pool.close()
+    return _out(done)
+
+
 COMMANDS = {
     "init-mode": (_init_mode, ("migrate",)),
     "issue-internal-currency": (_issue_internal_currency, ("app",)),
@@ -476,6 +571,10 @@ COMMANDS = {
     "reassign-email-cancel": (_reassign_email_cancel, ("app",)),
     "seal-deposit-codes": (_seal_deposit_codes, ("app",)),
     "backfill-grant-email-exclusions": (_backfill_grant_email_exclusions, ("app",)),
+    "export-member": (_export_member, ("app",)),
+    "erase-member": (_erase_member, ("app",)),
+    "export-deletion-journal": (_export_deletion_journal, ("app",)),
+    "reapply-deletions": (_reapply_deletions, ("app",)),
     "audit-head-export": (_audit_head_export, ("app",)),
     "audit-head-verify": (_audit_head_verify, ()),
 }
@@ -584,6 +683,22 @@ def _m15_parsers(sub: Any) -> None:
     bf = sub.add_parser("backfill-grant-email-exclusions")
     bf.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
     bf.add_argument("--dry-run", action="store_true", help="report what a run would insert; write nothing")
+    em = sub.add_parser("export-member")
+    em.add_argument("--user", required=True)
+    em.add_argument("--out", required=True)
+    em.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    em.add_argument("--reason", required=True)
+    er = sub.add_parser("erase-member")
+    er.add_argument("--user", required=True)
+    er.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
+    er.add_argument("--reason", required=True)
+    er.add_argument("--erase-comment-text", action="store_true", help="also blank the member's comment texts")
+    er.add_argument("--dry-run", action="store_true", help="check the refusals and report counts; change nothing")
+    dj = sub.add_parser("export-deletion-journal")
+    dj.add_argument("--out", required=True)
+    dj.add_argument("--since", help="ISO timestamp")
+    ra = sub.add_parser("reapply-deletions")
+    ra.add_argument("--journal", required=True, help="file written by export-deletion-journal")
     ex = sub.add_parser("audit-head-export")
     ex.add_argument("--out", required=True, help="target directory (off-host or object-locked mount)")
     ex.add_argument("--no-community-heads", action="store_true", help="only the operator audit head")

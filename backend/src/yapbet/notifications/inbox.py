@@ -375,6 +375,7 @@ SELECT mem.user_id
    AND NOT EXISTS (SELECT 1 FROM dispute_claim c WHERE c.dispute_id = d.id AND c.user_id = mem.user_id)
    AND NOT EXISTS (SELECT 1 FROM market_position p WHERE p.market_id = m.id AND p.user_id = mem.user_id)
    AND NOT EXISTS (SELECT 1 FROM forecast_revision f WHERE f.market_id = m.id AND f.user_id = mem.user_id)
+   AND NOT EXISTS (SELECT 1 FROM market_exclusion x WHERE x.market_id = m.id AND x.user_id = mem.user_id)
  ORDER BY mem.user_id"""
 
 

@@ -19,7 +19,7 @@ from uuid import UUID, uuid7
 
 from yapbet.db.tx import Tx
 from yapbet.errors import InternalError, NotFound
-from yapbet.markets import pseudonyms, scoring_inputs
+from yapbet.markets import exclusions, pseudonyms, scoring_inputs
 from yapbet.markets.core import Frozen, advance, begin, position
 from yapbet.markets.predictions import (
     leaf_and_receipt,
@@ -83,6 +83,7 @@ def revise_forecast(
     m = advance(tx, ctx, m, frozen=Frozen.SKIP)
     t = require_open(tx, m)
     require_role_allowed(m, policy(tx, m.community_id, m.policy_version), user_id)
+    exclusions.require_not_excluded(tx, market_id, user_id)  # PF-02: zero-stake forecasts and revisions too
     held = position(tx, market_id, user_id)
     first = held is None and not has_forecast(tx, market_id, user_id)
     if first and probability is None:
