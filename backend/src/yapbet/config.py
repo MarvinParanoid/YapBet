@@ -25,8 +25,15 @@ Variables (all prefixed ``YAPBET_``):
 ``JOB_BACKOFF_BASE_SECONDS``   first retry delay of a failed job (default 30, doubled per attempt, ≤ 1 h)
 ``JOB_MAX_ATTEMPTS``           failures before a job is quarantined (default 8, database-design.md §8.3)
 ``OUTBOX_POLL_SECONDS``        outbox poll interval (default 1)
-``OUTBOX_SINK``                ``log`` or ``file`` (development sinks; no email provider in M1.1)
+``OUTBOX_SINK``                ``smtp`` (the real e-mail transport, M1.9 A1; the only sink production accepts) or the
+                               development sinks ``log`` / ``file``
 ``OUTBOX_SINK_DIR``            directory of the ``file`` sink
+``SMTP_HOST`` / ``SMTP_PORT``  the SMTP relay (provider-agnostic, D38 open); port 587 (``starttls``) or 465 (``tls``)
+``SMTP_SECURITY``              ``starttls`` (default) or ``tls``; ``none`` (plain) only outside production
+``SMTP_FROM``                  the envelope and header sender address (required with the ``smtp`` sink)
+``SMTP_USERNAME_FILE`` / ``SMTP_PASSWORD_FILE``  relay credentials from secret files (both or neither; SEC-K1)
+``SMTP_CA_FILE``               optional PEM bundle that replaces the system trust store for the relay certificate
+``SMTP_TIMEOUT_SECONDS``       connect and per-command timeout (default 20)
 ``RETENTION_INTERVAL_SECONDS`` idempotency purge interval (default 3600)
 ``FAILPOINTS``                 test mode only: ``name=action,…`` (see ``yapbet.failpoints``)
 ``CHAIN_POLL_SECONDS``         worker: deposit ingestion and withdrawal steps interval (default 5)
@@ -113,6 +120,20 @@ class DatabaseTarget:
 
 
 @dataclass(frozen=True)
+class SmtpConfig:
+    """M1.9 A1: the SMTP relay of the ``smtp`` outbox sink. Credentials never appear in ``repr``."""
+
+    host: str
+    port: int
+    security: str  # "starttls" | "tls" | "none"
+    sender: str
+    timeout: float
+    username: str | None = field(default=None, repr=False)
+    password: str | None = field(default=None, repr=False)
+    ca_file: Path | None = None
+
+
+@dataclass(frozen=True)
 class Settings:
     environment: Environment
     log_level: str
@@ -163,6 +184,7 @@ class Settings:
     # Stream B (docs/spec/standalone-contract.md §1, §4): the asserted deployment mode and the chain-only variables set
     deployment_mode: str | None = None
     chain_env_set: tuple[str, ...] = ()
+    smtp: SmtpConfig | None = None  # M1.9 A1: set iff outbox_sink == "smtp"
 
     @property
     def is_production(self) -> bool:
@@ -191,7 +213,9 @@ class Settings:
 
 
 _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR"}
-_SINKS = {"log", "file"}
+_SINKS = {"log", "file", "smtp"}
+_SMTP_SECURITY = {"starttls", "tls", "none"}
+_ADDRESS = re.compile(r"^[^\s@<>\"]+@[^\s@<>\"]+\.[^\s@<>\"]+$")
 
 
 def check_secret_file(path: Path) -> None:
@@ -404,6 +428,42 @@ def _m15(env: Mapping[str, str], *, production: bool) -> dict[str, Any]:
     }
 
 
+def _smtp(env: Mapping[str, str], *, production: bool) -> tuple[SmtpConfig, tuple[Path, ...]]:
+    host = env.get("YAPBET_SMTP_HOST", "").strip()
+    if not host:
+        raise ConfigError("YAPBET_SMTP_HOST is required for the smtp sink")
+    security = env.get("YAPBET_SMTP_SECURITY", "starttls").strip().lower()
+    if security not in _SMTP_SECURITY:
+        raise ConfigError("YAPBET_SMTP_SECURITY must be starttls, tls or none")
+    if security == "none" and production:
+        raise ConfigError("YAPBET_SMTP_SECURITY=none (plain SMTP) is not allowed in production")
+    port = int(_number(env, "YAPBET_SMTP_PORT", 465 if security == "tls" else 587, minimum=1))
+    if port > 65535:
+        raise ConfigError("YAPBET_SMTP_PORT must be <= 65535")
+    sender = env.get("YAPBET_SMTP_FROM", "").strip()
+    if not _ADDRESS.fullmatch(sender):
+        raise ConfigError("YAPBET_SMTP_FROM must be a plain sender address")
+    user_file = env.get("YAPBET_SMTP_USERNAME_FILE", "").strip()
+    pw_file = env.get("YAPBET_SMTP_PASSWORD_FILE", "").strip()
+    if bool(user_file) != bool(pw_file):
+        raise ConfigError("YAPBET_SMTP_USERNAME_FILE and YAPBET_SMTP_PASSWORD_FILE are set together or not at all")
+    if production and not user_file:
+        raise ConfigError("the smtp sink needs relay credentials (YAPBET_SMTP_*_FILE) in production")
+    files = tuple(Path(f) for f in (user_file, pw_file) if f)
+    ca = env.get("YAPBET_SMTP_CA_FILE", "").strip()
+    cfg = SmtpConfig(
+        host=host,
+        port=port,
+        security=security,
+        sender=sender,
+        timeout=_number(env, "YAPBET_SMTP_TIMEOUT_SECONDS", 20, minimum=0.1),
+        username=_read_secret(Path(user_file), strict=production) if user_file else None,
+        password=_read_secret(Path(pw_file), strict=production) if pw_file else None,
+        ca_file=Path(ca) if ca else None,
+    )
+    return cfg, files
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read and validate the configuration; raises ConfigError with a message that never contains a secret."""
     env = os.environ if env is None else env
@@ -436,7 +496,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
 
     sink = env.get("YAPBET_OUTBOX_SINK", "log").strip().lower()
     if sink not in _SINKS:
-        raise ConfigError("YAPBET_OUTBOX_SINK must be log or file")
+        raise ConfigError("YAPBET_OUTBOX_SINK must be log, file or smtp")
     sink_dir_raw = env.get("YAPBET_OUTBOX_SINK_DIR", "").strip()
     sink_dir = Path(sink_dir_raw) if sink_dir_raw else None
     if sink == "file":
@@ -444,6 +504,11 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             raise ConfigError("the file outbox sink writes message payloads to disk; it is not allowed in production")
         if sink_dir is None:
             raise ConfigError("YAPBET_OUTBOX_SINK_DIR is required for the file sink")
+
+    smtp: SmtpConfig | None = None
+    smtp_files: tuple[Path, ...] = ()
+    if sink == "smtp":
+        smtp, smtp_files = _smtp(env, production=production)
 
     failpoints = env.get("YAPBET_FAILPOINTS", "").strip()
     if failpoints and environment is not Environment.TEST:
@@ -466,6 +531,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     m15 = _m15(env, production=production)
     if env.get("YAPBET_DEPOSIT_CODE_KEY_FILE", "").strip():
         app["app_secret_files"] = (*app["app_secret_files"], Path(env["YAPBET_DEPOSIT_CODE_KEY_FILE"].strip()))
+
+    app["app_secret_files"] = (*app["app_secret_files"], *smtp_files)
 
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:
@@ -504,6 +571,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         equity_funding_memo=memos["EQUITY_FUNDING_MEMO"],
         deployment_mode=mode_raw or None,
         chain_env_set=chain_env_set,
+        smtp=smtp,
         **app,
         **m15,
     )
@@ -534,6 +602,8 @@ def require_app_secrets(settings: Settings) -> None:
     ]
     if missing:
         raise ConfigError(f"missing configuration in production: {', '.join(missing)}")
+    if settings.outbox_sink != "smtp":  # M1.9 A1: the log and file sinks are development and test only
+        raise ConfigError("YAPBET_OUTBOX_SINK must be smtp in production (the log and file sinks are development only)")
 
 
 def require_mode_environment(settings: Settings) -> None:

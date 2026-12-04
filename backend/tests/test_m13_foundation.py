@@ -479,8 +479,17 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
     depositkey = tmp_path / "k_deposit.keys"
     depositkey.write_text("v1:" + "cd" * 32 + "\n")
     depositkey.chmod(0o600)
+    relay = tmp_path / "relay"
+    relay.write_text("relay-secret")
+    relay.chmod(0o600)
     full = load_settings(
         {
+            # M1.9 A1: production delivers e-mail through the smtp sink only
+            "YAPBET_OUTBOX_SINK": "smtp",
+            "YAPBET_SMTP_HOST": "smtp.example.org",
+            "YAPBET_SMTP_FROM": "no-reply@app.example",
+            "YAPBET_SMTP_USERNAME_FILE": str(relay),
+            "YAPBET_SMTP_PASSWORD_FILE": str(relay),
             "YAPBET_APP_ORIGIN": "https://app.example",
             "YAPBET_OPERATOR_ID": "yapbet-alpha",
             "YAPBET_SESSION_KEY_FILE": str(hexkey),
@@ -495,7 +504,7 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
     )
     require_app_secrets(full)
     assert "ab" * 32 not in repr(full) and "cd" * 32 not in repr(full)
-    assert set(full.secret_files()) == {hexkey, logkey, depositkey}
+    assert set(full.secret_files()) == {hexkey, logkey, depositkey, relay}
 
 
 def test_development_mail_sink_is_refused_in_production(tmp_path: Path) -> None:
@@ -504,4 +513,4 @@ def test_development_mail_sink_is_refused_in_production(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not available in production"):
         make_sink("file", tmp_path, production=True)
     assert make_sink("file", tmp_path, production=False).name == "file"
-    assert make_sink("log", None, production=True).name == "log"
+    assert make_sink("log", None, production=False).name == "log"

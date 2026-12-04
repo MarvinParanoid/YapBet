@@ -78,7 +78,7 @@ def test_empty_secret_file_is_refused(tmp_path: Path) -> None:
         ({"YAPBET_API_PORT": "70000"}, "YAPBET_API_PORT"),
         ({"YAPBET_API_PORT": "abc"}, "YAPBET_API_PORT"),
         ({"YAPBET_FAILPOINTS": "a=kill", "YAPBET_ENVIRONMENT": "development"}, "only allowed"),
-        ({"YAPBET_OUTBOX_SINK": "smtp"}, "YAPBET_OUTBOX_SINK"),
+        ({"YAPBET_OUTBOX_SINK": "mailgun"}, "YAPBET_OUTBOX_SINK"),
         ({"YAPBET_OUTBOX_SINK": "file", "YAPBET_ENVIRONMENT": "test"}, "YAPBET_OUTBOX_SINK_DIR"),
         ({"YAPBET_APP_DATABASE_URL": "mysql://x/y", "YAPBET_ENVIRONMENT": "test"}, "postgresql://"),
     ],

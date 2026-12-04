@@ -120,7 +120,9 @@ class Worker:
         self.pool = app_pool
         self.maintenance_pool = maintenance_pool
         self.stop = stop or threading.Event()
-        self.sink = make_sink(settings.outbox_sink, settings.outbox_sink_dir, production=settings.is_production)
+        self.sink = make_sink(
+            settings.outbox_sink, settings.outbox_sink_dir, production=settings.is_production, smtp=settings.smtp
+        )
         self.handlers = job_handlers(settings)
         self.policy = jobs.RetryPolicy(
             base_seconds=float(settings.job_backoff_base_seconds), max_attempts=settings.job_max_attempts
