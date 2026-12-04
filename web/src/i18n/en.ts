@@ -146,7 +146,7 @@ export const en = {
     displayName: 'Your name',
     displayNameHint: 'Other members see this name (names-hidden markets hide it from other members, not from YapBet’s operator).',
     language: 'Language',
-    age: 'I confirm that I meet the minimum age to use YapBet.',
+    age: 'I confirm that I am at least 18 years old.',
     terms: 'I have read and accept the participation rules.',
     readRules: 'Read the rules',
     create: 'Create account',
@@ -446,7 +446,7 @@ export const en = {
       },
       {
         h: 'Who keeps the balance',
-        p: 'YapBet keeps your balance. Your history can be checked through receipts and signed log heads issued by YapBet. There is no blockchain record. The operator may reset, pause or end the alpha with notice.',
+        p: 'YapBet keeps your balance. Your history can be checked through receipts and signed log heads issued by YapBet. There is no blockchain record. The operator may pause, reset or end the alpha with advance notice (see “Ending the alpha”).',
       },
       {
         h: 'Predictions and challenges',
@@ -459,6 +459,18 @@ export const en = {
       {
         h: 'Prohibited topics',
         p: 'Violence, illegal activity, health data and private matters of people outside the community are not allowed.',
+      },
+      {
+        h: 'Who may join',
+        p: 'Only adults who were invited: you confirm at sign-up that you are at least 18 years old (or older if the age of majority where you live is higher). One account per person; share invitations only with people you personally know.',
+      },
+      {
+        h: 'Ending the alpha',
+        p: 'The operator announces a pause, reset or end of the alpha in the app and by e-mail, with at least 30 days’ notice (shorter only for security or legal reasons), and gives you a chance to export your data. Internal YAP has no value and is not converted or paid out; a reset or end may set balances and history to zero. This applies only to this standalone alpha, never to any future YapChain-backed balance.',
+      },
+      {
+        h: 'Your account',
+        p: 'To delete your account or get a copy of your data, write to the operator. Deletion waits until your open positions, challenges and disputes are settled or voided under the rules. Any YAP left then is forfeited to an internal account and has no value. This does not apply to YapChain-backed balances.',
       },
     ],
   },
@@ -519,7 +531,7 @@ export const en = {
     internalWhat: (_name: string, symbol: string): string =>
       `${symbol} is the internal game currency of this YapBet deployment. It exists only inside this deployment: there are no deposits and no withdrawals, and it cannot be bought, sold or transferred outside it. It is not native YapChain YAP, and nothing guarantees conversion, redemption or any monetary value. The same name does not mean the same asset. Amounts in the app are written as YAP.`,
     internalKeeper:
-      'YapBet’s operator keeps your balance in its own ledger and can issue more of this currency, up to a fixed limit that the operator records. That limit cannot be checked independently. Your history can be checked through signed log heads issued by YapBet. There is no blockchain record. The operator may reset, pause or end the alpha with notice.',
+      'YapBet’s operator keeps your balance in its own ledger and can issue more of this currency, up to a fixed limit that the operator records. That limit cannot be checked independently. Your history can be checked through signed log heads issued by YapBet. There is no blockchain record. The operator may pause, reset or end the alpha with advance notice (see “Ending the alpha”).',
     backedWhat: 'YAP in this deployment is backed by YAP held on YapChain. Amounts in the app are written as YAP.',
     backedKeeper: 'Your history can be checked through receipts and signed log heads issued by YapBet.',
     onboardingMore: 'Read the rules for the details.',
