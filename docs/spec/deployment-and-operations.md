@@ -209,8 +209,10 @@ row stops the process).
 
 First start of a new deployment, in order: `yapbet-migrate bootstrap [--mode STANDALONE]` (a STANDALONE deployment gets no gateway login
 role), `yapbet-migrate upgrade`, `yapbet-admin init-mode --mode STANDALONE --issuance-cap YIP` (or `--mode YAPCHAIN_BACKED`),
-`yapbet-admin bootstrap-ledger`, the first staff account, the grant policy, and in STANDALONE `yapbet-admin issue-internal-currency`
-(or the staff console) to fund the grant budget. A BACKED deployment then continues as before (`register-network`,
+`yapbet-admin bootstrap-ledger`, the first staff account, the grant policy, and in STANDALONE the funding of the grant budget: in production only through the staff console / step-up API
+(`staffIssueInternalCurrency`: operator, fresh authentication, `confirm_amount`, audit; no second operator); the admin CLI
+`issue-internal-currency --confirm-amount` is dev/test only and refuses `YAPBET_ENVIRONMENT=production`. The welcome grant is
+100 YAP (policy default); issuance is never automatic. A BACKED deployment then continues as before (`register-network`,
 `register-reserve`, gateway).
 
 A STANDALONE deployment runs `db`, `migrate`, `api`, `worker`, the proxy and monitoring; there is no `gateway`, `yapd` or `cometbft`

@@ -736,3 +736,27 @@ Full text (question, recommended choice, alternatives, consequences, whether it 
 of every open decision is in [MVP decisions](../spec/decisions.md). The specification follows
 the recommended defaults; none is approved until the owner says so. Legal questions L1–L11 are listed there and in
 [auth and security §13](../spec/auth-and-security.md#13-technical-requirements-vs-unresolved-legal-requirements).
+
+
+### Standalone alpha final decisions (owner, 2026-12-04)
+
+- **Currency identity.** "YAP" is the ordinary user-facing currency name and symbol in both modes; the temporary
+  "YAP credits" / "YC" branding is removed. 6 decimals and integer yip accounting are unchanged. Provenance and
+  deployment identity stay machine-readable (`/capabilities` mode, `economy.id`, `economy.backed`, `external_value`);
+  Standalone receipts are never conflated with chain-backed receipts. Onboarding, participant rules and technical
+  views state that YAP here is an internal game currency isolated to this deployment, with no deposits or withdrawals,
+  not native YapChain YAP, with no guaranteed conversion, redemption or monetary value; the same name does not mean
+  the same asset. Ordinary gameplay stays infrastructure-agnostic.
+- **Issuance.** The cap is set at `init-mode` (production 10,000 YAP = 10 000 000 000 yip, an argument and not code);
+  the welcome grant is 100 YAP; issuance goes into the grant budget only, with no automatic replenishment and no
+  arbitrary member balance creation. No second operator is required; instead issuance needs explicit operator
+  confirmation (`confirm_amount` echoes `amount`), fresh privileged authentication (step-up) and durable audit
+  evidence. The admin CLI is dev/test only: it needs `--confirm-amount` and refuses `YAPBET_ENVIRONMENT=production`.
+- **Economy statement:** deferred; no canonical change.
+- **Exclusions (PF-01/PF-02):** approved; tests prove they cannot be bypassed (stakes, forecasts including zero-stake,
+  dispute claims and votes, replayed and concurrent requests); comments stay allowed.
+- **D126 revised.** The 24 h soak is DEFERRED as an explicit owner-approved deferral, not a pass; it is replaced by a
+  short representative benchmark inside the 512 MiB budget. Target: the existing VPS (1 vCPU, 1 GiB RAM, 15 GB disk),
+  512 MiB budget.
+- **D124 migration demonstration:** DEFERRED as an alpha prerequisite; still required before the YapChain-backed beta.
+- **Scope freeze.** Only fixes for the alpha publication; no new features. Publication is not participant admission.
