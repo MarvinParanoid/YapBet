@@ -9,6 +9,12 @@ textual fact, and is proven three ways:
 2. **Differential run.** The same battery of postings (every existing kind over every ordered pair of accounts plus the
    multi-entry shapes) runs against two identical YAPCHAIN_BACKED databases, one with the new function and one with the
    old body restored; the outcome (committed or refused, and the refusal message) must be identical for every posting.
+   The refusal battery mostly proves refusals, so a **positive battery** runs next to it: scenarios built from real facts
+   (the independent ledger vectors replayed by the services that own each kind, plus an operator transfer and an
+   unclaimed claim) commit at least one posting of every one of the 23 existing kinds, on the old and on the new body,
+   with identical committed postings (kind and entries by account kind), and each kind's committed count equals a
+   golden per-kind figure, so drift on the passing path (the deposit, withdrawal, obligation, grant and correction fact
+   branches included) is caught.
 3. **The invariant queries.** ``QUERIES`` is byte-for-byte unchanged (a golden hash of every query text).
 """
 
@@ -27,10 +33,12 @@ from psycopg_pool import ConnectionPool
 from tests.ledger import fixtures as fx
 from tests.ledger.conftest import World
 from tests.ledger.test_ledger_shapes import build_refs, references
+from tests.ledger.test_ledger_vectors import CASES, Replay
 from tests.support import factories as f
 from tests.support.testdb import Cluster, TestDatabase
 from yapbet.db.pool import open_pool
 from yapbet.db.tx import transaction
+from yapbet.ledger import boundary, operator, unclaimed
 from yapbet.ledger.accounts import bootstrap_singletons
 from yapbet.ledger.contracts import AccountKind, PostingKind
 from yapbet.ledger.invariants import QUERIES
@@ -294,3 +302,108 @@ def test_every_existing_kind_behaves_identically_in_a_backed_database(cluster: C
     committed = sum(1 for _, r in new if r == "committed")
     refused = len(new) - committed
     assert refused > 2000 and committed >= 1  # the battery exercises both outcomes
+
+
+# --- the positive battery ----------------------------------------------------------------------------------------------
+
+
+def _vector_kinds(case_id: str) -> set[str]:
+    return {p["kind"] for step in CASES[case_id]["steps"] for p in step["postings"]}
+
+
+def _covering_cases() -> list[str]:
+    """A small set of vector cases (greedy cover) whose committed postings include every kind the vectors produce."""
+    remaining = set().union(*(_vector_kinds(c) for c in CASES))
+    chosen: list[str] = []
+    while remaining:
+        best = max(sorted(CASES), key=lambda c: len(_vector_kinds(c) & remaining))
+        chosen.append(best)
+        remaining -= _vector_kinds(best)
+    return chosen
+
+
+POSITIVE_CASES = _covering_cases()
+EXISTING_KINDS = {k.value for k in PostingKind} - {"ISSUANCE_FUNDING"}
+
+
+def _committed(world: World) -> list[tuple[str, tuple[str, ...]]]:
+    """Every committed posting in order: its kind and its entries as ``ACCOUNT_KIND:amount`` (ids differ per database)."""
+    with world.pool.connection() as conn:
+        rows = conn.execute(
+            """SELECT p.kind, array_agg(a.kind || ':' || e.amount ORDER BY a.kind, e.amount) FROM posting p
+                 JOIN entry e ON e.posting_id = p.id JOIN ledger_account a ON a.id = e.account_id
+                GROUP BY p.id, p.kind ORDER BY p.id"""
+        ).fetchall()
+    return [(str(kind), tuple(entries)) for kind, entries in rows]
+
+
+def _run_services_scenario(world: World) -> None:
+    """The two kinds the vectors do not produce, through their services, plus the member and equity they need."""
+    reason = "positive battery: an operator decision with a reason"
+    equity_tx = world.chain.inbound("faucet", "hot", 20_000_000)
+    with world.tx() as tx:
+        did = fx.deposit(tx, equity_tx, purpose="OPERATOR_EQUITY", status="CREDITED")
+        boundary.post_deposit_funding(tx, did)
+    with world.tx() as tx:
+        operator.operator_transfer(
+            tx, source=AccountKind.OPERATOR_EQUITY, target=AccountKind.OPERATOR_FEES, amount=1_500_000,
+            actor_user_id=world.operator, reason=reason,
+        )  # fmt: skip
+    with world.tx() as tx:
+        dave = f.create_user(tx)
+        f.credit_member_deposit(tx, world.owner, world.reserve, dave, 300_000)
+        erin = f.create_user(tx)
+        fx.deletion_request(tx, dave)
+    with world.tx() as tx:
+        fx.start_forfeit_grace(tx, dave)
+    with world.tx() as tx:
+        assert unclaimed.sweep_forfeit(tx, dave) is not None
+    with world.tx() as tx:
+        unclaimed.grant_unclaimed_claim(
+            tx, claim_id=uuid7(), user_id=erin, amount=300_000, actor_user_id=world.operator, reason=reason
+        )
+
+
+def _run_positive(world: World, scenario: str) -> list[tuple[str, tuple[str, ...]]]:
+    if scenario == "services":
+        _run_services_scenario(world)
+    else:
+        Replay(world, CASES[scenario]).run()  # asserts every expected posting, state and refusal of the vector
+    return _committed(world)
+
+
+def _positive_battery(cluster: Cluster, template: str, *, restore_old: bool) -> dict[str, list[Any]]:
+    out: dict[str, list[Any]] = {}
+    for scenario in [*POSITIVE_CASES, "services"]:
+        database, pool, owner, world = _build(cluster, template, restore_old=restore_old)
+        try:
+            out[scenario] = _run_positive(world, scenario)
+        finally:
+            pool.close()
+            owner.close()
+            cluster.drop_database(database.name)
+    return out
+
+
+# committed postings per kind over the whole positive battery (a golden figure: a change on the passing path moves it)
+EXPECTED_COMMITTED: dict[str, int] = {
+    "ANCHOR_FEE": 1, "CHALLENGE_ACCEPT": 1, "CHALLENGE_LOCK": 2, "CHALLENGE_RELEASE": 2, "CORRECTION": 1,
+    "DEPOSIT_CREDIT": 11, "DEPOSIT_RETURN": 1, "DEPOSIT_SUSPENSE": 4, "FEE_WAIVER": 1, "GRANT": 1,
+    "GRANT_BUDGET_FUNDING": 1, "OPERATOR_FUNDING": 6, "OPERATOR_TRANSFER": 1, "REFUND": 1, "RESERVE_LOSS": 1,
+    "RESERVE_TRANSFER_FEE": 1, "SETTLEMENT": 2, "STAKE": 4, "UNCLAIMED_CLAIM": 1, "UNCLAIMED_SWEEP": 2,
+    "WITHDRAWAL_FINAL": 1, "WITHDRAWAL_REJECT": 1, "WITHDRAWAL_REQUEST": 2,
+}  # fmt: skip
+
+
+def test_every_existing_kind_commits_identically_on_the_old_and_the_new_body(
+    cluster: Cluster, template_db: str
+) -> None:
+    old = _positive_battery(cluster, template_db, restore_old=True)
+    new = _positive_battery(cluster, template_db, restore_old=False)
+    assert old == new  # identical committed postings (kind and entries) in every scenario
+    counts: dict[str, int] = {}
+    for postings in new.values():
+        for kind, _entries in postings:
+            counts[kind] = counts.get(kind, 0) + 1
+    assert set(counts) == EXISTING_KINDS, f"kinds that never committed: {sorted(EXISTING_KINDS - set(counts))}"
+    assert counts == EXPECTED_COMMITTED
