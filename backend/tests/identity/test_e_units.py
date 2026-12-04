@@ -45,7 +45,10 @@ def test_cursors_are_bound_to_user_operation_filters_and_age() -> None:
 def test_address_input_is_canonicalised_or_refused_with_a_reason() -> None:
     good = f.tyap_address()
     assert canonical_address(f" {good.upper()} ") == good
-    cases = {"MALFORMED": "hello", "WRONG_NETWORK": "yap1" + good[5:], "BAD_CHECKSUM": good[:-1] + "x"}
+    # Replace the last checksum character with a different Bech32 character, so the value is never the valid address.
+    bad_checksum = good[:-1] + ("q" if good[-1] != "q" else "p")
+    assert bad_checksum != good
+    cases = {"MALFORMED": "hello", "WRONG_NETWORK": "yap1" + good[5:], "BAD_CHECKSUM": bad_checksum}
     for reason, value in cases.items():
         with pytest.raises(AddressInvalid) as exc:
             canonical_address(value)
