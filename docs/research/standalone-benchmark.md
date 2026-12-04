@@ -6,8 +6,7 @@
 > files. The real Standalone mode is not implemented; there is no gateway and no chain in this stack. Results say
 > "this proxy workload fit/did not fit this budget on this host"; they do not say that a deployment is ready.
 
-Status: harness written and smoke-tested (seconds-scale run, 40 users). **The measured benchmark has not been run
-yet**; §9 is a placeholder for its numbers.
+Status: harness written, smoke-tested and run (2026-12-04, three profiles plus a quota pass); results in §9.
 
 ## 1. Question and target profiles
 
@@ -274,9 +273,157 @@ count against `max_connections`, open file descriptors per process, disk free, l
 Record a one-page result: profile, host, durations, the table above filled in, the hourly series (memory, CPU, p95, backlog,
 database size), events and the decision (go / go with changes / no-go for the profile).
 
-## 9. Results
+## 9. Results (PRELIMINARY PROXY: no Standalone mode yet, test-funded balances, development environment)
 
-Not measured yet. To be filled in after `bench.py --profiles 1024,768,512` runs on a quiet host: per-profile table
-(baseline, burst, stress knee), idle and peak memory per process and total, CPU/throttling, restart recovery, storage
-growth, verify results, and the recommendation for the 2 GiB / 1 vCPU / 30 GB candidate (clearly labelled PRELIMINARY
-PROXY). Smoke-run numbers are not results.
+Run 2026-12-04 on a quiet 16-core host (load about 0.5, nothing else running). Pin mode: stack on core 15, load generator on
+cores 8-11; `bench.py --profiles 1024,768,512`, then `--cpu-mode quota --profiles 1024`. Raw results were written to a scratch
+directory (not committed; they are reproducible with the command above).
+
+**Production mode was not possible and was not needed for fidelity.** `YAPBET_ENVIRONMENT=production` refuses the file mail sink
+(the only sink that lets the load generator read login codes) and its readiness check rejects the test clock, which the load
+model needs to reach settlement (the dispute window is at least one day). The only strict-order difference between
+`development` and `production` is whether a lock-order violation raises or is logged; the tracking itself runs in both, so no
+measurable CPU is attributable to it (estimated well under 1 %). Other development differences (production-only readiness and
+secret-file checks) are not on the request path. Rate limits: production defaults except the six `login.*` / `code_wrong.*`
+limits (x1000), because every login comes from one address and the 720x clock makes hourly windows last 5 real seconds. No 429
+was observed in any phase.
+
+### 9.1 Outcome per profile
+
+| | 1024 MiB | 768 MiB | 512 MiB |
+|---|---|---|---|
+| OOM kills / `OOMKilled` | 0 / false | 0 / false | 0 / false |
+| Verify (ledger invariants, one settlement per market, nothing stuck, no negative balance) | ok; 783 markets settled; 184 challenges settled, 131 expired, 106 declined | ok; 781 / 204 / 120 / 105 | ok; 783 / 216 / 109 / 101 |
+| Idle: cgroup memory.current (working set) | 178 (177) MiB | 177 (176) | 176 (175) |
+| Baseline (20 VUs): memory.current max / working set max | 348 / 343 MiB | 347 / 337 | 323 / 311 |
+| Burst (to 60 VUs): working set max | 401 MiB | 404 | 367 |
+| Stress (to 120 VUs): memory.current max / working set max | 772 / 526 MiB | 743 / 522 | 513 / 474 (92 % of limit) |
+| After load, idle: working set | 417 MiB | 420 | 363 |
+| CPU mean: baseline / burst / stress | 9 / 28 / 80 % of one core | 9 / 27 / 80 % | 10 / 27 / 80 % |
+| Peak 5 s CPU in burst | 83 % | 83 % | 84 % |
+| Error rate outside chaos | 0 % | 0 % | 0 % |
+| Error rate in chaos (injected kills) | 0.83 % | 1.2 % | 1.1 % |
+| Page-cache refill after restarts (chaos read I/O) | 0 MiB | 0 MiB | 96 MiB |
+
+memory.current exceeds the working set by the page cache, which the kernel reclaims; at 512 MiB the cache is squeezed to the
+limit (memory.current 513 MiB) and PostgreSQL re-reads data after a restart. The three profiles perform alike under the same
+load: this workload is CPU-bound on one core long before it is memory-bound; memory only decides how much cache survives.
+
+### 9.2 Memory per process (anonymous RSS maximum, MiB; same load, 1024 profile; 768/512 within a few MiB except PostgreSQL)
+
+| Role | Idle | Baseline | Stress |
+|---|---|---|---|
+| PostgreSQL backends and workers (anon) | 41 | 199 (768: 185, 512: 169) | 261 (768: 258, 512: 215) |
+| PostgreSQL shared memory (shared_buffers touched) | 59 | 278 | up to the setting (192 / 128 / 96 MB) plus WAL buffers |
+| API | 74 | 76 | 83 |
+| Worker | 35 | 37 | 52 |
+| Caddy (with `GOMEMLIMIT=64MiB`) | 11 | 20 | 38 |
+| Supervisor (harness, replaces Docker's restart policy) | 8 | 9 | 11 |
+| Cgroup working set (anon + shmem + kernel) | 177 | 343 | 526 |
+
+Do not add per-process RSS to get a total (shared memory is counted in every PostgreSQL process); the cgroup row is the total.
+
+### 9.3 Latency (client side through Caddy, 1024 profile, ms: p50 / p95 / p99; 768 and 512 within about 10 %)
+
+| Group | Baseline (20 VUs, think 3 s, 11.6 req/s) | Burst (20 to 60 VUs) |
+|---|---|---|
+| feed | 9.0 / 26.7 / 38.3 | 17.3 / 101.7 / 172.1 |
+| market read | 3.9 / 11.3 / 13.1 | 5.6 / 27.0 / 53.5 |
+| stake | 17.8 / 24.3 / 32.1 | 21.6 / 86.1 / 168.0 |
+| zero-stake forecast | 15.7 / 22.2 / 31.1 | 17.2 / 64.1 / 110.1 |
+| comment | 11.1 / 14.9 / 16.9 | 11.9 / 46.0 / 111.6 |
+| create market | 39.4 / 49.1 / 52.0 | 46.8 / 96.4 / 126.9 |
+| challenge (create, quote, accept, propose, confirm) | 17.8 / 51.9 / 68.0 | 24.9 / 102.5 / 167.6 |
+| resolution proposal | 20.3 / 25.8 / 49.1 | 21.4 / 42.3 / 188.9 |
+| notifications and tasks | 6.9 / 15.6 / 20.7 | 8.7 / 40.6 / 72.2 |
+| wallet | 5.8 / 11.4 / 12.2 | 8.6 / 31.8 / 57.0 |
+| settlement read | 3.7 / 9.3 / 9.8 | 4.3 / 18.2 / 28.3 |
+| static (index + assets) | 0.8 / 4.0 / 4.2 | 0.9 / 8.1 / 14.7 |
+
+### 9.4 Stress and the knee (think 0.7 s per VU, 90 s per step; all values all-groups, ms)
+
+| VUs | req/s | CPU | p50 / p95 / p99 (1024) | p95 (768) | p95 (512) | p50 / p95 / p99 (quota mode, 1024) |
+|---|---|---|---|---|---|---|
+| 20 | 45 | 41 % | 10 / 45 / 84 | 40 | 48 | 8 / 23 / 43 |
+| 40 | 89 | 63 % | 11 / 69 / 132 | 64 | 65 | 8 / 85 / 281 |
+| 60 | 124 | 90 % | 34 / 181 / 263 | 161 | 163 | 152 / 557 / 724 |
+| 80 | 137 | 97 % | 133 / 342 / 457 | 366 | 327 | 391 / 860 / 1093 |
+| 100 | 140 | 97 % | 281 / 541 / 664 | 560 | 568 | 547 / 1094 / 1327 |
+| 120 | 138 | 97 % | 423 / 810 / 949 | 802 | 796 | 703 / 1400 / 1579 |
+
+Zero errors at every step in every profile. **The knee on one core is between 40 and 60 VUs (about 90-125 requests/s)**: CPU
+reaches 90 %, p95 passes 150 ms and then grows with the queue; throughput saturates at about 137-140 requests/s. By the
+"p95 above 1 s" criterion the pinned core sustains more than 120 VUs; by CPU saturation the sustainable level is about 40-60 VUs.
+The baseline load (the stated 10-20 active participants) uses 9 % of a core: roughly 6-10 times headroom before saturation.
+Quota mode (CFS quota 1.0 across four cores) is worse under saturation: 3 736 of 5 420 periods throttled in stress (380 s
+throttled), 396 in burst (36 s), p95 at 60 VUs 557 ms against 181 ms pinned, and a 1.4 s p95 at 120 VUs. A 1-vCPU VPS that is
+time-shared with other apps behaves closer to the quota mode when its neighbours are busy.
+
+### 9.5 Worker backlog and settlement
+
+* Oldest due market or challenge (simulated seconds divided by 720 gives real seconds): baseline up to 3 600 s = 5 s; burst 5 s;
+  stress up to 4 300 s = 6 s; due items at once: up to 23 markets and 8 challenges in stress. The scan interval is 5 s, so the
+  backlog is the poll interval, not a throughput limit; no due item stayed behind at the end of any profile.
+* Outbox pending 0 throughout; jobs due 0; no dead outbox rows; login e-mail codes were delivered in about 1 s (`auth_flow_total`).
+* After drain: 0 markets or challenges stuck, ledger invariants (`violations`) empty, exactly one settlement per settled market,
+  no negative member balance, in all three profiles, including after the chaos phase.
+
+### 9.6 Storage growth (stress phase, 543 s, 1024 profile; other profiles within 2 %)
+
+| | |
+|---|---|
+| Database size | 37 MB to 112 MB (+74 MB in 9 minutes under stress load; seed data included) |
+| WAL generated | 145 MB in the stress phase, 70 MB in the chaos phase; WAL directory 151-168 MB (below `max_wal_size`) |
+| Commits | about 147 000 in stress |
+| Logs (bytes in the stress phase) | Caddy access log 56.6 MB, API 22.2 MB, worker 17.6 kB, PostgreSQL 0.4 kB: about 6.2 MB/min of logs at 112 req/s (about 55 kB per 100 requests); extrapolate from the baseline rate (about 1.5 MB per 5 minutes) for a real community |
+| Deadlocks, temp files | 0, 0 |
+| PostgreSQL connections (max) | 12 (10 at 512) of 30 / 30 / 25 |
+
+The data volume reflects an accelerated, synthetic load; do not extrapolate database growth per month from it. Log volume per
+request is the figure to use, and Caddy's access log dominates (it must rotate; Docker `local` logging caps it here).
+
+### 9.7 Restart behaviour (kill -9 under 20-VU load; supervisor restarts after 1 s)
+
+| Fault | Outage seen through Caddy | Restart | Correctness |
+|---|---|---|---|
+| API process | `/healthz` down 2.7-2.8 s in all profiles (restart 1.0-1.2 s plus start-up) | automatic | no errors beyond the window; sessions survive (keys are files) |
+| Worker | invisible to clients (outbox and due items resume); supervisor restarted it in 1.0-1.5 s (re-exercised and confirmed in all profiles; the heartbeat table uses the test clock, so recovery is read from supervisor events) | automatic | backlog drained, no duplicate settlements |
+| PostgreSQL kill -9 | `/readyz` 503 for 2.7-2.9 s; the API reconnected through its pool without a restart | restart 1.2-1.5 s then crash recovery | invariants ok afterwards |
+| PostgreSQL clean stop (SIGINT) | 1.9 s in 1024/512; not observed by the 1 Hz probe in the 768 and quota runs (shorter than a probe interval) | restart 1.3-1.9 s | invariants ok |
+
+Chaos-phase error rate 0.8-1.5 % of requests (connection errors during the windows), zero lost settlements. After a PostgreSQL
+crash `pg_stat_database` counters reset (negative commit deltas in the chaos phase are an artefact of that).
+
+### 9.8 Assessment against the candidate host (PRELIMINARY PROXY)
+
+Candidate: 1 vCPU, 2 GiB RAM, 30 GB disk, other apps using about 650-700 MiB and intermittent CPU.
+
+* **Memory.** The application's real working set for 10-20 active participants is about 340 MiB (baseline) and about 400 MiB
+  in bursts to 60 VUs; sustained stress to 120 VUs peaks at 526 MiB. The 1024 and 768 MiB profiles show no pressure at all;
+  768 MiB leaves 29 % headroom over the stress working set and 48 % over the burst. The 512 MiB profile survived with no OOM but
+  its stress working set is 92 % of the limit, the page cache is squeezed to nothing (96 MiB re-read after a database restart)
+  and it has no margin for the pieces this stack lacks (WAL archiving and backup sidecars, monitoring exporters, the gateway,
+  the chain node client). **A 768 MiB budget fits the 2 GiB host**: 650-700 MiB for the other apps + 768 MiB leaves about 500 MiB
+  for the OS and its own page cache. 512 MiB is workable only for a small community and without the missing sidecars.
+* **CPU.** A single core runs the stated community at 9 % mean and 28 % mean in bursts (83 % over 5 s). Saturation needs about
+  four to six times the burst concurrency. The main risk is not this stack alone but the other apps' intermittent CPU: under
+  CFS quota the same load shows throttling and about three times the p95 at 60 VUs. Pin, nice or weight the stack, or accept
+  latency spikes when a neighbour bursts.
+* **Disk.** 30 GB is ample for the database, WAL (about 170 MB) and logs for months at community scale; the Caddy access log
+  is the largest steady writer; keep rotation and the retention windows (web-server logs 14 days).
+* **Recommendation (preliminary):** budget **768 MiB and 1 vCPU** for the Standalone application stack on the candidate host;
+  1024 MiB is the comfortable choice if the host's other apps allow; do not go below 512 MiB. Re-measure with the real Standalone
+  stack and the soak procedure (§8) before any commitment.
+
+### 9.9 Caveats specific to these numbers
+
+1. Proxy stack: current backend without gateway/chain, funded by test deposits; real Standalone cost (gateway, chain client,
+   signing, reserve reports, backup/restic/exporter sidecars) is not included.
+2. 720x clock: worker events per wall second are about 700 times higher than a real community of this size; per-request costs
+   are unaffected. Worker memory and CPU are therefore an upper bound for this community size.
+3. Development environment (see above); HTTP without TLS; one proxy hop; rate limits as production except logins.
+4. The load generator runs from one address; the harness supervisor (8-11 MiB) and one superuser monitoring connection
+   (about 5-10 MiB inside the PostgreSQL numbers) are inside the budget.
+5. Single run per profile on a shared host (quiet, load 0.5); no repeat for variance. Differences below about 10 % between
+   profiles are noise.
+6. The 1 Hz probe can miss outages shorter than a second; the 24 h soak (section 8) is not run.

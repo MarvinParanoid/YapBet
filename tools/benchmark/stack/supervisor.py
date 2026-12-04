@@ -76,7 +76,9 @@ def rate_limit_override() -> str:
     hundred members; the counters are still written, so the write cost stays."""
     code = (
         "from yapbet.platform.limits import CATALOG;"
-        "print(','.join(f'{n}={r.count * 1000}/{int(r.window.total_seconds())}' for n, r in CATALOG.items()))"
+        "import os;mode=os.environ.get('BENCH_RATE_LIMIT_MODE','login');"
+        "print(','.join(f'{n}={r.count * 1000}/{int(r.window.total_seconds())}' for n, r in CATALOG.items() "
+        "if mode=='all' or n.startswith(('login.','code_wrong.'))))"
     )
     return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -125,7 +127,7 @@ def app_env(*, socket: bool) -> dict[str, str]:
         "XDG_DATA_HOME": "/tmp/caddy-data",
         "GOMEMLIMIT": env("BENCH_CADDY_GOMEMLIMIT", "64MiB"),
     })
-    if env("BENCH_DEFAULT_RATE_LIMITS", "0") != "1":
+    if env("BENCH_RATE_LIMIT_MODE", "login") != "none":
         e["YAPBET_RATE_LIMITS"] = rate_limit_override_cached()
     return e
 
@@ -140,6 +142,7 @@ def rate_limit_override_cached() -> str:
             _RL.append(rate_limit_override())
         finally:
             os.environ.update(saved)
+        print("rate limits relaxed (x1000):", _RL[0].split(",")[:3], "...", flush=True)
     return _RL[0]
 
 
