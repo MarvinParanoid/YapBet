@@ -56,10 +56,11 @@ echo "== running ddl-smoke-test.sql"
 OUT="$(psql_db "$DB1" -f "$FILES/ddl-smoke-test.sql" 2>&1)" || { echo "$OUT"; echo "SMOKE TEST FAILED"; exit 1; }
 echo "$OUT" | grep -E 'NOTICE:  ok' | sed -E 's/^psql:[^ ]+ //' || true
 # Section 3 must produce exactly one ERROR: the real COMMIT of the unbalanced posting.
-if [ "$(echo "$OUT" | grep -c 'ERROR:')" -ne 1 ] || ! echo "$OUT" | grep -q 'ERROR:  posting .* does not balance'; then
+# here-strings, not `echo | grep -q`: with pipefail grep -q's early exit SIGPIPEs echo once the output is large (status 141)
+if [ "$(grep -c 'ERROR:' <<<"$OUT")" -ne 1 ] || ! grep -q 'ERROR:  posting .* does not balance' <<<"$OUT"; then
   echo "$OUT"; echo "expected exactly one ERROR (unbalanced posting rejected at COMMIT)"; exit 1
 fi
-echo "$OUT" | grep -q 'SMOKE TEST PASSED' || { echo "$OUT"; exit 1; }
+grep -q 'SMOKE TEST PASSED' <<<"$OUT" || { echo "$OUT"; exit 1; }
 echo "SMOKE TEST PASSED"
 
 echo "== applying ddl.sql to a second empty database (roles already exist)"
