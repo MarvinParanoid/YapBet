@@ -314,6 +314,7 @@ async def staff_get_grant_budget(request: Request,
 
 class StaffIssuanceRequest(Body):
     amount: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    confirm_amount: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
     reason: str = Field(min_length=20, max_length=2000)
 
 
@@ -339,7 +340,7 @@ async def staff_get_economy(request: Request, principal: Principal = Depends(ope
 async def staff_issue_internal_currency(request: Request,
                                         principal: Principal = Depends(operator_writer)) -> Response:  # noqa: B008  # fmt: skip
     """staffIssueInternalCurrency: ``ISSUANCE_FUNDING`` into the grant budget within the immutable cap; OPERATOR,
-    step-up, 10/day (``issuance.staff_day``), audited ``LEDGER_ISSUANCE``; ``INVALID_STATE`` ``ISSUANCE_CAP_EXCEEDED``
+    step-up, ``confirm_amount`` echoing ``amount`` (else 400), 10/day (``issuance.staff_day``), audited ``LEDGER_ISSUANCE``; ``INVALID_STATE`` ``ISSUANCE_CAP_EXCEEDED``
     over the cap, ``SETTLEMENT_FROZEN`` while the ledger fails its own checks."""
     reject_unknown_query(request)
     raw = await read_json(request)
@@ -347,6 +348,9 @@ async def staff_issue_internal_currency(request: Request,
     amount = int(body.amount)
     if amount > withdrawals.BIGINT_MAX:
         raise validation_failed([{"pointer": "/amount", "code": "OUT_OF_RANGE", "message": "at most 2^63 - 1 yip"}])
+    if int(body.confirm_amount) != amount:  # explicit operator confirmation: the amount echoed back
+        raise validation_failed([{"pointer": "/confirm_amount", "code": "MISMATCH",
+                                  "message": "must equal amount (explicit confirmation)"}])  # fmt: skip
 
     def handler(tx: Tx) -> tuple[int, dict[str, Any]]:
         _step_up(request, principal, tx.now())
