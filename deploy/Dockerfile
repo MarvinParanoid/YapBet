@@ -19,7 +19,7 @@ ARG SERVICE_VERSION=dev
 RUN groupadd --gid 10001 yapbet \
  && useradd --system --uid 10001 --gid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin yapbet
 COPY --from=build /app /app
-COPY deploy/scripts/healthcheck.py /app/deploy/healthcheck.py
+COPY deploy/scripts/healthcheck.py deploy/scripts/verify_audit.py /app/deploy/
 ENV PATH=/app/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
