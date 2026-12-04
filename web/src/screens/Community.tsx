@@ -10,6 +10,7 @@ import { Link, type CommunityTab } from '../ui/router';
 import { useErrorText } from '../ui/useErrorText';
 import { NotFound } from './System';
 import { ChallengeRow, MarketRow } from './parts';
+import { DangerZone, MemberAdmin } from './CommunityAdmin';
 
 export function Community({ cid, tab }: { cid: string; tab: CommunityTab }) {
   const { t } = useI18n();
@@ -124,11 +125,12 @@ function Members({ cid }: { cid: string }) {
   return (
     <ul className="list">
       {(q.data ?? []).map((m) => (
-        <li key={m.member.member_id} className="item">
+        <li key={m.member.member_id} className="item" style={{ flexWrap: 'wrap' }}>
           <Who m={m.member} />
           <span className="spacer" style={{ flex: 1 }} />
           <Pill>{m.role}</Pill>
           {!m.member.is_me && <Link to={`/c/${cid}/new?kind=challenge&opponent=${m.member.member_id}`} className="btn small">{t.community.dare}</Link>}
+          <MemberAdmin cid={cid} m={m} />
         </li>
       ))}
     </ul>
@@ -163,7 +165,7 @@ function Settings({ cid }: { cid: string }) {
           )}
         </section>
       ) : null}
-      <p className="small muted">{t.community.settingsMore}</p>
+      <DangerZone cid={cid} />
     </div>
   );
 }

@@ -30,11 +30,13 @@ export function Create({ cid, kind, opponent }: { cid: string; kind: 'market' | 
   const c = useCommunity(cid);
   const members = useMembers(cid);
   if (c.isPending || members.isPending) return <Skeleton lines={5} />;
+  const active = members.data?.filter((m) => m.member.status === 'ACTIVE').length ?? 0;
   const switchTo = (k: 'market' | 'challenge'): void => go(`/c/${cid}/new?kind=${k}`, { replace: true });
   return (
     <div className="stack">
       <Link to={`/c/${cid}`} className="small">← {c.data?.name ?? t.common.back}</Link>
       <Seg<'market' | 'challenge'> label={t.create.switch} value={kind} onChange={switchTo} options={[{ value: 'market', label: t.community.newMarket }, { value: 'challenge', label: t.community.dare }]} />
+      {active < 2 && <div className="note warn" role="note">{t.create.tooSmall}</div>}
       {kind === 'market' ? <MarketForm cid={cid} members={members.data ?? []} /> : <ChallengeForm cid={cid} members={members.data ?? []} opponent={opponent} />}
     </div>
   );
@@ -55,7 +57,7 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
   const [f, setF] = useState({
     question: '', yes_criteria: '', source: '',
     close_at: toLocalInput(serverNow() + 7 * DAY), resolve_by: toLocalInput(serverNow() + 9 * DAY),
-    resolver: me?.member.member_id ?? '', reviewer: '', ambiguity: 'RESOLVER_DECIDES' as Schemas['AmbiguityRule'], visibility: 'OPEN' as Schemas['Visibility'], ok: false, influence: '' as Schemas['InfluenceDeclaration'] | '',
+    resolver: me?.member.member_id ?? '', reviewer: '', ambiguity: 'RESOLVER_DECIDES' as Schemas['AmbiguityRule'], visibility: 'OPEN' as Schemas['Visibility'], subject: '', ok: false, influence: '' as Schemas['InfluenceDeclaration'] | '',
   });
   const [held, setHeld] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]): void => setF((p) => ({ ...p, [k]: v }));
@@ -67,7 +69,7 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
     create.mutate(
       {
         question: f.question.trim(), yes_criteria: f.yes_criteria.trim(), source: f.source.trim(), close_at: close, resolve_by: resolve,
-        ...(f.resolver ? { resolver_member_id: f.resolver } : {}), reviewer_member_id: f.reviewer || null, subject_member_id: null,
+        ...(f.resolver ? { resolver_member_id: f.resolver } : {}), reviewer_member_id: f.reviewer || null, subject_member_id: f.subject || null,
         ambiguity_rule: f.ambiguity, visibility: f.visibility, prohibited_categories_confirmed: true,
         ...(f.influence ? { influence_declaration: f.influence } : {}),
       },
@@ -97,6 +99,12 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
           {members.filter((m) => m.member.member_id !== f.resolver).map((m) => <option key={m.member.member_id} value={m.member.member_id}>{m.member.display_name}</option>)}
         </select>
       </Field>
+      <Field id="sj" label={t.create.subject} hint={t.create.subjectHint} error={fe('/subject_member_id')}>
+        <select id="sj" value={f.subject} onChange={(e) => set('subject', e.target.value)}>
+          <option value="">{t.create.noSubject}</option>
+          {members.filter((m) => !m.member.is_me).map((m) => <option key={m.member.member_id} value={m.member.member_id}>{m.member.display_name}</option>)}
+        </select>
+      </Field>
       <Field id="am" label={t.create.ambiguity}>
         <select id="am" value={f.ambiguity} onChange={(e) => set('ambiguity', e.target.value as Schemas['AmbiguityRule'])}>
           <option value="RESOLVER_DECIDES">{t.market.ambiguity['RESOLVER_DECIDES']}</option>
@@ -117,10 +125,10 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
         </Field>
       )}
       {features.exclusions ? null : <Pending feature="exclusions" text={t.placeholder.exclusions} />}
-      {features.consentDraft ? null : null}
+      {f.subject && !features.consentDraft ? <Pending feature="consentDraft" text={t.create.subjectDraftPending} /> : null}
       <label className="check"><input type="checkbox" checked={f.ok} onChange={(e) => set('ok', e.target.checked)} /> <span>{t.create.prohibited}</span></label>
       {create.error && <ErrorNote text={err(create.error)} />}
-      <button className="btn primary" type="submit" disabled={create.isPending || !f.ok || !f.question.trim()}>{create.isPending ? t.common.saving : t.create.submit}</button>
+      <button className="btn primary" type="submit" disabled={create.isPending || !f.ok || !f.question.trim() || members.filter((m) => m.member.status === 'ACTIVE').length < 2}>{create.isPending ? t.common.saving : t.create.submit}</button>
     </form>
   );
 }

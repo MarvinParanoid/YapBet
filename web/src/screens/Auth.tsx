@@ -92,7 +92,7 @@ export function Login() {
       <button className="btn primary" type="submit" aria-disabled={busy || !email.trim()} disabled={busy || !email.trim()}>
         {busy ? t.auth.sending : t.auth.send}
       </button>
-      <p className="small muted"><Link to="/rules">{t.auth.readRules}</Link></p>
+      <p className="small muted"><Link to="/rules">{t.auth.readRules}</Link> · <Link to="/staff">{t.auth.staffEntry}</Link></p>
     </form>
   );
 }
