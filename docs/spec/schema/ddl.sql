@@ -11,7 +11,9 @@
 --   * Enumerations are text DOMAINs with CHECK lists, named exactly as in docs/spec/README.md
 --     (database-design.md §3.2 explains the choice over CREATE TYPE ... AS ENUM).
 --   * YAP amounts are BIGINT yip (1 YAP = 1 000 000 yip); no floating-point or numeric column exists in this schema.
---     The ledger has one asset ('YAP') and one balance per user (D24 revised); there is no issuance account.
+--     The ledger has one asset ('YAP') and one balance per user (D24 revised); there is no issuance account in a
+--     YAPCHAIN_BACKED deployment. A STANDALONE deployment (revision 0012, docs/spec/standalone-contract.md) has the
+--     single ISSUANCE contra account, bounded by the cap of its immutable mode record.
 --   * Primary keys are application-generated UUIDv7 unless stated otherwise.
 --   * "Fact" tables are insert-only for yapbet_app (no UPDATE/DELETE grant) and guarded by triggers for every role.
 --   * Columns carrying personal data have a COMMENT starting with 'PD:' (erasure rule, database-design.md §11).
@@ -67,11 +69,11 @@ CREATE DOMAIN grant_status       AS text CHECK (VALUE IN ('CREDITED','REFUSED'))
 -- schema-local (database-design.md §3.2; listed in accounting-invariants.md §2 and §4.2)
 CREATE DOMAIN asset              AS text CHECK (VALUE = 'YAP');
 CREATE DOMAIN account_kind       AS text CHECK (VALUE IN ('MEMBER','MARKET_ESCROW','CHALLENGE_ESCROW','PENDING_WITHDRAWAL',
-  'SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE'));
+  'SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE','ISSUANCE'));
 CREATE DOMAIN posting_kind       AS text CHECK (VALUE IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT',
   'GRANT_BUDGET_FUNDING','OPERATOR_FUNDING','OPERATOR_TRANSFER','STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT',
   'CHALLENGE_RELEASE','SETTLEMENT','REFUND','WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','ANCHOR_FEE',
-  'RESERVE_TRANSFER_FEE','RESERVE_LOSS','CORRECTION','UNCLAIMED_SWEEP','UNCLAIMED_CLAIM','FEE_WAIVER'));
+  'RESERVE_TRANSFER_FEE','RESERVE_LOSS','CORRECTION','UNCLAIMED_SWEEP','UNCLAIMED_CLAIM','FEE_WAIVER','ISSUANCE_FUNDING'));
 CREATE DOMAIN ambiguity_rule     AS text CHECK (VALUE IN ('RESOLVER_DECIDES','INVALID'));
 CREATE DOMAIN evidence_kind      AS text CHECK (VALUE IN ('LINK','NOTE','IMAGE'));
 CREATE DOMAIN decider_step       AS text CHECK (VALUE IN ('NAMED_REVIEWER','ADMIN','VOTE','ARBITER','NOMINEE'));
@@ -1776,6 +1778,55 @@ CREATE CONSTRAINT TRIGGER chain_intent_has_attempt AFTER INSERT ON chain_intent
 -- ----------------------------------------------------------------------------------------------------------
 -- 11. Ledger and settlement (accounting-invariants.md). One asset (YAP), global member balances.
 -- ----------------------------------------------------------------------------------------------------------
+-- 0012: the deployment mode (docs/spec/standalone-contract.md §1, decisions D120, D121). One persistent record, written
+-- once by the owner (yapbet-admin init-mode or the revision 0012 backfill) and never changed; configuration only asserts it.
+-- The seal (posting_check, the chain-identity guards) reads the transaction-visible latest row and fails closed without one.
+CREATE TABLE deployment_mode_event (               -- fact (ledger: never updated, never deleted)
+  seq                smallint PRIMARY KEY CHECK (seq = 1),      -- 0012 allows exactly one INIT row (migration seam: relaxed later)
+  kind               text NOT NULL CHECK (kind = 'INIT'),
+  mode               text NOT NULL CHECK (mode IN ('STANDALONE','YAPCHAIN_BACKED')),
+  operator_id        text NOT NULL CHECK (length(operator_id) BETWEEN 1 AND 200),
+  economy_id         uuid NOT NULL,
+  issuance_cap       yip,                                        -- STANDALONE: lifetime cap in yip (> 0); BACKED: NULL
+  provenance         text NOT NULL CHECK (provenance IN ('ADMIN_INIT','REVISION_0012_BACKFILL')),
+  provenance_detail  jsonb NOT NULL,
+  created_at         timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CHECK ((mode = 'STANDALONE') = (issuance_cap IS NOT NULL AND issuance_cap > 0)),
+  CHECK (provenance <> 'REVISION_0012_BACKFILL' OR mode = 'YAPCHAIN_BACKED')
+);
+CREATE FUNCTION deployment_mode() RETURNS text LANGUAGE sql STABLE AS $$
+  SELECT mode FROM deployment_mode_event ORDER BY seq DESC LIMIT 1
+$$;
+-- A mode can be stamped (ADMIN_INIT) only on a zero ledger: no posting, no entry, every balance 0, no chain rows.
+CREATE FUNCTION deployment_mode_event_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.provenance = 'ADMIN_INIT' AND (
+       EXISTS (SELECT 1 FROM posting) OR EXISTS (SELECT 1 FROM entry)
+       OR EXISTS (SELECT 1 FROM ledger_account WHERE balance <> 0)
+       OR EXISTS (SELECT 1 FROM chain_network) OR EXISTS (SELECT 1 FROM reserve_address)
+       OR EXISTS (SELECT 1 FROM chain_tx) OR EXISTS (SELECT 1 FROM deposit) OR EXISTS (SELECT 1 FROM withdrawal)
+       OR EXISTS (SELECT 1 FROM chain_obligation)) THEN
+    RAISE EXCEPTION 'a deployment mode can be initialised only on a zero ledger without chain rows'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER deployment_mode_event_zero_ledger BEFORE INSERT ON deployment_mode_event
+  FOR EACH ROW EXECUTE FUNCTION deployment_mode_event_guard();
+-- The chain identity (network and reserve addresses) can be registered only in a YAPCHAIN_BACKED deployment.
+CREATE FUNCTION chain_identity_mode_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF deployment_mode() IS DISTINCT FROM 'YAPCHAIN_BACKED' THEN
+    RAISE EXCEPTION 'the chain identity (%) can be registered only in a YAPCHAIN_BACKED deployment', TG_TABLE_NAME
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER chain_network_mode_seal BEFORE INSERT ON chain_network
+  FOR EACH ROW EXECUTE FUNCTION chain_identity_mode_guard();
+CREATE TRIGGER reserve_address_mode_seal BEFORE INSERT ON reserve_address
+  FOR EACH ROW EXECUTE FUNCTION chain_identity_mode_guard();
+
 CREATE TABLE ledger_account (
   id             uuid PRIMARY KEY,
   kind           account_kind NOT NULL,
@@ -1789,8 +1840,8 @@ CREATE TABLE ledger_account (
   created_at     timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
   FOREIGN KEY (community_id, challenge_id) REFERENCES challenge(community_id, id),
-  CHECK (kind = 'CHAIN_RESERVE' OR balance >= 0),                                   -- ACC-4
-  CHECK (kind <> 'CHAIN_RESERVE' OR balance <= 0),
+  CHECK (kind IN ('CHAIN_RESERVE','ISSUANCE') OR balance >= 0),                      -- ACC-4 (0012: ISSUANCE is the Standalone contra account)
+  CHECK (kind NOT IN ('CHAIN_RESERVE','ISSUANCE') OR balance <= 0),
   CHECK ((kind = 'MEMBER')             = (user_id IS NOT NULL)),
   CHECK ((kind = 'MARKET_ESCROW')      = (market_id IS NOT NULL)),
   CHECK ((kind = 'CHALLENGE_ESCROW')   = (challenge_id IS NOT NULL)),
@@ -1802,7 +1853,7 @@ CREATE UNIQUE INDEX ledger_account_market_uq     ON ledger_account (market_id) W
 CREATE UNIQUE INDEX ledger_account_challenge_uq  ON ledger_account (challenge_id) WHERE kind = 'CHALLENGE_ESCROW';
 CREATE UNIQUE INDEX ledger_account_withdrawal_uq ON ledger_account (withdrawal_id) WHERE kind = 'PENDING_WITHDRAWAL';
 CREATE UNIQUE INDEX ledger_account_singleton_uq  ON ledger_account (kind)
-  WHERE kind IN ('SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE');
+  WHERE kind IN ('SUSPENSE_DEPOSIT','OPERATOR_EQUITY','GRANT_BUDGET','UNCLAIMED','OPERATOR_FEES','NETWORK_FEES','CHAIN_RESERVE','ISSUANCE');
 
 CREATE FUNCTION ledger_account_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -1893,7 +1944,7 @@ CREATE TABLE posting (                             -- fact
   grant_id         uuid UNIQUE REFERENCES welcome_grant(id),
   obligation_id    uuid UNIQUE REFERENCES chain_obligation(id),   -- one fulfilment per obligation
   yap_tx_id      sha256 UNIQUE REFERENCES chain_tx(yap_tx_id),      -- one posting per executed reserve transaction
-  actor_user_id    uuid REFERENCES app_user(id),      -- staff, for OPERATOR_TRANSFER and RESERVE_LOSS
+  actor_user_id    uuid REFERENCES app_user(id),      -- staff, for OPERATOR_TRANSFER, RESERVE_LOSS and ISSUANCE_FUNDING
   reason           text CHECK (length(reason) BETWEEN 20 AND 2000),
   created_txid     xid8 NOT NULL DEFAULT pg_current_xact_id(),
   FOREIGN KEY (community_id, market_id) REFERENCES market(community_id, id),
@@ -1917,7 +1968,7 @@ CREATE TABLE posting (                             -- fact
   CHECK ((kind IN ('DEPOSIT_CREDIT','GRANT','STAKE','CHALLENGE_LOCK','CHALLENGE_ACCEPT','CHALLENGE_RELEASE',
                    'WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','FEE_WAIVER','CORRECTION','UNCLAIMED_SWEEP',
                    'UNCLAIMED_CLAIM')) = (user_id IS NOT NULL)),
-  CHECK ((kind IN ('OPERATOR_TRANSFER','RESERVE_LOSS','UNCLAIMED_CLAIM')) = (actor_user_id IS NOT NULL AND reason IS NOT NULL))
+  CHECK ((kind IN ('OPERATOR_TRANSFER','RESERVE_LOSS','UNCLAIMED_CLAIM','ISSUANCE_FUNDING')) = (actor_user_id IS NOT NULL AND reason IS NOT NULL))
 );
 CREATE TRIGGER posting_correction_operator_only BEFORE INSERT ON posting   -- 0007 (see correction_operator_check)
   FOR EACH ROW WHEN (NEW.kind = 'CORRECTION') EXECUTE FUNCTION correction_operator_check();
@@ -1979,8 +2030,25 @@ DECLARE
   tx chain_tx%ROWTYPE; dtx chain_tx%ROWTYPE; d deposit%ROWTYPE; w withdrawal%ROWTYPE;
   ob chain_obligation%ROWTYPE; it chain_intent%ROWTYPE; g welcome_grant%ROWTYPE; cor correction%ROWTYPE;
   ok boolean := true; why text := '';
+  dep_mode text; iss_total numeric; iss_cap bigint;
 BEGIN
   SELECT * INTO p FROM posting WHERE id = NEW.id;
+  -- 0012: the deployment mode seal (docs/spec/standalone-contract.md §1). No recorded mode, no posting (fail closed).
+  dep_mode := deployment_mode();
+  IF dep_mode IS NULL THEN
+    RAISE EXCEPTION 'posting % (%) refused: no deployment mode is recorded', p.id, p.kind USING ERRCODE = 'check_violation';
+  END IF;
+  IF dep_mode = 'STANDALONE' AND (p.kind IN ('DEPOSIT_CREDIT','DEPOSIT_SUSPENSE','DEPOSIT_RETURN','GRANT_BUDGET_FUNDING',
+        'OPERATOR_FUNDING','WITHDRAWAL_REQUEST','WITHDRAWAL_FINAL','WITHDRAWAL_REJECT','FEE_WAIVER','ANCHOR_FEE',
+        'RESERVE_TRANSFER_FEE','RESERVE_LOSS')
+      OR p.yap_tx_id IS NOT NULL OR p.deposit_id IS NOT NULL OR p.withdrawal_id IS NOT NULL OR p.obligation_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'posting % (%) refused: chain postings do not exist in a STANDALONE deployment', p.id, p.kind
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF dep_mode = 'YAPCHAIN_BACKED' AND p.kind = 'ISSUANCE_FUNDING' THEN
+    RAISE EXCEPTION 'posting % (%) refused: no issuance in a YAPCHAIN_BACKED deployment', p.id, p.kind
+      USING ERRCODE = 'check_violation';
+  END IF;
   SELECT count(*), coalesce(sum(e.amount::numeric), 0),
          count(*) FILTER (WHERE a.kind = 'MEMBER' AND e.amount < 0),             count(*) FILTER (WHERE a.kind = 'MEMBER' AND e.amount > 0),
          count(*) FILTER (WHERE a.kind = 'MARKET_ESCROW' AND e.amount < 0),      count(*) FILTER (WHERE a.kind = 'MARKET_ESCROW' AND e.amount > 0),
@@ -2042,6 +2110,9 @@ BEGIN
       WHEN 'CORRECTION'           THEN n = 2 AND oe_neg = 1 AND mem_pos = 1
       WHEN 'UNCLAIMED_SWEEP'      THEN n = 2 AND mem_neg = 1 AND un_pos = 1
       WHEN 'UNCLAIMED_CLAIM'      THEN n = 2 AND un_neg = 1 AND mem_pos = 1
+      WHEN 'ISSUANCE_FUNDING'     THEN n = 2 AND gb_pos = 1
+                                       AND (SELECT count(*) FROM entry e JOIN ledger_account a ON a.id = e.account_id
+                                             WHERE e.posting_id = p.id AND a.kind = 'ISSUANCE' AND e.amount < 0) = 1
       ELSE false END;
   IF NOT shape_ok THEN
     RAISE EXCEPTION 'posting % has an invalid shape for kind %', p.id, p.kind USING ERRCODE = 'check_violation';
@@ -2159,6 +2230,14 @@ BEGIN
                       WHERE r.user_id = p.user_id AND r.remainder_handling = 'FORFEIT' AND r.forfeit_acknowledged_at IS NOT NULL
                         AND r.phase = 'PENDING' AND r.cancelled_at IS NULL AND u.status IN ('DELETION_PENDING','DELETED')) THEN
         ok := false; why := 'only an acknowledged FORFEIT of an account in its grace period moves to unclaimed';
+      END IF;
+    WHEN 'ISSUANCE_FUNDING' THEN
+      -- the immutable lifetime cap of the mode record bounds -balance(ISSUANCE); the balance is read after entry_apply()
+      -- updated (and so locked) the ISSUANCE row in this transaction, so concurrent issuers are serialised
+      SELECT issuance_cap INTO iss_cap FROM deployment_mode_event WHERE kind = 'INIT';
+      SELECT -balance INTO iss_total FROM ledger_account WHERE kind = 'ISSUANCE';
+      IF iss_cap IS NULL OR iss_total IS NULL OR iss_total > iss_cap THEN
+        ok := false; why := 'the issuance would exceed the cap recorded at initialisation';
       END IF;
     ELSE NULL;
   END CASE;
@@ -2891,7 +2970,7 @@ DECLARE
     'market_influence_declaration'];
   -- ledger, wallet and chain facts: never updated by anyone, never deleted (not even by a community purge)
   ledger_facts text[] := ARRAY['posting','entry','correction','grant_policy','log_anchor',
-    'reserve_report','reserve_report_line','account_receipt'];
+    'reserve_report','reserve_report_line','account_receipt','deployment_mode_event'];
 BEGIN
   FOREACH t IN ARRAY facts LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_fact_mutation()',
@@ -3011,7 +3090,8 @@ GRANT INSERT ON audit_checkpoint, deletion_journal TO yapbet_maintenance;
 --     intents, attempts (with set-once proofs), the cursor, nonce allocation, reserve runs and freeze raises.
 --     No access to personal data tables and no ledger writes.
 GRANT SELECT ON chain_network, reserve_address, chain_tx, chain_obligation, chain_intent, chain_intent_attempt,
-  withdrawal, withdrawal_address, deposit, ledger_account, posting, entry, system_flag, invariant_check_run, log_anchor
+  withdrawal, withdrawal_address, deposit, ledger_account, posting, entry, system_flag, invariant_check_run, log_anchor,
+  deployment_mode_event
   TO yapbet_gateway;
 GRANT INSERT ON chain_tx, chain_intent, chain_intent_attempt, invariant_check_run, worker_heartbeat TO yapbet_gateway;
 GRANT UPDATE (second_node_confirmed_at) ON chain_tx TO yapbet_gateway;
@@ -3025,6 +3105,7 @@ GRANT SELECT, UPDATE (beat_at) ON worker_heartbeat TO yapbet_gateway;
 GRANT EXECUTE ON FUNCTION ledger_lock_accounts(uuid[]) TO yapbet_app;
 GRANT EXECUTE ON FUNCTION gateway_lock_obligation(uuid), obligation_signing_guard(uuid) TO yapbet_gateway;
 GRANT EXECUTE ON FUNCTION obligation_exec_state_of(uuid) TO yapbet_app, yapbet_gateway, yapbet_readonly, yapbet_maintenance;
+GRANT EXECUTE ON FUNCTION deployment_mode() TO yapbet_app, yapbet_gateway, yapbet_readonly, yapbet_maintenance;   -- 0012
 
 ALTER ROLE yapbet_app      SET search_path = yapbet;
 ALTER ROLE yapbet_gateway  SET search_path = yapbet;
