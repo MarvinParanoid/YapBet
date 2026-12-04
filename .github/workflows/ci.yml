@@ -71,6 +71,36 @@ jobs:
       - name: Production build
         run: npx vite build
 
+  web:
+    name: Web client — generated API check, lint, types, unit tests, build
+    # Standalone alpha web client (web/). The Playwright suite needs the backend stack and runs locally for now
+    # (web/e2e/stack/stack.py); it joins CI with the alpha end-to-end job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Generated API client is current (OpenAPI is the source)
+        run: npm run api:check
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests (error-code coverage, client, money, copy hygiene)
+        run: npm test
+      - name: Production build
+        run: npx vite build
+
   browser:
     name: Prototype — Chromium flows and accessibility
     runs-on: ubuntu-24.04
