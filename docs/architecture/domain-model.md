@@ -209,6 +209,10 @@ user **globally** — [accounting §1](accounting-and-settlement.md#1-balances-a
 `issuance:points` account (allowed negative, the only one), which makes "the operator can print points"
 explicit (INV-1 does not apply to points).
 
+> Mode note (D121): this paragraph describes the removed points design. A STANDALONE deployment reintroduces a single
+> `ISSUANCE` account for isolated internal game currency, bounded by an immutable cap and feeding only the grant budget
+> ([standalone contract](../spec/standalone-contract.md)); YAPCHAIN_BACKED is unchanged and nothing can mint YAP.
+
 ## 7. Personal data and erasure
 
 Insert-only tables conflict with erasure requests. Approach: personal data (names, emails, free-text reasons,

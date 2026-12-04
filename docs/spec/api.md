@@ -2,7 +2,7 @@
 
 Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Conventions of the YapBet HTTP API for the
 MVP on native YapChain testnet YAP ([YapChain-first architecture](../architecture/yapchain-first.md), Model A). The
-machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (170 operations, each with an
+machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (173 operations, each with an
 `x-priority`, §1.5); this document is normative for everything the
 OpenAPI document cannot express (idempotency, concurrency, privacy, precedence of errors). Where the two disagree,
 this document wins and the OpenAPI document has a bug. Names of enums and units follow the
@@ -131,7 +131,7 @@ changes the contract of another operation (the schemas already contain every fie
 | `export` | — | `requestDataExport`, `listExports`, `getExport`, `downloadExport` | — |
 | `account` | — | `requestAccountDeletion`, `getAccountDeletion`, `updateAccountDeletion`, `cancelAccountDeletion` | — |
 
-Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166; M1.6 stream A adds `getMyInfluenceDeclaration` and `setMyInfluenceDeclaration` (D76) → 168; M1.8 adds `getCommunityClosure` (D117, closure progress) and `declineChallengeArbitration` (D118) → 170):
+Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166; M1.6 stream A adds `getMyInfluenceDeclaration` and `setMyInfluenceDeclaration` (D76) → 168; M1.8 adds `getCommunityClosure` (D117, closure progress) and `declineChallengeArbitration` (D118) → 170; Standalone (CF1) adds `getCapabilities`, `staffGetEconomy`, `staffIssueInternalCurrency` → 173):
 
 | Change | Operations | Justification |
 |---|---|---|
@@ -220,27 +220,27 @@ anything. "Operations" = number of operations whose contract lists the code.
 
 | Code | HTTP | Retryable | Meaning | Operations |
 |---|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 162 |
+| `VALIDATION_FAILED` | 400 | no | Request does not match the schema or a field rule; see `errors[]`. | 164 |
 | `INVALID_CURSOR` | 400 | no | Cursor is malformed, expired or belongs to another query or user. | 33 |
-| `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 74 |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | no | `Idempotency-Key` header missing on an operation that requires it. | 75 |
 | `TOKEN_INVALID` | 400 | no | One-time token, code or signup ticket is unknown, expired or already used. | 6 |
 | `PASSKEY_VERIFICATION_FAILED` | 400 | no | WebAuthn ceremony failed verification or expired. | 2 |
-| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 159 |
-| `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 28 |
-| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 97 |
-| `STEP_UP_REQUIRED` | 403 | no | The action needs recent authentication (SEC-UP1–UP3); run a step-up and retry with the same `Idempotency-Key`. | 41 |
+| `NOT_AUTHENTICATED` | 401 | no | No valid session. | 161 |
+| `FORBIDDEN` | 403 | no | Authenticated, item visible, but the caller's role does not allow the action. | 29 |
+| `CSRF_FAILED` | 403 | no | `X-CSRF-Token` missing or wrong, or the `Origin` check failed (including on public operations without a session). | 98 |
+| `STEP_UP_REQUIRED` | 403 | no | The action needs recent authentication (SEC-UP1–UP3); run a step-up and retry with the same `Idempotency-Key`. | 43 |
 | `STAFF_ENROLMENT_CODE_INVALID` | 403 | no | Staff passkey registration without a valid operator-issued enrolment code (`X-Staff-Enrolment-Code` missing, wrong, expired, used, revoked or superseded; M1.5 DEC-4). | 1 |
 | `REMOVED_FROM_COMMUNITY` | 403 | no | The caller was removed from this community and the removal has not been lifted (SEC-I6). | 1 |
 | `CREATION_RESTRICTED` | 403 | no | Market and challenge creation is paused for the caller after repeated rejected submissions (SEC-MA1). | 2 |
-| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 92 |
+| `ACCOUNT_SUSPENDED` | 403 | no | The caller's account is suspended. | 93 |
 | `ACCOUNT_DELETION_PENDING` | 403 | no | Account deletion was requested. `params.phase = CLOSING`: the operation would start new participation, which stops while the account winds down (PRV-DL2, §2); `GRACE`: during the grace period the account may only read its deletion status, cancel it and log out (PRV-DL1). | 120 |
 | `NOT_PARTICIPANT` | 403 | no | The action needs the caller to hold a position (market) or be a party (challenge). | 11 |
 | `NOT_ELIGIBLE` | 403 | no | The caller is not eligible for this role now (resolver, fallback proposer, reviewer, voter, decider, clarifier). For challenge creation (M1.7): one byte-identical response for a block, "accept challenges" switched off, the repeat-challenge cooldown and the pair cap (SEC-CH3/CH4/CH5); never returned by `acceptChallenge`. | 12 |
 | `RESOLVER_CANNOT_PREDICT` | 403 | no | The caller is this market's resolver and the market does not allow resolver positions. | 2 |
 | `SUBJECT_CANNOT_PREDICT` | 403 | no | The caller is this market's subject and the market does not allow subject positions. | 2 |
-| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 137 |
+| `NOT_FOUND` | 404 | no | Does not exist **or** the caller may not know it exists (api.md §8.2). | 139 |
 | `MARKET_CLOSED` | 409 | no | The market does not accept predictions or forecast revisions (status ≠ `OPEN` or `t ≥ close_at`). | 3 |
-| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 57 |
+| `INVALID_STATE` | 409 | no | The item's current state does not allow this transition (includes losing a race to another actor). | 58 |
 | `CHALLENGE_EXPIRED` | 409 | no | `t ≥ accept_deadline`. | 3 |
 | `DISPUTE_WINDOW_CLOSED` | 409 | no | `t ≥ window_ends_at` (confirm, disagree) or `t ≥ decider_deadline` (a challenge decision); the proposal may have been settled, or the dispute voided, by this very request, or that step may wait for a `settlement_frozen` lift (deadlines are exclusive even while the settling step waits). | 5 |
 | `TERMS_CHANGED` | 409 | no | Echoed terms (challenge terms version and `A`, or house-rules version) differ from the current ones; `current_terms` included. | 2 |
@@ -255,14 +255,14 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_ALREADY_FINAL` | 409 | no | `cancelWithdrawal` on a withdrawal whose transaction already executed (`FINAL`, or execution ingested before the cancel); nothing changes. | 1 |
 | `EDIT_WINDOW_CLOSED` | 409 | no | Comment edit window (10 min) is over. | 1 |
 | `EXPORT_NOT_READY` | 409 | yes | The export is still being produced. | 1 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 75 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | yes | A request with the same key is still being processed; retry after `Retry-After`. | 76 |
 | `INVITATION_UNAVAILABLE` | 410 | no | Invitation expired, revoked, used up or its community closed; `reason` included. | 2 |
 | `CONTENT_REMOVED` | 410 | no | The content was removed by moderation or its author. | 2 |
 | `EXPORT_EXPIRED` | 410 | no | The export file was deleted after its retention. | 1 |
 | `VERSION_CONFLICT` | 412 | no | `If-Match` does not match the community's current version; `current_version` included. | 6 |
-| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 97 |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 97 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 75 |
+| `PAYLOAD_TOO_LARGE` | 413 | no | Body exceeds the limit (64 KiB JSON, 5 MiB image). | 98 |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | no | Wrong `Content-Type`, or an image that is not JPEG, PNG or WebP by content. | 98 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | no | Same `Idempotency-Key` with a different request fingerprint. | 76 |
 | `OTHER_SIDE` | 422 | no | The caller already holds a position on the other side of this market. | 1 |
 | `BELOW_MIN_STAKE` | 422 | no | Stake below the market's `min_stake`; `limits` included. | 1 |
 | `OVER_STAKE_CAP` | 422 | no | Own position + stake would exceed `stake_cap` (or `a`/`c` above the cap); `limits` included. | 2 |
@@ -281,11 +281,11 @@ anything. "Operations" = number of operations whose contract lists the code.
 | `WITHDRAWAL_BELOW_FEE` | 422 | no | `amount − fee < 1` yip; `params.fee` included. | 3 |
 | `WITHDRAWAL_LIMIT_EXCEEDED` | 422 | no | The withdrawal would exceed the caller's rolling 24 h limit (default 1 000 YAP, SEC-W6); `params.daily_limit`, `remaining`. A business limit, not `429`. | 2 |
 | `PRECONDITION_REQUIRED` | 428 | no | `If-Match` header missing. | 6 |
-| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 170 |
-| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 170 |
-| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 170 |
-| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 170 |
-| `SETTLEMENT_FROZEN` | 503 | yes | Settlement is frozen after a failed invariant check (REQ-N1); actions that would settle are refused and nothing was committed. Reads continue. | 11 |
+| `RATE_LIMITED` | 429 | yes | Rate limit exceeded; wait `Retry-After` seconds. || 173 |
+| `INTERNAL_ERROR` | 500 | yes | Unexpected error; nothing was committed. Retry with the same `Idempotency-Key`. || 173 |
+| `SERVICE_UNAVAILABLE` | 503 | yes | Overload or dependency failure; `Retry-After` may be present. || 173 |
+| `MAINTENANCE` | 503 | yes | Planned maintenance (read-only or down); `Retry-After` present. || 173 |
+| `SETTLEMENT_FROZEN` | 503 | yes | Settlement is frozen after a failed invariant check (REQ-N1); actions that would settle are refused and nothing was committed. Reads continue. | 12 |
 | `RESERVE_FROZEN` | 503 | yes | New economic exposure is frozen (`exposure_frozen`, after a reserve `SHORTFALL` or an escalated reconciliation, or a staff `EXPOSURE` freeze): new stakes, challenge creation and acceptance, and grant claims are refused, nothing committed; deposits are still credited, reads and zero-stake forecasts continue ([accounting §9.5](accounting-invariants.md#95-mismatch-freezes-and-insolvency)). Joining still works; the grant is then `REFUSED` with `PAUSED`. | 5 |
 | `WITHDRAWALS_PAUSED` | 503 | yes | Withdrawals are frozen (failed reconciliation, staff freeze or a halted gateway sender, REQ-W6, WD-5); nothing was committed; `params.reason`: `RECONCILIATION_FAILED`, `OPERATOR_PAUSE`, `SIGNING_HALTED`. A stalled chain or a hot-reserve refill does **not** produce this code: such requests are accepted and wait. | 3 |
 | `CHAIN_UNAVAILABLE` | 503 | yes | YapBet's own YapChain node is unreachable, so the fee (address existence) cannot be determined; nothing was committed. | 2 |
@@ -532,6 +532,8 @@ Operation → limit (defaults; values are configuration):
 | `rotateDepositCode` | 3/day per user |
 | `getYapBalance`, `listYapHistory`, `getChainStatus`, reserve reports | 120/min per user |
 | `getPublicReserveStatus`, `listPublicReserveReports`, `getLatestPublicReserveReport` (no session) | 60/min per IP in the application, behind the proxy limits and the shared cache; advertised in `RateLimit` headers (public data, no enumeration concern) |
+| `getCapabilities` (no session) | 60/min per IP, advertised in `RateLimit` headers (public data) |
+| `staffIssueInternalCurrency` | 10/day per operator (Standalone only) |
 | `claimWelcomeGrant` | 5/day per user; grant caps per inviter, community and day are `GRANT_UNAVAILABLE`, not `429` (SEC-GR) |
 | staff wallet writes (`staffAttributeDeposit`, `staffReturnDeposit`, `staffApproveWithdrawal`, `staffRejectWithdrawal`, `staffFreezeWallet`, `staffUnfreezeWallet`) | 50/day per staff user |
 
@@ -622,3 +624,15 @@ during authoring: YAML 1.1 parsers read an unquoted `YES`/`NO`/`OFF` as booleans
 | API-D19 | Member cancellation ends as `REJECTED` with `end_reason: MEMBER_CANCELLED` (the closed `withdrawal_status` enum has no `CANCELLED`); a cancellation after signing passes through `CANCEL_PENDING_PROOF` (PW-10) | add `CANCELLED` to the enum (cleaner; foundation change) | owner |
 | API-D20 | Account deletion never forfeits by default: `requestAccountDeletion` always succeeds into `CLOSING` (or directly the grace period when nothing is held), participation stops, open items settle, the member withdraws with a fee-free final withdrawal; what is left is handled by `remainder_handling` (`WITHDRAW` default, `KEEP_CLAIMABLE`, opt-in `FORFEIT` held until L17 is answered) (§2, PW-9, SEC-W14, PRV-DL10) | refuse with `BALANCE_NOT_EMPTY` unless forfeiture is acknowledged (M0.5.1 draft); block until the balance is zero with no alternative; remove forfeiture entirely | owner, counsel (L17) |
 | API-D21 | Gateway halt recovery, cold → hot top-ups, reserve/anchor key rotation and operator corrections are server-side runbook procedures, not HTTP operations (like API-D9) | staff endpoints | owner |
+
+## 13. Deployment modes (STANDALONE and YAPCHAIN_BACKED)
+
+Normative in [standalone-contract.md](standalone-contract.md); summary of the API surface:
+
+| Rule | Statement |
+|---|---|
+| MODE-1 | The deployment mode is stored in the database and asserted by configuration; clients learn what the deployment offers from `getCapabilities` (`GET /capabilities`, public, `Cache-Control: public, max-age=300`): `mode`, `mode_since`, `economy` (`id`, `backed`, `external_value`, `issuance_bounded`, `currency`), `capabilities` (`deposits`, `withdrawals`, `chain_status`, `reserve_reports`, `welcome_grants`, `account_receipts`, `community_log`, `anchoring`) and `verification`. Clients branch on `capabilities`, not on `mode`. The public document contains no issuance figure. |
+| MODE-2 | A chain-only operation in a deployment that does not provide it answers `404 NOT_FOUND` with `params.reason = "NOT_AVAILABLE_IN_MODE"`, `params.mode` and `params.capability` (no new code). The OpenAPI operations carry `x-capability`. |
+| MODE-3 | Ordinary reads keep their shape in every mode: in `STANDALONE` the balance has `pending_deposits = "0"`, `pending_withdrawals = "0"`, `chain_delayed = false`; history rows have `yap_tx_id = null` and never the reasons `DEPOSIT` or `WITHDRAWAL_*`; `listMyAccountReceipts` is an empty list. |
+| MODE-4 | `RESERVE_FROZEN` keeps its code in `STANDALONE` and carries `params.reason` `OPERATOR_PAUSE` or `LEDGER_CHECK_FAILED`; BACKED responses are unchanged. |
+| MODE-5 | STANDALONE staff operations: `staffGetEconomy` (`GET /staff/wallet/economy`) and `staffIssueInternalCurrency` (`POST /staff/wallet/grant-budget/issuance`, OPERATOR, step-up, idempotent; `409 INVALID_STATE` with `params.reason = "ISSUANCE_CAP_EXCEEDED"`). In BACKED both answer `NOT_AVAILABLE_IN_MODE`. |
