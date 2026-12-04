@@ -246,3 +246,28 @@ def test_equity_is_funded_from_the_grant_budget_by_an_operator_transfer(swd: Wor
         operator.operator_transfer(tx, source=AccountKind.GRANT_BUDGET, target=AccountKind.OPERATOR_EQUITY,
                                    amount=40 * YAP, actor_user_id=swd.operator, reason=REASON)  # fmt: skip
     assert balance(swd, AccountKind.OPERATOR_EQUITY) == 40 * YAP and balance(swd, AccountKind.GRANT_BUDGET) == 60 * YAP
+
+
+def test_an_issuance_funding_with_a_wrong_shape_is_refused_at_commit(swd: World) -> None:
+    """The shape of the new kind is enforced by the database: ``ISSUANCE → GRANT_BUDGET`` and nothing else."""
+    with swd.pool.connection() as conn:
+        iss, budget = find_account(conn, AccountKind.ISSUANCE), swd.accounts[AccountKind.GRANT_BUDGET]
+    equity, fees = swd.accounts[AccountKind.OPERATOR_EQUITY], swd.accounts[AccountKind.OPERATOR_FEES]
+    with transaction(swd.pool, strict_lock_order=True) as tx:  # something to debit in the wrong shapes
+        post(tx, PostingKind.ISSUANCE_FUNDING, "shape:seed", [Entry(iss, -50), Entry(budget, 50)],
+             actor_user_id=swd.operator, reason=REASON)  # fmt: skip
+    with transaction(swd.pool, strict_lock_order=True) as tx:
+        operator.operator_transfer(tx, source=AccountKind.GRANT_BUDGET, target=AccountKind.OPERATOR_EQUITY, amount=20,
+                                   actor_user_id=swd.operator, reason=REASON)  # fmt: skip
+    wrong = {
+        "to equity, not the budget": [Entry(iss, -1), Entry(equity, 1)],
+        "from the budget": [Entry(budget, -1), Entry(fees, 1)],
+        "from equity into the issuance account": [Entry(equity, -1), Entry(iss, 1)],
+        "a third entry": [Entry(iss, -2), Entry(budget, 1), Entry(fees, 1)],
+    }
+    for label, entries in wrong.items():
+        with pytest.raises(LedgerRejected, match="invalid shape"), translate_db_errors(), \
+                transaction(swd.pool, strict_lock_order=True) as tx:  # fmt: skip
+            post(tx, PostingKind.ISSUANCE_FUNDING, f"shape:{label}", entries, actor_user_id=swd.operator,
+                 reason=REASON)  # fmt: skip
+    assert balance(swd, AccountKind.ISSUANCE) == -50
