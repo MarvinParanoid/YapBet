@@ -59,6 +59,7 @@ ROUTES: dict[str, Kind] = {
     f"{P}/communities/{{community_id}}/members": Kind.MEMBERS,
     f"{P}/communities/{{community_id}}/members/{{member_id}}": Kind.MEMBERS,
     f"{P}/communities/{{community_id}}/reports": Kind.COMMUNITY,
+    f"{P}/markets/{{market_id}}/draft-revisions": Kind.MARKET,  # M1.9 D86: creator and subject only
     f"{P}/communities/{{community_id}}/seasons": Kind.COMMUNITY,
     f"{P}/evidence/{{evidence_id}}": Kind.OTHER_ITEM,
     f"{P}/evidence/{{evidence_id}}/content": Kind.OTHER_ITEM,
