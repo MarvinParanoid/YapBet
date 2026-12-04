@@ -6,6 +6,9 @@
 #   BACKUP_OFFSITE=rclone:remote:path      `rclone copy` to any rclone remote (S3-compatible, SFTP, B2 ...; remote configured
 #                                          by the operator in rclone.conf; object-lock / versioning is a bucket setting)
 #   BACKUP_OFFSITE=cmd:/abs/script         run /abs/script <backup-set-dir> (any other mechanism)
+# Signed audit-log heads (RUNBOOK 7a) travel separately: with BACKUP_OFFSITE_HEADS=<same target syntax, other path> the host's
+# AUDIT_HEAD_HOST_DIR is pushed too, APPEND-ONLY (rclone --immutable: a head that already exists remotely with other content
+# is an error, never overwritten).  Use a bucket with Object Lock + versioning and credentials without delete (ALPHA-CHECKLIST 6).
 # Records $STATE_DIR/offsite-last.json on success.  Exit 0 on success (or none), non-zero on failure.
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib.sh"
 load_env
@@ -21,5 +24,16 @@ case "$target" in
   cmd:*) "${target#cmd:}" "$set_dir" ;;
   *) log "offsite: unknown target '$target'"; exit 1 ;;
 esac || { log "offsite push FAILED ($target)"; exit 1; }
+if [[ -n "${BACKUP_OFFSITE_HEADS:-}" ]]; then
+  hsrc="${AUDIT_HEAD_HOST_DIR:-$DEPLOY_DIR/audit-heads}"; [[ "$hsrc" == /* ]] || hsrc="$DEPLOY_DIR/$hsrc"
+  ht="$BACKUP_OFFSITE_HEADS"
+  case "$ht" in
+    rclone:*) rclone copy --immutable --checksum "$hsrc" "${ht#rclone:}" ;;
+    dir:*) mkdir -p "${ht#dir:}" && cp -an "$hsrc"/. "${ht#dir:}/" ;;
+    cmd:*) "${ht#cmd:}" "$hsrc" ;;
+    *) false ;;
+  esac || { log "offsite: audit-head push FAILED ($ht)"; exit 1; }
+  log "offsite: audit heads pushed to $ht"
+fi
 printf '{"ts":"%s","set":"%s","target":"%s"}\n' "$(date -u +%Y%m%dT%H%M%SZ)" "$base" "$target" > "$STATE_DIR/offsite-last.json"
 log "offsite: $base pushed to $target"
