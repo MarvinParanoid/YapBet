@@ -4,11 +4,12 @@ import { useAuth } from '../api/auth';
 import { client, newKey, unwrapData, type Schemas } from '../api/client';
 import { useCapabilities } from '../api/hooks';
 import { useOp, withStepUp } from '../api/ops';
-import { passkeyLogin, passkeyRegister, passkeysSupported } from '../api/passkey';
+import { passkeyRegister } from '../api/passkey';
 import { useI18n } from '../i18n';
 import { fmtDate, ts } from '../lib/format';
 import { ErrorNote, Pill, Seg, Skeleton } from '../ui/components';
 import { ReasonForm } from '../ui/flows';
+import { Link } from '../ui/router';
 import { useErrorText } from '../ui/useErrorText';
 import { StaffEconomy } from './StaffEconomy';
 
@@ -19,31 +20,12 @@ import { StaffEconomy } from './StaffEconomy';
  */
 export function Staff() {
   const { t } = useI18n();
-  const { session, status, adopt } = useAuth();
-  const err = useErrorText();
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
+  const { session, status } = useAuth();
   const staff = session?.user.staff_role;
-  const signIn = async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      adopt(await passkeyLogin());
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="stack">
       <h1>{t.staffUi.title}</h1>
-      {status !== 'in' && (
-        <div className="stack-sm">
-          {error ? <ErrorNote text={err(error)} /> : null}
-          <button className="btn primary" disabled={busy || !passkeysSupported()} onClick={() => void signIn()}>{busy ? t.staffUi.signingIn : t.staffUi.signIn}</button>
-        </div>
-      )}
+      {status !== 'in' && <p className="note">{t.staffUi.signInFirst} <Link to="/login">{t.staffUi.signInLink}</Link></p>}
       {status === 'in' && !staff && <div className="note warn" role="alert">{t.staffUi.notStaff}</div>}
       {status === 'in' && staff && (
         <>

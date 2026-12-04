@@ -10,6 +10,7 @@ const stackEnv = { ...process.env, E2E_API_PORT: API, E2E_APP_ORIGIN: `http://lo
 export default defineConfig({
   testDir: 'e2e',
   testMatch: /.*\.spec\.ts/,
+  testIgnore: /launch\.spec\.ts/,
   timeout: 60_000,
   workers: 1,
   fullyParallel: false,

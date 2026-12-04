@@ -2,6 +2,7 @@
 
     ctl.py clock <seconds>           advance the database test clock (dispute windows, voting deadlines)
     ctl.py now                       print {now_ms}: the database clock (wall time plus every advance), for tests that set dates
+    ctl.py admin <args...>           run yapbet-admin (a product CLI) and print {code, out, err}
     ctl.py staff <email> <name>      create an OPERATOR staff account and print {user_id, enrolment_code}
 """
 
@@ -67,6 +68,9 @@ if __name__ == "__main__":
         print("{}")
     elif cmd == "now":
         print(json.dumps({"now_ms": str(now_ms())}))
+    elif cmd == "admin":  # a real yapbet-admin command against the stack's database (e.g. invariant-check --full)
+        r = subprocess.run([str(BACKEND / ".venv/bin/yapbet-admin"), *a], env={**os.environ}, capture_output=True, text=True, check=False)
+        print(json.dumps({"code": str(r.returncode), "out": r.stdout[-2000:], "err": r.stderr[-2000:]}))
     elif cmd == "staff":
         print(json.dumps(staff(a[0], a[1])))
     else:

@@ -31,7 +31,7 @@ function initialLang(): Lang {
   return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en';
 }
 
-const PUBLIC: ReadonlySet<Route['name']> = new Set(['login', 'loginVerify', 'authLink', 'signup', 'rules', 'invite']);
+const PUBLIC: ReadonlySet<Route['name']> = new Set(['login', 'loginVerify', 'authLink', 'signup', 'rules', 'invite', 'staff']);
 
 function Shell() {
   const route = useRoute();

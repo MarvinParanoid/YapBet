@@ -484,7 +484,7 @@ export const en = {
     declineArbitration: 'Decline to arbitrate', consentCancel: 'Agree to cancel the dare',
   },
   staffUi: {
-    title: 'Staff console', signIn: 'Sign in with a passkey', signingIn: 'Waiting for your passkey…', notStaff: 'This account is not a staff account.',
+    title: 'Staff console', signInFirst: 'Staff sign in with their e-mail first and then confirm each action with a passkey.', signInLink: 'Sign in with e-mail', signIn: 'Sign in with a passkey', signingIn: 'Waiting for your passkey…', notStaff: 'This account is not a staff account.',
     enrol: 'Register your passkey', enrolLead: 'Enter the one-time code from the operator to register the passkey of this staff account.', enrolCode: 'Enrolment code', enrolCta: 'Register passkey',
     held: 'Held submissions', noHeld: 'No submissions are waiting.', approve: 'Approve', reject: 'Reject',
     queue: 'Reports', content: 'Content', closure: 'Communities', noReports: 'No open reports.', open: 'Open', review: 'In review', all: 'All',
