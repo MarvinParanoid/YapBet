@@ -26,12 +26,13 @@ Everything here was exercised only against disposable containers on a developmen
    Put the relay credentials from the provider into `secrets/smtp_username` and `secrets/smtp_password` (placeholders are
    created; preflight refuses them). `init-secrets.sh` also creates the audit-head directory (0700).
 5. `mkdir -p $BACKUP_DIR $STATE_DIR` (mode 0700, owner yapbet-ops).
-6. `docker build -f deploy/Dockerfile -t yapbet-app:local ..` (from the repo root; set `YAPBET_SERVICE_VERSION` to the commit).
+6. `docker build -f deploy/Dockerfile --build-arg SERVICE_VERSION=<release> -t yapbet-app:<release> .` (from the repo root;
+   one tag per release, never `:local` or `:latest`; set `YAPBET_IMAGE` and `YAPBET_SERVICE_VERSION` in `.env`).
    Place the web build in `deploy/web/` (placeholder page until then).
 7. `./scripts/preflight.sh && ./scripts/provision.sh`: roles, schema, then `yapbet-admin init-mode --mode STANDALONE
    --issuance-cap $YAPBET_ISSUANCE_CAP` (the sealed mode record and the STANDALONE singleton accounts; it needs a zero ledger
-   and runs **once**: a second run is refused, and no `bootstrap-ledger` is needed), log-signing key registration, schema
-   check. The api and worker refuse to start without the mode record or when `YAPBET_DEPLOYMENT_MODE` disagrees; `/readyz`
+   and runs **once**: a second run is refused), log-signing key registration, `bootstrap-ledger` (idempotent; the order
+   used by `provision.sh`, `deploy/ALPHA-CHECKLIST.md` and the tested launch scenario), schema check. The api and worker refuse to start without the mode record or when `YAPBET_DEPLOYMENT_MODE` disagrees; `/readyz`
    shows `mode`. The cap is immutable.
 8. `compose up -d --wait`; check `compose ps` (all healthy) and `./monitor/monitor.sh` (expect WARN: offsite, drill; `deploy_mode` OK;
    `audit_head` OK once the first audit event exists and the worker has made its first pass).
