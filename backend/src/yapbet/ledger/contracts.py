@@ -23,6 +23,7 @@ class AccountKind(StrEnum):  # domain account_kind (accounting §2)
     OPERATOR_FEES = "OPERATOR_FEES"
     NETWORK_FEES = "NETWORK_FEES"
     CHAIN_RESERVE = "CHAIN_RESERVE"
+    ISSUANCE = "ISSUANCE"  # EXPERIMENTAL (standalone migration PoC)
 
 
 # One row per kind (partial unique index ledger_account_singleton_uq); created by the singleton bootstrap.
@@ -70,6 +71,10 @@ class PostingKind(StrEnum):  # domain posting_kind (accounting §4.2)
     UNCLAIMED_SWEEP = "UNCLAIMED_SWEEP"
     UNCLAIMED_CLAIM = "UNCLAIMED_CLAIM"
     FEE_WAIVER = "FEE_WAIVER"
+    # EXPERIMENTAL (standalone migration PoC)
+    ISSUANCE_FUNDING = "ISSUANCE_FUNDING"
+    ISSUANCE_RETIREMENT = "ISSUANCE_RETIREMENT"
+    MIGRATION_FUNDING = "MIGRATION_FUNDING"
 
 
 # Kinds that may debit a member account (accounting §4.2, ACC-22 / Q22).
@@ -94,6 +99,7 @@ CHAIN_TX_KINDS = frozenset(
         PostingKind.ANCHOR_FEE,
         PostingKind.RESERVE_TRANSFER_FEE,
         PostingKind.RESERVE_LOSS,
+        PostingKind.MIGRATION_FUNDING,
     }
 )
 # Kinds refused while exposure_frozen is active (posting_check backstop; accounting §9.5).

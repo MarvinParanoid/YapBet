@@ -96,6 +96,9 @@ def _chain_tx(r: tuple[Any, ...]) -> ChainTx:
     )
 
 
+EXCLUDE_MIGRATION_FUNDING = True  # EXPERIMENTAL: the E5 negative test flips it
+
+
 class Executor(Protocol):
     def execute(self, query: LiteralString, params: Any = None) -> Cursor[TupleRow]: ...
 
@@ -103,6 +106,19 @@ class Executor(Protocol):
 def pending_arrivals(db: Executor, *, limit: int = 500) -> list[bytes]:
     """Inbound ``chain_tx`` without their final deposit effect, in block order: no deposit row yet, or a ``SEEN``
     deposit whose second-node confirmation has arrived."""
+    if EXCLUDE_MIGRATION_FUNDING:  # EXPERIMENTAL (standalone migration PoC, design 5.3): the marker predicate
+        rows = db.execute(
+            """SELECT t.yap_tx_id FROM chain_tx t
+                WHERE t.op = 'TRANSFER'
+                  AND t.recipient IN (SELECT address FROM reserve_address)
+                  AND t.sender NOT IN (SELECT address FROM reserve_address)
+                  AND NOT EXISTS (SELECT 1 FROM deposit d WHERE d.yap_tx_id = t.yap_tx_id
+                                    AND (d.status <> 'SEEN' OR t.second_node_confirmed_at IS NULL))
+                  AND NOT EXISTS (SELECT 1 FROM migration_funding_tx m WHERE m.yap_tx_id = t.yap_tx_id)
+                ORDER BY t.height, t.tx_index LIMIT %s""",
+            (limit,),
+        ).fetchall()
+        return [bytes(r[0]) for r in rows]
     rows = db.execute(
         """SELECT t.yap_tx_id FROM chain_tx t
             WHERE t.op = 'TRANSFER'

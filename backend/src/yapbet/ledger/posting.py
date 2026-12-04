@@ -88,7 +88,7 @@ class PostingResult:
 
 def _owner(kind: AccountKind, owner_id: UUID | None) -> tuple[str | None, UUID | None]:
     column = ACCOUNT_OWNER_COLUMN.get(kind)
-    if kind in SINGLETON_ACCOUNT_KINDS:
+    if kind in SINGLETON_ACCOUNT_KINDS or kind is AccountKind.ISSUANCE:  # EXPERIMENTAL: ISSUANCE singleton
         if owner_id is not None:
             raise PostingInvalid(f"{kind} is a singleton account; it has no owner")
         return None, None

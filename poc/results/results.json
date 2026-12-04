@@ -1,0 +1,2830 @@
+{
+ "dataset": {
+  "build_seconds": 0.6466081360122189,
+  "grants": [
+   [
+    "Kim",
+    "CREDITED",
+    null
+   ],
+   [
+    "Leo",
+    "CREDITED",
+    null
+   ],
+   [
+    "Ivan",
+    "REFUSED",
+    "BUDGET_EXHAUSTED"
+   ]
+  ],
+  "seasons": [],
+  "totals": {
+   "CHAIN_RESERVE": 0,
+   "CHALLENGE_ESCROW": 3700000,
+   "SUSPENSE_DEPOSIT": 0,
+   "MEMBER": 44723461,
+   "OPERATOR_EQUITY": 45176550,
+   "OPERATOR_FEES": 500003,
+   "NETWORK_FEES": 0,
+   "ISSUANCE": -115000017,
+   "UNCLAIMED": 10000000,
+   "MARKET_ESCROW": 5900003,
+   "GRANT_BUDGET": 5000000
+  },
+  "markets": {
+   "settled": "01a23e6e-34b8-7629-89c6-5795fb809350",
+   "voided": "01a23e6e-350a-736f-b01f-1f84b627a367",
+   "settled2": "01a23e6e-354b-7403-b816-08277bcfc02a",
+   "open": "01a23e6e-35c0-72b6-b9c0-de97f1bee4db",
+   "disputed": "01a23e6e-35ec-759c-9759-9e0fd1bedfc1",
+   "closed": "01a23e6e-3620-71c1-8f03-b9f361eec9ac",
+   "proposed": "01a23e6e-3646-701a-85d3-982cb2f74815"
+  },
+  "challenges": {
+   "done": "01a23e6e-3590-7796-b69a-bc2d5c5d87a2",
+   "open": "01a23e6e-3679-723f-bde7-9156340d7cc3",
+   "accepted": "01a23e6e-3690-77b1-a9a3-5c7641ff5994",
+   "disputed": "01a23e6e-36ae-7251-9ffc-30a57d67d036"
+  }
+ },
+ "E1": {
+  "timing": {
+   "S1_freeze": 0.00790706998668611,
+   "S1b_retire": 0.009517403959762305,
+   "S2_snapshot": 0.1034543450223282,
+   "S3_liability": 0.00012659700587391853,
+   "S4_chain": 1.847668320988305,
+   "S5_fund": 0.9212135859997943,
+   "S6_observe": 2.480261425022036,
+   "S7_manifest": 0.00030014198273420334,
+   "S8_approval": 8.319620974361897e-07,
+   "S9_cut": 0.007893132977187634,
+   "S10_reconcile": 2.4811938499915414,
+   "S11_verify": 0.04001908400095999,
+   "S12_resume": 0.0017673980328254402
+  },
+  "S0": {
+   "P1_revision": {
+    "ok": true,
+    "value": "0099"
+   },
+   "P2_mode": {
+    "ok": true,
+    "value": "STANDALONE"
+   },
+   "P3_invariants": {
+    "ok": true,
+    "failures": [],
+    "ran": [
+     "ACC-1",
+     "ACC-3",
+     "ACC-5",
+     "ACC-6",
+     "ACC-7",
+     "ACC-8",
+     "ACC-9",
+     "ACC-11",
+     "ACC-12",
+     "ACC-13",
+     "ACC-14",
+     "ACC-19",
+     "ACC-22",
+     "ACC-25",
+     "ACC-4",
+     "SA-1",
+     "SA-2",
+     "SA-4",
+     "ACC-10",
+     "AUDIT",
+     "LOG"
+    ]
+   },
+   "P4_standalone_state": {
+    "ok": true,
+    "chain_rows": 0
+   },
+   "P5_liability": {
+    "ok": true,
+    "L": 64323464,
+    "O": 50676553,
+    "N_if_fund_all": 115000017,
+    "N_if_retire": 64323464,
+    "issuance": 115000017,
+    "members": 44723461,
+    "market_escrow": 5900003,
+    "challenge_escrow": 3700000,
+    "unclaimed": 10000000,
+    "operator_equity": 45176550,
+    "grant_budget": 5000000,
+    "operator_fees": 500003
+   },
+   "P11_census": {
+    "ok": true,
+    "count": 0,
+    "items": [],
+    "window_s": 4500
+   },
+   "P7_chain": {
+    "ok": true,
+    "chain_id": "yapbet-localnet-1",
+    "height": 101
+   },
+   "P9_funding_balance": {
+    "ok": true,
+    "balances": {
+     "alice": 999135216300
+    },
+    "need_at_most": 120000017
+   },
+   "ok": true
+  },
+  "S1": {
+   "frozen": [
+    "exposure_frozen",
+    "settlement_frozen",
+    "withdrawals_frozen"
+   ],
+   "heads_signed": []
+  },
+  "S1b": {
+   "retired": {
+    "GRANT_BUDGET": 5000000,
+    "OPERATOR_EQUITY": 45176550,
+    "OPERATOR_FEES": 500003
+   }
+  },
+  "S2": {
+   "tables": {
+    "account_receipt": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "alembic_version": [
+     1,
+     "5ddc44bb6841918234576f2ff67a203f67ae38cfb49c9f0db968bad3f6753a16"
+    ],
+    "app_user": [
+     14,
+     "56289b4f6e6f50014891feb397472a03a475b1b32878803d84e282082dd8dc66"
+    ],
+    "audit_checkpoint": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "audit_event": [
+     15,
+     "3c5e54340d8c9343c3a8079deb7842bb31d3af8680debb3760b55cea5288a835"
+    ],
+    "chain_intent": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "chain_intent_attempt": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "chain_obligation": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "challenge": [
+     4,
+     "377475a95f8876dfd0a248cf445eca52d385eeb2d4a7f04dd648e9fc64e56a20"
+    ],
+    "challenge_block": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "challenge_cancel_consent": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "challenge_decider_nomination": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "community": [
+     3,
+     "c8b8cc9995badbde80878b39db2518ad04a89278cbbcd4e45d4efd4620b9bb8b"
+    ],
+    "community_closure_record": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "community_policy": [
+     3,
+     "1c9b19fe8a7ca10a2e1dfc6016c53e6a19ae0ae2d05c97609a8c18cd87aaa64e"
+    ],
+    "correction": [
+     9,
+     "e6eaeac20290a559f6097acefbe9741514a9d6267eb653e66e499a32b6758b6f"
+    ],
+    "csp_report": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "data_export": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "deletion_journal": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "deletion_request": [
+     1,
+     "4b1726f82200f552fa20147936259882d8be7f6960637b1c55cc15082e56630c"
+    ],
+    "deposit": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "deposit_code": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "dispute": [
+     3,
+     "3733156b5d96e269aed95b879cb77851f4535b4f8833d1f4829ff0f1ad4d9746"
+    ],
+    "dispute_claim": [
+     3,
+     "1fe386f101893f8156bc86dcd7439c36632387da5fd3ea527176e45cf72fe849"
+    ],
+    "dispute_reviewer_claim": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "dispute_verdict": [
+     1,
+     "9f7565158a1d1620c6a8b8f74549256748260bd15205e488ed21b5d6d4849f2b"
+    ],
+    "dispute_vote": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "entry": [
+     94,
+     "a284fb933cfe52448b2d68f5e77325753238d3c13081cffdb6a1c889ca5264d4"
+    ],
+    "evidence_item": [
+     7,
+     "56b5422d97ccd34802db8c14e06cd9db4b6a8fb133d6c946808f12a5f2a5abf4"
+    ],
+    "forecast_revision": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "forecast_score": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grant_email_exclusion": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grant_email_provisional": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grant_policy": [
+     1,
+     "96744a4b220107fa9497b67f2ffbfc3d02b908b086caaa497995c18cd5e9f401"
+    ],
+    "hidden_content": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "invitation": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "invitation_use": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ip_hash_key": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "job": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "job_item_failure": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ledger_account": [
+     25,
+     "5fe60a4307137261afdea16ae3196c681b0b59c172eb2c47dc3fad06eae1e207"
+    ],
+    "log_anchor": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "log_entry": [
+     73,
+     "9d933364e4c0d9d6047efd9ff5b13cb8abb1dfed950a43d0ce4057fca32a5816"
+    ],
+    "log_head": [
+     3,
+     "026f32b3b594e5a2ee153ef9d2861f3291e1d9ccb15d1f2d89d4db44a957bed6"
+    ],
+    "login_request": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market": [
+     7,
+     "9062ac0be071cee55077201e792a4fcecef6aeba3efe9e1499a06be85df5f041"
+    ],
+    "market_comment": [
+     2,
+     "2c6c454391264191b2429e1212dd5dcc707f64b63f82bf5c63479768b75ec35f"
+    ],
+    "market_commitment_secret": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_consent": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_draft": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_influence_declaration": [
+     23,
+     "07f39dbcc7a2b756143bf8a83fbd8f2782e3905827160467d296cf0bd59df36b"
+    ],
+    "market_position": [
+     16,
+     "30209c06865516cfc2c1ead2b8fe773503410b7d669f27b5914122afd6c9bcd2"
+    ],
+    "market_pseudonym": [
+     16,
+     "5cf90994af1cadfac0b3a3c8a28bbae9a3e0e6cfb3e4bf7f32aaa520dde4430a"
+    ],
+    "market_published_aggregate": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_rules": [
+     7,
+     "bb3317262beaf4904bff44ebe903e0b1dec43b60d835f7e33a0763d3ca82365b"
+    ],
+    "membership": [
+     15,
+     "535a4e8cdcc9e53ee1076abf55b9995fa063dd86646d843d369914eda5865573"
+    ],
+    "membership_cmid": [
+     15,
+     "7c878858415b3f34f5619c17e522cdbd976b9f4ecfcf1c1e38834e3081e34855"
+    ],
+    "moderation_action": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "notification": [
+     82,
+     "200d43a0a8045c90e4b4452212d414ce209daf5d80a7c3435ff65e3c9e2fe97a"
+    ],
+    "outbox_message": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "passkey_credential": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "posting": [
+     46,
+     "99401b3eaa9766e853de6c8163fadbcc197f7360b4e0a24c22633024d178a54b"
+    ],
+    "prediction": [
+     16,
+     "bb4d384f4d17b51f811dded6d47bf8f6687b42b334cf6dd0eb008c6b9da4fb6e"
+    ],
+    "private_leaf": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "rate_counter": [
+     42,
+     "2f672098f50e503499b708f518618d8042266f29ff2881f83f3ba74cd15f0e49"
+    ],
+    "receipt": [
+     30,
+     "13e321d61af07075d47b093ea32c507e0329e079ad03302b1c1c87c744bfdb81"
+    ],
+    "report": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "reserve_report": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "reserve_report_line": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "resolution": [
+     7,
+     "e2d02dfb9cc106e8570bc1435ed363e0b54a1ebde8b6917f77bfa8aea71b97cd"
+    ],
+    "review_request": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "settlement": [
+     4,
+     "77c144f61945bf356aaca72beeb2de9808d094f28c1f71bf2f55602cd594c6f9"
+    ],
+    "settlement_line": [
+     9,
+     "95958249bf37e06494168c0411aee7fd258726c5ed66911382319bafb5a5a10a"
+    ],
+    "signed_head": [
+     73,
+     "744093d12eb402140bb5d057e208f0f6547d5e390a600425f622dfcc60929247"
+    ],
+    "signing_key": [
+     1,
+     "c09595f1ebff034800f2c9a2b50993459590f4a4ba0a2baa57d9f7e6dc36ce60"
+    ],
+    "staff_grant": [
+     2,
+     "df90dd97af465216392bcabb385130156246574b3066181a55283f68a70ec572"
+    ],
+    "unclaimed_claim_record": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "user_session": [
+     24,
+     "9b51ddd0a0968ff19de1fade0b262e608289a8140cf41368a2d2eb63874a658c"
+    ],
+    "webauthn_challenge": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "welcome_grant": [
+     3,
+     "84f4f4624d1a4e6bc4cce20dc5a02c4cc9cc276b627e3be6f75a859aa2421933"
+    ],
+    "withdrawal": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "withdrawal_address": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   },
+   "heads": [
+    [
+     "01a23e6e-347e-7409-b88b-6ca226015514",
+     "47",
+     "6629ad8d80f5049c112c6a2206082e83bec2e483ae1f2af0bc09971d6acdbbb4"
+    ],
+    [
+     "01a23e6e-3485-76db-9292-39a1e972c162",
+     "19",
+     "a57c97f0ae3043a1b750d88b86bb937b005cfebd6150c9a8414d2dd0403c9d86"
+    ],
+    [
+     "01a23e6e-3488-73d2-b542-d5164229d3d2",
+     "4",
+     "5c3913653dc9cb4988656ab8385355a8f598cdedc02fcf3b4fb63ebecae106e0"
+    ]
+   ],
+   "log_tails": [
+    [
+     "01a23e6e-347e-7409-b88b-6ca226015514",
+     "47",
+     "48"
+    ],
+    [
+     "01a23e6e-3485-76db-9292-39a1e972c162",
+     "19",
+     "20"
+    ],
+    [
+     "01a23e6e-3488-73d2-b542-d5164229d3d2",
+     "4",
+     "5"
+    ]
+   ],
+   "audit_head": [
+    "15",
+    "e542b9bc4bad1bdcdd228eac2870d3f5a578afd61fddc94bfe2e2b1ee21c00b4"
+   ],
+   "max_posting_id": "01a23e6e-37ea-74f8-a38c-56c89ebc5891",
+   "max_audit_seq": 15,
+   "counts": [
+    46,
+    94
+   ],
+   "snapshot_hash": "79e6607d8c5193cc07f74458218f3d8863d18b5944d35a85273bfb4d514a4681",
+   "backup": {
+    "path": "/tmp/poc-run-uph82nsm/out/poc_e1_1-pre-cut.dump",
+    "sha256": "5f478d8c38b6998cdea7b161ab5bffb9413cb9e4b31050c99be025934cd282a2",
+    "bytes": 606086
+   }
+  },
+  "S3": {
+   "liability": {
+    "ok": true,
+    "L": 64323464,
+    "O": 0,
+    "N_if_fund_all": 64323464,
+    "N_if_retire": 64323464,
+    "issuance": 64323464,
+    "members": 44723461,
+    "market_escrow": 5900003,
+    "challenge_escrow": 3700000,
+    "unclaimed": 10000000,
+    "operator_equity": 0,
+    "grant_budget": 0,
+    "operator_fees": 0
+   },
+   "N": 64323464
+  },
+  "S4": {
+   "ident": {
+    "chain_id": "yapbet-localnet-1",
+    "genesis_hash": "f4daa9530c601a547226d3c7bd4a283c9fd75a8c4f5884b22abb55329ca9988e",
+    "height": 101,
+    "min_fee": 1000,
+    "account_creation_fee": 1000000,
+    "max_memo_bytes": 128,
+    "max_tx_ttl_ms": 3600000,
+    "protocol_version": 2
+   },
+   "reserve": {
+    "hot": "tyap1qlwf8l94p282ydz5f8pk69unsv6gjrhqmm29uafp6xwtlnxyfskfs8kvcp9",
+    "cold": "tyap1qen6y9p8c5wpvj02clyred5q2hn2fkyzhflxunzmu47qvkjhylc9qwrfjpu",
+    "anchor": "tyap1qqc6ldxgnx7w5rwealh0qs4hkfdtsps9g6qagctf4387236q6d7wsj5rruq"
+   },
+   "senders": {
+    "alice": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera"
+   }
+  },
+  "S5": {
+   "sent": [
+    {
+     "yap_tx_id": "8b23be8c42fa60b571817160d62958fec2851f31d83f4382556797f1ac84d2ea",
+     "sender": "alice",
+     "amount": 64323464
+    }
+   ],
+   "memo": "594d313a31383036666564353632303739303537396336353135363630346339366633313534316539393662323463646637393734653566643031636536663331616261"
+  },
+  "S6": {
+   "txs": [
+    {
+     "yap_tx_id": "8b23be8c42fa60b571817160d62958fec2851f31d83f4382556797f1ac84d2ea",
+     "cometbft_tx_hash": "8265bb6a45e9c74c3f03843daef4254b41ee944363c2b0b2681a1d0b7796f6ab",
+     "height": 102,
+     "index": 0,
+     "block_time_ms": 1796343671443,
+     "op": "TRANSFER",
+     "sender": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera",
+     "recipient": "tyap1qlwf8l94p282ydz5f8pk69unsv6gjrhqmm29uafp6xwtlnxyfskfs8kvcp9",
+     "amount": 64323464,
+     "fee": 1001000,
+     "nonce": 49,
+     "memo": "594d313a31383036666564353632303739303537396336353135363630346339366633313534316539393662323463646637393734653566643031636536663331616261"
+    }
+   ],
+   "total": 64323464,
+   "head_balance": 64323464
+  },
+  "S7": {
+   "manifest_hash": "9acf659cee2d9fbec2c944a80b9a48d3b478e0704d01d45722fd5801b239cdd1",
+   "path": "/tmp/poc-run-uph82nsm/out/poc_e1_1-manifest.json",
+   "final": {
+    "schema": "poc.migration-manifest/0 (EXPERIMENTAL, not a canonical record)",
+    "migration_id": "240d2535-d9ea-48ae-b894-6e9baf052b94",
+    "economy_id": "9f2509b1-dd1f-4b92-97f9-deab317a74f8",
+    "transition": [
+     "STANDALONE",
+     "YAPCHAIN_BACKED"
+    ],
+    "option": "retire",
+    "snapshot_hash": "79e6607d8c5193cc07f74458218f3d8863d18b5944d35a85273bfb4d514a4681",
+    "backup_sha256": "5f478d8c38b6998cdea7b161ab5bffb9413cb9e4b31050c99be025934cd282a2",
+    "liability": {
+     "ok": true,
+     "L": 64323464,
+     "O": 0,
+     "N_if_fund_all": 64323464,
+     "N_if_retire": 64323464,
+     "issuance": 64323464,
+     "members": 44723461,
+     "market_escrow": 5900003,
+     "challenge_escrow": 3700000,
+     "unclaimed": 10000000,
+     "operator_equity": 0,
+     "grant_budget": 0,
+     "operator_fees": 0
+    },
+    "N": 64323464,
+    "chain": {
+     "chain_id": "yapbet-localnet-1",
+     "genesis_hash": "f4daa9530c601a547226d3c7bd4a283c9fd75a8c4f5884b22abb55329ca9988e",
+     "height": 101,
+     "min_fee": 1000,
+     "account_creation_fee": 1000000,
+     "max_memo_bytes": 128,
+     "max_tx_ttl_ms": 3600000,
+     "protocol_version": 2
+    },
+    "reserve": {
+     "hot": "tyap1qlwf8l94p282ydz5f8pk69unsv6gjrhqmm29uafp6xwtlnxyfskfs8kvcp9",
+     "cold": "tyap1qen6y9p8c5wpvj02clyred5q2hn2fkyzhflxunzmu47qvkjhylc9qwrfjpu",
+     "anchor": "tyap1qqc6ldxgnx7w5rwealh0qs4hkfdtsps9g6qagctf4387236q6d7wsj5rruq"
+    },
+    "funding_plan": [
+     [
+      "alice",
+      64323464
+     ]
+    ],
+    "funding_senders": {
+     "alice": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera"
+    },
+    "heads": [
+     [
+      "01a23e6e-347e-7409-b88b-6ca226015514",
+      "47",
+      "6629ad8d80f5049c112c6a2206082e83bec2e483ae1f2af0bc09971d6acdbbb4"
+     ],
+     [
+      "01a23e6e-3485-76db-9292-39a1e972c162",
+      "19",
+      "a57c97f0ae3043a1b750d88b86bb937b005cfebd6150c9a8414d2dd0403c9d86"
+     ],
+     [
+      "01a23e6e-3488-73d2-b542-d5164229d3d2",
+      "4",
+      "5c3913653dc9cb4988656ab8385355a8f598cdedc02fcf3b4fb63ebecae106e0"
+     ]
+    ],
+    "audit_head": [
+     "15",
+     "e542b9bc4bad1bdcdd228eac2870d3f5a578afd61fddc94bfe2e2b1ee21c00b4"
+    ],
+    "tool": "poc/migrate.py",
+    "assumptions": "D1..D10 recommended defaults",
+    "funding_txs": [
+     {
+      "yap_tx_id": "8b23be8c42fa60b571817160d62958fec2851f31d83f4382556797f1ac84d2ea",
+      "cometbft_tx_hash": "8265bb6a45e9c74c3f03843daef4254b41ee944363c2b0b2681a1d0b7796f6ab",
+      "height": 102,
+      "index": 0,
+      "block_time_ms": 1796343671443,
+      "op": "TRANSFER",
+      "sender": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera",
+      "recipient": "tyap1qlwf8l94p282ydz5f8pk69unsv6gjrhqmm29uafp6xwtlnxyfskfs8kvcp9",
+      "amount": 64323464,
+      "fee": 1001000,
+      "nonce": 49,
+      "memo": "594d313a31383036666564353632303739303537396336353135363630346339366633313534316539393662323463646637393734653566643031636536663331616261"
+     }
+    ],
+    "funded_total": 64323464
+   }
+  },
+  "S9": {
+   "seq": 2
+  },
+  "S10": {
+   "watch": [
+    {
+     "from": 102,
+     "to": 104,
+     "blocks": 3,
+     "recorded": [],
+     "already": [
+      "8b23be8c42fa60b571817160d62958fec2851f31d83f4382556797f1ac84d2ea"
+     ]
+    },
+    {
+     "from": 105,
+     "to": 106,
+     "blocks": 2,
+     "recorded": [],
+     "already": []
+    }
+   ],
+   "reconcile": {
+    "run": "772a6ce1-22fc-426d-865b-8bfa8ba15a92",
+    "result": "PASS",
+    "cut_height": 106,
+    "chain_balance": 64323464,
+    "mirror_balance": 64323464,
+    "explained": [
+     64323464,
+     64323464
+    ],
+    "causes": [],
+    "raised": []
+   }
+  },
+  "S11": {
+   "tables_compared": 82,
+   "tables_differing": [],
+   "heads_equal": true,
+   "log_tails_equal": true,
+   "audit_prefix_hash_equal": true,
+   "backed_invariant_failures": {},
+   "backed_checks_run": [
+    "ACC-1",
+    "ACC-2",
+    "ACC-3",
+    "ACC-4",
+    "ACC-5",
+    "ACC-6",
+    "ACC-7",
+    "ACC-8",
+    "ACC-9",
+    "ACC-11",
+    "ACC-12",
+    "ACC-13",
+    "ACC-14",
+    "ACC-15",
+    "ACC-16",
+    "ACC-17",
+    "ACC-18",
+    "ACC-19",
+    "ACC-22",
+    "ACC-23",
+    "ACC-24",
+    "ACC-25",
+    "ACC-26",
+    "MIG-1",
+    "MIG-2",
+    "MIG-3",
+    "MIG-4",
+    "ACC-10",
+    "AUDIT",
+    "LOG"
+   ],
+   "receipts": {
+    "market_challenge_receipts_ok": 30,
+    "bad": 0
+   },
+   "snapshot_hash_before": "79e6607d8c5193cc07f74458218f3d8863d18b5944d35a85273bfb4d514a4681",
+   "snapshot_hash_after": "79e6607d8c5193cc07f74458218f3d8863d18b5944d35a85273bfb4d514a4681"
+  },
+  "S12": {
+   "lifted": [
+    "settlement_frozen",
+    "exposure_frozen"
+   ],
+   "still_frozen": [
+    "withdrawals_frozen"
+   ]
+  },
+  "total_seconds": 8.128802289022133,
+  "wall_seconds": 8.12880629702704,
+  "final_state": {
+   "mode": "YAPCHAIN_BACKED",
+   "totals": {
+    "CHAIN_RESERVE": -64323464,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44723461,
+    "OPERATOR_EQUITY": 0,
+    "OPERATOR_FEES": 0,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": 0,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 5900003,
+    "GRANT_BUDGET": 0
+   },
+   "chain_rows": {
+    "chain_tx": 1,
+    "chain_network": 1,
+    "reserve_address": 3,
+    "migration_funding_tx": 1
+   },
+   "mode_rows": [
+    "INIT",
+    "MIGRATION"
+   ],
+   "active_flags": [
+    "withdrawals_frozen"
+   ]
+  },
+  "final_checks": {
+   "migration_funding_postings": 1,
+   "postings_sharing_a_yap_tx_id": 0,
+   "issuance_balance": 0,
+   "mirror": 64323464,
+   "coverage_base_plus_operator_funds": 64323464,
+   "identity_holds": true,
+   "deposit_rows_for_funding_tx": 0,
+   "backed_invariants": {},
+   "audit_events": [
+    [
+     16,
+     "DEPLOYMENT_MODE_MIGRATED"
+    ]
+   ]
+  },
+  "resumption_prediction_status": 201,
+  "withdrawals_frozen_still_active": true
+ },
+ "_seconds": {
+  "E1": 8.21745933801867,
+  "E2": 9.495549499988556,
+  "E3": 17.603687772003468,
+  "E4": 16.2084596939967,
+  "E5": 2.528279922029469,
+  "E7": 0.12740088603459299,
+  "E9": 5.858019284962211,
+  "E10": 0.5506205069832504,
+  "E12": 0.05959799000993371
+ },
+ "E2": {
+  "timing": {
+   "S1_freeze": 0.00841506099095568,
+   "S1b_retire": 1.1719530448317528e-06,
+   "S2_snapshot": 0.1021502049989067,
+   "S3_liability": 0.0001266470062546432,
+   "S4_chain": 1.8922874450217932,
+   "S5_fund": 2.0119812250486575,
+   "S6_observe": 2.5917391479597427,
+   "S7_manifest": 0.0003116329899057746,
+   "S8_approval": 9.820214472711086e-07,
+   "S9_cut": 0.00967912602936849,
+   "S10_reconcile": 2.453195695998147,
+   "S11_verify": 0.039636988018173724,
+   "S12_resume": 0.0017430420266464353
+  },
+  "S0": {
+   "P1_revision": {
+    "ok": true,
+    "value": "0099"
+   },
+   "P2_mode": {
+    "ok": true,
+    "value": "STANDALONE"
+   },
+   "P3_invariants": {
+    "ok": true,
+    "failures": [],
+    "ran": [
+     "ACC-1",
+     "ACC-3",
+     "ACC-5",
+     "ACC-6",
+     "ACC-7",
+     "ACC-8",
+     "ACC-9",
+     "ACC-11",
+     "ACC-12",
+     "ACC-13",
+     "ACC-14",
+     "ACC-19",
+     "ACC-22",
+     "ACC-25",
+     "ACC-4",
+     "SA-1",
+     "SA-2",
+     "SA-4",
+     "ACC-10",
+     "AUDIT",
+     "LOG"
+    ]
+   },
+   "P4_standalone_state": {
+    "ok": true,
+    "chain_rows": 0
+   },
+   "P5_liability": {
+    "ok": true,
+    "L": 64323464,
+    "O": 50676553,
+    "N_if_fund_all": 115000017,
+    "N_if_retire": 64323464,
+    "issuance": 115000017,
+    "members": 44723461,
+    "market_escrow": 5900003,
+    "challenge_escrow": 3700000,
+    "unclaimed": 10000000,
+    "operator_equity": 45176550,
+    "grant_budget": 5000000,
+    "operator_fees": 500003
+   },
+   "P11_census": {
+    "ok": true,
+    "count": 0,
+    "items": [],
+    "window_s": 4500
+   },
+   "P7_chain": {
+    "ok": true,
+    "chain_id": "yapbet-localnet-1",
+    "height": 106
+   },
+   "P9_funding_balance": {
+    "ok": true,
+    "balances": {
+     "alice": 999067889834,
+     "carol": 762994965
+    },
+    "need_at_most": 120000017
+   },
+   "ok": true
+  },
+  "S1": {
+   "frozen": [
+    "exposure_frozen",
+    "settlement_frozen",
+    "withdrawals_frozen"
+   ],
+   "heads_signed": []
+  },
+  "S1b": {
+   "retired": {}
+  },
+  "S2": {
+   "tables": {
+    "account_receipt": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "alembic_version": [
+     1,
+     "5ddc44bb6841918234576f2ff67a203f67ae38cfb49c9f0db968bad3f6753a16"
+    ],
+    "app_user": [
+     14,
+     "56289b4f6e6f50014891feb397472a03a475b1b32878803d84e282082dd8dc66"
+    ],
+    "audit_checkpoint": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "audit_event": [
+     12,
+     "0a651529bd140f5d318d046bb134dc89317b4f0856ba99a98cd81f1cbef4184f"
+    ],
+    "chain_intent": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "chain_intent_attempt": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "chain_obligation": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "challenge": [
+     4,
+     "377475a95f8876dfd0a248cf445eca52d385eeb2d4a7f04dd648e9fc64e56a20"
+    ],
+    "challenge_block": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "challenge_cancel_consent": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "challenge_decider_nomination": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "community": [
+     3,
+     "c8b8cc9995badbde80878b39db2518ad04a89278cbbcd4e45d4efd4620b9bb8b"
+    ],
+    "community_closure_record": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "community_policy": [
+     3,
+     "1c9b19fe8a7ca10a2e1dfc6016c53e6a19ae0ae2d05c97609a8c18cd87aaa64e"
+    ],
+    "correction": [
+     9,
+     "e6eaeac20290a559f6097acefbe9741514a9d6267eb653e66e499a32b6758b6f"
+    ],
+    "csp_report": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "data_export": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "deletion_journal": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "deletion_request": [
+     1,
+     "4b1726f82200f552fa20147936259882d8be7f6960637b1c55cc15082e56630c"
+    ],
+    "deposit": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "deposit_code": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "dispute": [
+     3,
+     "3733156b5d96e269aed95b879cb77851f4535b4f8833d1f4829ff0f1ad4d9746"
+    ],
+    "dispute_claim": [
+     3,
+     "1fe386f101893f8156bc86dcd7439c36632387da5fd3ea527176e45cf72fe849"
+    ],
+    "dispute_reviewer_claim": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "dispute_verdict": [
+     1,
+     "9f7565158a1d1620c6a8b8f74549256748260bd15205e488ed21b5d6d4849f2b"
+    ],
+    "dispute_vote": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "entry": [
+     88,
+     "75c530aa5cf7cc211896caef72ca135332d9c1bbb4dae181bd939d89615b33d5"
+    ],
+    "evidence_item": [
+     7,
+     "56b5422d97ccd34802db8c14e06cd9db4b6a8fb133d6c946808f12a5f2a5abf4"
+    ],
+    "forecast_revision": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "forecast_score": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grant_email_exclusion": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grant_email_provisional": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "grant_policy": [
+     1,
+     "96744a4b220107fa9497b67f2ffbfc3d02b908b086caaa497995c18cd5e9f401"
+    ],
+    "hidden_content": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "invitation": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "invitation_use": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ip_hash_key": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "job": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "job_item_failure": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ledger_account": [
+     25,
+     "5fe60a4307137261afdea16ae3196c681b0b59c172eb2c47dc3fad06eae1e207"
+    ],
+    "log_anchor": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "log_entry": [
+     73,
+     "9d933364e4c0d9d6047efd9ff5b13cb8abb1dfed950a43d0ce4057fca32a5816"
+    ],
+    "log_head": [
+     3,
+     "026f32b3b594e5a2ee153ef9d2861f3291e1d9ccb15d1f2d89d4db44a957bed6"
+    ],
+    "login_request": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market": [
+     7,
+     "9062ac0be071cee55077201e792a4fcecef6aeba3efe9e1499a06be85df5f041"
+    ],
+    "market_comment": [
+     2,
+     "2c6c454391264191b2429e1212dd5dcc707f64b63f82bf5c63479768b75ec35f"
+    ],
+    "market_commitment_secret": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_consent": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_draft": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_influence_declaration": [
+     23,
+     "07f39dbcc7a2b756143bf8a83fbd8f2782e3905827160467d296cf0bd59df36b"
+    ],
+    "market_position": [
+     16,
+     "30209c06865516cfc2c1ead2b8fe773503410b7d669f27b5914122afd6c9bcd2"
+    ],
+    "market_pseudonym": [
+     16,
+     "5cf90994af1cadfac0b3a3c8a28bbae9a3e0e6cfb3e4bf7f32aaa520dde4430a"
+    ],
+    "market_published_aggregate": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "market_rules": [
+     7,
+     "bb3317262beaf4904bff44ebe903e0b1dec43b60d835f7e33a0763d3ca82365b"
+    ],
+    "membership": [
+     15,
+     "535a4e8cdcc9e53ee1076abf55b9995fa063dd86646d843d369914eda5865573"
+    ],
+    "membership_cmid": [
+     15,
+     "7c878858415b3f34f5619c17e522cdbd976b9f4ecfcf1c1e38834e3081e34855"
+    ],
+    "moderation_action": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "notification": [
+     82,
+     "200d43a0a8045c90e4b4452212d414ce209daf5d80a7c3435ff65e3c9e2fe97a"
+    ],
+    "outbox_message": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "passkey_credential": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "posting": [
+     43,
+     "196f2d7dda9ba90b9c7ecb5ce0a7c6179a57405ae31638033f01a39c9d3b5c3e"
+    ],
+    "prediction": [
+     16,
+     "bb4d384f4d17b51f811dded6d47bf8f6687b42b334cf6dd0eb008c6b9da4fb6e"
+    ],
+    "private_leaf": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "rate_counter": [
+     42,
+     "2f672098f50e503499b708f518618d8042266f29ff2881f83f3ba74cd15f0e49"
+    ],
+    "receipt": [
+     30,
+     "13e321d61af07075d47b093ea32c507e0329e079ad03302b1c1c87c744bfdb81"
+    ],
+    "report": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "reserve_report": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "reserve_report_line": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "resolution": [
+     7,
+     "e2d02dfb9cc106e8570bc1435ed363e0b54a1ebde8b6917f77bfa8aea71b97cd"
+    ],
+    "review_request": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "settlement": [
+     4,
+     "77c144f61945bf356aaca72beeb2de9808d094f28c1f71bf2f55602cd594c6f9"
+    ],
+    "settlement_line": [
+     9,
+     "95958249bf37e06494168c0411aee7fd258726c5ed66911382319bafb5a5a10a"
+    ],
+    "signed_head": [
+     73,
+     "744093d12eb402140bb5d057e208f0f6547d5e390a600425f622dfcc60929247"
+    ],
+    "signing_key": [
+     1,
+     "c09595f1ebff034800f2c9a2b50993459590f4a4ba0a2baa57d9f7e6dc36ce60"
+    ],
+    "staff_grant": [
+     2,
+     "df90dd97af465216392bcabb385130156246574b3066181a55283f68a70ec572"
+    ],
+    "unclaimed_claim_record": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "user_session": [
+     24,
+     "9b51ddd0a0968ff19de1fade0b262e608289a8140cf41368a2d2eb63874a658c"
+    ],
+    "webauthn_challenge": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "welcome_grant": [
+     3,
+     "84f4f4624d1a4e6bc4cce20dc5a02c4cc9cc276b627e3be6f75a859aa2421933"
+    ],
+    "withdrawal": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "withdrawal_address": [
+     0,
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   },
+   "heads": [
+    [
+     "01a23e6e-347e-7409-b88b-6ca226015514",
+     "47",
+     "6629ad8d80f5049c112c6a2206082e83bec2e483ae1f2af0bc09971d6acdbbb4"
+    ],
+    [
+     "01a23e6e-3485-76db-9292-39a1e972c162",
+     "19",
+     "a57c97f0ae3043a1b750d88b86bb937b005cfebd6150c9a8414d2dd0403c9d86"
+    ],
+    [
+     "01a23e6e-3488-73d2-b542-d5164229d3d2",
+     "4",
+     "5c3913653dc9cb4988656ab8385355a8f598cdedc02fcf3b4fb63ebecae106e0"
+    ]
+   ],
+   "log_tails": [
+    [
+     "01a23e6e-347e-7409-b88b-6ca226015514",
+     "47",
+     "48"
+    ],
+    [
+     "01a23e6e-3485-76db-9292-39a1e972c162",
+     "19",
+     "20"
+    ],
+    [
+     "01a23e6e-3488-73d2-b542-d5164229d3d2",
+     "4",
+     "5"
+    ]
+   ],
+   "audit_head": [
+    "12",
+    "c8b71bc032eb56a90255dbe1a89fc6ba6feb96556513833c0b8c17f6bc7e64b9"
+   ],
+   "max_posting_id": "01a23e6e-36cd-772f-925a-1a366562624f",
+   "max_audit_seq": 12,
+   "counts": [
+    43,
+    88
+   ],
+   "snapshot_hash": "b0c33bc1adcfd97683170f32fe296e8725fcd6bd175ad3c52bf84ac25f63db5a",
+   "backup": {
+    "path": "/tmp/poc-run-uph82nsm/out/poc_e2_2-pre-cut.dump",
+    "sha256": "8fb4bd4810dad397f824b3fba41018772d96e7375b9cc161493bd5e65a6691be",
+    "bytes": 605423
+   }
+  },
+  "S3": {
+   "liability": {
+    "ok": true,
+    "L": 64323464,
+    "O": 50676553,
+    "N_if_fund_all": 115000017,
+    "N_if_retire": 64323464,
+    "issuance": 115000017,
+    "members": 44723461,
+    "market_escrow": 5900003,
+    "challenge_escrow": 3700000,
+    "unclaimed": 10000000,
+    "operator_equity": 45176550,
+    "grant_budget": 5000000,
+    "operator_fees": 500003
+   },
+   "N": 115000017
+  },
+  "S4": {
+   "ident": {
+    "chain_id": "yapbet-localnet-1",
+    "genesis_hash": "f4daa9530c601a547226d3c7bd4a283c9fd75a8c4f5884b22abb55329ca9988e",
+    "height": 106,
+    "min_fee": 1000,
+    "account_creation_fee": 1000000,
+    "max_memo_bytes": 128,
+    "max_tx_ttl_ms": 3600000,
+    "protocol_version": 2
+   },
+   "reserve": {
+    "hot": "tyap1q79uug2mw8w3420sx6k8ljnredrzn9eyjaemrwkef2wm0su3mrvzqtpkuav",
+    "cold": "tyap1qruvlac5dt7ahsms9w3w6jnr8g09x4gt0e0kw7gh5qf74uyyg450qujhpxz",
+    "anchor": "tyap1q6fr77l2rq3g9x6z2mp83ca5szh328w3usf08cmxun0eprc32sxjsnk9vz9"
+   },
+   "senders": {
+    "alice": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera",
+    "carol": "tyap1q22p75av3z3c0202ufq409zl5kfhaf2a86lslxq0kr52gz3l3mnss5hava9"
+   }
+  },
+  "S5": {
+   "sent": [
+    {
+     "yap_tx_id": "53e3565dcc4d6276f43a53e7f92514b3200c35e30c5931424a57caafc394f4ff",
+     "sender": "alice",
+     "amount": 57500008
+    },
+    {
+     "yap_tx_id": "5d0681f41894d3d8e12652630d8b7b3e4ebd3936230a2fe1a6738f7c07353c64",
+     "sender": "carol",
+     "amount": 57500009
+    }
+   ],
+   "memo": "594d313a66343661623563643533396531616537386131373839316161353936356137653766366430626662373662643962333139363536636338373138663536316237"
+  },
+  "S6": {
+   "txs": [
+    {
+     "yap_tx_id": "53e3565dcc4d6276f43a53e7f92514b3200c35e30c5931424a57caafc394f4ff",
+     "cometbft_tx_hash": "a65b1f42b41862af939f78b60cd0d8f97ea7a081fc2d9b489d46784a0f25375c",
+     "height": 107,
+     "index": 0,
+     "block_time_ms": 1796343747614,
+     "op": "TRANSFER",
+     "sender": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera",
+     "recipient": "tyap1q79uug2mw8w3420sx6k8ljnredrzn9eyjaemrwkef2wm0su3mrvzqtpkuav",
+     "amount": 57500008,
+     "fee": 1001000,
+     "nonce": 52,
+     "memo": "594d313a66343661623563643533396531616537386131373839316161353936356137653766366430626662373662643962333139363536636338373138663536316237"
+    },
+    {
+     "yap_tx_id": "5d0681f41894d3d8e12652630d8b7b3e4ebd3936230a2fe1a6738f7c07353c64",
+     "cometbft_tx_hash": "3524137a0a4201ecbf50e54cef422b13acdf85bb95ace22efcfa324a04fae11e",
+     "height": 108,
+     "index": 0,
+     "block_time_ms": 1796343751320,
+     "op": "TRANSFER",
+     "sender": "tyap1q22p75av3z3c0202ufq409zl5kfhaf2a86lslxq0kr52gz3l3mnss5hava9",
+     "recipient": "tyap1q79uug2mw8w3420sx6k8ljnredrzn9eyjaemrwkef2wm0su3mrvzqtpkuav",
+     "amount": 57500009,
+     "fee": 1000,
+     "nonce": 5,
+     "memo": "594d313a66343661623563643533396531616537386131373839316161353936356137653766366430626662373662643962333139363536636338373138663536316237"
+    }
+   ],
+   "total": 115000017,
+   "head_balance": 115000017
+  },
+  "S7": {
+   "manifest_hash": "056799f996c9e49450bc0dbca1e04bb009688d4c8c72a133c074888827f32003",
+   "path": "/tmp/poc-run-uph82nsm/out/poc_e2_2-manifest.json",
+   "final": {
+    "schema": "poc.migration-manifest/0 (EXPERIMENTAL, not a canonical record)",
+    "migration_id": "e1fd5264-fc3b-4b26-a7d8-a35a18a1ea5b",
+    "economy_id": "9f2509b1-dd1f-4b92-97f9-deab317a74f8",
+    "transition": [
+     "STANDALONE",
+     "YAPCHAIN_BACKED"
+    ],
+    "option": "fund_all",
+    "snapshot_hash": "b0c33bc1adcfd97683170f32fe296e8725fcd6bd175ad3c52bf84ac25f63db5a",
+    "backup_sha256": "8fb4bd4810dad397f824b3fba41018772d96e7375b9cc161493bd5e65a6691be",
+    "liability": {
+     "ok": true,
+     "L": 64323464,
+     "O": 50676553,
+     "N_if_fund_all": 115000017,
+     "N_if_retire": 64323464,
+     "issuance": 115000017,
+     "members": 44723461,
+     "market_escrow": 5900003,
+     "challenge_escrow": 3700000,
+     "unclaimed": 10000000,
+     "operator_equity": 45176550,
+     "grant_budget": 5000000,
+     "operator_fees": 500003
+    },
+    "N": 115000017,
+    "chain": {
+     "chain_id": "yapbet-localnet-1",
+     "genesis_hash": "f4daa9530c601a547226d3c7bd4a283c9fd75a8c4f5884b22abb55329ca9988e",
+     "height": 106,
+     "min_fee": 1000,
+     "account_creation_fee": 1000000,
+     "max_memo_bytes": 128,
+     "max_tx_ttl_ms": 3600000,
+     "protocol_version": 2
+    },
+    "reserve": {
+     "hot": "tyap1q79uug2mw8w3420sx6k8ljnredrzn9eyjaemrwkef2wm0su3mrvzqtpkuav",
+     "cold": "tyap1qruvlac5dt7ahsms9w3w6jnr8g09x4gt0e0kw7gh5qf74uyyg450qujhpxz",
+     "anchor": "tyap1q6fr77l2rq3g9x6z2mp83ca5szh328w3usf08cmxun0eprc32sxjsnk9vz9"
+    },
+    "funding_plan": [
+     [
+      "alice",
+      57500008
+     ],
+     [
+      "carol",
+      57500009
+     ]
+    ],
+    "funding_senders": {
+     "alice": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera",
+     "carol": "tyap1q22p75av3z3c0202ufq409zl5kfhaf2a86lslxq0kr52gz3l3mnss5hava9"
+    },
+    "heads": [
+     [
+      "01a23e6e-347e-7409-b88b-6ca226015514",
+      "47",
+      "6629ad8d80f5049c112c6a2206082e83bec2e483ae1f2af0bc09971d6acdbbb4"
+     ],
+     [
+      "01a23e6e-3485-76db-9292-39a1e972c162",
+      "19",
+      "a57c97f0ae3043a1b750d88b86bb937b005cfebd6150c9a8414d2dd0403c9d86"
+     ],
+     [
+      "01a23e6e-3488-73d2-b542-d5164229d3d2",
+      "4",
+      "5c3913653dc9cb4988656ab8385355a8f598cdedc02fcf3b4fb63ebecae106e0"
+     ]
+    ],
+    "audit_head": [
+     "12",
+     "c8b71bc032eb56a90255dbe1a89fc6ba6feb96556513833c0b8c17f6bc7e64b9"
+    ],
+    "tool": "poc/migrate.py",
+    "assumptions": "D1..D10 recommended defaults",
+    "funding_txs": [
+     {
+      "yap_tx_id": "53e3565dcc4d6276f43a53e7f92514b3200c35e30c5931424a57caafc394f4ff",
+      "cometbft_tx_hash": "a65b1f42b41862af939f78b60cd0d8f97ea7a081fc2d9b489d46784a0f25375c",
+      "height": 107,
+      "index": 0,
+      "block_time_ms": 1796343747614,
+      "op": "TRANSFER",
+      "sender": "tyap1q9cx69th7prysz3tfxkamvtrtrmzp384amf6yd5rlq4r5mtukql2qwpwera",
+      "recipient": "tyap1q79uug2mw8w3420sx6k8ljnredrzn9eyjaemrwkef2wm0su3mrvzqtpkuav",
+      "amount": 57500008,
+      "fee": 1001000,
+      "nonce": 52,
+      "memo": "594d313a66343661623563643533396531616537386131373839316161353936356137653766366430626662373662643962333139363536636338373138663536316237"
+     },
+     {
+      "yap_tx_id": "5d0681f41894d3d8e12652630d8b7b3e4ebd3936230a2fe1a6738f7c07353c64",
+      "cometbft_tx_hash": "3524137a0a4201ecbf50e54cef422b13acdf85bb95ace22efcfa324a04fae11e",
+      "height": 108,
+      "index": 0,
+      "block_time_ms": 1796343751320,
+      "op": "TRANSFER",
+      "sender": "tyap1q22p75av3z3c0202ufq409zl5kfhaf2a86lslxq0kr52gz3l3mnss5hava9",
+      "recipient": "tyap1q79uug2mw8w3420sx6k8ljnredrzn9eyjaemrwkef2wm0su3mrvzqtpkuav",
+      "amount": 57500009,
+      "fee": 1000,
+      "nonce": 5,
+      "memo": "594d313a66343661623563643533396531616537386131373839316161353936356137653766366430626662373662643962333139363536636338373138663536316237"
+     }
+    ],
+    "funded_total": 115000017
+   }
+  },
+  "S9": {
+   "seq": 2
+  },
+  "S10": {
+   "watch": [
+    {
+     "from": 107,
+     "to": 110,
+     "blocks": 4,
+     "recorded": [],
+     "already": [
+      "53e3565dcc4d6276f43a53e7f92514b3200c35e30c5931424a57caafc394f4ff",
+      "5d0681f41894d3d8e12652630d8b7b3e4ebd3936230a2fe1a6738f7c07353c64"
+     ]
+    },
+    {
+     "from": 111,
+     "to": 112,
+     "blocks": 2,
+     "recorded": [],
+     "already": []
+    }
+   ],
+   "reconcile": {
+    "run": "5db5447a-a796-436e-aaed-62c41a1ae4e6",
+    "result": "PASS",
+    "cut_height": 112,
+    "chain_balance": 115000017,
+    "mirror_balance": 115000017,
+    "explained": [
+     115000017,
+     115000017
+    ],
+    "causes": [],
+    "raised": []
+   }
+  },
+  "S11": {
+   "tables_compared": 82,
+   "tables_differing": [],
+   "heads_equal": true,
+   "log_tails_equal": true,
+   "audit_prefix_hash_equal": true,
+   "backed_invariant_failures": {},
+   "backed_checks_run": [
+    "ACC-1",
+    "ACC-2",
+    "ACC-3",
+    "ACC-4",
+    "ACC-5",
+    "ACC-6",
+    "ACC-7",
+    "ACC-8",
+    "ACC-9",
+    "ACC-11",
+    "ACC-12",
+    "ACC-13",
+    "ACC-14",
+    "ACC-15",
+    "ACC-16",
+    "ACC-17",
+    "ACC-18",
+    "ACC-19",
+    "ACC-22",
+    "ACC-23",
+    "ACC-24",
+    "ACC-25",
+    "ACC-26",
+    "MIG-1",
+    "MIG-2",
+    "MIG-3",
+    "MIG-4",
+    "ACC-10",
+    "AUDIT",
+    "LOG"
+   ],
+   "receipts": {
+    "market_challenge_receipts_ok": 30,
+    "bad": 0
+   },
+   "snapshot_hash_before": "b0c33bc1adcfd97683170f32fe296e8725fcd6bd175ad3c52bf84ac25f63db5a",
+   "snapshot_hash_after": "b0c33bc1adcfd97683170f32fe296e8725fcd6bd175ad3c52bf84ac25f63db5a"
+  },
+  "S12": {
+   "lifted": [
+    "settlement_frozen",
+    "exposure_frozen"
+   ],
+   "still_frozen": [
+    "withdrawals_frozen"
+   ]
+  },
+  "total_seconds": 9.434716449002735,
+  "final_state": {
+   "mode": "YAPCHAIN_BACKED",
+   "totals": {
+    "CHAIN_RESERVE": -115000017,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44723461,
+    "OPERATOR_EQUITY": 45176550,
+    "OPERATOR_FEES": 500003,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": 0,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 5900003,
+    "GRANT_BUDGET": 5000000
+   },
+   "chain_rows": {
+    "chain_tx": 2,
+    "chain_network": 1,
+    "reserve_address": 3,
+    "migration_funding_tx": 2
+   },
+   "mode_rows": [
+    "INIT",
+    "MIGRATION"
+   ],
+   "active_flags": [
+    "withdrawals_frozen"
+   ]
+  },
+  "final_checks": {
+   "migration_funding_postings": 2,
+   "postings_sharing_a_yap_tx_id": 0,
+   "issuance_balance": 0,
+   "mirror": 115000017,
+   "coverage_base_plus_operator_funds": 115000017,
+   "identity_holds": true,
+   "deposit_rows_for_funding_tx": 0,
+   "backed_invariants": {},
+   "audit_events": [
+    [
+     13,
+     "DEPLOYMENT_MODE_MIGRATED"
+    ]
+   ]
+  }
+ },
+ "E3": {
+  "a_underfund_real": {
+   "refused": true,
+   "why": "funded 64323463 yip, manifest needs 64323464 (under/over-funding)"
+  },
+  "a_state_after": {
+   "mode": "STANDALONE",
+   "totals": {
+    "CHAIN_RESERVE": 0,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44723461,
+    "OPERATOR_EQUITY": 0,
+    "OPERATOR_FEES": 0,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": -64323464,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 5900003,
+    "GRANT_BUDGET": 0
+   },
+   "chain_rows": {
+    "chain_tx": 0,
+    "chain_network": 0,
+    "reserve_address": 0,
+    "migration_funding_tx": 0
+   },
+   "mode_rows": [
+    "INIT"
+   ],
+   "active_flags": [
+    "exposure_frozen",
+    "settlement_frozen",
+    "withdrawals_frozen"
+   ]
+  },
+  "b_underfunded_chain_tx": {
+   "cut_committed": false,
+   "refused_by": "CheckViolation",
+   "message": "cut: ISSUANCE balance is -1, must be 0",
+   "state_after": {
+    "mode": "STANDALONE",
+    "totals": {
+     "CHAIN_RESERVE": 0,
+     "CHALLENGE_ESCROW": 3700000,
+     "SUSPENSE_DEPOSIT": 0,
+     "MEMBER": 44723461,
+     "OPERATOR_EQUITY": 0,
+     "OPERATOR_FEES": 0,
+     "NETWORK_FEES": 0,
+     "ISSUANCE": -64323464,
+     "UNCLAIMED": 10000000,
+     "MARKET_ESCROW": 5900003,
+     "GRANT_BUDGET": 0
+    },
+    "chain_rows": {
+     "chain_tx": 0,
+     "chain_network": 0,
+     "reserve_address": 0,
+     "migration_funding_tx": 0
+    },
+    "mode_rows": [
+     "INIT"
+    ],
+    "active_flags": [
+     "exposure_frozen",
+     "settlement_frozen",
+     "withdrawals_frozen"
+    ]
+   }
+  },
+  "c_overfunded_chain_tx": {
+   "error": "LedgerRejected('new row for relation \"ledger_account\" violates check constraint \"ledger_account_check1\"')",
+   "state_after": {
+    "mode": "STANDALONE",
+    "totals": {
+     "CHAIN_RESERVE": 0,
+     "CHALLENGE_ESCROW": 3700000,
+     "SUSPENSE_DEPOSIT": 0,
+     "MEMBER": 44723461,
+     "OPERATOR_EQUITY": 0,
+     "OPERATOR_FEES": 0,
+     "NETWORK_FEES": 0,
+     "ISSUANCE": -64323464,
+     "UNCLAIMED": 10000000,
+     "MARKET_ESCROW": 5900003,
+     "GRANT_BUDGET": 0
+    },
+    "chain_rows": {
+     "chain_tx": 0,
+     "chain_network": 0,
+     "reserve_address": 0,
+     "migration_funding_tx": 0
+    },
+    "mode_rows": [
+     "INIT"
+    ],
+    "active_flags": [
+     "exposure_frozen",
+     "settlement_frozen",
+     "withdrawals_frozen"
+    ]
+   }
+  },
+  "d_wrong_manifest_total": {
+   "cut_committed": false,
+   "refused_by": "CheckViolation",
+   "message": "cut: MIGRATION_FUNDING postings total 64323464, manifest says 64323465",
+   "state_after": {
+    "mode": "STANDALONE",
+    "totals": {
+     "CHAIN_RESERVE": 0,
+     "CHALLENGE_ESCROW": 3700000,
+     "SUSPENSE_DEPOSIT": 0,
+     "MEMBER": 44723461,
+     "OPERATOR_EQUITY": 0,
+     "OPERATOR_FEES": 0,
+     "NETWORK_FEES": 0,
+     "ISSUANCE": -64323464,
+     "UNCLAIMED": 10000000,
+     "MARKET_ESCROW": 5900003,
+     "GRANT_BUDGET": 0
+    },
+    "chain_rows": {
+     "chain_tx": 0,
+     "chain_network": 0,
+     "reserve_address": 0,
+     "migration_funding_tx": 0
+    },
+    "mode_rows": [
+     "INIT"
+    ],
+    "active_flags": [
+     "exposure_frozen",
+     "settlement_frozen",
+     "withdrawals_frozen"
+    ]
+   }
+  },
+  "e_sender_inside_reserve": {
+   "cut_committed": false,
+   "refused_by": "CheckViolation",
+   "message": "MIGRATION_FUNDING 01a23e6e-b155-7432-81fb-2dd7b4e34048 differs from its funding transaction",
+   "state_after": {
+    "mode": "STANDALONE",
+    "totals": {
+     "CHAIN_RESERVE": 0,
+     "CHALLENGE_ESCROW": 3700000,
+     "SUSPENSE_DEPOSIT": 0,
+     "MEMBER": 44723461,
+     "OPERATOR_EQUITY": 0,
+     "OPERATOR_FEES": 0,
+     "NETWORK_FEES": 0,
+     "ISSUANCE": -64323464,
+     "UNCLAIMED": 10000000,
+     "MARKET_ESCROW": 5900003,
+     "GRANT_BUDGET": 0
+    },
+    "chain_rows": {
+     "chain_tx": 0,
+     "chain_network": 0,
+     "reserve_address": 0,
+     "migration_funding_tx": 0
+    },
+    "mode_rows": [
+     "INIT"
+    ],
+    "active_flags": [
+     "exposure_frozen",
+     "settlement_frozen",
+     "withdrawals_frozen"
+    ]
+   }
+  },
+  "f_no_funding_verified_journal": {
+   "cut_committed": false,
+   "refused_by": "CheckViolation",
+   "message": "no FUNDING_VERIFIED journal row for this manifest",
+   "state_after": {
+    "mode": "STANDALONE",
+    "totals": {
+     "CHAIN_RESERVE": 0,
+     "CHALLENGE_ESCROW": 3700000,
+     "SUSPENSE_DEPOSIT": 0,
+     "MEMBER": 44723461,
+     "OPERATOR_EQUITY": 0,
+     "OPERATOR_FEES": 0,
+     "NETWORK_FEES": 0,
+     "ISSUANCE": -64323464,
+     "UNCLAIMED": 10000000,
+     "MARKET_ESCROW": 5900003,
+     "GRANT_BUDGET": 0
+    },
+    "chain_rows": {
+     "chain_tx": 0,
+     "chain_network": 0,
+     "reserve_address": 0,
+     "migration_funding_tx": 0
+    },
+    "mode_rows": [
+     "INIT"
+    ],
+    "active_flags": [
+     "exposure_frozen",
+     "settlement_frozen",
+     "withdrawals_frozen"
+    ]
+   }
+  },
+  "g_no_freezes": {
+   "cut_committed": false,
+   "refused_by": "CheckViolation",
+   "message": "the three MANUAL freezes must be active at the cut",
+   "state_after": {
+    "mode": "STANDALONE",
+    "totals": {
+     "CHAIN_RESERVE": 0,
+     "CHALLENGE_ESCROW": 3700000,
+     "SUSPENSE_DEPOSIT": 0,
+     "MEMBER": 44723461,
+     "OPERATOR_EQUITY": 0,
+     "OPERATOR_FEES": 0,
+     "NETWORK_FEES": 0,
+     "ISSUANCE": -64323464,
+     "UNCLAIMED": 10000000,
+     "MARKET_ESCROW": 5900003,
+     "GRANT_BUDGET": 0
+    },
+    "chain_rows": {
+     "chain_tx": 0,
+     "chain_network": 0,
+     "reserve_address": 0,
+     "migration_funding_tx": 0
+    },
+    "mode_rows": [
+     "INIT"
+    ],
+    "active_flags": []
+   }
+  }
+ },
+ "E4": {
+  "crash_cycles": [
+   {
+    "crash_point": "mid:S1_freeze",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": []
+    }
+   },
+   {
+    "crash_point": "after:S1_freeze",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S1b_retire",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "mid:S2_snapshot",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S2_snapshot",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S3_liability",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S4_chain",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "mid:S5_send_0",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S5_send_0",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S5_fund",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S6_observe",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S7_manifest",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "S9:after-register",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "S9:after-chain-rows",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "S9:before-commit",
+    "crashed": true,
+    "state": {
+     "mode": "STANDALONE",
+     "chain_rows": {
+      "chain_tx": 0,
+      "chain_network": 0,
+      "reserve_address": 0,
+      "migration_funding_tx": 0
+     },
+     "mode_rows": [
+      "INIT"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "S9:after-commit",
+    "crashed": true,
+    "state": {
+     "mode": "YAPCHAIN_BACKED",
+     "chain_rows": {
+      "chain_tx": 1,
+      "chain_network": 1,
+      "reserve_address": 3,
+      "migration_funding_tx": 1
+     },
+     "mode_rows": [
+      "INIT",
+      "MIGRATION"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S9_cut",
+    "crashed": true,
+    "state": {
+     "mode": "YAPCHAIN_BACKED",
+     "chain_rows": {
+      "chain_tx": 1,
+      "chain_network": 1,
+      "reserve_address": 3,
+      "migration_funding_tx": 1
+     },
+     "mode_rows": [
+      "INIT",
+      "MIGRATION"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S10_reconcile",
+    "crashed": true,
+    "state": {
+     "mode": "YAPCHAIN_BACKED",
+     "chain_rows": {
+      "chain_tx": 1,
+      "chain_network": 1,
+      "reserve_address": 3,
+      "migration_funding_tx": 1
+     },
+     "mode_rows": [
+      "INIT",
+      "MIGRATION"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   },
+   {
+    "crash_point": "after:S11_verify",
+    "crashed": true,
+    "state": {
+     "mode": "YAPCHAIN_BACKED",
+     "chain_rows": {
+      "chain_tx": 1,
+      "chain_network": 1,
+      "reserve_address": 3,
+      "migration_funding_tx": 1
+     },
+     "mode_rows": [
+      "INIT",
+      "MIGRATION"
+     ],
+     "active_flags": [
+      "exposure_frozen",
+      "settlement_frozen",
+      "withdrawals_frozen"
+     ]
+    }
+   }
+  ],
+  "final_state": {
+   "mode": "YAPCHAIN_BACKED",
+   "totals": {
+    "CHAIN_RESERVE": -64323464,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44723461,
+    "OPERATOR_EQUITY": 0,
+    "OPERATOR_FEES": 0,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": 0,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 5900003,
+    "GRANT_BUDGET": 0
+   },
+   "chain_rows": {
+    "chain_tx": 1,
+    "chain_network": 1,
+    "reserve_address": 3,
+    "migration_funding_tx": 1
+   },
+   "mode_rows": [
+    "INIT",
+    "MIGRATION"
+   ],
+   "active_flags": [
+    "withdrawals_frozen"
+   ]
+  },
+  "final_checks": {
+   "migration_funding_postings": 1,
+   "postings_sharing_a_yap_tx_id": 0,
+   "issuance_balance": 0,
+   "mirror": 64323464,
+   "coverage_base_plus_operator_funds": 64323464,
+   "identity_holds": true,
+   "deposit_rows_for_funding_tx": 0,
+   "backed_invariants": {},
+   "audit_events": [
+    [
+     16,
+     "DEPLOYMENT_MODE_MIGRATED"
+    ]
+   ]
+  },
+  "chain_tx_rows": 1,
+  "funding_txs_on_chain_to_reserve": 1,
+  "journal_steps": [
+   [
+    "RUN",
+    "STARTED",
+    1
+   ],
+   [
+    "S1_freeze",
+    "STARTED",
+    3
+   ],
+   [
+    "S1_freeze",
+    "DONE",
+    1
+   ],
+   [
+    "S1b_retire",
+    "STARTED",
+    2
+   ],
+   [
+    "S1b_retire",
+    "DONE",
+    1
+   ],
+   [
+    "S2_snapshot",
+    "STARTED",
+    3
+   ],
+   [
+    "S2_snapshot",
+    "DONE",
+    1
+   ],
+   [
+    "S3_liability",
+    "STARTED",
+    2
+   ],
+   [
+    "S3_liability",
+    "DONE",
+    1
+   ],
+   [
+    "S4_chain",
+    "STARTED",
+    2
+   ],
+   [
+    "S4_chain",
+    "DONE",
+    1
+   ],
+   [
+    "S5_fund",
+    "STARTED",
+    4
+   ],
+   [
+    "S5_send_0",
+    "STARTED",
+    3
+   ],
+   [
+    "S5_send_0",
+    "DONE",
+    1
+   ],
+   [
+    "S5_fund",
+    "DONE",
+    1
+   ],
+   [
+    "S6_observe",
+    "STARTED",
+    2
+   ],
+   [
+    "S6_observe",
+    "DONE",
+    1
+   ],
+   [
+    "S7_manifest",
+    "STARTED",
+    2
+   ],
+   [
+    "FUNDING_VERIFIED",
+    "DONE",
+    2
+   ],
+   [
+    "S7_manifest",
+    "DONE",
+    1
+   ],
+   [
+    "S8_approval",
+    "STARTED",
+    1
+   ],
+   [
+    "S8_approval",
+    "DONE",
+    1
+   ],
+   [
+    "S9_cut",
+    "STARTED",
+    6
+   ],
+   [
+    "S9_cut",
+    "DONE",
+    1
+   ],
+   [
+    "S10_reconcile",
+    "STARTED",
+    2
+   ],
+   [
+    "S10_reconcile",
+    "DONE",
+    1
+   ],
+   [
+    "S11_verify",
+    "STARTED",
+    2
+   ],
+   [
+    "S11_verify",
+    "DONE",
+    1
+   ],
+   [
+    "S12_resume",
+    "STARTED",
+    1
+   ],
+   [
+    "S12_resume",
+    "DONE",
+    1
+   ]
+  ],
+  "s11": [],
+  "reserve": "PASS"
+ },
+ "E5": {
+  "funding_tx": "8b23be8c42fa60b571817160d62958fec2851f31d83f4382556797f1ac84d2ea",
+  "pending_arrivals_with_marker_predicate": [],
+  "pending_arrivals_without": [
+   "8b23be8c42fa60b571817160d62958fec2851f31d83f4382556797f1ac84d2ea"
+  ],
+  "ingest_without_marker": {
+   "exception": "LedgerRejected('duplicate key value violates unique constraint \"posting_yap_tx_id_key\"')"
+  },
+  "deposit_rows_for_funding_tx": 0,
+  "postings_for_funding_tx": 1,
+  "ledger_after_negative_test": {
+   "CHAIN_RESERVE": -64323464,
+   "CHALLENGE_ESCROW": 3700000,
+   "SUSPENSE_DEPOSIT": 0,
+   "MEMBER": 44623461,
+   "OPERATOR_EQUITY": 0,
+   "OPERATOR_FEES": 0,
+   "NETWORK_FEES": 0,
+   "ISSUANCE": 0,
+   "UNCLAIMED": 10000000,
+   "MARKET_ESCROW": 6000003,
+   "GRANT_BUDGET": 0
+  }
+ },
+ "E6": {
+  "unrelated_tx": {
+   "yap_tx_id": "6c3113d87fda250458adc9ea1eb19c8b8f22918dabcdff47daf68614a05cde05",
+   "height": 124
+  },
+  "watch": {
+   "from": 107,
+   "to": 125,
+   "blocks": 19,
+   "recorded": [
+    "6c3113d87fda250458adc9ea1eb19c8b8f22918dabcdff47daf68614a05cde05"
+   ],
+   "already": []
+  },
+  "ingest_outcomes": {
+   "SUSPENSE": 1
+  },
+  "deposits": [
+   [
+    "6c3113d87fda250458adc9ea1eb19c8b8f22918dabcdff47daf68614a05cde05",
+    "SUSPENSE"
+   ]
+  ],
+  "deposit_rows_for_funding_tx": 0,
+  "suspense_delta": 3000000,
+  "reconcile_after": {
+   "run": "5509bc03-12fb-49c7-babf-a47cfdd27b84",
+   "result": "PASS",
+   "cut_height": 125,
+   "chain_balance": 67323464,
+   "mirror_balance": 67323464,
+   "explained": [
+    67323464,
+    67323464
+   ],
+   "causes": [],
+   "raised": []
+  },
+  "backed_invariants": {}
+ },
+ "E7_E8": {
+  "E7a_mode_row_alone": {
+   "refused": true,
+   "error": "CheckViolation",
+   "message": "no FUNDING_VERIFIED journal row for this manifest"
+  },
+  "E7b_chain_network_while_standalone": {
+   "refused": true,
+   "error": "CheckViolation",
+   "message": "chain table chain_network is sealed while the deployment is STANDALONE"
+  },
+  "E7c_mode_row_with_journal_and_freezes_but_no_ledger_facts": {
+   "refused": true,
+   "error": "CheckViolation",
+   "message": "cut: ISSUANCE balance is -115000017, must be 0"
+  },
+  "E7d_env_flag_only": {
+   "note": "no process-start assertion exists in the PoC (YAPBET_DEPLOYMENT_MODE is part of the architecture, not built here): UNPROVEN"
+  },
+  "E7_state_after": {
+   "mode": "STANDALONE",
+   "totals": {
+    "CHAIN_RESERVE": 0,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44723461,
+    "OPERATOR_EQUITY": 45176550,
+    "OPERATOR_FEES": 500003,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": -115000017,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 5900003,
+    "GRANT_BUDGET": 5000000
+   },
+   "chain_rows": {
+    "chain_tx": 0,
+    "chain_network": 0,
+    "reserve_address": 0,
+    "migration_funding_tx": 0
+   },
+   "mode_rows": [
+    "INIT"
+   ],
+   "active_flags": [
+    "exposure_frozen",
+    "settlement_frozen",
+    "withdrawals_frozen"
+   ]
+  },
+  "E8a_issuance_funding_after_cut": {
+   "refused": true,
+   "error": "CheckViolation",
+   "message": "ISSUANCE_FUNDING 01a23e6f-0a55-7348-b5e1-8a2029001298 rejected (mode YAPCHAIN_BACKED or shape)"
+  },
+  "E8b_second_mode_row": {
+   "refused": true,
+   "error": "CheckViolation",
+   "message": "migration requires STANDALONE"
+  },
+  "E8c_migration_funding_replay": {
+   "refused": true,
+   "error": "LedgerRejected",
+   "message": "duplicate key value violates unique constraint \"posting_yap_tx_id_key\""
+  },
+  "E8d_issuance_above_zero_via_raw_balance_check": {
+   "refused": true,
+   "error": "InsufficientPrivilege",
+   "message": "ledger_account is changed only by ledger entries"
+  },
+  "E8_state_after": {
+   "mode": "YAPCHAIN_BACKED",
+   "totals": {
+    "CHAIN_RESERVE": -64323464,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44623461,
+    "OPERATOR_EQUITY": 0,
+    "OPERATOR_FEES": 0,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": 0,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 6000003,
+    "GRANT_BUDGET": 0
+   },
+   "chain_rows": {
+    "chain_tx": 1,
+    "chain_network": 1,
+    "reserve_address": 3,
+    "migration_funding_tx": 1
+   },
+   "mode_rows": [
+    "INIT",
+    "MIGRATION"
+   ],
+   "active_flags": [
+    "withdrawals_frozen"
+   ]
+  },
+  "E8_invariants": {}
+ },
+ "E9": {
+  "abort": {
+   "lifted": [
+    "exposure_frozen",
+    "settlement_frozen",
+    "withdrawals_frozen"
+   ],
+   "still_frozen": []
+  },
+  "state": {
+   "mode": "STANDALONE",
+   "totals": {
+    "CHAIN_RESERVE": 0,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44623461,
+    "OPERATOR_EQUITY": 0,
+    "OPERATOR_FEES": 0,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": -64323464,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 6000003,
+    "GRANT_BUDGET": 0
+   },
+   "chain_rows": {
+    "chain_tx": 0,
+    "chain_network": 0,
+    "reserve_address": 0,
+    "migration_funding_tx": 0
+   },
+   "mode_rows": [
+    "INIT"
+   ],
+   "active_flags": []
+  },
+  "tables_differing_from_S2": [],
+  "funds_on_reserve_address": {
+   "address": "tyap1qn88m0lhy4dgfwmdtlej5rtylsvqd4jrsxnn82p7ue2mt2j5vdpxq3x7m42",
+   "balance": 64323464,
+   "nonce": 0,
+   "exists": true,
+   "height": 129
+  },
+  "prediction_after_abort": 201,
+  "standalone_invariants": {},
+  "cut_after_abort": "CheckViolation('the three MANUAL freezes must be active at the cut\\nCONTEXT:  PL/pgSQL function mode_event_guard() line 13 at RAISE')"
+ },
+ "E10_E11": {
+  "census_item_created": 201,
+  "preflight_ok": false,
+  "census": {
+   "ok": false,
+   "count": 1,
+   "items": [
+    {
+     "table": "market",
+     "id": "01a23e6f-21a3-7150-81bc-d7c712f956af",
+     "due": "2027-03-16 05:52:42.201142+00:00"
+    }
+   ],
+   "window_s": 4500
+  },
+  "run": "refused: preflight failed: {\"P11_census\": {\"ok\": false, \"count\": 1, \"items\": [{\"table\": \"market\", \"id\": \"01a23e6f-21a3-7150-81bc-d7c712f956af\", \"due\": \"2027-03-16 05:52:",
+  "state_after_refusal": {
+   "mode": "STANDALONE",
+   "totals": {
+    "CHAIN_RESERVE": 0,
+    "CHALLENGE_ESCROW": 3700000,
+    "SUSPENSE_DEPOSIT": 0,
+    "MEMBER": 44723461,
+    "OPERATOR_EQUITY": 45176550,
+    "OPERATOR_FEES": 500003,
+    "NETWORK_FEES": 0,
+    "ISSUANCE": -115000017,
+    "UNCLAIMED": 10000000,
+    "MARKET_ESCROW": 5900003,
+    "GRANT_BUDGET": 5000000
+   },
+   "chain_rows": {
+    "chain_tx": 0,
+    "chain_network": 0,
+    "reserve_address": 0,
+    "migration_funding_tx": 0
+   },
+   "mode_rows": [
+    "INIT"
+   ],
+   "active_flags": []
+  },
+  "E11_restore_rc": 0,
+  "E11_restore_stderr": "",
+  "E11_preflight": {
+   "P1_revision": {
+    "ok": true,
+    "value": "0099"
+   },
+   "P2_mode": {
+    "ok": true,
+    "value": "STANDALONE"
+   },
+   "P3_invariants": {
+    "ok": true
+   },
+   "P4_standalone_state": {
+    "ok": true
+   },
+   "P5_liability": {
+    "ok": true,
+    "L": 64323464,
+    "N_if_retire": 64323464
+   },
+   "P11_census": {
+    "ok": true,
+    "count": 0
+   },
+   "ok": true
+  }
+ },
+ "E12_acc2_equivalence": {
+  "valid_backed_data": {
+   "original": [],
+   "amended": [],
+   "equal": true,
+   "deposits": 3
+  },
+  "crafted_RESERVE_LOSS_debit": {
+   "original_flags": true,
+   "amended_flags": true
+  },
+  "crafted_MIGRATION_FUNDING_without_marker": {
+   "original_flags": true,
+   "amended_flags": true
+  },
+  "crafted_MIGRATION_FUNDING_with_marker": {
+   "original_flags": true,
+   "amended_flags": false
+  },
+  "non_migration_rows_identical": true
+ }
+}
