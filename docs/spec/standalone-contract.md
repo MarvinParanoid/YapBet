@@ -167,8 +167,9 @@ cacheable data, like `getVerificationKeys`; the reverse proxy limits apply). Suc
 
 A chain-only operation in a deployment whose mode does not provide it answers **`404 NOT_FOUND`** (no new error code; the
 catalogue is unchanged) with `params.reason = "NOT_AVAILABLE_IN_MODE"`, `params.mode` (the stored mode) and
-`params.capability` (the capability name). The refusal happens before any chain table is read, so the answer is the same
-whatever the database holds. Nothing is committed.
+`params.capability` (the capability name). The refusal happens before authentication, CSRF and any chain table, like the answer
+for an unknown route (the operation does not exist in this deployment), so it is the same whatever the caller or the database
+holds. Nothing is committed.
 
 | Capability | Operations (Standalone: 404) |
 |---|---|
