@@ -1,0 +1,6 @@
+/.env
+/secrets/
+/web/*
+!/web/index.html
+*.age
+*.dump
