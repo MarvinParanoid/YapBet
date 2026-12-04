@@ -33,3 +33,35 @@ export async function signUp(page: Page, email: string, name: string, opts: { fr
   await page.getByRole('button', { name: 'Create account' }).click();
   if (!opts.fromInvite) await expect(page.getByTestId('welcome-card')).toBeVisible();
 }
+
+import { execFileSync } from 'node:child_process';
+import type { Browser, BrowserContext } from '@playwright/test';
+
+const PY = resolve(process.cwd(), '../backend/.venv/bin/python');
+/** Test-only control of the local stack (ctl.py): fund a member, advance the database test clock, create a staff account. */
+export function ctl(...args: string[]): Record<string, string> {
+  const out = execFileSync(PY, [resolve(process.cwd(), 'e2e/stack/ctl.py'), ...args], { encoding: 'utf8' });
+  return JSON.parse(out.trim().split('\n').at(-1) ?? '{}') as Record<string, string>;
+}
+export const fund = (email: string, yap: number): void => void ctl('fund', email, String(yap));
+export const advance = (seconds: number): void => void ctl('clock', String(seconds));
+
+export type Person = { page: Page; ctx: BrowserContext; email: string; name: string };
+
+/** A new browser context for one person: signs up (through the invitation when given) and is funded. */
+export async function person(browser: Browser, name: string, opts: { invite?: string; yap?: number } = {}): Promise<Person> {
+  const ctx = await browser.newContext({ locale: 'en-GB' });
+  const page = await ctx.newPage();
+  const email = `${name.toLowerCase()}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@example.test`;
+  if (opts.invite) {
+    await page.goto(new URL(opts.invite).pathname);
+    await page.getByRole('button', { name: 'Sign in to join' }).click();
+    await signUp(page, email, name, { fromInvite: true });
+    await page.getByRole('button', { name: 'Join the community' }).click();
+    await expect(page.getByRole('navigation', { name: 'Home sections' }).or(page.locator('main h1'))).toBeVisible();
+  } else {
+    await signUp(page, email, name);
+  }
+  if (opts.yap) fund(email, opts.yap);
+  return { page, ctx, email, name };
+}

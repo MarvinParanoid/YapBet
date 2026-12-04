@@ -25,14 +25,19 @@ ROOT = Path(__file__).resolve().parents[3]
 BACKEND = ROOT / "backend"
 DATA = Path(os.environ.get("E2E_DATA", ROOT / "web" / ".e2e-data"))
 ADMIN_URL = os.environ.get("E2E_PG_URL", "postgresql://postgres:alphac-pg@127.0.0.1:55442/postgres")
-APP_ORIGIN = os.environ.get("E2E_APP_ORIGIN", "http://127.0.0.1:4173")
+APP_ORIGIN = os.environ.get("E2E_APP_ORIGIN", "http://localhost:4173")
 API_PORT = int(os.environ.get("E2E_API_PORT", "8000"))
 
 os.chdir(BACKEND)
 sys.path.insert(0, str(BACKEND))
 
 from tests.support.procs import start_api, spawn, stop  # noqa: E402
+from tests.support import factories as f  # noqa: E402
 from tests.support.testdb import TestDatabase, make_cluster  # noqa: E402
+from yapbet.config import load_settings  # noqa: E402
+from yapbet.db.pool import open_pool  # noqa: E402
+from yapbet.db.tx import transaction  # noqa: E402
+from yapbet.ledger.accounts import bootstrap_singletons  # noqa: E402
 
 
 PIDFILE = ROOT / "web" / ".e2e-pids"
@@ -71,6 +76,21 @@ def main() -> int:
     )
     if not env["YAPBET_RATE_LIMITS"]:
         del env["YAPBET_RATE_LIMITS"]
+    import json
+
+    (DATA / "env.json").write_text(json.dumps(env))
+    # Ledger singletons and a stand-in reserve so the test control (ctl.py) can credit members: the same seams the
+    # backend tests use. Stream B's Standalone contract will replace the funding seam.
+    owner = db.owner()
+    reserve = f.setup_chain(owner)
+    settings = load_settings(env)
+    assert settings.app_db is not None
+    pool = open_pool(settings.app_db, max_size=2, statement_timeout="60s", wait=True)
+    with transaction(pool, strict_lock_order=True) as tx:
+        bootstrap_singletons(tx)
+        f.create_staff(tx)
+    pool.close()
+    (DATA / "reserve.json").write_text(json.dumps({"hot": reserve.hot, "cold": reserve.cold, "anchor": reserve.anchor}))
     api = start_api(env, DATA / "api.log", API_PORT)
     worker = spawn("yapbet-worker", env, DATA / "worker.log")
     PIDFILE.write_text(f"{api.popen.pid} {worker.popen.pid}")
