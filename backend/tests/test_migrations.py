@@ -165,8 +165,8 @@ def test_mig01_head_equals_reference_ddl(cluster: Cluster, empty_db: TestDatabas
     assert diff["table.job.comment"][0] is None
     # ddl.sql: 79 tables + job (M1.1) + account_receipt, grant_email_exclusion (0008) + market_pseudonym,
     # market_draft, market_consent, market_commitment_secret, grant_email_provisional, market_influence_declaration (0009);
-    # 0010 adds no table
-    assert len([r for r in reference["relations"] if r[1] == "r"]) == 88
+    # 0010 and 0011 add no table; 0012 adds deployment_mode_event
+    assert len([r for r in reference["relations"] if r[1] == "r"]) == 89
 
 
 def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: TestDatabase, reference: Any) -> None:
@@ -186,7 +186,7 @@ def test_mig01_upgrade_from_m11_head_keeps_data(cluster: Cluster, empty_db: Test
         assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES
 
 
-@pytest.mark.parametrize("target", ["0009", "0008", "0007", "0006", "0005", "0004", "0003", "0002"])
+@pytest.mark.parametrize("target", ["0011", "0010", "0009", "0008", "0007", "0006", "0005", "0004", "0003", "0002"])
 def test_mig04_downgrade_restores_the_earlier_schema(cluster: Cluster, empty_db: TestDatabase, target: str) -> None:
     """Downgrading from head to 0004, 0003 (or 0002, the M1.1 head) on an empty database gives exactly the catalog of a
     fresh database migrated to that revision; upgrading again reaches head."""
