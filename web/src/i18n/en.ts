@@ -153,7 +153,7 @@ export const en = {
     create: 'Create account',
     welcomeTitle: 'Welcome to YapBet',
     welcomeBody:
-      'YAP is YapBet’s in-app currency. It has no money value, cannot be bought, sold or withdrawn, and exists only inside YapBet.',
+      'YAP is YapBet’s in-app currency. It has no money value and cannot be bought, sold or withdrawn here. It is not native YapChain YAP, and nothing guarantees conversion, redemption or any monetary value: the same name does not mean the same asset.',
     welcomeRules: 'Read the rules',
     welcomeOk: 'Got it',
     staffEntry: 'Staff sign-in',
@@ -443,7 +443,7 @@ export const en = {
     sections: [
       {
         h: 'What YAP is',
-        p: 'YAP is YapBet’s in-app currency. It has no money value, cannot be bought, sold or withdrawn, and exists only inside YapBet.',
+        p: 'YAP is YapBet’s in-app currency. It has no money value and cannot be bought, sold or withdrawn here. It is not native YapChain YAP, and nothing guarantees conversion, redemption or any monetary value: the same name does not mean the same asset.',
       },
       {
         h: 'Who keeps the balance',
@@ -518,7 +518,7 @@ export const en = {
   } as Record<string, string>,
   disclosure: {
     internalWhat: (name: string, symbol: string): string =>
-      `${name} (${symbol}) is the internal game currency of this YapBet deployment. It exists only inside YapBet, has no money value, cannot be bought, sold, withdrawn or transferred outside it, and is not backed by a blockchain or any other asset. Amounts in the app are written as YAP.`,
+      `${symbol} is the internal game currency of this YapBet deployment. It exists only inside this deployment: there are no deposits and no withdrawals, and it cannot be bought, sold or transferred outside it. It is not native YapChain YAP, and nothing guarantees conversion, redemption or any monetary value. The same name does not mean the same asset. Amounts in the app are written as YAP.`,
     internalKeeper:
       'YapBet’s operator keeps your balance in its own ledger and can issue more of this currency, up to a fixed limit that the operator records. That limit cannot be checked independently. Your history can be checked through signed log heads issued by YapBet. There is no blockchain record. The operator may reset, pause or end the alpha with notice.',
     backedWhat: 'YAP in this deployment is backed by YAP held on YapChain. Amounts in the app are written as YAP.',
@@ -640,7 +640,11 @@ export const en = {
     issueLead: 'Adds currency to the grant budget only, within the remaining cap. It is recorded in the audit log.',
     amount: 'Amount (YAP)',
     reason: 'Reason (at least 20 characters)',
-    issueCta: 'Issue',
+    issueCta: 'Review',
+    confirmTitle: 'Confirm issuance',
+    confirmBody: (amt: string): string => `You are about to issue ${amt} YAP into the grant budget. This is recorded in the audit log and cannot be undone.`,
+    confirmCta: 'Confirm issuance',
+    confirmCancel: 'Cancel',
     done: (issued: string, remaining: string): string => `Issued ${issued} YAP. Remaining cap: ${remaining} YAP.`,
     badAmount: 'Enter an amount above zero.',
     unavailable: 'Not available in this deployment.',

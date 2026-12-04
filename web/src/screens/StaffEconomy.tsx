@@ -57,14 +57,16 @@ function IssueForm() {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [done, setDone] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const yip = parseYap(amount);
-  const op = useOp<{ amount: string; reason: string }, Schemas['StaffIssuanceResult']>(
+  const op = useOp<{ amount: string; confirm_amount: string; reason: string }, Schemas['StaffIssuanceResult']>(
     (v) => ({ path: '/staff/wallet/grant-budget/issuance', body: v }),
     () => [KEY],
     (r) => {
       setDone(e.done(yap(r.issued), yap(r.remaining_cap)));
       setAmount('');
       setReason('');
+      setConfirming(false);
     },
     { stepUp: true },
   );
@@ -72,7 +74,10 @@ function IssueForm() {
   const submit = (ev: FormEvent): void => {
     ev.preventDefault();
     setDone(null);
-    if (yip && yip !== '0' && reason.trim().length >= 20) op.mutate({ amount: yip, reason: reason.trim() });
+    if (yip && yip !== '0' && reason.trim().length >= 20) setConfirming(true); // review first; the request is sent on confirmation
+  };
+  const confirm = (): void => {
+    if (yip && yip !== '0') op.mutate({ amount: yip, confirm_amount: yip, reason: reason.trim() });
   };
   return (
     <form className="card stack-sm" onSubmit={submit} noValidate aria-label={e.issueTitle}>
@@ -87,9 +92,19 @@ function IssueForm() {
         <label htmlFor="irs">{e.reason}</label>
         <textarea id="irs" maxLength={2000} value={reason} onChange={(x) => setReason(x.target.value)} />
       </div>
+      {confirming && yip && (
+        <div className="card stack-sm" role="group" aria-label={e.confirmTitle} data-testid="issue-confirm">
+          <h3>{e.confirmTitle}</h3>
+          <p>{e.confirmBody(yap(yip))}</p>
+          <div className="row">
+            <button className="btn primary" type="button" onClick={confirm} disabled={op.isPending}>{op.isPending ? '…' : e.confirmCta}</button>
+            <button className="btn" type="button" onClick={() => setConfirming(false)} disabled={op.isPending}>{e.confirmCancel}</button>
+          </div>
+        </div>
+      )}
       {op.error ? <ErrorNote text={err(op.error)} /> : null}
       {done && <p role="status" data-testid="issue-done">{done}</p>}
-      <button className="btn primary" type="submit" style={{ alignSelf: 'flex-start' }} disabled={op.isPending || !yip || yip === '0' || reason.trim().length < 20}>{op.isPending ? '…' : e.issueCta}</button>
+      <button className="btn primary" type="submit" style={{ alignSelf: 'flex-start' }} disabled={op.isPending || confirming || !yip || yip === '0' || reason.trim().length < 20}>{e.issueCta}</button>
     </form>
   );
 }

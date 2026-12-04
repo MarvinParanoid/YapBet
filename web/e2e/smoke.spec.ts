@@ -7,7 +7,7 @@ test('sign up, create a community, a market, predict, comment; balance shows no 
   const email = `alice-${Date.now()}@example.test`;
   await signUp(page, email, 'Alice');
   // onboarding card (SC-3) is the only place with the currency disclosure on Home
-  await expect(page.getByTestId('welcome-card')).toContainText('no money value');
+  await expect(page.getByTestId('welcome-card')).toContainText('monetary value');
   await page.getByRole('button', { name: 'Got it' }).click();
 
   await page.getByRole('button', { name: 'New community' }).first().click();

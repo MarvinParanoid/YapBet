@@ -33,7 +33,7 @@ export function TechnicalView() {
       <h2 id="tech-h">{d.techTitle}</h2>
       <p className="small muted">{d.techLead}</p>
       <dl className="facts">
-        <dt>{d.techCurrency}</dt><dd>{c.economy.currency.display_name} ({c.economy.currency.symbol})</dd>
+        <dt>{d.techCurrency}</dt><dd>{c.economy.currency.symbol} ({c.economy.currency.code}, {c.economy.currency.decimals} decimals)</dd>
         <dt>{d.techEconomy}</dt><dd className="num small" style={{ overflowWrap: 'anywhere' }}>{c.economy.id}</dd>
         <dt>{d.techSince}</dt><dd>{fmtDate(ts(c.mode_since), lang)}</dd>
         <dt>{d.techBacked}</dt><dd>{yn(c.economy.backed)}</dd>

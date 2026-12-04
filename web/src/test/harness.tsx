@@ -56,7 +56,7 @@ export const caps = (over: { backed?: boolean; issuance_bounded?: boolean; exter
     backed: over.backed ?? false,
     external_value: over.external_value ?? over.backed ?? false,
     issuance_bounded: over.issuance_bounded ?? !over.backed,
-    currency: over.backed ? { code: 'yip', decimals: 6, display_name: 'YAP', symbol: 'YAP' } : { code: 'yip', decimals: 6, display_name: 'YAP credits', symbol: 'YC' },
+    currency: over.backed ? { code: 'yip', decimals: 6, display_name: 'YAP', symbol: 'YAP' } : { code: 'yip', decimals: 6, display_name: 'YAP', symbol: 'YAP' },
   },
   capabilities: { deposits: !!over.backed, withdrawals: !!over.backed, chain_status: !!over.backed, reserve_reports: false, welcome_grants: true, account_receipts: !!over.backed, community_log: true, anchoring: false },
   verification: { log_signing: true, anchored: false },

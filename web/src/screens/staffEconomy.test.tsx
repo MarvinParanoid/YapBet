@@ -31,15 +31,16 @@ describe('staff economy view and issuance (OPERATOR, step-up)', () => {
     });
     renderApp(<StaffEconomy />);
     fireEvent.change(await screen.findByLabelText('Amount (YAP)'), { target: { value: '2' } });
-    const btn = screen.getByRole('button', { name: 'Issue' }) as HTMLButtonElement;
+    const btn = screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'too short' } });
     expect(btn.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'Top up the grant budget for week 2' } });
     expect(btn.disabled).toBe(false);
     fireEvent.click(btn);
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm issuance' }));
     expect((await screen.findByTestId('issue-done')).textContent).toBe('Issued 2 YAP. Remaining cap: 99,998 YAP.');
     const post = calls.find((c) => c.method === 'POST');
-    expect(post?.body).toEqual({ amount: '2000000', reason: 'Top up the grant budget for week 2' });
+    expect(post?.body).toEqual({ amount: '2000000', confirm_amount: '2000000', reason: 'Top up the grant budget for week 2' });
     expect(post?.headers.get('idempotency-key')).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('eco-issued').textContent).toBe('2 YAP'));
   });
@@ -52,7 +53,8 @@ describe('staff economy view and issuance (OPERATOR, step-up)', () => {
     renderApp(<StaffEconomy />);
     fireEvent.change(await screen.findByLabelText('Amount (YAP)'), { target: { value: '9' } });
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'Above the cap on purpose' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Issue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm issuance' }));
     expect((await screen.findByRole('alert')).textContent).toContain('That amount is above the remaining cap. Nothing was issued.');
   });
 

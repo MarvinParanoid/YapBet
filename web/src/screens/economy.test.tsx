@@ -8,19 +8,21 @@ describe('CF1 Standalone disclosure follows GET /capabilities', () => {
   it('rules: names the currency from economy.currency and never claims chain backing', async () => {
     mockApi({ 'GET /capabilities': () => caps() });
     renderApp(<Rules />);
-    await waitFor(() => expect(screen.getByTestId('rules-currency-0').textContent).toContain('YAP credits (YC)'));
+    await waitFor(() => expect(screen.getByTestId('rules-currency-0').textContent).toContain('internal game currency'));
     const t0 = screen.getByTestId('rules-currency-0').textContent ?? '';
-    expect(t0).toMatch(/no money value/);
+    expect(t0).toMatch(/monetary value/);
     expect(t0).toMatch(/cannot be .*transferred outside/);
-    expect(t0).toMatch(/not backed by a blockchain/);
-    expect(t0).not.toMatch(/YapChain/);
+    expect(t0).toMatch(/no deposits and no withdrawals/);
+    expect(t0).toMatch(/not native YapChain YAP/);
+    expect(t0).toMatch(/same name does not mean the same asset/);
+    expect(t0).not.toMatch(/credits|\bYC\b/);
     expect(screen.getByTestId('rules-currency-1').textContent).toMatch(/can issue more of this currency, up to a fixed limit/);
   });
   it('technical view: states what the descriptor says, without an issuance number', async () => {
     mockApi({ 'GET /capabilities': () => caps() });
     renderApp(<Rules />);
     const v = await screen.findByTestId('technical-view');
-    expect(v.textContent).toContain('YAP credits (YC)');
+    expect(v.textContent).toContain('YAP (yip, 6 decimals)');
     expect(v.textContent).toContain('0190f3a4-1c2b-7d3e-8f4a-5b6c7d8e9f01');
     expect(v.textContent).toMatch(/Backed by a blockchain\s*No/);
     expect(v.textContent).toMatch(/Value outside YapBet\s*None/);

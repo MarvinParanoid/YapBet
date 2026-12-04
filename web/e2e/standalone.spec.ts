@@ -28,11 +28,10 @@ async function newMarket(page: Page, url: string, question: string, opts: { excl
 test('CF1: capabilities drive the disclosure; NOT_AVAILABLE_IN_MODE; the currency name stays out of gameplay', async ({ page }) => {
   await signUp(page, `alice-${Date.now()}@example.test`, 'Alice');
   const card = page.getByTestId('welcome-card');
-  await expect(card).toContainText('YAP credits (YC)');
-  await expect(card).toContainText('not backed by a blockchain');
-  await expect(card).toContainText('no money value');
-  await expect(card).not.toContainText('YapChain');
-  await axe(page, 'home onboarding card');
+  await expect(card).toContainText('internal game currency');
+  await expect(card).toContainText('not native YapChain YAP');
+  await expect(card).toContainText('monetary value');
+    await axe(page, 'home onboarding card');
 
   // the public descriptor: Standalone, no issuance number
   const caps = (await (await page.request.get('/api/v1/capabilities')).json()) as { data: { mode: string; economy: Record<string, unknown>; capabilities: Record<string, boolean> } };
@@ -54,13 +53,13 @@ test('CF1: capabilities drive the disclosure; NOT_AVAILABLE_IN_MODE; the currenc
 
   // rules and technical view: accurate, never a chain claim
   await page.goto('/rules');
-  await expect(page.getByTestId('rules-currency-0')).toContainText('YAP credits (YC)');
+  await expect(page.getByTestId('rules-currency-0')).toContainText('internal game currency');
   await expect(page.getByTestId('rules-currency-1')).toContainText('can issue more of this currency, up to a fixed limit');
   const tech = page.getByTestId('technical-view');
   await expect(tech).toContainText(String(caps.data.economy['id']));
   await expect(tech).toContainText('Backed by a blockchain');
   await expect(tech).toContainText('Not issued in this deployment');
-  expect(await page.locator('article').innerText()).not.toMatch(/YapChain|simulat|demo/i);
+  expect(await page.locator('article').innerText()).not.toMatch(/simulat|demo/i);
   await axe(page, 'rules with technical view');
 
   // balance: ordinary gameplay writes YAP, offers no deposit or withdrawal views, and shows no receipts placeholder
@@ -70,7 +69,7 @@ test('CF1: capabilities drive the disclosure; NOT_AVAILABLE_IN_MODE; the currenc
   expect(main).not.toMatch(/deposit|withdraw|receipts are not available/i);
   expect(main.replace(/Technical details[\s\S]*$/, '')).not.toMatch(/credits|\bYC\b/);
   await page.locator('summary', { hasText: 'Technical details' }).click();
-  await expect(page.getByTestId('technical-view')).toContainText('YAP credits (YC)');
+  await expect(page.getByTestId('technical-view')).toContainText('YAP (yip, 6 decimals)');
   await axe(page, 'balance with technical view');
 });
 

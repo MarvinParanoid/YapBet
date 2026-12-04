@@ -5,9 +5,8 @@ acid-lime identity, IBM Plex). Normal gameplay UI is infrastructure-agnostic: YA
 currency; the currency disclosure lives in the onboarding card, the rules page and (later) technical views only.
 
 - `npm run api:generate` / `npm run api:check`: `src/api/schema.ts` is generated with openapi-typescript from
-  `contract/yapbet-api.yaml`, a verbatim copy of `docs/spec/openapi/yapbet-api.yaml` of the alpha contract (branch
-  `alpha/a` at f30b682: Stream B CF1 Standalone, Stream A CF2 D86, boards, PF-01/02); `openapi-fetch` is the runtime.
-  CI fails if it drifts. When the contract changes, copy the YAML again and regenerate.
+  `docs/spec/openapi/yapbet-api.yaml` (the single source, no copy); `openapi-fetch` is the runtime.
+  CI fails if it drifts. When the contract changes, run `npm run api:generate`.
 - `npm run check`: api check, lint, typecheck, unit tests, build. `npm run e2e`: Playwright against a local backend
   stack (`e2e/stack/stack.py`, PostgreSQL 18.1 container on 127.0.0.1:55442 by default, dev file mail sink, test
   clock). The stack is a STANDALONE deployment: `init-mode` with an issuance cap, an issuance of internal currency into

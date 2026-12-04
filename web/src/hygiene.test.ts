@@ -35,7 +35,7 @@ describe('copy and wire hygiene (SC-1, SC-2, must-not-reuse list)', () => {
       typeof o === 'string' ? [o] : Array.isArray(o) ? o.flatMap(strings) : o && typeof o === 'object' ? Object.values(o).flatMap(strings) : typeof o === 'function' ? strings((o as (...a: string[]) => unknown)('Name', 'SYM')) : [];
     for (const d of [en, ru]) {
       const internal = [d.disclosure.internalWhat('Name', 'SYM'), d.disclosure.internalKeeper, d.disclosure.techBacked, d.disclosure.techReceiptsNone].join('\n');
-      expect(internal).not.toMatch(/YapChain/i);
+      for (const m of internal.matchAll(/YapChain/gi)) expect(internal.slice(Math.max(0, m.index - 30), m.index + 10)).toMatch(/not native|не нативный/); // only to deny it
       expect(strings(d.disclosure).join('\n')).not.toMatch(/\b(wallet|address|transaction|token|simulat|demo|play money)/i);
       expect(strings(d.disclosure).join('\n')).not.toMatch(/кошел|транзакц|симуляц|демо/i);
     }
