@@ -349,7 +349,7 @@ async def staff_issue_internal_currency(request: Request,
     if amount > withdrawals.BIGINT_MAX:
         raise validation_failed([{"pointer": "/amount", "code": "OUT_OF_RANGE", "message": "at most 2^63 - 1 yip"}])
     if int(body.confirm_amount) != amount:  # explicit operator confirmation: the amount echoed back
-        raise validation_failed([{"pointer": "/confirm_amount", "code": "MISMATCH",
+        raise validation_failed([{"pointer": "/confirm_amount", "code": "NOT_ALLOWED",
                                   "message": "must equal amount (explicit confirmation)"}])  # fmt: skip
 
     def handler(tx: Tx) -> tuple[int, dict[str, Any]]:
