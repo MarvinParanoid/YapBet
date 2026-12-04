@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -155,7 +156,9 @@ def test_the_standalone_bootstrap_sequence_end_to_end(
     issue-internal-currency -> a worker whose first invariant check passes and schedules no chain job."""
     name = empty_db.name
     admin_pw = cluster.secrets_dir / "admin.password"
-    admin_pw.write_text("yapbet-test-superuser\n", encoding="utf-8")
+    admin_pw.write_text(
+        (urlsplit(cluster.admin_url).password or "") + "\n", encoding="utf-8"
+    )  # the cluster's own superuser password (CI differs from pg-test.sh)
     admin_pw.chmod(0o600)
     env = empty_db.env(
         standalone=True,
