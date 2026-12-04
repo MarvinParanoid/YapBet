@@ -7,12 +7,13 @@ bad() { log "PREFLIGHT FAIL: $*"; fail=1; }
 
 [[ -f "$ENV_FILE" ]] || bad "$ENV_FILE missing (cp env.example .env)"
 [[ "${YAPBET_DEPLOYMENT_MODE:-}" == "STANDALONE" ]] || bad "YAPBET_DEPLOYMENT_MODE must be STANDALONE (this stack has no gateway/node, D120)"
+[[ "${YAPBET_ISSUANCE_CAP:-}" =~ ^[1-9][0-9]{0,17}$ ]] || bad "YAPBET_ISSUANCE_CAP must be a positive integer (yip); it is written once by init-mode and can never be raised"
 for v in $(env | grep -E '^(YAPBET_(GATEWAY|CHAIN|YAPCHAIN|NODE|RESERVE|ANCHOR)|YAPCHAIN_)' | cut -d= -f1); do bad "chain variable $v is set; not allowed in STANDALONE"; done
 [[ "${SITE_ADDRESS:-}" == *example.org* && "${SITE_ADDRESS:-}" != http://* ]] && bad "SITE_ADDRESS still the example value"
 [[ "${YAPBET_APP_ORIGIN:-}" == https://* || "${SITE_ADDRESS:-}" == http://* ]] || bad "YAPBET_APP_ORIGIN must be https://"
 
 need=(postgres.password yapbet_app_login.password yapbet_maintenance_login.password yapbet_migrator.password
-      yapbet_gateway_login.password yapbet_readonly_login.password session.key member_id.key log_signing.key deposit_code.key)
+      yapbet_gateway_login.password yapbet_readonly_login.password session.key member_id.key log_signing.key smtp_username smtp_password)
 for f in "${need[@]}"; do
   p="$SECRETS_DIR/$f"
   [[ -s "$p" ]] || { bad "secret $f missing or empty"; continue; }
@@ -21,6 +22,13 @@ for f in "${need[@]}"; do
   grep -q 'REPLACE-ME' "$p" && bad "secret $f still holds a placeholder"
 done
 for f in session.key member_id.key; do grep -Eq '^[0-9a-f]{64}$' "$SECRETS_DIR/$f" 2>/dev/null || bad "$f must be 64 lower-case hex digits"; done
+[[ -n "${YAPBET_SMTP_HOST:-}" && "${YAPBET_SMTP_HOST:-}" != *example.org* ]] || bad "YAPBET_SMTP_HOST is unset or still the example value (the smtp sink is required in production)"
+[[ "${YAPBET_SMTP_SECURITY:-starttls}" == starttls || "${YAPBET_SMTP_SECURITY:-}" == tls ]] || bad "YAPBET_SMTP_SECURITY must be starttls or tls"
+AH="${AUDIT_HEAD_HOST_DIR:-$DEPLOY_DIR/audit-heads}"
+[[ "$AH" == /* ]] || AH="$DEPLOY_DIR/$AH"
+if [[ -d "$AH" ]]; then
+  [[ "$(stat -c %u "$AH")" == "${APP_UID:-10001}" ]] || bad "audit head directory $AH is not owned by APP_UID=${APP_UID:-10001} (the worker could not write heads)"
+else bad "audit head directory $AH missing (provision.sh creates it; YAPBET_AUDIT_HEAD_DIR is required in production)"; fi
 [[ -s "$SECRETS_DIR/backup.age.recipients" ]] || bad "secrets/backup.age.recipients missing (backups need an age public key)"
 [[ -d "$BACKUP_DIR" ]] || bad "BACKUP_DIR $BACKUP_DIR does not exist"
 if git -C "$DEPLOY_DIR" ls-files --error-unmatch secrets >/dev/null 2>&1; then bad "deploy/secrets is tracked by git"; fi

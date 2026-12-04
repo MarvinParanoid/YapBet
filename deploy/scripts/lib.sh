@@ -25,7 +25,9 @@ load_env() {
 compose() {
   local args=(--env-file "$ENV_FILE")
   [[ -n "${COMPOSE_EXTRA_ENV_FILE:-}" ]] && args+=(--env-file "$COMPOSE_EXTRA_ENV_FILE")
-  docker compose -f "$DEPLOY_DIR/compose.yaml" "${args[@]}" "$@"
+  local files=(-f "$DEPLOY_DIR/compose.yaml")
+  [[ -n "${COMPOSE_OVERRIDE:-}" ]] && files+=(-f "$COMPOSE_OVERRIDE")   # tests only: the in-stack SMTP sink
+  docker compose "${files[@]}" "${args[@]}" "$@"
 }
 
 # psql_admin <sql> [db]: one-value query as the postgres superuser over the container's local socket.

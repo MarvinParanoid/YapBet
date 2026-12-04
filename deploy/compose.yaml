@@ -9,6 +9,10 @@
 # (D120).  BACKED mode will add `gateway` and `node` services in a separate compose override later; nothing here
 # anticipates them except the required YAPBET_DEPLOYMENT_MODE below.
 #
+# Production requirements of the backend (Stream A/B), all wired below: YAPBET_DEPLOYMENT_MODE (asserted against the
+# database's mode record, which `yapbet-admin init-mode --mode STANDALONE` writes once: scripts/provision.sh),
+# YAPBET_OUTBOX_SINK=smtp with a relay and credential files, YAPBET_AUDIT_HEAD_DIR (the worker's signed audit-log heads).
+#
 # Memory: the limits of postgres + api + worker + caddy sum to 768 MiB (D126 application budget); the 1024 MiB fallback
 # is profiles/mem-1024.env (pass it as a second --env-file).  One-shot services (migrate, backup helpers, restore
 # drill) are NOT counted: they run next to the stack only during deployments and drills.  There is no swap for the
@@ -29,8 +33,9 @@ x-app: &app
     driver: local
     options: {max-size: "10m", max-file: "5"}
   environment: &app-env
-    # Required, no default: Stream B's code asserts it against the database's deployment-mode record and refuses to
-    # start on a mismatch.  Today's backend ignores it.  This stack only ever accepts STANDALONE (preflight.sh).
+    # Required, no default: the code asserts it against the database's deployment-mode record (written once by
+    # `yapbet-admin init-mode`) and refuses to start on a missing record or a mismatch; /readyz reports `mode`.  This
+    # stack only ever accepts STANDALONE (preflight.sh).
     YAPBET_DEPLOYMENT_MODE: ${YAPBET_DEPLOYMENT_MODE:?set YAPBET_DEPLOYMENT_MODE=STANDALONE}
     YAPBET_ENVIRONMENT: production
     YAPBET_SERVICE_VERSION: ${YAPBET_SERVICE_VERSION:-unversioned}
@@ -40,7 +45,15 @@ x-app: &app
     YAPBET_TERMS_VERSION: ${YAPBET_TERMS_VERSION:?set YAPBET_TERMS_VERSION}
     YAPBET_MIN_AGE: ${YAPBET_MIN_AGE:-18}
     YAPBET_TRUSTED_PROXIES: ${APP_SUBNET:-172.30.77.0/24}
-    YAPBET_OUTBOX_SINK: ${YAPBET_OUTBOX_SINK:-log}
+    YAPBET_OUTBOX_SINK: smtp          # production accepts nothing else (log/file sinks are development only)
+    YAPBET_SMTP_HOST: ${YAPBET_SMTP_HOST:?set YAPBET_SMTP_HOST (the e-mail relay)}
+    YAPBET_SMTP_PORT: ${YAPBET_SMTP_PORT:-587}
+    YAPBET_SMTP_SECURITY: ${YAPBET_SMTP_SECURITY:-starttls}   # starttls (587) or tls (465); plain is refused in production
+    YAPBET_SMTP_FROM: ${YAPBET_SMTP_FROM:?set YAPBET_SMTP_FROM (the sender address)}
+    YAPBET_SMTP_USERNAME_FILE: /run/secrets/smtp_username
+    YAPBET_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    YAPBET_AUDIT_HEAD_DIR: /var/lib/yapbet/audit-heads   # worker writes one signed head per interval (bind mount below)
+    YAPBET_AUDIT_HEAD_INTERVAL_SECONDS: ${YAPBET_AUDIT_HEAD_INTERVAL_SECONDS:-86400}
     YAPBET_APP_DATABASE_URL: postgresql://yapbet_app_login@postgres:5432/yapbet
     YAPBET_APP_DATABASE_PASSWORD_FILE: /run/secrets/yapbet_app_login.password
     YAPBET_MAINTENANCE_DATABASE_URL: postgresql://yapbet_maintenance_login@postgres:5432/yapbet
@@ -48,7 +61,6 @@ x-app: &app
     YAPBET_SESSION_KEY_FILE: /run/secrets/session.key
     YAPBET_MEMBER_ID_KEY_FILE: /run/secrets/member_id.key
     YAPBET_LOG_SIGNING_KEY_FILE: /run/secrets/log_signing.key
-    YAPBET_DEPOSIT_CODE_KEY_FILE: /run/secrets/deposit_code.key
     YAPBET_DB_POOL_MAX: ${YAPBET_DB_POOL_MAX:-8}
   secrets: &app-secrets
     - yapbet_app_login.password
@@ -56,7 +68,8 @@ x-app: &app
     - session.key
     - member_id.key
     - log_signing.key
-    - deposit_code.key
+    - smtp_username
+    - smtp_password
 
 services:
   postgres:
@@ -144,7 +157,8 @@ services:
       - session.key
       - member_id.key
       - log_signing.key
-      - deposit_code.key
+      - smtp_username
+      - smtp_password
     command: ["yapbet-migrate", "check"]
 
   api:
@@ -180,7 +194,11 @@ services:
     environment:
       <<: *app-env
       YAPBET_DB_POOL_MAX: ${YAPBET_WORKER_DB_POOL_MAX:-4}
-      YAPBET_WITHDRAWAL_AUTO_APPROVE: "false"   # no withdrawals exist in STANDALONE; safe default until Stream B decides
+      YAPBET_WITHDRAWAL_AUTO_APPROVE: "false"   # no withdrawals exist in STANDALONE
+    volumes:
+      # Signed audit-log heads (SEC-AL4): a host directory owned by APP_UID (provision.sh creates it), so that the
+      # monitor can see their age and the operator can copy them off the host (RUNBOOK 7a).
+      - ${AUDIT_HEAD_HOST_DIR:-./audit-heads}:/var/lib/yapbet/audit-heads
     command: ["yapbet-worker"]
     healthcheck:
       test: ["CMD", "python", "/app/deploy/healthcheck.py", "worker"]
@@ -254,4 +272,5 @@ secrets:
   session.key: {file: "${SECRETS_DIR:-./secrets}/session.key"}
   member_id.key: {file: "${SECRETS_DIR:-./secrets}/member_id.key"}
   log_signing.key: {file: "${SECRETS_DIR:-./secrets}/log_signing.key"}
-  deposit_code.key: {file: "${SECRETS_DIR:-./secrets}/deposit_code.key"}
+  smtp_username: {file: "${SECRETS_DIR:-./secrets}/smtp_username"}
+  smtp_password: {file: "${SECRETS_DIR:-./secrets}/smtp_password"}

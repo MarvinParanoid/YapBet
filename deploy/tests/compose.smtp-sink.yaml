@@ -1,0 +1,21 @@
+# TEST-ONLY override: an in-stack SMTP relay (STARTTLS + AUTH, stdlib only) so that the production-mode stack, which
+# accepts only the smtp sink, runs without a real provider.  Used by deploy/tests/*.sh via COMPOSE_OVERRIDE.
+services:
+  smtpsink:
+    image: ${YAPBET_IMAGE:-yapbet-app:local}
+    user: "${APP_UID}:${APP_GID:-10001}"
+    read_only: true
+    cap_drop: [ALL]
+    restart: unless-stopped
+    networks: [app]
+    volumes:
+      - ${SMTP_SINK_DIR:?}:/sink:ro
+      - ./tests/smtp_sink.py:/smtp_sink.py:ro
+    command: ["python", "/smtp_sink.py"]
+  worker:
+    environment:
+      YAPBET_SMTP_CA_FILE: /sink/ca.pem
+    volumes:
+      - ${SMTP_SINK_DIR:?}:/sink:ro
+    depends_on:
+      smtpsink: {condition: service_started}

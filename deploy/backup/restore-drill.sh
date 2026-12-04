@@ -4,6 +4,7 @@
 #   1 checksums of the set        4 yapbet-migrate check (schema at the head this image expects)
 #   2 age decrypt (identity file) 5 yapbet-admin invariant-check --full (ledger invariants, settle() replay)
 #   3 globals + pg_restore        6 audit hash chain verify      7 data parity with the manifest
+#   (4b the restored database carries the sealed STANDALONE mode record)
 #                                 8 smoke: the API starts on the restored DB, /readyz = ready, an API route answers
 # Records timings (the restore time is the RTO measurement) in $STATE_DIR/drill-last.json.  Exit 0 = all passed.
 #
@@ -87,6 +88,10 @@ run_app() { docker run --rm --network "$NET" --user "${APP_UID:-10001}:${APP_GID
 # 4. schema at the expected head
 run_app yapbet-migrate check >/dev/null || die "yapbet-migrate check failed (restored schema is not at this image's head)"
 step_ok migrate_check
+# 4b. the sealed deployment-mode record survived the restore and says STANDALONE (the API refuses to start otherwise)
+mode_now="$(docker exec -i "$DB" psql -U postgres -d yapbet -X -v ON_ERROR_STOP=1 -At -c 'SELECT mode FROM yapbet.deployment_mode_event ORDER BY seq' | tr '\n' ' ')"
+[[ "$mode_now" == "STANDALONE " ]] || die "restored deployment mode record is '${mode_now:-none}', expected STANDALONE"
+step_ok mode_record
 # 5. ledger invariants, full replay
 out="$(run_app yapbet-admin invariant-check --full)" || die "invariant check errored"
 echo "$out" | python3 -c 'import json,sys;sys.exit(0 if json.loads(sys.stdin.read().strip().splitlines()[-1])["ok"] is True else 1)' \
@@ -123,6 +128,7 @@ def get(p):
     try: r=urllib.request.urlopen("http://127.0.0.1:8000"+p,timeout=3); return r.status, r.read().decode()
     except urllib.error.HTTPError as e: return e.code, e.read().decode()
 s,b=get("/readyz"); assert s==200 and "\"ready\"" in b, (s,b)
+assert "\"mode\"" in b and "STANDALONE" in b, b
 s,b=get("/api/v1/users/me"); assert s==401, (s,b)
 print("smoke ok")'
 ok=0; for _ in $(seq 1 40); do docker exec "$API" python -c "$probe" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done

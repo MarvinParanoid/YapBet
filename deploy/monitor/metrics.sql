@@ -13,6 +13,8 @@ UNION ALL SELECT 'quarantined=' || count(*) FROM job_item_failure WHERE quaranti
 UNION ALL SELECT 'freezes=' || coalesce(string_agg(name, ','), '') FROM system_flag WHERE active
 UNION ALL SELECT 'inv_ok=' || coalesce((SELECT ok::text FROM invariant_check_run WHERE kind = 'INVARIANT' ORDER BY finished_at DESC LIMIT 1), 'none')
 UNION ALL SELECT 'inv_age=' || coalesce((SELECT extract(epoch FROM clock_timestamp() - finished_at)::bigint::text FROM invariant_check_run WHERE kind = 'INVARIANT' ORDER BY finished_at DESC LIMIT 1), 'none')
+UNION ALL SELECT 'deploy_mode=' || coalesce((SELECT mode FROM deployment_mode_event ORDER BY seq LIMIT 1), 'none')
+UNION ALL SELECT 'audit_events=' || (SELECT count(*) FROM audit_event)
 UNION ALL SELECT 'db_bytes=' || pg_database_size(current_database())
 UNION ALL SELECT 'wal_bytes=' || coalesce((SELECT sum(size) FROM pg_ls_waldir()), 0)
 UNION ALL SELECT 'max_wal_bytes=' || (SELECT setting::bigint * 1024 * 1024 FROM pg_settings WHERE name = 'max_wal_size')

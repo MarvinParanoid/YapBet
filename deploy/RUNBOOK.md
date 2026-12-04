@@ -14,20 +14,30 @@ Everything here was exercised only against disposable containers on a developmen
    addresses), 80, 443. Docker published ports bypass UFW: if you use UFW also add rules in `DOCKER-USER`. Install
    `docker`, `age`, `python3`, `openssl`, `curl`; create user `yapbet-ops`, add it to `docker`.
 2. DNS: A/AAAA record of `SITE_ADDRESS` points at the VPS (ACME needs it).
-3. `git clone`, `cd deploy`, `cp env.example .env`, edit (domain, origin, operator id, terms version, ACME contact, `APP_UID`).
+3. `git clone`, `cd deploy`, `cp env.example .env`, edit (domain, origin, operator id, terms version, ACME contact, `APP_UID`,
+   **the e-mail relay** `YAPBET_SMTP_*`, **the issuance cap** `YAPBET_ISSUANCE_CAP`, `AUDIT_HEAD_HOST_DIR`). Production starts only with
+   the `smtp` sink, a relay with credentials and an audit-head directory; there is no log-only mode.
 4. `./scripts/init-secrets.sh --generate-backup-key ~/escrow/backup.age.identity` then **move the identity off the VPS**
-   (password manager + a second offline copy). `sudo chown -R $APP_UID: secrets` if `APP_UID` is not your uid.
+   (password manager + a second offline copy). `sudo chown -R $APP_UID: secrets audit-heads` if `APP_UID` is not your uid.
+   Put the relay credentials from the provider into `secrets/smtp_username` and `secrets/smtp_password` (placeholders are
+   created; preflight refuses them). `init-secrets.sh` also creates the audit-head directory (0700).
 5. `mkdir -p $BACKUP_DIR $STATE_DIR` (mode 0700, owner yapbet-ops).
 6. `docker build -f deploy/Dockerfile -t yapbet-app:local ..` (from the repo root; set `YAPBET_SERVICE_VERSION` to the commit).
    Place the web build in `deploy/web/` (placeholder page until then).
-7. `./scripts/preflight.sh && ./scripts/provision.sh` (roles, schema, log-signing key registration, ledger singletons;
-   **`init-mode STANDALONE` joins when Stream B lands**, until then the mode record is not set).
-8. `compose up -d --wait`; check `compose ps` (all healthy) and `./monitor/monitor.sh` (expect WARN: offsite, drill).
+7. `./scripts/preflight.sh && ./scripts/provision.sh`: roles, schema, then `yapbet-admin init-mode --mode STANDALONE
+   --issuance-cap $YAPBET_ISSUANCE_CAP` (the sealed mode record and the STANDALONE singleton accounts; it needs a zero ledger
+   and runs **once**: a second run is refused, and no `bootstrap-ledger` is needed), log-signing key registration, schema
+   check. The api and worker refuse to start without the mode record or when `YAPBET_DEPLOYMENT_MODE` disagrees; `/readyz`
+   shows `mode`. The cap is immutable.
+8. `compose up -d --wait`; check `compose ps` (all healthy) and `./monitor/monitor.sh` (expect WARN: offsite, drill; `deploy_mode` OK;
+   `audit_head` OK once the first audit event exists and the worker has made its first pass).
 9. Install timers: copy `systemd/*` to `/etc/systemd/system/`, adjust `/opt/yapbet` paths, `systemctl enable --now
    yapbet-monitor.timer yapbet-backup.timer yapbet-drill.timer` (or `systemd/crontab.example`).
 10. Run `./backup/backup.sh`, then `./backup/restore-drill.sh --identity <identity>` once by hand. Nothing is "deployed"
     until a drill has passed.
-11. Create the first operator: `compose run --rm migrate yapbet-admin create-staff --email ... --display-name ... --role OPERATOR`.
+11. Create the first operator: `compose run --rm migrate yapbet-admin create-staff --email ... --display-name ... --role OPERATOR`,
+    then issue the first currency within the cap: `compose run --rm migrate yapbet-admin issue-internal-currency --operator <uuid>
+    --amount <yip> --reason "..."` (into the grant budget only; idempotent with `--issuance-id`).
 
 ## 2. Upgrade with migrations
 
@@ -71,7 +81,8 @@ Real restore after data loss:
   backup identity offline; without `session.key`/`member_id.key`/`log_signing.key` a restored database cannot be used
   (`member_id.key` and the log key are not re-creatable).
 - Rotation: DB role passwords: change the file, `ALTER ROLE ... PASSWORD`, restart api/worker. `session.key`: replacing it logs
-  everyone out (acceptable). `deposit_code.key`: append `v2:<hex>`, never delete old versions within 30 days.
+  everyone out (acceptable). `smtp_username`/`smtp_password`: replace the files, restart api/worker. (STANDALONE has no
+  deposit-code key.)
   `member_id.key`, `log_signing.key`: **do not rotate without a design decision** (identity derivation, signed logs).
   Backup key: add a new recipient line, keep the old identity until old sets age out.
 - **PITR / WAL archiving: not in the alpha.** `wal_level=replica` is set so enabling it later needs no schema change;
@@ -90,6 +101,8 @@ access log per 100 requests (benchmark section 9.6). `docker system df` and the 
 | Alert (monitor check) | First look | Action |
 |---|---|---|
 | `containers`, `api_ready` | `compose ps`, `compose logs --tail 100 <svc>` | `compose up -d`; if migrations check fails: image/DB revision mismatch, section 2 |
+| `deploy_mode` | `compose run --rm migrate yapbet-migrate check`; psql: `SELECT * FROM yapbet.deployment_mode_event` | CRIT = the database is not STANDALONE-initialised or is the wrong database: **stop**, never edit the record; restore a correct backup |
+| `audit_head` | `ls -l $AUDIT_HEAD_HOST_DIR`; worker log `audit_head.missing` / `audit_head.write_failed` | worker down or directory not writable by `APP_UID`; fix and restart; heads are not back-filled (one new head per interval) |
 | `worker_heartbeat`, `job_backlog` | worker logs; DB reachable? | restart worker; a poison item shows in `outbox` (quarantined) |
 | `invariant`, `freezes` | `yapbet-admin invariant-check --full` output | **do not lift the freeze** until the cause is understood; escalate to the developer; restore drill proves the last backup state |
 | `backup_fresh`, `offsite` | `$STATE_DIR/backup-last.json`, backup logs | rerun `backup.sh`; fix disk/credentials |
@@ -103,8 +116,17 @@ clean backup on a new host. Keep a dated incident note (what, when, impact, fix)
 Alert channel is an owner decision (OPS-D4): set `MONITOR_NOTIFIER` (`monitor/notifiers/`), and `HEARTBEAT_URL` for an
 external dead-man's switch; the host cannot report its own death.
 
+### 7a. Signed audit-log heads (SEC-AL4)
+
+The worker writes one signed head of the operator audit chain per day into `AUDIT_HEAD_HOST_DIR` (files
+`audit-head-<seq>-<time>.json`). A head only protects anything once a copy exists **where the operator cannot rewrite it**:
+copy new files off the host regularly (e.g. to a bucket with object lock or a friend's machine; the target is an owner
+decision, D3) and keep the log-signing **public** key with them. Anyone can then run `python tools/verify_audit_head.py
+--public-key <hex> <files>` without the application or database. The backup does not contain the heads (they are evidence
+precisely because they live elsewhere); losing the host directory loses only the local copies.
+
 ## 8. BACKED mode later
 
 BACKED adds `gateway` and `node` services (and their keys, DB role, network) in a separate override file. This stack must not
-be edited in place to add them: preflight refuses chain variables in STANDALONE and the database's mode record (Stream B)
-refuses a mismatching start.
+be edited in place to add them: preflight refuses chain variables in STANDALONE and the database's mode record
+(`deployment_mode_event`, sealed) refuses a mismatching start; the `deploy_mode` monitor check would turn CRIT.

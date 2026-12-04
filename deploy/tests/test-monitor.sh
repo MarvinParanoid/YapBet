@@ -24,13 +24,30 @@ echo "== baseline before any backup: warnings expected, no CRIT except the missi
 sleep 5; mon
 expect containers OK "all up"; expect api_ready OK ""; expect worker_heartbeat OK ""; expect invariant OK "worker ran it at start"
 expect backup_fresh CRIT "no backup yet"; expect drill_fresh WARN "no drill yet"; expect offsite WARN "no backup run"
+expect deploy_mode OK "STANDALONE recorded by init-mode"
+# the worker's first audit-head step ran at start, before any audit event existed; it repeats every <=1 h: restart it
+dc restart worker >/dev/null
+for _ in $(seq 1 45); do ls "$W"/audit-heads/audit-head-*.json >/dev/null 2>&1 && break; sleep 2; done
+ls "$W"/audit-heads/audit-head-*.json >/dev/null 2>&1 && echo "ok   the worker wrote a signed audit head: $(ls "$W/audit-heads" | head -1)" || { echo "FAIL no audit head written by the worker"; fails=$((fails+1)); }
+mon; expect audit_head OK "fresh head"
+echo "== fault: audit head 32 h old (WARN), 3 days old (CRIT) =="
+HEAD="$(ls "$W"/audit-heads/audit-head-*.json | head -1)"
+touch -d '32 hours ago' "$HEAD"; mon; expect audit_head WARN "32 h old, interval 24 h"
+touch -d '3 days ago' "$HEAD"; mon; expect audit_head CRIT "3 days old"
+touch "$HEAD"; mon; expect audit_head OK "head fresh again"
 
 echo "== after a backup and a drill: healthy =="
 "$D/backup/backup.sh" >/dev/null 2>&1; "$D/backup/restore-drill.sh" --identity "$W/backup.age.identity" >/dev/null 2>&1
 mon; expect backup_fresh OK "fresh"; expect drill_fresh OK "fresh"; expect offsite WARN "none configured"
-for c in containers api_ready worker_heartbeat job_backlog outbox freezes invariant wal db_connections disk_docker disk_backups oom memory; do expect $c OK "healthy"; done
+for c in deploy_mode audit_head containers api_ready worker_heartbeat job_backlog outbox freezes invariant wal db_connections disk_docker disk_backups oom memory; do expect $c OK "healthy"; done
 n0="$(alerts)"; mon; [[ "$(alerts)" == "$n0" ]] && echo "ok   no repeat notification for an unchanged state" || { echo "FAIL repeated alert"; fails=$((fails+1)); }
 
+echo "== fault: deployment mode record not STANDALONE (mode appended-only; forced with triggers off) =="
+if pg "SET session_replication_role = replica; UPDATE yapbet.deployment_mode_event SET mode = 'YAPCHAIN_BACKED', issuance_cap = NULL;" 2>"$W/modefault.err"; then
+  mon; expect deploy_mode CRIT "recorded mode YAPCHAIN_BACKED"
+  pg "SET session_replication_role = replica; UPDATE yapbet.deployment_mode_event SET mode = 'STANDALONE', issuance_cap = 1000000000000;"
+  mon; expect deploy_mode OK "mode restored"
+else echo "note: mode fault not inducible ($(tail -1 "$W/modefault.err" | cut -c1-100)); deploy_mode only checked healthy"; fi
 echo "== fault: stale worker heartbeat + overdue job =="
 pg "UPDATE yapbet.worker_heartbeat SET beat_at = beat_at - interval '10 minutes';"
 mon; expect worker_heartbeat CRIT "heartbeat 10 min old"

@@ -7,6 +7,9 @@
 # Checks (name: WARN / CRIT thresholds):
 #   containers        every service running and healthy                                  CRIT otherwise
 #   api_ready         GET /readyz inside the api container = ready (db, migrations, clock, secrets)     CRIT
+#   deploy_mode       the database's mode record exists and is STANDALONE (the mode is sealed, never changes)  CRIT
+#   audit_head        newest signed audit-log head in the host directory: >1.25 intervals WARN, >2 intervals CRIT
+#                     (the worker's own alert is audit_head.missing); none at all while audit events exist     WARN
 #   worker_heartbeat  newest worker_heartbeat age                                       >120 s WARN, >300 s CRIT
 #   job_backlog       oldest overdue job / market / challenge                           >120 s WARN, >600 s CRIT
 #   outbox            stale (>15 min) pending or dead e-mail messages; quarantined items         WARN
@@ -74,6 +77,21 @@ if [[ -n "${M[heartbeat_age]:-}" ]]; then
   elif [[ "${M[inv_ok]}" == "none" ]]; then rep invariant WARN "no invariant_check run recorded yet"
   elif (( ${M[inv_age]} > 9000 )); then rep invariant WARN "last passing run ${M[inv_age]}s ago (>2.5h; is the worker running?)"
   else rep invariant OK "passed ${M[inv_age]}s ago"; fi
+  if [[ "${M[deploy_mode]:-none}" == STANDALONE ]]; then rep deploy_mode OK "STANDALONE (matches the asserted mode)"
+  else rep deploy_mode CRIT "recorded mode is '${M[deploy_mode]:-none}', this stack requires STANDALONE (init-mode missing or wrong database?)"; fi
+  # signed audit heads (SEC-AL4): file names carry the signing time; the directory is the worker's primary target
+  ah="${AUDIT_HEAD_HOST_DIR:-$DEPLOY_DIR/audit-heads}"; [[ "$ah" == /* ]] || ah="$DEPLOY_DIR/$ah"
+  ai="${YAPBET_AUDIT_HEAD_INTERVAL_SECONDS:-86400}"
+  last_head="$({ find "$ah" -maxdepth 1 -name 'audit-head-*.json' 2>/dev/null || true; } | sort | tail -1)"
+  if [[ ! -d "$ah" ]]; then rep audit_head CRIT "head directory $ah missing"
+  elif [[ -z "$last_head" ]]; then
+    if (( ${M[audit_events]:-0} > 0 )); then rep audit_head WARN "no signed audit head yet (${M[audit_events]} audit events; the first head follows the first worker pass)"
+    else rep audit_head OK "no audit events yet, nothing to attest"; fi
+  else
+    ha=$(( NOW - $(stat -c %Y "$last_head") ))
+    if (( ha > 2 * ai )); then lvl=CRIT; elif (( ha * 4 > ai * 5 )); then lvl=WARN; else lvl=OK; fi
+    rep audit_head "$lvl" "newest head $(basename "$last_head") written ${ha}s ago (interval ${ai}s)"
+  fi
   wal_limit=$(( ${M[max_wal_bytes]} * 5 / 4 ))
   (( ${M[wal_bytes]} > wal_limit )) && rep wal WARN "pg_wal ${M[wal_bytes]} B > 1.25 x max_wal_size (archiving/replication slot stuck?)" || rep wal OK "pg_wal ${M[wal_bytes]} B, database ${M[db_bytes]} B"
   pct=$(( ${M[connections]} * 100 / ${M[max_connections]} ))
