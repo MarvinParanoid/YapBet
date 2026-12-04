@@ -648,6 +648,14 @@ Not guaranteed: the flags are read without a lock in request paths, so a settlem
 it was set can still commit; the next run covers it. The checks prove the ledger is consistent with itself and with
 the recorded chain observations, not that an outcome was decided correctly.
 
+### 7.1 Invariant checks by deployment mode (Standalone alpha, D120, D121)
+
+The table above is the YAPCHAIN_BACKED set and is run unchanged (plus **BK-1**: no `ISSUANCE` account and no `ISSUANCE_FUNDING`
+posting exists). A STANDALONE deployment runs the same queries **except** ACC-2, 15, 16, 17, 18, 23, 24 and 26 (chain checks,
+subsumed by SA-1), with ACC-4 admitting the `ISSUANCE` contra balance (`<= 0`), plus SA-1..SA-4 of the
+[Standalone contract](standalone-contract.md#3-invariants). A failing SA check raises all three freezes (cause `INVARIANT`);
+the freeze lift needs the `INVARIANT` conditions only, because no `RESERVE` run exists.
+
 ## 8. Corrections
 
 A correction compensates a member for a proven bug or fraud **after** settlement (REQ-R8). Rules:

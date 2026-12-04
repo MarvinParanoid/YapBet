@@ -200,6 +200,26 @@ M1.2 integrated acceptance `gateway/tests/integration/test_m12_e2e.py`) state th
 limitation stays explicit in every acceptance report until YapChain offers a way to produce it (a byzantine
 proposer in the localnet tooling) or the read contract S-2 of the pinned interface covers it.
 
+## 3d. Deployment mode (STANDALONE and YAPCHAIN_BACKED)
+
+Normative: [Standalone contract](standalone-contract.md) §1, §4. One application image serves both modes. The mode is a fact in the
+database (`deployment_mode_event`), written once by `yapbet-admin init-mode` on a zero ledger and never changed; the
+environment only **asserts** it (`YAPBET_DEPLOYMENT_MODE`, required in production for api, worker and admin; a mismatch or a missing
+row stops the process).
+
+First start of a new deployment, in order: `yapbet-migrate bootstrap [--mode STANDALONE]` (a STANDALONE deployment gets no gateway login
+role), `yapbet-migrate upgrade`, `yapbet-admin init-mode --mode STANDALONE --issuance-cap YIP` (or `--mode YAPCHAIN_BACKED`),
+`yapbet-admin bootstrap-ledger`, the first staff account, the grant policy, and in STANDALONE `yapbet-admin issue-internal-currency`
+(or the staff console) to fund the grant budget. A BACKED deployment then continues as before (`register-network`,
+`register-reserve`, gateway).
+
+A STANDALONE deployment runs `db`, `migrate`, `api`, `worker`, the proxy and monitoring; there is no `gateway`, `yapd` or `cometbft`
+process, no chain key and no `ops/yapchain.lock` in the build context, and the process refuses to start with
+`YAPBET_FUNDING_ADDRESSES`, `YAPBET_*_FUNDING_MEMO`, `YAPBET_DEPOSIT_CODE_KEY_FILE` or a `YAPBET_GATEWAY_*` variable set. Backup and restore are
+the PostgreSQL mechanics of §7 without the gateway journal steps; the database is the sole source of truth of the economy,
+so backup retention is its durability guarantee; a restore ends with `yapbet-admin invariant-check --full` (SA-1..SA-4).
+The cap and the issued total are visible to operators only (`staffGetEconomy`).
+
 ## 3c. Network identity configuration
 
 | Setting | Source | Checked |

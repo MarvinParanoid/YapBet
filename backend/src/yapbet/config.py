@@ -413,6 +413,22 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     except ValueError as exc:
         raise ConfigError("YAPBET_ENVIRONMENT must be production, development or test") from exc
     production = environment is Environment.PRODUCTION
+    mode_raw = env.get("YAPBET_DEPLOYMENT_MODE", "").strip()
+    if mode_raw and mode_raw not in DEPLOYMENT_MODES:
+        raise ConfigError("YAPBET_DEPLOYMENT_MODE must be STANDALONE or YAPCHAIN_BACKED")
+    chain_env_set = tuple(
+        sorted(
+            key
+            for key, value in env.items()
+            if value.strip()
+            and (
+                key in CHAIN_ONLY_VARIABLES
+                or (key.startswith("YAPBET_GATEWAY_") and key != "YAPBET_GATEWAY_DATABASE_URL")
+            )
+        )
+    )
+    if mode_raw == "STANDALONE" and chain_env_set:  # before any secret file is read
+        raise ConfigError("a STANDALONE deployment has no chain: unset " + ", ".join(chain_env_set))
 
     log_level = env.get("YAPBET_LOG_LEVEL", "INFO").strip().upper()
     if log_level not in _LOG_LEVELS:
@@ -450,21 +466,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     m15 = _m15(env, production=production)
     if env.get("YAPBET_DEPOSIT_CODE_KEY_FILE", "").strip():
         app["app_secret_files"] = (*app["app_secret_files"], Path(env["YAPBET_DEPOSIT_CODE_KEY_FILE"].strip()))
-
-    mode_raw = env.get("YAPBET_DEPLOYMENT_MODE", "").strip()
-    if mode_raw and mode_raw not in DEPLOYMENT_MODES:
-        raise ConfigError("YAPBET_DEPLOYMENT_MODE must be STANDALONE or YAPCHAIN_BACKED")
-    chain_env_set = tuple(
-        sorted(
-            key
-            for key, value in env.items()
-            if value.strip()
-            and (
-                key in CHAIN_ONLY_VARIABLES
-                or (key.startswith("YAPBET_GATEWAY_") and key != "YAPBET_GATEWAY_DATABASE_URL")
-            )
-        )
-    )
 
     port = int(_number(env, "YAPBET_API_PORT", 8000, minimum=1))
     if port > 65535:

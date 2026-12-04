@@ -480,3 +480,95 @@ def test_mig_0011_repairs_due_times_only_and_enforces_the_market_time_exit(
         assert conn.execute("SELECT count(*) FROM yapbet.market WHERE next_due_at IS NOT NULL").fetchone() == (3,)
         with pytest.raises(psycopg.errors.UndefinedColumn):
             conn.execute("SELECT salt FROM yapbet.dispute_vote")  # type: ignore[arg-type]
+
+
+# --- revision 0012: the deployment mode (docs/spec/standalone-contract.md §1) -----------------------------------------
+
+
+def test_mig_0012_an_empty_database_gets_no_mode_and_down_refuses_with_one(
+    cluster: Cluster, empty_db: TestDatabase
+) -> None:
+    """On an empty database 0012 inserts no row (``yapbet-admin init-mode`` does); with a mode row the down script refuses
+    (no downgrade below 0012 with data) and leaves the database at 0012."""
+    cluster.bootstrap(empty_db.name)
+    cluster.migrate(empty_db.name, "0011")
+    cluster.migrate(empty_db.name)
+    with empty_db.admin() as conn:
+        assert conn.execute("SELECT count(*) FROM yapbet.deployment_mode_event").fetchone() == (0,)
+    # the same upgrade path from an empty 0011 reproduces ddl.sql (test_mig01) and the down on an empty one works
+    migrate.downgrade(cluster.target("migrate", "yapbet_migrator", empty_db.name), "0011")
+    with empty_db.admin() as conn:
+        assert migrate.current_revision(conn) == "0011"
+        assert conn.execute("SELECT to_regclass('yapbet.deployment_mode_event')").fetchone() == (None,)
+    cluster.migrate(empty_db.name)
+    cluster.init_mode(empty_db.name, "YAPCHAIN_BACKED")
+    with pytest.raises(Exception, match="cannot be downgraded"):
+        migrate.downgrade(cluster.target("migrate", "yapbet_migrator", empty_db.name), "0011")
+    with empty_db.admin() as conn:
+        assert migrate.current_revision(conn) == EXPECTED_HEAD
+
+
+def test_mig_0012_a_populated_backed_database_is_backfilled_and_keeps_every_row(
+    db: TestDatabase, cluster: Cluster, reference: Any
+) -> None:
+    """A BACKED database with a chain identity, a deposit credited to a member, withdrawals-free ledger and a posting
+    history is upgraded from 0011: one ``YAPCHAIN_BACKED`` row with provenance ``REVISION_0012_BACKFILL`` appears, every row,
+    balance and posting is untouched, the ledger invariants hold and new postings still commit."""
+    from tests.support import factories as f  # noqa: PLC0415
+    from yapbet.db.pool import open_pool  # noqa: PLC0415
+    from yapbet.db.tx import transaction  # noqa: PLC0415
+    from yapbet.ledger.invariants import violations  # noqa: PLC0415
+
+    pool = open_pool(db.target("app"), max_size=2, wait=True)
+    owner = db.owner()
+    try:
+        reserve = f.setup_chain(owner)
+        with transaction(pool, strict_lock_order=True) as tx:
+            alice = f.create_user(tx)
+            f.credit_member_deposit(tx, owner, reserve, alice, 50_000_000)
+    finally:
+        pool.close()
+        owner.close()
+    snapshot = (
+        "SELECT (SELECT count(*) FROM yapbet.posting), (SELECT count(*) FROM yapbet.entry),"
+        " (SELECT count(*) FROM yapbet.chain_tx), (SELECT count(*) FROM yapbet.deposit),"
+        " (SELECT string_agg(kind::text || ':' || balance::text, ',' ORDER BY kind, id) FROM yapbet.ledger_account),"
+        " (SELECT string_agg(id::text || kind::text || idempotency_key, ',' ORDER BY id) FROM yapbet.posting)"
+    )
+    with db.admin() as conn:
+        before = conn.execute(snapshot).fetchone()  # type: ignore[arg-type]
+        # step back to a pre-0012 database: a superuser removes the mode row (the owner cannot), then 0012 is rolled back
+        conn.execute("ALTER TABLE yapbet.deployment_mode_event DISABLE TRIGGER USER")
+        conn.execute("DELETE FROM yapbet.deployment_mode_event")
+        conn.execute("ALTER TABLE yapbet.deployment_mode_event ENABLE TRIGGER USER")
+    target = cluster.target("migrate", "yapbet_migrator", db.name)
+    migrate.downgrade(target, "0011")
+    with db.admin() as conn:
+        assert migrate.current_revision(conn) == "0011"
+        assert conn.execute(snapshot).fetchone() == before  # the downgrade kept the data  # type: ignore[arg-type]
+    cluster.migrate(db.name)
+    with db.admin() as conn:
+        assert migrate.current_revision(conn) == EXPECTED_HEAD
+        assert conn.execute(snapshot).fetchone() == before  # type: ignore[arg-type]
+        row = conn.execute(
+            "SELECT seq, kind, mode, issuance_cap, provenance, provenance_detail FROM yapbet.deployment_mode_event"
+        ).fetchone()
+        assert row is not None and row[:5] == (1, "INIT", "YAPCHAIN_BACKED", None, "REVISION_0012_BACKFILL")
+        assert row[5] == {"chain_network_rows": 1, "chain_reserve_entries": 1, "postings": 1}
+        # the upgraded schema is ddl.sql (the test database replaces yb_now() by the test clock)
+        assert set(_diff(reference, describe(conn))) == KNOWN_DIFFERENCES | {"function.yb_now()"}
+    with db.app() as conn, conn.transaction():
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        assert violations(conn) == {}
+    # the sealed function still accepts a BACKED posting: one more deposit credit commits
+    owner = db.owner()
+    pool = open_pool(db.target("app"), max_size=2, wait=True)
+    try:
+        with transaction(pool, strict_lock_order=True) as tx:
+            bob = f.create_user(tx)
+            f.credit_member_deposit(tx, owner, reserve, bob, 5_000_000)
+    finally:
+        pool.close()
+        owner.close()
+    with db.admin() as conn:
+        assert conn.execute("SELECT count(*) FROM yapbet.posting").fetchone() == (2,)
