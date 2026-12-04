@@ -57,6 +57,9 @@ Variables (all prefixed ``YAPBET_``):
 ``LOG_SIGNING_KEY_FILE``       M1.3: the application log-signing Ed25519 key (``yapbet.evidence.log_signing`` file
                                format); **not** a YapChain key; unset outside production = no signing.
                                The M1.3 values are required in production by ``require_app_secrets`` (API, worker)
+``AUDIT_HEAD_DIR``             M1.9 A3: directory of the worker's daily signed audit-log heads (required in production)
+``AUDIT_HEAD_EXPORT_DIR``      M1.9 A3: optional second target (a mounted off-host volume) written with every head
+``AUDIT_HEAD_INTERVAL_SECONDS`` M1.9 A3: head interval (default 86400)
 ``DEPOSIT_CODE_KEY_FILE``      M1.5: ``k_deposit`` versions (SEC-DC2, SEC-K2): one line ``v<N>:<64 hex>`` per version,
                                the highest is current; older versions stay for the 30-day attribution of revoked
                                codes. Required in production; unset outside production = no sealing
@@ -185,6 +188,9 @@ class Settings:
     deployment_mode: str | None = None
     chain_env_set: tuple[str, ...] = ()
     smtp: SmtpConfig | None = None  # M1.9 A1: set iff outbox_sink == "smtp"
+    audit_head_dir: Path | None = None  # M1.9 A3: the worker's daily signed audit-log head target
+    audit_head_export_dir: Path | None = None
+    audit_head_interval_seconds: float = 86400.0
 
     @property
     def is_production(self) -> bool:
@@ -572,6 +578,15 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         deployment_mode=mode_raw or None,
         chain_env_set=chain_env_set,
         smtp=smtp,
+        audit_head_dir=Path(env["YAPBET_AUDIT_HEAD_DIR"].strip())
+        if env.get("YAPBET_AUDIT_HEAD_DIR", "").strip()
+        else None,
+        audit_head_export_dir=(
+            Path(env["YAPBET_AUDIT_HEAD_EXPORT_DIR"].strip())
+            if env.get("YAPBET_AUDIT_HEAD_EXPORT_DIR", "").strip()
+            else None
+        ),
+        audit_head_interval_seconds=_number(env, "YAPBET_AUDIT_HEAD_INTERVAL_SECONDS", 86400, minimum=1),
         **app,
         **m15,
     )
@@ -597,6 +612,7 @@ def require_app_secrets(settings: Settings) -> None:
             ),
             ("YAPBET_TERMS_VERSION", bool(settings.terms_version)),  # M1.5, SEC-S1
             ("YAPBET_MIN_AGE", settings.min_age_explicit),  # M1.5, D14: set explicitly in production
+            ("YAPBET_AUDIT_HEAD_DIR", settings.audit_head_dir is not None),  # M1.9 A3, SEC-AL4
         )
         if not ok
     ]

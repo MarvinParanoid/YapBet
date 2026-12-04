@@ -182,7 +182,7 @@ def _production_smtp(db: TestDatabase) -> dict[str, str]:
     return {
         "YAPBET_ENVIRONMENT": "production", "YAPBET_OUTBOX_SINK": "smtp", "YAPBET_SMTP_HOST": "smtp.invalid",
         "YAPBET_SMTP_FROM": "no-reply@yapbet.test", "YAPBET_SMTP_USERNAME_FILE": creds,
-        "YAPBET_SMTP_PASSWORD_FILE": creds,
+        "YAPBET_SMTP_PASSWORD_FILE": creds, "YAPBET_AUDIT_HEAD_DIR": str(db.cluster.secrets_dir / "audit-heads"),
     }  # fmt: skip
 
 
