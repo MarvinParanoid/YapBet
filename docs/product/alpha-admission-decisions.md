@@ -33,6 +33,24 @@ Legend: **Who** = Owner decides / Counsel useful (optional unless stated). **Blo
 | 16 | **Proportionate review recorded** (legal readiness 2.5, O10) | Policy requires a review before admission | Items 1-15 form the package; record the outcome and residual risks | Owner | **Blocks** |
 | 17 | **Go / no-go** (O13) | Final signature; admission is a separate approval from deployment | Owner signs after deployment smoke test (B12-B15 of the deploy checklist) and items above; invitations sent only after | Owner | **Blocks** |
 
+## Deferred at the private technical deployment (owner decision, 2026-12-04)
+
+The first deployment to the alpha VPS is a **private technical deployment**: owner-only access, a private Mailpit instead of an external
+e-mail relay, encrypted backups copied to the owner's laptop instead of off-host object storage, local monitoring only. The three external
+services below were **explicitly deferred**. They are **participant-admission requirements**: none of them may be skipped by admitting
+participants first, and each blocks admission until done and verified (items 4, 5 and 6 above).
+
+| Requirement | Prepared configuration | Verification before admission |
+|---|---|---|
+| **External SMTP** (item 4, D38) | dedicated Gmail account with 2-Step Verification and an App Password; `smtp.gmail.com:587` STARTTLS; sender = that address. A provider with the owner's own domain (SPF/DKIM) is preferable beyond a small closed alpha. Consumer Gmail sends about 500 messages/day (published figure, not a contract). | sign-up code delivered to an external mailbox; processor named in the privacy notice |
+| **Off-host backups, Backblaze B2 with Object Lock** (item 5, OPS-D3) | private bucket, Object Lock (compliance, 30 days default retention), lifecycle only on `backups/`, none on `audit-heads/`; a VPS key restricted to the bucket without `deleteFiles`, retention or governance-bypass capabilities; account-wide $0 daily caps (usage beyond the free allowance is billed, not blocked). Free storage allowance per the pricing page on 2026-12-04: 10 GB; terms can change. | on the real bucket: original object version still readable after a hide and an overwrite; deleting a specific version and shortening retention both **denied** for the VPS key; encrypted set restored on another machine with the off-host key. Versioning alone is not accepted as proof |
+| **Alert channel, Telegram** (item 6, OPS-D4) | dedicated bot (not reused from another app), token in a 0400 file, form-encoded `sendMessage`, notifier compatible with `deploy/monitor` | a forced monitor failure fires and resolves on the phone |
+
+Credentials are supplied through a local 0600 file and pushed over ssh stdin, never through chat, argv, git or evidence files. The
+deployment plan, owner instructions and helper scripts are kept outside git with the handover evidence (`deploy-prep-2026-12-04/`:
+`DEPLOY-PLAN.md`, `OWNER-CREDENTIALS.md`, `ops/`). Switching from the private deployment is a configuration change of the running
+install (relay, rclone remote, notifier), not a re-installation.
+
 ## Not decided here
 
 Deferred already by the owner and unchanged: 24 h soak (not a pass), D124 migration demonstration (required before a YapChain-backed beta), signed economy statement, second-operator approval.
