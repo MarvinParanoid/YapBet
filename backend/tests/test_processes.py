@@ -177,7 +177,7 @@ def test_readiness_fails_when_migrations_are_behind(cluster: Cluster, logdir: Pa
 
 
 def test_production_readiness_rejects_a_test_clock(db: TestDatabase, logdir: Path, started: list[procs.Proc]) -> None:
-    resp = _readyz(db.env(YAPBET_ENVIRONMENT="production"), logdir, started)
+    resp = _readyz(db.env(YAPBET_ENVIRONMENT="production", YAPBET_DEPLOYMENT_MODE="YAPCHAIN_BACKED"), logdir, started)
     assert resp.status_code == 503
     body = resp.json()
     assert body["failed"] == ["clock"]
@@ -191,9 +191,12 @@ def test_production_readiness_passes_on_a_production_database(
     with fresh_database(cluster, template=None) as prod:
         cluster.bootstrap(prod.name)
         cluster.migrate(prod.name)
-        resp = _readyz(prod.env(YAPBET_ENVIRONMENT="production"), logdir, started)
+        cluster.init_mode(prod.name, "YAPCHAIN_BACKED")  # Stream B: a deployment without a mode is not ready
+        resp = _readyz(
+            prod.env(YAPBET_ENVIRONMENT="production", YAPBET_DEPLOYMENT_MODE="YAPCHAIN_BACKED"), logdir, started
+        )
         assert resp.status_code == 200, resp.text
-        assert set(resp.json()["checks"]) == {"database", "migrations", "clock", "secrets"}
+        assert set(resp.json()["checks"]) == {"database", "migrations", "mode", "clock", "secrets"}
         # the test-only endpoint does not exist in production
         api = started[-1]
         r = httpx.post(

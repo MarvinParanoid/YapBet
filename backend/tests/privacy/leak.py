@@ -39,6 +39,7 @@ ROUTES: dict[str, Kind] = {
     f"{P}/auth/passkeys": Kind.OWN,
     f"{P}/auth/session": Kind.OWN,
     f"{P}/auth/sessions": Kind.OWN,
+    f"{P}/capabilities": Kind.PUBLIC,  # Standalone alpha: the mode and the feature flags, no issuance figure
     f"{P}/chain/status": Kind.OWN,
     f"{P}/challenges/{{challenge_id}}": Kind.OTHER_ITEM,
     f"{P}/challenges/{{challenge_id}}/quote": Kind.OTHER_ITEM,
@@ -82,6 +83,7 @@ ROUTES: dict[str, Kind] = {
     f"{P}/staff/reports/{{report_id}}": Kind.STAFF,
     f"{P}/staff/review-requests": Kind.STAFF,
     f"{P}/staff/users/{{user_id}}": Kind.STAFF,
+    f"{P}/staff/wallet/economy": Kind.STAFF,  # Standalone alpha: the cap and the issued total, OPERATOR only
     f"{P}/staff/wallet/grant-budget": Kind.STAFF,
     f"{P}/staff/wallet/reconciliation": Kind.STAFF,
     f"{P}/staff/wallet/suspense-deposits": Kind.STAFF,
