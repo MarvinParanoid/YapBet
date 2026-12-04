@@ -1,0 +1,7 @@
+[Unit]
+Description=YapBet restore drill weekly (Sunday 04:30 UTC)
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,157 @@
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/postgres.password
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/yapbet_app_login.password
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/yapbet_maintenance_login.password
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/yapbet_migrator.password
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/yapbet_gateway_login.password
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/yapbet_readonly_login.password
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/session.key
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/member_id.key
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/deposit_code.key
+2026-12-04T06:36:44Z create ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/secrets/log_signing.key
+2026-12-04T06:36:44Z age identity written to ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z/backup.age.identity: MOVE IT OFFLINE (escrow) now; only the public key stays in secrets/
+ Container yapbetalphad-postgres-1 Running 
+ Volume yapbetalphad_caddy_data Creating 
+ Network yapbetalphad_app Creating 
+ Network yapbetalphad_edge Creating 
+ Volume yapbetalphad_caddy_config Creating 
+ Volume yapbetalphad_caddy_logs Creating 
+ Volume yapbetalphad_caddy_data Created 
+ Volume yapbetalphad_caddy_config Created 
+ Volume yapbetalphad_caddy_logs Created 
+ Network yapbetalphad_app Created 
+ Container yapbetalphad-worker-1 Creating 
+ Container yapbetalphad-api-1 Creating 
+ Network yapbetalphad_edge Created 
+ Container yapbetalphad-api-1 Created 
+ Container yapbetalphad-caddy-1 Creating 
+ Container yapbetalphad-worker-1 Created 
+ Container yapbetalphad-caddy-1 Created 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-worker-1 Starting 
+ Container yapbetalphad-api-1 Starting 
+ Container yapbetalphad-worker-1 Started 
+ Container yapbetalphad-api-1 Started 
+ Container yapbetalphad-api-1 Waiting 
+ Container yapbetalphad-api-1 Healthy 
+ Container yapbetalphad-caddy-1 Starting 
+ Container yapbetalphad-caddy-1 Started 
+ Container yapbetalphad-worker-1 Waiting 
+ Container yapbetalphad-caddy-1 Waiting 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-api-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-api-1 Healthy 
+ Container yapbetalphad-worker-1 Healthy 
+ Container yapbetalphad-caddy-1 Healthy 
+stack up: api=healthy caddy=healthy postgres=healthy worker=healthy 
+seeded 8 members with deposits
+ Container yapbetalphad-postgres-1 Running 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-migrate-run-2a3b8daff583 Creating 
+ Container yapbetalphad-migrate-run-2a3b8daff583 Created 
+== baseline before any backup: warnings expected, no CRIT except the missing backup ==
+ok   containers = OK (all up)
+ok   api_ready = OK ()
+ok   worker_heartbeat = OK ()
+ok   invariant = OK (worker ran it at start)
+ok   backup_fresh = CRIT (no backup yet)
+ok   drill_fresh = WARN (no drill yet)
+ok   offsite = WARN (no backup run)
+== after a backup and a drill: healthy ==
+ok   backup_fresh = OK (fresh)
+ok   drill_fresh = OK (fresh)
+ok   offsite = WARN (none configured)
+ok   containers = OK (healthy)
+ok   api_ready = OK (healthy)
+ok   worker_heartbeat = OK (healthy)
+ok   job_backlog = OK (healthy)
+ok   outbox = OK (healthy)
+ok   freezes = OK (healthy)
+ok   invariant = OK (healthy)
+ok   wal = OK (healthy)
+ok   db_connections = OK (healthy)
+ok   disk_docker = OK (healthy)
+ok   disk_backups = OK (healthy)
+ok   oom = OK (healthy)
+ok   memory = OK (healthy)
+ok   no repeat notification for an unchanged state
+== fault: stale worker heartbeat + overdue job ==
+ok   worker_heartbeat = CRIT (heartbeat 10 min old)
+== fault: invariant failure recorded, freeze active ==
+ok   invariant = CRIT (failed run)
+ok   freezes = CRIT (settlement_frozen)
+== fault: backup stale (60 h) and a failed drill ==
+ok   backup_fresh = CRIT (60 h old)
+ok   drill_fresh = CRIT (drill failed)
+== fault: worker container paused, api stopped ==
+ Container yapbetalphad-worker-1 Paused 
+ Container yapbetalphad-api-1 Stopping 
+ Container yapbetalphad-api-1 Stopped 
+ok   containers = CRIT (worker paused/api stopped)
+ok   api_ready = CRIT (api down)
+== alerts raised: 13 ==
+2026-12-04T06:37:43Z [firing] WARN rofl-srv offsite: no backup run recorded
+2026-12-04T06:37:43Z [firing] WARN rofl-srv drill_fresh: no restore drill recorded yet
+2026-12-04T06:37:43Z [firing] WARN rofl-srv clock: host clock not NTP-synchronised
+2026-12-04T06:37:58Z [resolved] OK rofl-srv backup_fresh: newest yapbet-20261204T063743Z, 0h old
+2026-12-04T06:37:58Z [resolved] OK rofl-srv drill_fresh: last passing drill 0d ago (11s)
+2026-12-04T06:38:05Z [firing] CRIT rofl-srv worker_heartbeat: heartbeat 605s old
+2026-12-04T06:38:08Z [firing] CRIT rofl-srv freezes: active: settlement_frozen
+2026-12-04T06:38:08Z [firing] CRIT rofl-srv invariant: last invariant_check FAILED (-1s ago)
+2026-12-04T06:38:11Z [firing] CRIT rofl-srv backup_fresh: newest yapbet-20261204T063743Z, 60h old
+2026-12-04T06:38:11Z [firing] CRIT rofl-srv drill_fresh: last restore drill FAILED
+2026-12-04T06:38:15Z [firing] CRIT rofl-srv containers: api=exited/-,worker=paused/-
+2026-12-04T06:38:15Z [firing] CRIT rofl-srv api_ready: service "api" is not running
+== recovery ==
+ Container yapbetalphad-worker-1 Unpaused 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-api-1 Starting 
+ Container yapbetalphad-api-1 Started 
+ Container yapbetalphad-postgres-1 Running 
+ Container yapbetalphad-postgres-1 Waiting 
+ Container yapbetalphad-postgres-1 Healthy 
+ Container yapbetalphad-migrate-run-7677ccb667cb Creating 
+ Container yapbetalphad-migrate-run-7677ccb667cb Created 
+ok   containers = OK (recovered)
+ok   api_ready = OK (recovered)
+ok   worker_heartbeat = OK (recovered)
+ok   invariant = OK (recovered)
+ok   freezes = OK (recovered)
+ok   backup_fresh = OK (recovered)
+ok   drill_fresh = OK (recovered)
+ok   resolved notification sent
+== status.json ==
+{
+    "ts": 1796366337,
+    "host": "rofl-srv",
+    "checks": {
+        "containers": {
+            "level": "OK",
+            "detail": "all services running and healthy"
+        },
+        "api_ready": {
+            "level": "OK",
+            "detail": "ready"
+        },
+        "worker_heartbeat": {
+            "level": "OK",
+            "detail": "heartbeat 0s old"
+        },
+        "job_backlog": {
+            "level": "OK",
+            "detail": "oldest overdue item 0s (jobs 0s, markets 0s, challenges 0s)"
+        },
+        "outbox": {
+            "level": "OK",
+            "detail": "no stale/dead messages, nothing quarantined"
+        },
+        "freezes": {
+            "level": "OK",
+            "detail": "none active"
+        },
+        "invariant": {
+            "level": "OK",
+RESULT: PASS  evidence: ~/Projects/YapBet-evidence/alpha-d/monitor-test-20261204T063644Z

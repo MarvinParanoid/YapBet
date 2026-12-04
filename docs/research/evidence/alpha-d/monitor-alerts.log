@@ -1,0 +1,20 @@
+2026-12-04T06:37:43Z [firing] CRIT rofl-srv backup_fresh: no backup exists
+2026-12-04T06:37:43Z [firing] WARN rofl-srv offsite: no backup run recorded
+2026-12-04T06:37:43Z [firing] WARN rofl-srv drill_fresh: no restore drill recorded yet
+2026-12-04T06:37:43Z [firing] WARN rofl-srv clock: host clock not NTP-synchronised
+2026-12-04T06:37:58Z [resolved] OK rofl-srv backup_fresh: newest yapbet-20261204T063743Z, 0h old
+2026-12-04T06:37:58Z [resolved] OK rofl-srv drill_fresh: last passing drill 0d ago (11s)
+2026-12-04T06:38:05Z [firing] CRIT rofl-srv worker_heartbeat: heartbeat 605s old
+2026-12-04T06:38:08Z [firing] CRIT rofl-srv freezes: active: settlement_frozen
+2026-12-04T06:38:08Z [firing] CRIT rofl-srv invariant: last invariant_check FAILED (-1s ago)
+2026-12-04T06:38:11Z [firing] CRIT rofl-srv backup_fresh: newest yapbet-20261204T063743Z, 60h old
+2026-12-04T06:38:11Z [firing] CRIT rofl-srv drill_fresh: last restore drill FAILED
+2026-12-04T06:38:15Z [firing] CRIT rofl-srv containers: api=exited/-,worker=paused/-
+2026-12-04T06:38:15Z [firing] CRIT rofl-srv api_ready: service "api" is not running
+2026-12-04T06:39:00Z [resolved] OK rofl-srv containers: all services running and healthy
+2026-12-04T06:39:00Z [resolved] OK rofl-srv api_ready: ready
+2026-12-04T06:39:00Z [resolved] OK rofl-srv worker_heartbeat: heartbeat 0s old
+2026-12-04T06:39:00Z [resolved] OK rofl-srv freezes: none active
+2026-12-04T06:39:00Z [resolved] OK rofl-srv invariant: passed 31s ago
+2026-12-04T06:39:00Z [resolved] OK rofl-srv backup_fresh: newest yapbet-20261204T063826Z, 0h old
+2026-12-04T06:39:00Z [resolved] OK rofl-srv drill_fresh: last passing drill 0d ago (10s)

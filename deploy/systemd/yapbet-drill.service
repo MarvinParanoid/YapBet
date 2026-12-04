@@ -1,0 +1,10 @@
+[Unit]
+Description=YapBet weekly restore drill (scratch container)
+After=docker.service
+[Service]
+Type=oneshot
+User=yapbet-ops
+Environment=ENV_FILE=/opt/yapbet/deploy/.env
+# BACKUP_AGE_IDENTITY: path of the drill identity (see RUNBOOK 5: keep it on the host only if you accept that trade-off)
+ExecStart=/opt/yapbet/deploy/backup/restore-drill.sh --mem 384m
+Nice=15

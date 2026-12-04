@@ -1,0 +1,10 @@
+[Unit]
+Description=YapBet essential monitoring pass
+After=docker.service
+[Service]
+Type=oneshot
+User=yapbet-ops
+Environment=ENV_FILE=/opt/yapbet/deploy/.env
+ExecStart=/opt/yapbet/deploy/monitor/monitor.sh
+SuccessExitStatus=1 2
+Nice=10

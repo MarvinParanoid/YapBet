@@ -1,0 +1,16 @@
+# Co-hosting neighbour for the soak: docker compose -f compose.yaml -f soak/compose.interference.yaml ... up -d interference
+# On the real candidate host the other apps are the interference; this container stands in for them on a test VM.
+# Its memory (680 MiB resident) is deliberately OUTSIDE the 768 MiB application budget: the host has 2 GiB in total.
+services:
+  interference:
+    image: python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    mem_limit: 720m
+    memswap_limit: 720m
+    cpu_shares: 512
+    volumes: ["./soak/interference.py:/interference.py:ro"]
+    environment: {MEM_MIB: "${INTERFERENCE_MEM_MIB:-680}", PERIOD_S: "${INTERFERENCE_PERIOD_S:-300}", BURST_S: "${INTERFERENCE_BURST_S:-45}"}
+    command: ["python", "/interference.py"]
+    logging: {driver: local, options: {max-size: "5m", max-file: "3"}}
