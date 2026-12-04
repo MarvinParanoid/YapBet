@@ -4,7 +4,7 @@
 One application-level dependency (:func:`mode_gate`) looks the matched route up in :data:`GATED` and only then reads the
 mode row, so ungated operations pay nothing. The gate runs before any chain table is read: the answer does not depend on
 what the database holds. :data:`GATED` is the runtime side of the ``x-capability`` annotations of the OpenAPI document
-(``tests/api/test_mode_gating.py`` compares them).
+(``tests/standalone/test_standalone_api.py`` compares them).
 """
 
 from __future__ import annotations

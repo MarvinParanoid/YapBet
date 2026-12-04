@@ -125,28 +125,43 @@ class Worker:
         self.policy = jobs.RetryPolicy(
             base_seconds=float(settings.job_backoff_base_seconds), max_attempts=settings.job_max_attempts
         )
-        # Stream B (docs/spec/standalone-contract.md §4): the job set follows the stored mode, read once at start (a
-        # mode never changes while a process runs). No mode row stops the worker (fail closed). A STANDALONE worker
-        # schedules no chain job and builds no funding configuration, sealer or receipt issuer.
-        with app_pool.connection() as conn:
-            record = deployment.read(conn)
-            conn.rollback()
-        if record is None:
-            raise deployment.ModeMissingError("no deployment mode is recorded: run `yapbet-admin init-mode`")
-        self.mode = record.mode
-        self.chain_enabled = record.mode is deployment.Mode.YAPCHAIN_BACKED
-        self.funding = FundingConfig.from_settings(settings) if self.chain_enabled else None
+        # Stream B (docs/spec/standalone-contract.md §4): the job set follows the stored mode, read once (a mode never
+        # changes while a process runs). A database without a mode row stops the worker (fail closed); a database that
+        # cannot be reached yet leaves the mode unknown and the loop retries (no chain job runs meanwhile). A STANDALONE
+        # worker schedules no chain job and builds no funding configuration, sealer or receipt issuer.
+        self.mode: deployment.Mode | None = None
+        self.chain_enabled = False
+        self.funding: FundingConfig | None = None
+        self.sealer: sealing.DepositCodeSealer | None = None
+        self.receipts: ReceiptIssuer | None = None
         self.ctx = advance_context(settings)
-        # M1.5 (CR-C1): the sealed deposit-code lookup (SEC-DC2) and the account-receipt issuer (the same application
-        # log-signing key as advance_due; never a YapChain key)
-        self.sealer = sealing.from_settings(settings) if self.chain_enabled else None
-        self.receipts = (
-            ReceiptIssuer.from_settings(settings, None if self.ctx is None else self.ctx.signer)
-            if self.chain_enabled
-            else None
-        )
+        self._resolve_mode(initial=True)
         self.rate_limits = limits.from_settings(settings)
         self.next_heartbeat = 0.0
+
+    def _resolve_mode(self, *, initial: bool = False) -> None:
+        """Read the stored mode and build the chain collaborators of a YAPCHAIN_BACKED worker (once)."""
+        if self.mode is not None:
+            return
+        try:
+            with self.pool.connection() as conn:
+                record = deployment.read(conn)
+                conn.rollback()
+        except psycopg.Error, PoolTimeout:
+            if initial:
+                log_event(logger, logging.WARNING, "mode.unavailable")
+                return
+            raise
+        if record is None:
+            raise deployment.ModeMissingError("no deployment mode is recorded: run `yapbet-admin init-mode`")
+        self.chain_enabled = record.mode is deployment.Mode.YAPCHAIN_BACKED
+        if self.chain_enabled:
+            self.funding = FundingConfig.from_settings(self.settings)
+            # M1.5 (CR-C1): the sealed deposit-code lookup (SEC-DC2) and the account-receipt issuer (the same
+            # application log-signing key as advance_due; never a YapChain key)
+            self.sealer = sealing.from_settings(self.settings)
+            self.receipts = ReceiptIssuer.from_settings(self.settings, None if self.ctx is None else self.ctx.signer)
+        self.mode = record.mode
 
     def run_due_jobs(self) -> int:
         claimed = jobs.claim(
@@ -300,6 +315,8 @@ class Worker:
             return step()
         except (psycopg.Error, PoolTimeout) as exc:
             log_event(logger, logging.WARNING, f"{name}.unavailable", error_class=type(exc).__name__)
+        except deployment.ModeMissingError:
+            raise  # fail closed: a deployment without a mode is not served
         except Exception:
             logger.exception("", extra={"event": f"{name}.error"})
         return None
@@ -325,7 +342,7 @@ class Worker:
         next_jobs = now
         next_outbox = now
         next_retention = now
-        next_chain = now if self.chain_enabled else float("inf")
+        next_chain = now
         next_invariant = now
         next_heads = now
         while not self.stop.is_set():
@@ -334,6 +351,8 @@ class Worker:
             if now >= next_invariant and not self.stop.is_set():
                 self._step("invariant_check", self.run_invariant_check)
                 next_invariant = now + s.invariant_interval_seconds
+            if self.mode is None:
+                self._step("mode", self._resolve_mode)
             if self.chain_enabled and now >= next_chain and not self.stop.is_set():
                 self._step("chain_ingest", self.run_chain_ingest)
                 self._step("withdrawals", self.run_withdrawals)
@@ -352,8 +371,9 @@ class Worker:
             if now >= next_retention:
                 self._guard("retention", self.run_retention)
                 next_retention = now + s.retention_interval_seconds
-            wake = min(self.next_heartbeat, next_jobs, next_outbox, next_retention, next_chain, next_invariant,
-                       next_heads)  # fmt: skip
+            wake = min(self.next_heartbeat, next_jobs, next_outbox, next_retention, next_invariant, next_heads)
+            if self.chain_enabled:
+                wake = min(wake, next_chain)
             self.stop.wait(max(0.0, wake - time.monotonic()))
         log_event(logger, logging.INFO, "worker.stopped", worker_id=s.worker_id)
 

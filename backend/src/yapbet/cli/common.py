@@ -49,10 +49,13 @@ def start(
     return settings
 
 
-def assert_deployment_mode(settings: Settings, *, databases: tuple[str, ...] = ("app", "migrate", "maintenance")
-                           ) -> deployment.ModeRecord:  # fmt: skip
+def assert_deployment_mode(
+    settings: Settings, *, databases: tuple[str, ...] = ("app", "migrate", "maintenance")
+) -> deployment.ModeRecord | None:
     """The stored mode, checked against the asserted one (``YAPBET_DEPLOYMENT_MODE``): configuration asserts, never
-    selects. A missing mode row, an unreachable database or a mismatch stops the process (``ConfigError``)."""
+    selects. A missing mode row or a mismatch stops the process (``ConfigError``); a database that cannot be reached or
+    is not migrated yet returns ``None`` (the process still starts and ``/readyz`` reports the database and the
+    migrations as before; every posting and every gated operation fails closed without a mode anyway)."""
     target = next((getattr(settings, f"{d}_db") for d in databases if getattr(settings, f"{d}_db") is not None), None)
     if target is None:
         raise ConfigError("missing configuration: no database to read the deployment mode from")
@@ -60,6 +63,8 @@ def assert_deployment_mode(settings: Settings, *, databases: tuple[str, ...] = (
         with psycopg.connect(target.conninfo(connect_timeout="5"), autocommit=True) as conn:
             conn.execute("SET search_path = yapbet")
             record = deployment.read(conn)
+    except psycopg.OperationalError, psycopg.errors.UndefinedTable:
+        return None
     except psycopg.Error as exc:
         raise ConfigError(f"the deployment mode cannot be read ({type(exc).__name__})") from None
     if record is None:

@@ -136,7 +136,7 @@ def test_every_m13_operation_exists_in_the_openapi_document() -> None:
     ops = _openapi_operations()
     # 165 of M0.5.1 + cancelEmailChange (M1.5 integration, SEC-R3) + get/setMyInfluenceDeclaration (M1.6, D76)
     # + getCommunityClosure and declineChallengeArbitration (M1.8, D117, D118)
-    assert len(ops) == 170
+    assert len(ops) == 173  # 170 + getCapabilities, staffGetEconomy, staffIssueInternalCurrency (Standalone alpha)
     assert sorted(set(M13_OPERATIONS) - set(ops)) == []
 
 
@@ -488,6 +488,7 @@ def test_production_requires_the_application_secrets(tmp_path: Path) -> None:
             "YAPBET_LOG_SIGNING_KEY_FILE": str(logkey),
             # M1.5: k_deposit (SEC-DC2), the terms version (SEC-S1) and an explicit minimum age (D14)
             "YAPBET_DEPOSIT_CODE_KEY_FILE": str(depositkey),
+            "YAPBET_DEPLOYMENT_MODE": "YAPCHAIN_BACKED",  # Standalone alpha: the asserted mode is required in production
             "YAPBET_TERMS_VERSION": "2026-12",
             "YAPBET_MIN_AGE": "18",
         }

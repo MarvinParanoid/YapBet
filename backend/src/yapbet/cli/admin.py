@@ -518,7 +518,8 @@ def main(argv: list[str] | None = None) -> int:
         settings = start("admin", *databases)
         if args.command not in NO_MODE_COMMANDS:
             record = assert_deployment_mode(settings, databases=("app", "migrate", "maintenance"))
-            _refuse_by_mode(args.command, record.mode)
+            if record is not None:  # None: the database is unreachable or not migrated; the command fails by itself
+                _refuse_by_mode(args.command, record.mode)
         return fn(settings, args)
     except ConfigError as exc:
         return refuse("admin", str(exc))
