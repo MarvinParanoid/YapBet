@@ -63,6 +63,8 @@ YapChain commit). **Acceptance-blocked** — can be built now, but acceptance ne
 | **M1.12** | Closed-alpha readiness on YapChain testnet | P1 | **Blocked** | testnet (M1.4), faucet path for users or grants-only onboarding, wallet: YapChain CLI with safe deposit and withdrawal instructions (D49 amended; YapWallet GUI not required for the first closed beta), signed daily audit heads (M1.9), legal blockers |
 | **M1.13** | Closed alpha run (was M1.10 in M0.5) | P1 | after M1.12 | — |
 
+> **Standalone alpha (D120-D126), 2026-12-04:** streams A (M1.9 essentials), B (STANDALONE mode), C (`web/`) and D (`deploy/`) are integrated on local `main` and are **complete locally, awaiting owner acceptance**; nothing is published. See [standalone-contract.md](standalone-contract.md) and [deploy/](../../deploy/README.md).
+
 Order: M1.1 → M1.2 → M1.3, then **M1.5 → M1.10 continue without waiting for M1.4**. M1.4 is accepted as soon as its
 dependencies exist (it reuses the M1.3 slice and is mostly deployment and evidence); it must be accepted before
 M1.11's acceptance. If the testnet appears early, M1.4 runs right after M1.3 as planned. Sequential acceptance is
