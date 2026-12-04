@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advance, fund, person } from './helpers';
+import { advance, claimWelcomeAmounts, joinForWelcomeAmount, person } from './helpers';
 
 test.use({ locale: 'en-GB' });
 
@@ -16,9 +16,10 @@ test('challenge: create -> accept -> close -> propose -> disagree -> joint decid
   await a.goto(`${url}/settings`);
   await a.getByRole('button', { name: 'Create an invitation link' }).click();
   const invite = await a.getByRole('textbox', { name: 'Invite people' }).inputValue();
-  const bob = await person(browser, 'Bob', { invite, yap: 20 });
+  const bob = await person(browser, 'Bob', { invite });
   const carol = await person(browser, 'Carol', { invite });
-  fund(alice.email, 20);
+  await joinForWelcomeAmount(browser, alice); // the owner joined no invitation, so she has no welcome amount yet
+  await claimWelcomeAmounts([alice, bob, carol]);
 
   // PF-06: Alice dares Bob from the members list
   await a.goto(`${url}/members`);

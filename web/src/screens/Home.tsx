@@ -10,6 +10,7 @@ import { Link, go, type HomeTab } from '../ui/router';
 import { useErrorText } from '../ui/useErrorText';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Schemas } from '../api/client';
+import { useDisclosure } from './Economy';
 
 function refPath(ref: Schemas['ItemRef'] | null | undefined, cid: string | null | undefined): string | null {
   if (!ref || !cid) return cid ? `/c/${cid}` : null;
@@ -20,6 +21,7 @@ function refPath(ref: Schemas['ItemRef'] | null | undefined, cid: string | null 
 
 function WelcomeCard() {
   const { t } = useI18n();
+  const disclosure = useDisclosure();
   const [shown, setShown] = useState(() => {
     try {
       return sessionStorage.getItem(WELCOME_FLAG) === '1';
@@ -31,7 +33,7 @@ function WelcomeCard() {
   return (
     <section className="card accent stack-sm" aria-labelledby="wc" data-testid="welcome-card">
       <h2 id="wc">{t.auth.welcomeTitle}</h2>
-      <p>{t.auth.welcomeBody}</p>
+      <p>{disclosure.loaded ? disclosure.what : t.auth.welcomeBody}</p>
       <div className="row">
         <Link to="/rules" className="btn">{t.auth.welcomeRules}</Link>
         <button className="btn primary" onClick={() => { try { sessionStorage.removeItem(WELCOME_FLAG); } catch { /* ignore */ } setShown(false); }}>{t.auth.welcomeOk}</button>

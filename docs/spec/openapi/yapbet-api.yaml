@@ -19228,11 +19228,15 @@ components:
           $ref: '#/components/schemas/Timestamp'
     StaffIssuanceRequest:
       type: object
-      required: [amount, reason]
+      required: [amount, confirm_amount, reason]
       additionalProperties: false
       properties:
         amount:
           $ref: '#/components/schemas/PositiveYipAmount'
+        confirm_amount:
+          allOf:
+            - $ref: '#/components/schemas/PositiveYipAmount'
+          description: Explicit operator confirmation; must equal `amount` or the request fails `400 VALIDATION_FAILED` (pointer `/confirm_amount`).
         reason:
           type: string
           minLength: 20

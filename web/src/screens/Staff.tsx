@@ -2,13 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '../api/auth';
 import { client, newKey, unwrapData, type Schemas } from '../api/client';
+import { useCapabilities } from '../api/hooks';
 import { useOp, withStepUp } from '../api/ops';
-import { passkeyLogin, passkeyRegister, passkeysSupported } from '../api/passkey';
+import { passkeyRegister } from '../api/passkey';
 import { useI18n } from '../i18n';
 import { fmtDate, ts } from '../lib/format';
 import { ErrorNote, Pill, Seg, Skeleton } from '../ui/components';
 import { ReasonForm } from '../ui/flows';
+import { Link } from '../ui/router';
 import { useErrorText } from '../ui/useErrorText';
+import { StaffEconomy } from './StaffEconomy';
 
 /**
  * Minimal staff console on frozen staff operations: report queue, held submissions, removals, community closure.
@@ -17,31 +20,12 @@ import { useErrorText } from '../ui/useErrorText';
  */
 export function Staff() {
   const { t } = useI18n();
-  const { session, status, adopt } = useAuth();
-  const err = useErrorText();
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
+  const { session, status } = useAuth();
   const staff = session?.user.staff_role;
-  const signIn = async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      adopt(await passkeyLogin());
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="stack">
       <h1>{t.staffUi.title}</h1>
-      {status !== 'in' && (
-        <div className="stack-sm">
-          {error ? <ErrorNote text={err(error)} /> : null}
-          <button className="btn primary" disabled={busy || !passkeysSupported()} onClick={() => void signIn()}>{busy ? t.staffUi.signingIn : t.staffUi.signIn}</button>
-        </div>
-      )}
+      {status !== 'in' && <p className="note">{t.staffUi.signInFirst} <Link to="/login">{t.staffUi.signInLink}</Link></p>}
       {status === 'in' && !staff && <div className="note warn" role="alert">{t.staffUi.notStaff}</div>}
       {status === 'in' && staff && (
         <>
@@ -84,18 +68,21 @@ function Enrol() {
   );
 }
 
-type Tab = 'queue' | 'held' | 'content' | 'closure';
+type Tab = 'queue' | 'held' | 'content' | 'closure' | 'economy';
 function Console() {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('queue');
+  // the economy view exists only where the deployment issues currency itself (capabilities.economy.issuance_bounded)
+  const economy = useCapabilities().data?.economy.issuance_bounded === true;
   return (
     <div className="stack">
       <p className="small muted">{t.staffUi.staffOnlyNote}</p>
-      <Seg<Tab> label={t.staffUi.title} value={tab} onChange={setTab} options={[{ value: 'queue', label: t.staffUi.queue }, { value: 'held', label: t.staffUi.held }, { value: 'content', label: t.staffUi.content }, { value: 'closure', label: t.staffUi.closure }]} />
+      <Seg<Tab> label={t.staffUi.title} value={tab} onChange={setTab} options={[{ value: 'queue', label: t.staffUi.queue }, { value: 'held', label: t.staffUi.held }, { value: 'content', label: t.staffUi.content }, { value: 'closure', label: t.staffUi.closure }, ...(economy ? [{ value: 'economy' as const, label: t.economyUi.tab }] : [])]} />
       {tab === 'queue' && <Queue />}
       {tab === 'held' && <Held />}
       {tab === 'content' && <Content />}
       {tab === 'closure' && <Closure />}
+      {tab === 'economy' && economy && <StaffEconomy />}
     </div>
   );
 }

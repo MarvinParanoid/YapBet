@@ -129,7 +129,6 @@ def feature_flags(record: ModeRecord) -> dict[str, bool]:
 
 
 def currency(record: ModeRecord) -> dict[str, Any]:
-    """``economy.currency``: constants per mode (the display name is a naming question, contract §11 deviation 4)."""
-    if record.backed:
-        return {"code": "yip", "decimals": 6, "display_name": "YAP", "symbol": "YAP"}
-    return {"code": "yip", "decimals": 6, "display_name": "YAP credits", "symbol": "YC"}
+    """``economy.currency``: the same in both modes (owner decision 2026-12-04); never evidence of backing."""
+    del record  # the user-facing name is "YAP" in both modes; provenance lives in ``mode`` and ``economy.backed``
+    return {"code": "yip", "decimals": 6, "display_name": "YAP", "symbol": "YAP"}

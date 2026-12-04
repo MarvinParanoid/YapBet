@@ -77,9 +77,12 @@ Semantics (D120):
 - **Budgets, outside to inside:** the lifetime cap; the grant budget balance with its existing caps and rules (D35,
   D56, D57; no automatic replenishment); the per-grant amount.
 - **Who issues.** An `OPERATOR` staff user with step-up through `staffIssueInternalCurrency`
-  (`POST /staff/wallet/grant-budget/issuance`) or `yapbet-admin issue-internal-currency`: idempotency key, reason, audit
-  event `LEDGER_ISSUANCE` in the same transaction; the API has a rate limit of 10 per day per operator, the admin CLI has
-  none (host-access authority, see "Limits and trust boundaries"). Refused while `settlement_frozen`
+  (`POST /staff/wallet/grant-budget/issuance`): explicit confirmation (`confirm_amount` echoes `amount`), fresh
+  privileged authentication, idempotency key, reason, audit event `LEDGER_ISSUANCE` in the same transaction; a rate
+  limit of 10 per day per operator. No second operator is required (owner decision 2026-12-04). The admin CLI
+  `yapbet-admin issue-internal-currency` (dev/test only) needs `--confirm-amount` equal to `--amount` and is refused when
+  `YAPBET_ENVIRONMENT=production`. The production cap (10,000 YAP = 10 000 000 000 yip) is an `init-mode` argument, not
+  code; the welcome grant default is 100 YAP. Refused while `settlement_frozen`
   with cause `INVARIANT` (a ledger failing its own checks never issues more), allowed under a manual freeze.
 - **No chain.** No deposits, no withdrawals, no chain process, no gateway, no signing keys, no fabricated transaction
   ids, blocks, addresses or proofs (D120). No account receipts are issued in Standalone (the welcome grant is in the
@@ -155,7 +158,7 @@ cacheable data, like `getVerificationKeys`; the reverse proxy limits apply). Suc
      "backed": false,
      "external_value": false,
      "issuance_bounded": true,
-     "currency": {"code": "yip", "decimals": 6, "display_name": "YAP credits", "symbol": "YC"}},
+     "currency": {"code": "yip", "decimals": 6, "display_name": "YAP", "symbol": "YAP"}},
    "capabilities": {
      "deposits": false, "withdrawals": false, "chain_status": false, "reserve_reports": false,
      "welcome_grants": true, "account_receipts": false, "community_log": true, "anchoring": false},
@@ -220,7 +223,7 @@ verification operations.
 ### Staff issuance: `staffIssueInternalCurrency` (`POST /staff/wallet/grant-budget/issuance`)
 
 `OPERATOR`, session, CSRF, step-up, `Idempotency-Key`, `x-capability: issuance`. Body `{amount: PositiveYipAmount,
-reason: string 20..2000}`. `200` `data`: `{issued: yip, issued_total, remaining_cap, grant_budget_balance,
+confirm_amount: PositiveYipAmount (must equal amount, else 400), reason: string 20..2000}`. `200` `data`: `{issued: yip, issued_total, remaining_cap, grant_budget_balance,
 audit_event_id}`. Errors: `400 VALIDATION_FAILED`; `401`; `403 STEP_UP_REQUIRED | FORBIDDEN | CSRF_FAILED |
 ACCOUNT_SUSPENDED`; `404 NOT_FOUND` with `NOT_AVAILABLE_IN_MODE` (BACKED); `409 INVALID_STATE` with
 `params.reason = "ISSUANCE_CAP_EXCEEDED"` (amount above `remaining_cap`; nothing issued) and `IDEMPOTENCY_IN_PROGRESS`;
@@ -255,10 +258,10 @@ Recorded as implemented (more may be added in the implementation commits):
 
 | # | Deviation | Reason |
 |---|---|---|
-| 1 | No second-operator confirmation for issuance in v0.1 | the threshold is an owner parameter not given in D120-D126; the cap, step-up, rate limit, audit and freeze rules bound the risk |
+| 1 | No second-operator confirmation for issuance in v0.1 | owner decision 2026-12-04: explicit `confirm_amount`, step-up, audit, the cap, the rate limit and the freeze rules bound the risk |
 | 2 | `economy-statement/1` signed record is not part of this stream | it changes the canonical formats (a stop condition of the stream); open question |
 | 3 | `staffGetReconciliation` is gated as `reserve_reconciliation` (Standalone 404); freezes are shown by `staffGetEconomy` | the reconciliation view has no meaning without a reserve |
-| 4 | Currency display name and symbol are constants per mode (`YAP credits` / `YC` in Standalone) | open product naming question (O2); clients read `economy.currency` |
+| 4 | Currency display name and symbol are `YAP` / `YAP` in both modes (owner decision 2026-12-04; supersedes `YAP credits` / `YC`) | the name is a user-facing label only; provenance is `mode`, `economy.id`, `economy.backed`, `external_value`; same name does not mean same asset |
 | 5 | The mode is read from the database by every posting (one primary-key read), not cached in a transaction-local setting | such a setting (`set_config`) is writable by the application role, so a cached mode would be forgeable; the one-row read is cheap |
 | 6 | `getCapabilities` has no application rate limit | public cacheable data, as `getVerificationKeys`; a per-IP database counter would be a write per request on a public route |
 | 7 | STANDALONE `init-mode` refuses a database with zero-balance chain-kind accounts, and `chain_intent(_attempt)` rows count as chain rows | independent review (MEDIUM-1, LOW-2): such a database would be frozen by SA-1 for good; remedy in §1 |
@@ -271,8 +274,9 @@ Recorded as implemented (more may be added in the implementation commits):
   So the owner can forge a mode record, like any ledger row. This is the trust boundary already stated in §1: the seal
   protects against application roles and bugs, not against the owner or a superuser; over-issuance by them is detectable
   (SA-3, audit), not preventable.
-- **Admin CLI issuance is host-access authority (LOW-4).** `yapbet-admin issue-internal-currency` has no rate limit and
-  no step-up: it is available to whoever holds the admin credentials on the host (the same trust as the owner CLI). It is
+- **Admin CLI issuance is dev/test only.** `yapbet-admin issue-internal-currency` is refused in production (it has no
+  step-up); production issuance goes through the step-up API. Where it runs (development, test) it requires
+  `--confirm-amount` and is available to whoever holds the admin credentials on the host. It is
   audited (`LEDGER_ISSUANCE` in the same transaction), idempotent (an operation id; a retry changes nothing) and bounded
   by the immutable cap and by the grant-budget rules. The 10 per day limit and the step-up of §2 apply to the staff API
   only. Operations: keep the admin credentials on the host and out of CI, and review `LEDGER_ISSUANCE` events.

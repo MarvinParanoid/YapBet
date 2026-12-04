@@ -140,7 +140,7 @@ def test_the_admin_commands_of_the_other_mode_are_refused(standalone_db: TestDat
         result = procs.run("yapbet-admin", sa, *command)
         assert result.returncode == 3 and "has no chain" in result.stderr, (command, result.stdout + result.stderr)
     result = procs.run("yapbet-admin", be, "issue-internal-currency", "--operator", "00000000-0000-0000-0000-000000000000",
-                       "--amount", "1", "--reason", "x" * 30)  # fmt: skip
+                       "--amount", "1", "--confirm-amount", "1", "--reason", "x" * 30)  # fmt: skip
     assert result.returncode == 3 and "only a STANDALONE deployment issues currency" in result.stderr
     # init-mode on an initialised deployment: refused by a rule (exit 3), whatever the asserted mode
     result = procs.run("yapbet-admin", sa, "init-mode", "--mode", "STANDALONE", "--issuance-cap", "5")
@@ -186,11 +186,18 @@ def test_the_standalone_bootstrap_sequence_end_to_end(
     assert staff.returncode == 0, staff.stderr
     operator = json.loads(staff.stdout)["user_id"]
     issued = procs.run("yapbet-admin", env, "issue-internal-currency", "--operator", operator, "--amount", "1000000000",
-                       "--reason", "the first grants of the alpha")  # fmt: skip
+                       "--confirm-amount", "1000000000", "--reason", "the first grants of the alpha")  # fmt: skip
     assert issued.returncode == 0, issued.stderr
+    unconfirmed = procs.run("yapbet-admin", env, "issue-internal-currency", "--operator", operator, "--amount", "5",
+                            "--confirm-amount", "6", "--reason", "mismatching confirmation")  # fmt: skip
+    assert unconfirmed.returncode == 3 and "--confirm-amount must equal" in unconfirmed.stderr
+    prod = procs.run("yapbet-admin", {**env, "YAPBET_ENVIRONMENT": "production"}, "issue-internal-currency",
+                     "--operator", operator, "--amount", "5", "--confirm-amount", "5",
+                     "--reason", "production must use the API")  # fmt: skip
+    assert prod.returncode != 0 and "refused in production" in prod.stderr
     assert json.loads(issued.stdout)["remaining_cap"] == "4000000000"
     over = procs.run("yapbet-admin", env, "issue-internal-currency", "--operator", operator, "--amount", "4000000001",
-                     "--reason", "more than the cap allows")  # fmt: skip
+                     "--confirm-amount", "4000000001", "--reason", "more than the cap allows")  # fmt: skip
     assert over.returncode == 3 and "exceed the issuance cap" in over.stderr
     check = procs.run("yapbet-admin", env, "invariant-check")
     assert check.returncode == 0 and json.loads(check.stdout.strip().splitlines()[-1])["ok"] is True

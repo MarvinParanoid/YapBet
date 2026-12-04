@@ -6,7 +6,8 @@ yapbet-admin init-mode --mode STANDALONE --issuance-cap YIP | --mode YAPCHAIN_BA
                                          stamp a zero ledger with its deployment mode, once (owner role; writes the
                                          singleton accounts of the mode; refused on a database with data or a recorded
                                          mode; the mode is then never changed). Run before every other step
-yapbet-admin issue-internal-currency --operator UUID --amount YIP --reason TEXT [--issuance-id UUID]
+yapbet-admin issue-internal-currency --operator UUID --amount YIP --confirm-amount YIP --reason TEXT
+                                         [--issuance-id UUID]
                                          STANDALONE only: internal currency into the grant budget within the cap
                                          (``ledger.issuance``; audit ``LEDGER_ISSUANCE``; app role)
 yapbet-admin bootstrap-ledger            the singleton ledger accounts (``accounts.bootstrap_singletons``; app role)
@@ -180,6 +181,13 @@ def _init_mode(settings: Any, args: argparse.Namespace) -> int:
 
 
 def _issue_internal_currency(settings: Any, args: argparse.Namespace) -> int:
+    if settings.is_production:
+        raise YapbetError(
+            "issue-internal-currency is refused in production: issue through the step-up API "
+            "(staffIssueInternalCurrency: operator, fresh authentication, confirmation, audit)"
+        )
+    if args.confirm_amount != args.amount:
+        raise YapbetError("--confirm-amount must equal --amount (explicit operator confirmation)")
     pool = _app_pool(settings)
     operator = UUID(args.operator)
     try:
@@ -657,6 +665,7 @@ def _mode_parsers(sub: Any) -> None:
     ic = sub.add_parser("issue-internal-currency")
     ic.add_argument("--operator", required=True, help="user id of an active OPERATOR staff member")
     ic.add_argument("--amount", required=True, type=int, help="yip, into the grant budget (STANDALONE only)")
+    ic.add_argument("--confirm-amount", required=True, type=int, help="must repeat --amount (explicit confirmation)")
     ic.add_argument("--reason", required=True, help="20-2000 characters (audited)")
     ic.add_argument("--issuance-id", help="UUID that makes a retry idempotent")
 

@@ -4,12 +4,18 @@ Vite + React + TypeScript client for the closed Standalone alpha. Dark only (Yap
 acid-lime identity, IBM Plex). Normal gameplay UI is infrastructure-agnostic: YAP is shown like any in-app
 currency; the currency disclosure lives in the onboarding card, the rules page and (later) technical views only.
 
-- `npm run api:generate` / `npm run api:check`: `src/api/schema.ts` is generated from the frozen
-  `docs/spec/openapi/yapbet-api.yaml` with openapi-typescript; `openapi-fetch` is the runtime. CI fails if it drifts.
+- `npm run api:generate` / `npm run api:check`: `src/api/schema.ts` is generated with openapi-typescript from
+  `docs/spec/openapi/yapbet-api.yaml` (the single source, no copy); `openapi-fetch` is the runtime.
+  CI fails if it drifts. When the contract changes, run `npm run api:generate`.
 - `npm run check`: api check, lint, typecheck, unit tests, build. `npm run e2e`: Playwright against a local backend
-  stack (`e2e/stack/stack.py`, PostgreSQL container `yapbet-alphac-pg` on 127.0.0.1:55442, dev file mail sink, test
-  clock). Never the real VPS.
-- `src/features.ts`: flags for surfaces that wait on contracts that are not frozen (capabilities, leaderboard,
-  exclusions PF-01/02, D86 consent drafts, welcome amount, receipts). They render placeholders and make no API call.
-- Screens (12): Auth, Invitation, Home, Community, Create, Market, Challenge, Balance, Account, Rules, System
-  states, Staff console (placeholder).
+  stack (`e2e/stack/stack.py`, PostgreSQL 18.1 container on 127.0.0.1:55442 by default, dev file mail sink, test
+  clock). The stack is a STANDALONE deployment: `init-mode` with an issuance cap, an issuance of internal currency into
+  the grant budget and a generous grant policy, so welcome amounts work (they wait for the inviter's account to be 7
+  days old; specs move the test clock and claim them). Never the real VPS. Overrides: `E2E_BACKEND` (backend tree,
+  default `../backend`), `E2E_PG_URL`, `E2E_WEB_PORT`, `E2E_API_PORT`.
+- `GET /capabilities` drives the UI (`useCapabilities`): the currency name and symbol appear in the onboarding card,
+  the rules page and the technical view only; ordinary gameplay writes YAP (D122). `src/features.ts` keeps one flag
+  (`receipts`, a placeholder for deployments that issue account receipts); the hygiene test guards it.
+- Screens (12): Auth, Invitation, Home, Community (with the Board tab), Create (with exclusions), Market (with
+  consent-draft revisions), Challenge, Balance (welcome amount, technical view), Account, Rules, System states, Staff
+  console (reports, held submissions, removals, closure, Standalone economy and issuance).

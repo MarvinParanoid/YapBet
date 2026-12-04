@@ -15,6 +15,7 @@ export type Community = Schemas['Community'];
 export type Market = Schemas['Market'];
 export type Challenge = Schemas['Challenge'];
 export type Side = Schemas['Side'];
+export type Capabilities = Schemas['Capabilities'];
 
 // --- query client ----------------------------------------------------------------------------------------------
 let onSessionLost: () => void = () => {};
@@ -53,6 +54,10 @@ export const keys = {
   challenge: (id: string) => ['challenge', id] as const,
   tasks: ['tasks'] as const,
   notifications: ['notifications'] as const,
+  capabilities: ['capabilities'] as const,
+  seasons: (cid: string) => ['seasons', cid] as const,
+  board: (cid: string, kind: string, season: string) => ['board', cid, kind, season] as const,
+  drafts: (mid: string) => ['drafts', mid] as const,
   balance: ['balance'] as const,
   history: ['history'] as const,
 };
@@ -161,6 +166,36 @@ export const useBalance = () => useQuery({ queryKey: keys.balance, queryFn: () =
 
 export const useHistory = () =>
   useCursorList(keys.history, (cursor) => unwrap(client.GET('/users/me/wallet/history', { params: { query: { cursor, limit: 50 } } })));
+
+// --- CF1 Standalone: the public capabilities descriptor drives what the UI offers (standalone-contract §5, §6) ----------
+/** Public, cacheable (max-age 300 s). Clients branch on this, never on a mode string and never by trying a chain operation. */
+export const useCapabilities = () =>
+  useQuery({ queryKey: keys.capabilities, queryFn: () => unwrapData(client.GET('/capabilities')), staleTime: 300_000, retry: 1 });
+
+/** One capability flag; `undefined` until the descriptor is loaded (callers then show nothing rather than guess). */
+export const useCapability = (name: keyof Capabilities['capabilities']): boolean | undefined => useCapabilities().data?.capabilities[name];
+
+// --- leaderboards (D122 P0): read-only, computed on read ---------------------------------------------------------
+export const useSeasons = (cid: string) =>
+  useQuery({ queryKey: keys.seasons(cid), queryFn: () => unwrapData(client.GET('/communities/{community_id}/seasons', { params: { path: { community_id: cid } } })) });
+
+export const useResultsBoard = (cid: string, season: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.board(cid, 'results', season ?? 'current'),
+    enabled,
+    queryFn: () => unwrapData(client.GET('/communities/{community_id}/leaderboards/results', { params: { path: { community_id: cid }, query: season ? { season } : {} } })),
+  });
+
+export const useForecastingBoard = (cid: string, season: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.board(cid, 'forecasting', season ?? 'current'),
+    enabled,
+    queryFn: () => unwrapData(client.GET('/communities/{community_id}/leaderboards/forecasting', { params: { path: { community_id: cid }, query: season ? { season } : {} } })),
+  });
+
+// --- D86 consent drafts (CF2) ------------------------------------------------------------------------------------
+export const useDraftRevisions = (mid: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.drafts(mid), enabled, queryFn: () => unwrapData(client.GET('/markets/{market_id}/draft-revisions', { params: { path: { market_id: mid } } })) });
 
 // --- writes ---------------------------------------------------------------------------------------------------
 /**
@@ -271,3 +306,23 @@ export const useActivity = (cid: string) =>
   useCursorList(['activity', cid], (cursor) =>
     unwrap(client.GET('/communities/{community_id}/activity', { params: { path: { community_id: cid }, query: { cursor, limit: 30 } } })),
   );
+
+/** D86: the creator revises the wording of a draft before the subject consents; the answer is the Market with its new `consent_draft`. */
+export const useReviseDraft = (marketId: string) => {
+  const qc = useQueryClient();
+  return useAction({
+    run: async (v: Schemas['ReviseDraftRequest'], key) => {
+      const r = await unwrapData(client.POST('/markets/{market_id}/draft-revisions', { params: { path: { market_id: marketId }, header: H(key) }, body: v }));
+      return r as Schemas['Market'];
+    },
+    invalidate: () => [keys.drafts(marketId), keys.tasks],
+    onSuccess: (m) => qc.setQueryData(keys.market(marketId), m),
+  });
+};
+
+/** claimWelcomeGrant: a refused grant that is `claimable` is claimed again (works in Standalone, no account receipt). */
+export const useClaimWelcomeGrant = () =>
+  useAction({
+    run: (_v: void, key) => unwrapData(client.POST('/users/me/wallet/welcome-grant/claim', { params: { header: H(key) } })),
+    invalidate: () => [keys.balance, keys.history, keys.notifications],
+  });

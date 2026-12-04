@@ -5,18 +5,23 @@ import { keys, useAction } from '../api/hooks';
 import { useI18n } from '../i18n';
 import { ErrorNote, Skeleton } from '../ui/components';
 import { Link, go } from '../ui/router';
+import { useToast } from '../ui/toasts';
 import { useErrorText } from '../ui/useErrorText';
 
 /** Invitation landing: the preview advertises no YAP or grant (SEC-I3). Joining needs a session. */
 export function Invitation({ code }: { code: string }) {
-  const { t } = useI18n();
+  const { t, yap } = useI18n();
+  const { toast } = useToast();
   const err = useErrorText();
   const { status } = useAuth();
   const q = useQuery({ queryKey: ['invitation', code], queryFn: () => unwrapData(client.GET('/invitations/{code}', { params: { path: { code } } })), retry: false });
   const join = useAction({
     run: (v: { version: number }, key) => unwrapData(client.POST('/invitations/{code}/join', { params: { path: { code }, header: { 'Idempotency-Key': key } }, body: { house_rules_version: v.version } })),
     invalidate: () => [keys.communities, keys.balance],
-    onSuccess: (r) => go(`/c/${r.community.community_id}`, { replace: true }),
+    onSuccess: (r) => {
+      if (r.welcome_grant?.status === 'CREDITED') toast('ok', t.grantUi.joinedToast(yap(r.welcome_grant.amount)));
+      go(`/c/${r.community.community_id}`, { replace: true });
+    },
   });
   if (q.isPending) return <Skeleton />;
   if (q.error) return <ErrorNote text={err(q.error)} />;

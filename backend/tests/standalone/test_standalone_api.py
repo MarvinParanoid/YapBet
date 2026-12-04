@@ -63,7 +63,7 @@ def test_capabilities_of_a_standalone_deployment(swd: World) -> None:
     assert data["mode"] == "STANDALONE" and data["capabilities"] == STANDALONE_FLAGS
     assert data["economy"]["backed"] is False and data["economy"]["external_value"] is False
     assert data["economy"]["issuance_bounded"] is True
-    assert data["economy"]["currency"] == {"code": "yip", "decimals": 6, "display_name": "YAP credits", "symbol": "YC"}
+    assert data["economy"]["currency"] == {"code": "yip", "decimals": 6, "display_name": "YAP", "symbol": "YAP"}
     assert data["verification"] == {"log_signing": True, "anchored": False}
     assert data["economy"]["id"] == swd.scalar("SELECT economy_id::text FROM deployment_mode_event")
     assert set(r.json()) == {"data", "server_time"}
@@ -262,11 +262,20 @@ def test_staff_economy_view(swd: World) -> None:
 def test_staff_issuance(swd: World) -> None:
     op = _operator(swd)
     url = f"{S}/grant-budget/issuance"
-    body = {"amount": str(1_000 * YAP), "reason": "issuance for the first grants of the alpha"}
+    body = {"amount": str(1_000 * YAP), "confirm_amount": str(1_000 * YAP),
+            "reason": "issuance for the first grants of the alpha"}  # fmt: skip
     problem(op.post(url, {}), 400, "VALIDATION_FAILED")
-    problem(op.post(url, {**body, "amount": "0"}), 400, "VALIDATION_FAILED")
+    problem(op.post(url, {k: v for k, v in body.items() if k != "confirm_amount"}), 400, "VALIDATION_FAILED")
+    mismatch = problem(op.post(url, {**body, "confirm_amount": str(999 * YAP)}), 400, "VALIDATION_FAILED")
+    assert mismatch["errors"][0]["pointer"] == "/confirm_amount"
+    assert swd.scalar("SELECT count(*) FROM audit_event WHERE action = 'LEDGER_ISSUANCE'") == 0  # nothing issued
+    problem(op.post(url, {**body, "amount": "0", "confirm_amount": "0"}), 400, "VALIDATION_FAILED")
     problem(op.post(url, {**body, "reason": "too short"}), 400, "VALIDATION_FAILED")
-    problem(op.post(url, {**body, "amount": str(CAP + 1)}, key=uuid4()), 409, "INVALID_STATE")
+    problem(
+        op.post(url, {**body, "amount": str(CAP + 1), "confirm_amount": str(CAP + 1)}, key=uuid4()),
+        409,
+        "INVALID_STATE",
+    )
     key = uuid4()
     r = op.post(url, body, key=key)
     assert r.status_code == 200, r.text
@@ -279,7 +288,7 @@ def test_staff_issuance(swd: World) -> None:
     )
     assert op.post(url, body, key=key).content == r.content  # an idempotent replay
     assert swd.scalar("SELECT count(*) FROM audit_event WHERE action = 'LEDGER_ISSUANCE'") == 1
-    over = problem(op.post(url, {**body, "amount": str(CAP)}), 409, "INVALID_STATE")
+    over = problem(op.post(url, {**body, "amount": str(CAP), "confirm_amount": str(CAP)}), 409, "INVALID_STATE")
     assert over["params"] == {"reason": "ISSUANCE_CAP_EXCEEDED"}
     assert swd.scalar("SELECT balance FROM ledger_account WHERE kind = 'ISSUANCE'") == -1_000 * YAP
     problem(swd.sign_up("Member").post(url, body), 404, "NOT_FOUND")
@@ -289,7 +298,7 @@ def test_staff_issuance(swd: World) -> None:
 def test_issuance_needs_the_step_up_and_counts_ten_a_day(swd: World) -> None:
     op = _operator(swd)
     url = f"{S}/grant-budget/issuance"
-    body = {"amount": str(YAP), "reason": "issuance for the first grants of the alpha"}
+    body = {"amount": str(YAP), "confirm_amount": str(YAP), "reason": "issuance for the first grants of the alpha"}
     swd.clock.advance(6 * 60)
     problem(op.post(url, body), 403, "STEP_UP_REQUIRED")
     swd.step_up(op)
@@ -300,7 +309,7 @@ def test_issuance_needs_the_step_up_and_counts_ten_a_day(swd: World) -> None:
 
 def test_staff_issuance_is_refused_while_the_ledger_fails_its_checks(swd: World) -> None:
     op = _operator(swd)
-    body = {"amount": str(YAP), "reason": "issuance for the first grants of the alpha"}
+    body = {"amount": str(YAP), "confirm_amount": str(YAP), "reason": "issuance for the first grants of the alpha"}
     with transaction(swd.pool, strict_lock_order=True) as tx:
         freeze.raise_freeze(
             tx, freeze.INVARIANT_FLAGS, cause=freeze.FreezeCause.INVARIANT, reason="drill", set_by="test"

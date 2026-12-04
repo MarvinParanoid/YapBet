@@ -53,3 +53,22 @@ export function fmtMultiplier(r: { num: number; den: number }, locale: string): 
   const hundredths = (n * 100n * 2n + d) / (d * 2n);
   return `${fmtYapNumber(hundredths * 10_000n, locale)}×`;
 }
+
+/** Signed rational {num, den} → decimal text with `digits` places, exact integer arithmetic, half away from zero (board "versus the group"). */
+export function fmtSignedRational(r: { num: number; den: number }, locale: string, digits = 3): string {
+  const scale = 10n ** BigInt(digits);
+  const n = BigInt(r.num);
+  const d = BigInt(r.den);
+  const neg = n < 0n;
+  const abs = neg ? -n : n;
+  const q = (abs * scale * 2n + d) / (d * 2n);
+  const whole = q / scale;
+  const frac = (q % scale).toString().padStart(digits, '0');
+  const sep = decimalSeparator(locale);
+  return `${q === 0n ? '' : neg ? '−' : '+'}${whole}${sep}${frac}`;
+}
+
+/** The API's `mean_display` uses "." as separator; the client localises it. */
+export function localiseDecimal(s: string, locale: string): string {
+  return s.replace('.', decimalSeparator(locale));
+}

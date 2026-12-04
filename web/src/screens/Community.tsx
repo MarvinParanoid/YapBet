@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { useActivity, useChallenges, useCommunity, useCreateInvitation, useMarkets, useMembers, type ChallengeView, type MarketView } from '../api/hooks';
-import { features } from '../features';
 import { useI18n } from '../i18n';
 import { fmtRel, ts } from '../lib/format';
 import { serverNow } from '../lib/serverTime';
 import { CommunityBadge, Empty, ErrorNote, Pill, Seg, Skeleton, Who, hueOf } from '../ui/components';
-import { Pending } from '../ui/Pending';
 import { Link, type CommunityTab } from '../ui/router';
 import { useErrorText } from '../ui/useErrorText';
 import { NotFound } from './System';
+import { Board } from './Board';
 import { ChallengeRow, MarketRow } from './parts';
 import { DangerZone, MemberAdmin } from './CommunityAdmin';
 
@@ -52,7 +51,7 @@ export function Community({ cid, tab }: { cid: string; tab: CommunityTab }) {
       {tab === 'challenges' && <Challenges cid={cid} />}
       {tab === 'activity' && <Activity cid={cid} />}
       {tab === 'members' && <Members cid={cid} />}
-      {tab === 'board' && (features.leaderboard ? null : <Pending feature="leaderboard" text={t.placeholder.boards} />)}
+      {tab === 'board' && <Board cid={cid} />}
       {tab === 'settings' && <Settings cid={cid} />}
     </div>
   );

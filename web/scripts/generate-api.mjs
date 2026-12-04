@@ -1,4 +1,4 @@
-// Generates src/api/schema.ts (types only) from the FROZEN OpenAPI document with the pinned openapi-typescript.
+// Generates src/api/schema.ts (types only) from the FROZEN OpenAPI document (docs/spec/openapi/yapbet-api.yaml, the single source) with the pinned openapi-typescript.
 //   npm run api:generate   write the file
 //   npm run api:check      regenerate in memory and fail if the committed file differs (CI)
 import { readFileSync, writeFileSync } from 'node:fs';
