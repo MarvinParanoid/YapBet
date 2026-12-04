@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   reporter: [['list']],
-  use: { baseURL: 'http://127.0.0.1:4173', trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
+  use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
   webServer: [
     {
       command: '../backend/.venv/bin/python e2e/stack/stack.py',
@@ -19,6 +19,6 @@ export default defineConfig({
       stdout: 'pipe',
       gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 },
     },
-    { command: 'npm run build && npx vite preview --host 127.0.0.1', url: 'http://127.0.0.1:4173', reuseExistingServer: false, timeout: 120_000 },
+    { command: 'npm run build && npx vite preview --host 127.0.0.1', url: 'http://localhost:4173', reuseExistingServer: false, timeout: 120_000 },
   ],
 });
