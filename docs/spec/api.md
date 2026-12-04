@@ -2,7 +2,7 @@
 
 Status: **REVISED (M0.5.1, YapChain-first), awaiting owner acceptance**. Conventions of the YapBet HTTP API for the
 MVP on native YapChain testnet YAP ([YapChain-first architecture](../architecture/yapchain-first.md), Model A). The
-machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (173 operations, each with an
+machine-readable contract is the [OpenAPI 3.1 document](openapi/yapbet-api.yaml) (175 operations, each with an
 `x-priority`, §1.5); this document is normative for everything the
 OpenAPI document cannot express (idempotency, concurrency, privacy, precedence of errors). Where the two disagree,
 this document wins and the OpenAPI document has a bug. Names of enums and units follow the
@@ -34,14 +34,14 @@ Operations per tag:
 | `communities` | 5 | `reserve` (new; 3 public) | 6 |
 | `invitations` | 5 | `receipts` | 2 |
 | `members` | 9 | `verification` | 6 |
-| `markets` | 10 | `activity` | 1 |
+| `markets` | 12 | `activity` | 1 |
 | `predictions` | 5 | `tasks` | 1 |
 | `comments` | 5 | `notifications` | 4 |
 | `challenges` | 15 | `reports` | 4 |
 | `resolution` | 1 | `staff` (20 + 10 wallet) | 30 |
 | `evidence` | 4 | `export` | 4 |
 | `disputes` | 5 | `account` | 4 |
-| `settlement` | 2 | **Total** | **170** |
+| `settlement` | 2 | **Total** | **175** |
 
 The `points` tag and its only operation (`listPointsHistory`, per community) are removed: YAP is one balance per
 user, so the history moved to `listYapHistory`. Scope review and priorities: §1.5.
@@ -131,7 +131,7 @@ changes the contract of another operation (the schemas already contain every fie
 | `export` | — | `requestDataExport`, `listExports`, `getExport`, `downloadExport` | — |
 | `account` | — | `requestAccountDeletion`, `getAccountDeletion`, `updateAccountDeletion`, `cancelAccountDeletion` | — |
 
-Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166; M1.6 stream A adds `getMyInfluenceDeclaration` and `setMyInfluenceDeclaration` (D76) → 168; M1.8 adds `getCommunityClosure` (D117, closure progress) and `declineChallengeArbitration` (D118) → 170; Standalone (CF1) adds `getCapabilities`, `staffGetEconomy`, `staffIssueInternalCurrency` → 173):
+Scope review of the 133 M0.5 operations (→ 165 = 133 − 1 removed + 29 new + 4 added by the M0.5.1 corrections; M1.5 integration adds `cancelEmailChange` (SEC-R3 cancellation from any session) → 166; M1.6 stream A adds `getMyInfluenceDeclaration` and `setMyInfluenceDeclaration` (D76) → 168; M1.8 adds `getCommunityClosure` (D117, closure progress) and `declineChallengeArbitration` (D118) → 170; Standalone (CF1) adds `getCapabilities`, `staffGetEconomy`, `staffIssueInternalCurrency` → 173; M1.9 adds `reviseMarketDraft` and `listMarketDraftRevisions` (D86) → 175):
 
 | Change | Operations | Justification |
 |---|---|---|

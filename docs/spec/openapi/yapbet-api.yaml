@@ -7232,7 +7232,7 @@ paths:
       tags: [leaderboards]
       summary: Seasons of a community
       description: Newest first.
-      x-priority: P1
+      x-priority: P0
       security:
       - sessionCookie: []
       parameters:
@@ -7283,7 +7283,7 @@ paths:
       operationId: getResultsBoard
       tags: [leaderboards]
       summary: Results board (net YAP in a season)
-      x-priority: P1
+      x-priority: P0
       security:
       - sessionCookie: []
       parameters:
@@ -7329,7 +7329,7 @@ paths:
       operationId: getForecastingBoard
       tags: [leaderboards]
       summary: Forecasting board (Brier)
-      x-priority: P1
+      x-priority: P0
       security:
       - sessionCookie: []
       parameters:

@@ -136,7 +136,7 @@ def test_every_m13_operation_exists_in_the_openapi_document() -> None:
     ops = _openapi_operations()
     # 165 of M0.5.1 + cancelEmailChange (M1.5 integration, SEC-R3) + get/setMyInfluenceDeclaration (M1.6, D76)
     # + getCommunityClosure and declineChallengeArbitration (M1.8, D117, D118)
-    assert len(ops) == 173  # 170 + getCapabilities, staffGetEconomy, staffIssueInternalCurrency (Standalone alpha)
+    assert len(ops) == 175  # 170 + getCapabilities, staffGetEconomy, staffIssueInternalCurrency (Standalone alpha) + reviseMarketDraft, listMarketDraftRevisions (M1.9)
     assert sorted(set(M13_OPERATIONS) - set(ops)) == []
 
 
