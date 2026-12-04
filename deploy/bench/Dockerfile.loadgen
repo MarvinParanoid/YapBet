@@ -1,0 +1,7 @@
+# Load generator image of the 512 MiB benchmark (outside the application budget). Never tagged yapchain:local.
+FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+RUN pip install --no-cache-dir "aiohttp>=3.12,<4" "psycopg[binary]>=3.2,<4"
+COPY loadgen.py /bench/loadgen.py
+ENV PYTHONUNBUFFERED=1
+WORKDIR /bench
+ENTRYPOINT ["python", "/bench/loadgen.py"]

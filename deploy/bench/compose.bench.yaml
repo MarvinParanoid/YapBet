@@ -1,0 +1,51 @@
+# Benchmark override of deploy/compose.yaml (used through COMPOSE_OVERRIDE by deploy/scripts/lib.sh and by bench.py).
+# Development environment ONLY for the benchmark: file outbox sink (the load generator reads the sign-up/login codes), test
+# clock, rate limits x1000. The 512 MiB split, PostgreSQL settings, healthchecks and restart policies are the compose defaults.
+# All application containers and the co-hosting neighbour share ONE pinned host core (BENCH_CPUSET) = the 1 vCPU VPS.
+x-bench-env: &benv
+  YAPBET_ENVIRONMENT: development
+  YAPBET_OUTBOX_SINK: file
+  YAPBET_OUTBOX_SINK_DIR: /outbox
+  YAPBET_RATE_LIMITS: ${BENCH_RATE_LIMITS:-}
+  YAPBET_WORKER_POLL_SECONDS: "5"
+  YAPBET_INVARIANT_INTERVAL_SECONDS: "300"
+
+services:
+  postgres: {cpuset: "${BENCH_CPUSET:?}"}
+  api:
+    cpuset: "${BENCH_CPUSET:?}"
+    environment: *benv
+    volumes: ["${BENCH_OUTBOX:?}:/outbox"]
+  worker:
+    cpuset: "${BENCH_CPUSET:?}"
+    environment: *benv
+    volumes: ["${BENCH_OUTBOX:?}:/outbox"]
+  migrate:
+    environment: *benv
+    volumes: ["${BENCH_OUTBOX:?}:/outbox", "${BENCH_DIR:?}:/bench:ro", "${BENCH_REPO:?}/backend/tests/support/test_clock.sql:/clock/test_clock.sql:ro"]
+
+  neighbour:                          # the co-hosting neighbour: ~400 MiB resident OUTSIDE the app budget, bursts on the SAME core
+    image: python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+    profiles: ["tools"]
+    network_mode: none
+    read_only: true
+    cpuset: "${BENCH_CPUSET:?}"
+    cpu_shares: 512
+    mem_limit: 440m
+    memswap_limit: 440m
+    volumes: ["${BENCH_REPO}/deploy/soak/interference.py:/interference.py:ro"]
+    environment: {MEM_MIB: "400", PERIOD_S: "90", BURST_S: "30", BURST_THREADS: "1"}
+    command: ["python", "/interference.py"]
+    logging: {driver: json-file, options: {max-size: "5m", max-file: "2"}}
+
+  loadgen:
+    image: yapbet-bench-load:local
+    profiles: ["tools"]
+    networks: [app, db]
+    cpuset: "${BENCH_LOAD_CPUSET:?}"
+    secrets: [postgres.password]
+    environment: {BENCH_TERMS_VERSION: "${YAPBET_TERMS_VERSION}", HOST_UID: "${APP_UID}", HOST_GID: "${APP_GID}"}
+    volumes: ["${BENCH_OUTBOX:?}:/outbox:ro", "lgstate:/lgstate", "${BENCH_RESULTS_DIR:?}:/results"]
+
+volumes:
+  lgstate: {}
