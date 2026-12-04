@@ -55,7 +55,7 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
   const [f, setF] = useState({
     question: '', yes_criteria: '', source: '',
     close_at: toLocalInput(serverNow() + 7 * DAY), resolve_by: toLocalInput(serverNow() + 9 * DAY),
-    resolver: me?.member.member_id ?? '', reviewer: '', ambiguity: 'RESOLVER_DECIDES' as Schemas['AmbiguityRule'], visibility: 'OPEN' as Schemas['Visibility'], ok: false,
+    resolver: me?.member.member_id ?? '', reviewer: '', ambiguity: 'RESOLVER_DECIDES' as Schemas['AmbiguityRule'], visibility: 'OPEN' as Schemas['Visibility'], ok: false, influence: '' as Schemas['InfluenceDeclaration'] | '',
   });
   const [held, setHeld] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]): void => setF((p) => ({ ...p, [k]: v }));
@@ -69,6 +69,7 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
         question: f.question.trim(), yes_criteria: f.yes_criteria.trim(), source: f.source.trim(), close_at: close, resolve_by: resolve,
         ...(f.resolver ? { resolver_member_id: f.resolver } : {}), reviewer_member_id: f.reviewer || null, subject_member_id: null,
         ambiguity_rule: f.ambiguity, visibility: f.visibility, prohibited_categories_confirmed: true,
+        ...(f.influence ? { influence_declaration: f.influence } : {}),
       },
       { onSuccess: (r) => ('market_id' in r ? go(`/c/${cid}/m/${r.market_id}`) : setHeld(true)) },
     );
@@ -108,6 +109,13 @@ function MarketForm({ cid, members }: { cid: string; members: Member[] }) {
           <option value="NAMES_HIDDEN">{t.create.visHidden}</option>
         </select>
       </Field>
+      {(f.resolver === me?.member.member_id || create.error) && (
+        <Field id="inf" label={t.market.influence} error={create.error && (create.error as { code?: string }).code?.startsWith('INFLUENCE') ? err(create.error) : undefined}>
+          <select id="inf" value={f.influence} onChange={(e) => set('influence', e.target.value as typeof f.influence)}>
+            <option value="">{t.create.pick}</option><option value="YES">{t.common.yes}</option><option value="NO">{t.common.no}</option><option value="UNSURE">{t.market.unsure}</option>
+          </select>
+        </Field>
+      )}
       {features.exclusions ? null : <Pending feature="exclusions" text={t.placeholder.exclusions} />}
       {features.consentDraft ? null : null}
       <label className="check"><input type="checkbox" checked={f.ok} onChange={(e) => set('ok', e.target.checked)} /> <span>{t.create.prohibited}</span></label>

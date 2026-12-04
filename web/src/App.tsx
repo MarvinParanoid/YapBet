@@ -127,7 +127,7 @@ function TopBar({ authed, route, name }: { authed: boolean; route: Route; name: 
       )}
       <span className="spacer" />
       {authed && (waiting + unread > 0) && <Link to="/?tab=waiting" className="pill acid" aria-label={`${t.nav.activity}: ${waiting + unread}`}>{waiting + unread}</Link>}
-      <button type="button" className="btn small ghost" onClick={() => setLang(lang === 'en' ? 'ru' : 'en')} aria-label={t.nav.language}>{lang === 'en' ? 'RU' : 'EN'}</button>
+      <button type="button" className="btn small ghost" onClick={() => setLang(lang === 'en' ? 'ru' : 'en')} aria-label={`${t.nav.language}: ${lang === 'en' ? 'RU' : 'EN'}`}>{lang === 'en' ? 'RU' : 'EN'}</button>
       {authed && <span className="sr-only">{t.nav.me} {name}</span>}
     </header>
   );
